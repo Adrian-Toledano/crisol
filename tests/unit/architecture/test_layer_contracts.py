@@ -4,8 +4,12 @@ The rules live as import-linter contracts in the `[tool.importlinter]` section o
 `pyproject.toml`. These tests check two things:
 
 1. The real codebase obeys the contracts.
-2. The contracts actually catch violations. A contract that never fails protects nothing, so
-   each forbidden import is planted in a throwaway project and must make the linter fail.
+2. The contracts actually catch violations. A contract that never fails protects
+   nothing, so each forbidden import is planted in a throwaway project and must
+   make the linter fail.
+
+The file reads top-down: tests first, then the helpers they call, each helper
+followed by the helpers it calls.
 """
 
 import subprocess
@@ -21,65 +25,9 @@ LAYER_PACKAGES = ("domain", "application", "infrastructure", "entrypoints", "con
 LINTER_SECTION_HEADER = "[tool.importlinter]"
 
 
-@dataclass(frozen=True, slots=True)
-class LinterOutcome:
-    """What running `lint-imports` produced."""
-
-    contracts_hold: bool
-    report: str
-
-
-def run_linter_in(project_dir: Path) -> LinterOutcome:
-    """Run `lint-imports` with `project_dir` as the working directory.
-
-    The linter reads its contracts from the `pyproject.toml` in that directory and analyzes
-    the `crisol` package it finds there.
-    """
-    completed = subprocess.run(
-        [str(LINT_IMPORTS_EXECUTABLE)],
-        cwd=project_dir,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return LinterOutcome(
-        contracts_hold=completed.returncode == 0,
-        report=completed.stdout + completed.stderr,
-    )
-
-
-def read_linter_section_of_real_pyproject() -> str:
-    """Return the text of `pyproject.toml` from `[tool.importlinter]` to the end of the file.
-
-    The section must stay last in the file, so everything after the header belongs to it.
-    """
-    text = (REPO_ROOT / "pyproject.toml").read_text()
-    return text[text.index(LINTER_SECTION_HEADER) :]
-
-
-def write_project_with_one_import(project_dir: Path, layer: str, import_statement: str) -> None:
-    """Create a minimal `crisol` project in `project_dir` containing exactly one import.
-
-    The project has the same layer packages as the real one and the real contracts. A module
-    named `offender.py` is added to `layer` with `import_statement` as its only content.
-    """
-    (project_dir / "pyproject.toml").write_text(read_linter_section_of_real_pyproject())
-
-    package_dir = project_dir / "crisol"
-    package_dir.mkdir()
-    (package_dir / "__init__.py").write_text("")
-    (package_dir / "bootstrap.py").write_text("")
-    for layer_name in LAYER_PACKAGES:
-        (package_dir / layer_name).mkdir()
-        (package_dir / layer_name / "__init__.py").write_text("")
-
-    (package_dir / layer / "offender.py").write_text(import_statement + "\n")
-
-
 def test_real_codebase_satisfies_every_layer_contract() -> None:
     """The actual crisol source tree breaks none of the architecture contracts."""
     outcome = run_linter_in(REPO_ROOT)
-
     assert outcome.contracts_hold, outcome.report
 
 
@@ -104,22 +52,75 @@ def test_real_codebase_satisfies_every_layer_contract() -> None:
 def test_forbidden_import_breaks_a_contract(
     tmp_path: Path, layer: str, forbidden_import: str
 ) -> None:
-    """A module that imports something its layer may not import makes the linter fail."""
+    """A module that imports something its layer may not import fails the linter."""
     write_project_with_one_import(tmp_path, layer, forbidden_import)
-
     outcome = run_linter_in(tmp_path)
-
     assert not outcome.contracts_hold, outcome.report
 
 
 def test_allowed_import_keeps_every_contract(tmp_path: Path) -> None:
-    """A permitted import (application -> domain) does not make the linter fail.
+    """A permitted import (application -> domain) does not fail the linter.
 
-    This guards the tests above against a broken setup: if the linter failed on everything,
-    those tests would pass without proving anything.
+    This guards the tests above against a broken setup: if the linter failed on
+    everything, those tests would pass without proving anything.
     """
     write_project_with_one_import(tmp_path, "application", "import crisol.domain")
-
     outcome = run_linter_in(tmp_path)
-
     assert outcome.contracts_hold, outcome.report
+
+
+@dataclass(frozen=True, slots=True)
+class LinterOutcome:
+    """What running `lint-imports` produced."""
+
+    contracts_hold: bool
+    report: str
+
+
+def run_linter_in(project_dir: Path) -> LinterOutcome:
+    """Run `lint-imports` with `project_dir` as the working directory.
+
+    The linter reads its contracts from the `pyproject.toml` in that directory and
+    analyzes the `crisol` package it finds there.
+    """
+    completed = subprocess.run(
+        [str(LINT_IMPORTS_EXECUTABLE)],
+        cwd=project_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return LinterOutcome(
+        contracts_hold=completed.returncode == 0,
+        report=completed.stdout + completed.stderr,
+    )
+
+
+def write_project_with_one_import(project_dir: Path, layer: str, import_statement: str) -> None:
+    """Create a minimal `crisol` project in `project_dir` containing one import.
+
+    The project has the same layer packages as the real one and the real contracts.
+    A module named `offender.py` is added to `layer` with `import_statement` as its
+    only content.
+    """
+    (project_dir / "pyproject.toml").write_text(read_linter_section_of_real_pyproject())
+
+    package_dir = project_dir / "crisol"
+    package_dir.mkdir()
+    (package_dir / "__init__.py").write_text("")
+    (package_dir / "bootstrap.py").write_text("")
+    for layer_name in LAYER_PACKAGES:
+        (package_dir / layer_name).mkdir()
+        (package_dir / layer_name / "__init__.py").write_text("")
+
+    (package_dir / layer / "offender.py").write_text(import_statement + "\n")
+
+
+def read_linter_section_of_real_pyproject() -> str:
+    """Return the text of `pyproject.toml` from `[tool.importlinter]` to the end.
+
+    The section must stay last in the file, so everything after the header belongs
+    to it.
+    """
+    text = (REPO_ROOT / "pyproject.toml").read_text()
+    return text[text.index(LINTER_SECTION_HEADER) :]
