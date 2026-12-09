@@ -1,0 +1,745 @@
+# Crisol — Architecture & Delivery Plan (v2.2, approved)
+
+> Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
+> Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
+
+## Decisions from Q&A (v1 → v2)
+
+| Topic | Answer | Consequence |
+|---|---|---|
+| Hardware | Linux, RTX 4060 8 GB; may upgrade later | Linux-only deploy artifacts (Windows/macOS → backlog). Everything hardware-specific lives in config, so an upgrade is a config change plus a re-bench, with no code changes. |
+| LocalDeploy | Found: `oney-erge/LocalDeploy` (MIT, on PyPI). It reads GPU/RAM/disk, recommends models that fit, then downloads, runs and benchmarks them on llama.cpp/Ollama/vLLM, and serves them through OpenAI/Anthropic/Ollama-compatible APIs. | **Not adopted as the UI.** It's a young project whose scope overlaps your own model-management and hardware-tuning phases, which are part of the portfolio value. Open WebUI stays the chat UI. LocalDeploy goes in the backlog as a reference for Phase 4/auto-tune design. |
+| Inference engine | "Whatever gets the most out of the HW, keep it swappable" | **llama.cpp (`llama-server`) managed by `llama-swap`**, replacing Ollama. See ADR-0003 below. |
+| Harness | Asked whether one is needed | Three kinds; see "Harness" below. A minimal **benchmark harness goes into Phase 1**. Agent harness is not built. |
+| Loop eval | Accepts recommendation | Small Python coding tasks with hidden unit tests, run in a Docker sandbox with `--network none`, CPU/memory/time limits. Metric: pass rate, single-shot vs loop. |
+| Repo visibility | Private until presentable | Keep conventional commits and ADRs from day one anyway (they're for future-you). Before going public: secret scan, pick LICENSE, rewrite nothing. |
+
+### ADR-0003 (revised): llama.cpp + llama-swap instead of Ollama
+- **Why:** on an 8 GB card, the biggest performance lever is MoE expert offload (`--n-cpu-moe`), plus quantized KV cache, flash attention and exact context sizing. Published 8 GB results for 35B-A3B-class MoE models report roughly 4–9 → 33–40 tok/s from this one flag. Ollama doesn't expose per-model expert offload. llama.cpp exposes every knob, so it is the engine that gets the most out of this hardware. *(Measure on your card with `crisol bench`. Don't trust the blog numbers.)*
+- **Why llama-swap and not llama-server's router mode:** router mode can load and unload models, and `--sleep-idle-seconds` frees VRAM. But an open issue reports the idle child process stays attached to the GPU (~600 MiB), and another reports GPUs not dropping to idle power after sleep. llama-swap **terminates** the `llama-server` process after a per-model `ttl`, which matches your "no GPU when idle" requirement. Re-evaluate router mode later (backlog).
+- **Swappability:** inference goes through a single **OpenAI-compatible provider adapter**. It works unchanged against llama-swap, a bare `llama-server`, Ollama's `/v1`, or vLLM. Only `ModelRuntime` (list/running/unload) is engine-specific. Switching engines = one new runtime adapter + a config change.
+- **Cost:** you hand-write per-model launch flags (in `deploy/runtime/llama-swap.yaml`) and download GGUFs yourself (`hf download` or `llama-server -hf`). Ollama's model library convenience is lost. Phase 4 model management covers that gap.
+- **Consequence for the brief:** the per-request `keep_alive` override is dropped from `LLMProvider`. It's an Ollama-only concept and would leak engine semantics into the domain. Batch jobs call `ModelRuntime.unload(model)` when they finish, which works on any engine.
+
+### Harness: what you need and when
+| Harness | Purpose | When |
+|---|---|---|
+| **Benchmark harness** (`crisol bench`) | Measure tok/s, prompt-processing speed, TTFT and peak VRAM per model + flag set, from fixed prompts through the real server. Results appended to a CSV. | **Phase 1, minimal.** With 8 GB, the flags decide whether a model is usable, so you need data before choosing defaults. It also gives evidence for the GPU-upgrade decision. Automatic flag sweeps/auto-tune → backlog (capability 8). |
+| **Eval harness** (`crisol loop eval`) | Measure output quality: single-shot vs reflection loop on tasks with objective checks. | Phase 2 (already planned). |
+| **Agent harness** (tool-calling loop) | Lets the model call tools in a loop. | **Not built.** VSCode uses Continue.dev as its harness (5a). Screen automation in 5b gets a narrow, guarded tool loop. Writing a general agent harness is the "general screen agent" risk in §9. |
+
+---
+
+## 0. Pushbacks first (where the brief conflicts with "ship Phase 3")
+
+| # | Brief says | Problem | Decision |
+|---|---|---|---|
+| P1 | `loop/` as a top-level layer | It's application logic, not a layer. A 5th "layer" blurs the dependency rule. | `LoopStage` port lives in `domain/`; `LoopEngine` + stages live in `application/loop/`. |
+| P2 | `adapters/` (CLI, config, FastAPI) next to `infrastructure/` (adapters) | Two folders called "adapters" in practice. Future-you will put things in the wrong one. | Rename to `entrypoints/` (driving side). `infrastructure/` = driven side. Config goes to `config/`, wiring to a single `bootstrap.py`. |
+| P3 | `psutil` hardware detector | psutil does CPU/RAM only, **not GPU**. | `nvidia-smi --query-gpu … --format=csv` via subprocess (zero deps, degrades gracefully). psutil only for RAM. AMD (`rocm-smi`) → backlog. |
+| P4 | Six ports in Phase 0 | `MCPClient` has no consumer until 5b; `RunStore` none until Phase 2. Unused ports drift. | Define each port **in the phase that first uses it**. MCPClient signature is in this plan (§3) but not committed until 5b. |
+| P5 | YAML model registry in Phase 3 for "model switching from the UI" | Open WebUI connected to llama-swap already lists/switches configured models. Building that again is wasted work. | Phase 3 registry = **read-only** YAML of aliases → llama-swap model ids + role. CRUD stays in Phase 4. |
+| P6 | One `LLMProvider` port doing chat + listing + residency | Interface segregation: the critique stage only needs `chat`. Fakes get bigger than needed. | Split into `LLMProvider` (inference) and `ModelRuntime` (list/running/unload). `CodeSandbox` is added in Phase 2 for the verifier. |
+| P7 | Reflection loop "shows measurable improvement" | Self-critique without external feedback often doesn't improve, and can make answers worse, especially with small local models (Huang et al., 2023, *LLMs Cannot Self-Correct Reasoning Yet*). A demo that shows no improvement hurts the portfolio. | Make stages pluggable so a **verifier stage** (tests, schema validation, known answer) feeds the critique. Measure on coding tasks with hidden unit tests (resolved in Q&A). |
+| P8 | Screen automation for job applications | Job forms are web pages. Pixel/screenshot control is the hardest, least reliable way to fill them. | 5b first use case goes through **browser DOM automation** (Playwright MCP server, accessibility tree), not desktop pixels. Pixel-level desktop control → backlog. Also: some job boards' terms prohibit bots, so the human always clicks Submit. |
+| P9 | Open WebUI or "LocalDeploy" | Resolved: see "Decisions from Q&A". | Open WebUI only. |
+| P10 | Ollama with per-request `keep_alive` | Resolved: llama.cpp + llama-swap (ADR-0003). `keep_alive` is Ollama-specific. | Idle policy = per-model `ttl` in runtime config; batch jobs call `ModelRuntime.unload()`. |
+
+Further opinionated calls (each gets an ADR):
+- **Sync core.** Single-user local tool, so concurrency gains nothing. Sync `httpx`, `Iterator` streaming, FastAPI serves sync generators via its threadpool. Tests stay simple. (The MCP Python SDK is async. Wrap it inside the 5b adapter only.)
+- **Domain = stdlib `dataclasses(frozen=True, slots=True)`**, no Pydantic. Pydantic only at the edges (config, HTTP schemas).
+- **`httpx` against the OpenAI-compatible API** (`/v1/chat/completions`, SSE), not the `openai` SDK at runtime. One small SSE parser, full control of errors, and `respx` makes tests easy. The SDK is a dev dependency, used only to prove compatibility.
+- **Runtime stack in one pinned Docker Compose file:** `llama-swap` CUDA image (bundles `llama-server`) + Open WebUI. You get updates by bumping a pinned tag, with no CUDA builds on the host. Needs `nvidia-container-toolkit`. Open WebUI is never a Python dependency of this project.
+- **Dependency rule enforced by `import-linter` in CI**, not by discipline. This is the biggest single guard against rot.
+- **Fakes live in `src/`** (not `tests/`), so `--provider fake` works for demos and onboarding without a GPU.
+
+---
+
+## 1. Salvage audit checklist (timebox: 60 min, output: `docs/salvage.md`)
+
+**Rule:** a rewrite must be justified by this table, not by feel.
+
+**A. Inventory (10 min)**
+- [ ] `git log --stat` / file tree: list every file with LOC and last-modified date.
+- [ ] Tag each file: `prompt` · `config` (Modelfile, compose, env) · `algorithm` · `glue/IO` · `UI` · `script` · `notes`.
+- [ ] Note the runtime it assumes (llama.cpp server? flags? quantization? context size?).
+
+**B. Does it run? (10 min, hard stop)**
+- [ ] Try the documented start path. Record: works / works with fixes (list them) / broken.
+- [ ] If broken after 10 min, stop. "Broken" is a valid finding.
+
+**C. Score each non-trivial module (25 min).** One row per module:
+
+| Module | Pure? (no I/O) | Tests? | Clear inputs/outputs? | Coupled to runtime/UI? | I understand it in <5 min? | Verdict |
+|---|---|---|---|---|---|---|
+
+Verdict rules:
+- **KEEP as data** (copy verbatim into `config/`): prompts, system messages, Modelfiles, sampling params that worked, docker-compose for Open WebUI, benchmark notes, model choices (e.g. which Qwen3 quant fit your VRAM).
+- **PORT** (rewrite behind a port, with a characterization test written *first* from the old behavior): any algorithm that is pure or nearly pure with a clear contract (prompt assembly, output parsing, critique scoring, chunking).
+- **DISCARD**: glue code, custom daemons, ad-hoc UI, anything where "I understand it in <5 min" = no **and** tests = no.
+
+**D. Root-cause the rot (10 min). This is the most valuable part.**
+- [ ] For each pain point ("couldn't change X without breaking Y"), write one line: *what coupling caused it*.
+- [ ] Map each cause to the ADR/guard in this plan that prevents it. If none prevents it, add a guard or ADR.
+
+**E. Decide (5 min)**
+- [ ] Count KEEP/PORT/DISCARD. Write a 3-line decision in `docs/salvage.md`. Port items become Phase 0–2 tasks.
+
+---
+
+## 2. Folder structure
+
+`[Pn]` = phase in which the file first appears.
+
+```
+crisol/
+├── pyproject.toml                      [P0] deps, entry points, ruff/mypy/pytest/import-linter config
+├── Makefile                            [P0] `make check`: the single gate shared by local runs and CI (§11)
+├── .pre-commit-config.yaml             [P0] ruff only
+├── uv.lock                             [P0] pinned, reproducible env
+├── README.md                           [P0] 15-minute onboarding path (outline in §8)
+├── CHANGELOG.md                        [P0] Keep a Changelog
+├── .github/workflows/ci.yml            [P0] lint, type-check, import-linter, unit + contract tests
+├── config/
+│   ├── crisol.example.yaml            [P0] user settings template (copied to ~/.config/crisol/config.yaml)
+│   ├── prompts/generate.yaml           [P2] prompt template as data
+│   ├── prompts/critique.yaml           [P2] critique template + required JSON verdict schema
+│   ├── prompts/refine.yaml             [P2] refine template
+│   ├── bench/prompts.yaml              [P1] fixed benchmark prompts (short/long context)
+│   └── models.yaml                     [P3] alias → llama-swap model id, role
+├── deploy/
+│   ├── runtime/compose.yaml            [P1] pinned llama-swap (CUDA) service; Open WebUI added in P3
+│   ├── runtime/llama-swap.yaml         [P1] per-model launch flags + ttl (the hardware-tuning file)
+│   ├── runtime/.env.example            [P1] MODELS_DIR, image tags
+│   └── linux/crisol-serve.service     [P3] systemd --user unit for the OpenAI-compat wrapper
+├── docs/
+│   ├── architecture.md                 [P0] diagram + "how to add a new X"
+│   ├── runtime.md                      [P1] idle policy, why, how to verify
+│   ├── backlog.md                      [P0] deferred ideas + one-line rationale
+│   ├── salvage.md                      [P0] audit output
+│   ├── dod.md                          [P0] Definition-of-Done template
+│   └── adr/0000-template.md …          [P0+]
+├── evals/
+│   └── tasks.yaml                      [P2] small task set with objective checks for the loop demo
+├── src/crisol/
+│   ├── __init__.py                     [P0] __version__
+│   ├── bootstrap.py                    [P0] composition root: the only module that instantiates adapters
+│   ├── domain/                         (stdlib only; imports nothing from crisol outside domain)
+│   │   ├── __init__.py                 [P0] public API: re-exports entities + ports (__all__ = stability surface)
+│   │   ├── chat.py                     [P0] Role, Message, GenerationOptions, ChatRequest, ChatChunk, ChatResult, Usage
+│   │   ├── models.py                   [P0] ModelSpec, ModelRole, RunningModel
+│   │   ├── hardware.py                 [P1] GpuInfo, HardwareProfile
+│   │   ├── bench.py                    [P1] BenchCase, BenchResult
+│   │   ├── loop.py                     [P2] LoopState, Iteration, Verdict, Run
+│   │   ├── sandbox.py                  [P2] SandboxJob, SandboxResult
+│   │   ├── tools.py                    [P5b] ToolSpec, ToolCall, ToolResult, AuditEvent
+│   │   ├── errors.py                   [P0] ProviderUnavailable, ModelNotFound, ProviderError, InvalidRequest
+│   │   └── ports.py                    [P0+] all Protocols, added per phase
+│   ├── application/
+│   │   ├── chat_session.py             [P1] multi-turn chat use case (history, system prompt, alias resolution)
+│   │   ├── doctor/check.py             [P1] Check protocol, CheckResult(status, message, fix_hint)
+│   │   ├── bench/runner.py             [P1] runs BenchCases through LLMProvider, collects timings
+│   │   ├── doctor/server_checks.py     [P1] llama-swap reachability, models listed
+│   │   ├── doctor/residency_checks.py  [P1] ttl disabled, >1 running, GPU process while nothing running
+│   │   ├── doctor/hardware_checks.py   [P1] GPU visible, VRAM vs largest configured model
+│   │   ├── doctor/ui_checks.py         [P3] wrapper + Open WebUI reachable
+│   │   └── loop/
+│   │       ├── engine.py               [P2] LoopEngine: runs stages until StopPolicy says stop
+│   │       ├── stop_policy.py          [P2] MaxIterations, VerdictAccepted, composite
+│   │       ├── _prompting.py           [P2] renders prompt templates from config data
+│   │       └── stages/generate.py, critique.py, refine.py, verify.py   [P2]
+│   ├── infrastructure/
+│   │   ├── fakes/                      [P0+] FakeLLMProvider (scripted), FakeRuntime, FakeHardware,
+│   │   │                                     InMemoryRegistry, InMemoryRunStore
+│   │   ├── openai_compat/_wire.py      [P1] request/response mapping, SSE parsing, timings extraction
+│   │   ├── openai_compat/provider.py   [P1] OpenAICompatProvider (LLMProvider): any /v1 server
+│   │   ├── llamaswap/runtime.py        [P1] LlamaSwapRuntime (ModelRuntime): /v1/models, /running, unload
+│   │   ├── llamaswap/config_reader.py  [P1] parses llama-swap.yaml for ttl policy (doctor)
+│   │   ├── hardware/nvidia_smi.py      [P1] NvidiaSmiDetector (HardwareDetector) incl. GPU compute processes
+│   │   ├── sandbox/docker_runner.py    [P2] DockerSandbox (CodeSandbox): --network none, limits
+│   │   ├── storage/sqlite_run_store.py [P2] SqliteRunStore, stdlib sqlite3, schema versioned
+│   │   └── registry/yaml_registry.py   [P3] YamlModelRegistry
+│   ├── config/
+│   │   └── settings.py                 [P0] Pydantic Settings: YAML file + CRISOL_* env overrides
+│   └── entrypoints/
+│       ├── cli/main.py                 [P0] Typer root app; subcommands registered here
+│       ├── cli/chat.py                 [P1] `crisol chat`
+│       ├── cli/doctor.py               [P1] `crisol doctor` (non-zero exit on FAIL)
+│       ├── cli/bench.py                [P1] `crisol bench` (appends to ~/.local/share/crisol/bench.csv)
+│       ├── cli/loop.py                 [P2] `crisol loop run|eval`
+│       ├── cli/serve.py                [P3] `crisol serve` (uvicorn)
+│       ├── cli/ui.py                   [P3] `crisol ui up|down|open`
+│       └── http/app.py, openai_schemas.py  [P3] /v1/models, /v1/chat/completions (SSE)
+└── tests/
+    ├── contracts/                      one module per port, parametrized over all implementations
+    ├── unit/{domain,application,infrastructure,entrypoints}/
+    ├── integration/                    @pytest.mark.slow: real llama-swap/GPU
+    └── fixtures/                       recorded SSE streams, llama-swap /running JSON, nvidia-smi CSV
+```
+
+---
+
+## 3. Domain entities and ports
+
+Conventions: every entity is `@dataclass(frozen=True, slots=True)` and validates in `__post_init__`. Every port docstring lists **invariants** (what the contract test asserts) and **Since:** version. Breaking a port or entity = major version bump.
+
+### Entities (abridged)
+
+```python
+class Role(StrEnum): SYSTEM, USER, ASSISTANT
+
+Message(role: Role, content: str)
+GenerationOptions(temperature: float | None = None, top_p: float | None = None,
+                  max_tokens: int | None = None, seed: int | None = None,
+                  stop: tuple[str, ...] = ())
+ChatRequest(model: str,                     # concrete runtime model id; aliases resolved in application layer
+            messages: tuple[Message, ...],  # invariant: non-empty
+            options: GenerationOptions = GenerationOptions())
+            # No keep_alive: residency is runtime policy (ADR-0005), not a request field.
+Usage(prompt_tokens: int, completion_tokens: int)
+Timings(prompt_tps: float | None, gen_tps: float | None, ttft: timedelta | None)  # None when server omits
+ChatChunk(delta: str, done: bool, usage: Usage | None = None, timings: Timings | None = None)  # last chunk only
+ChatResult(message: Message, model: str, usage: Usage | None, timings: Timings | None,
+           finish_reason: str | None)
+
+ModelRole(StrEnum): CHAT, CODE, CRITIC
+ModelSpec(alias: str, runtime_id: str, roles: frozenset[ModelRole], context_length: int | None)
+RunningModel(id: str, state: str, ttl: timedelta | None)
+          # ttl None or 0 = never unloads -> doctor WARN (ADR-0005)
+
+GpuInfo(index: int, name: str, vram_total_mb: int, vram_used_mb: int, driver: str | None,
+        compute_processes: tuple[str, ...])
+HardwareProfile(gpus: tuple[GpuInfo, ...], ram_total_mb: int)  # gpus may be empty; that is not an error
+
+BenchCase(name: str, prompt: str, max_tokens: int)
+BenchResult(model: str, case: str, timings: Timings, peak_vram_mb: int | None,
+            flags_fingerprint: str, at: datetime)   # fingerprint = hash of the model's launch cmd
+
+SandboxJob(code: str, tests: str, timeout: timedelta)
+SandboxResult(passed: int, failed: int, errored: bool, output: str)  # output truncated to N KB
+
+Verdict(acceptable: bool, issues: tuple[str, ...], score: float | None)
+Iteration(index: int, stage: str, output: str, verdict: Verdict | None, duration: timedelta)
+LoopState(task: str, draft: str | None, iterations: tuple[Iteration, ...], verdict: Verdict | None)
+Run(id: str, task: str, config_snapshot: Mapping[str, object], iterations: tuple[Iteration, ...],
+    final_output: str | None, status: RunStatus, created_at: datetime)
+
+# 5b only
+ToolSpec(name: str, description: str, input_schema: Mapping[str, object], destructive: bool)
+ToolCall(tool: str, arguments: Mapping[str, object])
+ToolResult(ok: bool, content: str, error: str | None)
+AuditEvent(at: datetime, call: ToolCall, decision: Literal["allowed","denied","approved","rejected"],
+           result: ToolResult | None)
+```
+
+### Ports
+
+```python
+class LLMProvider(Protocol):
+    """Inference only. Since 0.1.
+    Invariants:
+    - chat() and the concatenated deltas of stream_chat() for the same request are the same text
+      (asserted with a deterministic fake/seed).
+    - stream_chat() yields >= 1 chunk; exactly the last chunk has done=True.
+    - Unknown model -> ModelNotFound. Unreachable server -> ProviderUnavailable. Never raw httpx errors.
+    - Engine-agnostic: speaks the OpenAI chat-completions contract only.
+    """
+    def chat(self, request: ChatRequest) -> ChatResult: ...
+    def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]: ...
+
+class ModelRuntime(Protocol):
+    """Model availability and residency on the inference engine. The only engine-specific port. Since 0.2.
+    Invariants:
+    - is_reachable() never raises.
+    - running() is a subset of available().
+    - unload(id) and unload_all() are idempotent; after unload_all(), running() == [].
+    """
+    def is_reachable(self) -> bool: ...
+    def available(self) -> list[str]: ...
+    def running(self) -> list[RunningModel]: ...
+    def unload(self, model_id: str) -> None: ...
+    def unload_all(self) -> None: ...
+    # Phase 4: download(source) -> Iterator[Progress], remove(id)
+
+class CodeSandbox(Protocol):
+    """Runs untrusted model-generated code against tests. Since 0.3.
+    Invariants: no network; timeout always enforced; test failures are results, never exceptions;
+    host filesystem is never writable by the job."""
+    def run(self, job: SandboxJob) -> SandboxResult: ...
+
+class ModelRegistry(Protocol):
+    """Project-level model metadata (aliases, roles, policy). Read-only until Phase 4. Since 0.1.
+    Invariants: aliases unique; get() of unknown alias -> ModelNotFound;
+    default_for(role) returns a spec whose roles contain role.
+    """
+    def get(self, alias: str) -> ModelSpec: ...
+    def list(self) -> list[ModelSpec]: ...
+    def default_for(self, role: ModelRole) -> ModelSpec: ...
+
+class HardwareDetector(Protocol):
+    """Since 0.2. Invariants: never raises on missing tools/drivers. It returns gpus=() instead.
+    Detection is read-only and takes under 2 s."""
+    def detect(self) -> HardwareProfile: ...
+
+class RunStore(Protocol):
+    """Persistence of loop runs. Since 0.3.
+    Invariants: save then get round-trips equal; save is upsert by id;
+    list_recent is ordered newest first and respects limit."""
+    def save(self, run: Run) -> None: ...
+    def get(self, run_id: str) -> Run | None: ...
+    def list_recent(self, limit: int = 20) -> list[Run]: ...
+
+class LoopStage(Protocol):
+    """One step of the reflection loop. Since 0.3.
+    Invariants: pure w.r.t. input state (returns a NEW LoopState, never mutates);
+    appends exactly one Iteration whose stage == self.name;
+    depends only on ports (LLMProvider, etc.), never on infrastructure."""
+    name: str
+    def execute(self, state: LoopState) -> LoopState: ...
+
+class StopPolicy(Protocol):
+    def should_stop(self, state: LoopState) -> bool: ...
+
+class MCPClient(Protocol):            # committed in 5b, not before
+    """Invariants: list_tools() is stable within a session; call_tool() never raises for
+    tool-level failures (returns ToolResult(ok=False)); transport failure -> ProviderUnavailable."""
+    def list_tools(self) -> list[ToolSpec]: ...
+    def call_tool(self, call: ToolCall) -> ToolResult: ...
+
+# 5b companions. Safety is a DECORATOR that implements MCPClient, so it is unit-testable and impossible to bypass in bootstrap:
+class ApprovalGate(Protocol):
+    def request(self, call: ToolCall, reason: str) -> bool: ...
+class AuditLog(Protocol):
+    def record(self, event: AuditEvent) -> None: ...
+# GuardedMCPClient(inner: MCPClient, allowlist, gate: ApprovalGate, audit: AuditLog) -> MCPClient
+```
+
+---
+
+## 4. Implementation order, Phases 0–3 (one commit each, conventional-commit titles)
+
+### Phase 0: Skeleton → tag `v0.1.0`
+1. `chore: init uv project, src layout, pyproject, .gitignore, LICENSE`
+2. `ci: GitHub Actions running ruff, mypy --strict, lint-imports, pytest (not slow)`
+3. `docs: ADR template + ADR-0001, 0002, 0017 (name), 0018 (development workflow)`
+4. `test(arch): import-linter contracts for layer rules` (fails if violated; see §6)
+5. `feat(domain): chat entities with validation` + unit tests
+6. `feat(domain): LLMProvider port + errors`
+7. `test(contracts): LLMProvider contract suite`
+8. `feat(infra): FakeLLMProvider (scripted responses, deterministic chunking)` passes contract
+9. `feat(domain): ModelSpec + ModelRegistry port` + contract + `InMemoryRegistry`
+10. `feat(config): Settings (YAML + env) + crisol.example.yaml`
+11. `feat: bootstrap composition root (provider=fake|openai_compat, runtime=fake|llamaswap)`
+12. `feat(cli): Typer root with 'version'`
+13. `docs: architecture.md v0, backlog.md, dod.md, salvage.md, CHANGELOG; release v0.1.0`
+
+### Phase 1: Chat + doctor + bench + background readiness → `v0.2.0`
+14. `ops: deploy/runtime compose (pinned llama-swap CUDA image) + llama-swap.yaml with one dense model`
+15. `feat(openai_compat): wire mapping (options, timings extraction)` + unit tests
+16. `feat(openai_compat): SSE parser (split events, [DONE], error payloads, final usage chunk)` + fixture tests
+17. `feat(openai_compat): OpenAICompatProvider chat/stream_chat with error translation` (respx)
+18. `test(integration): run LLMProvider contract against real llama-swap [slow]`
+19. `feat(domain,llamaswap): ModelRuntime port + LlamaSwapRuntime + FakeRuntime` + contract
+20. `feat(domain,infra): HardwareDetector + NvidiaSmiDetector (incl. compute processes) + fake` + contract
+21. `feat(app): ChatSession use case`
+22. `feat(cli): streaming 'chat' (rich), --model, --provider`
+23. `feat(app): doctor Check framework + server checks`
+24. `feat(app,llamaswap): residency checks (config ttl reader, running count, GPU process leak)`
+25. `feat(cli): 'doctor' output, exit codes, --json`
+26. `feat(app,cli): 'bench' runner + CSV output; add MoE model with --n-cpu-moe to llama-swap.yaml`
+27. `docs: runtime.md (idle policy, tuning procedure with bench), ADR-0003..0008, README quickstart; release v0.2.0`
+
+### Phase 2: Reflection loop → `v0.3.0`
+28. `feat(domain): loop entities, LoopStage + StopPolicy ports`
+29. `test(contracts): LoopStage contract`
+30. `feat(app): LoopEngine + stop policies` (tested with trivial fake stages)
+31. `feat(app): prompt templates loaded from config/prompts/*.yaml`
+32. `feat(loop): Generate + Refine stages`
+33. `feat(loop): Critique stage with JSON verdict + tolerant parsing/fallback`
+34. `feat(domain,infra): CodeSandbox port + DockerSandbox + fake` + contract (sandbox tests marked slow)
+35. `feat(loop): Verify stage (runs task tests in CodeSandbox, feeds failures to Critique)`
+36. `feat(domain,infra): RunStore + SqliteRunStore + InMemoryRunStore` + contract
+37. `feat(cli): 'loop run' showing per-iteration verdicts`
+38. `feat(evals): ~20 coding tasks with hidden tests in evals/tasks.yaml`
+39. `feat(cli): 'loop eval' single-shot vs loop pass rate; unload_all() at end`
+40. `docs: how to add a loop stage; ADR-0011, ADR-0016; demo results in README; release v0.3.0`
+
+### Phase 3: UI via integration → `v1.0.0`
+41. `feat(infra): YamlModelRegistry + config/models.yaml` (registry contract reused)
+42. `feat(http): /v1/models listing virtual 'reflect/<alias>' models`
+43. `feat(http): /v1/chat/completions non-stream + SSE stream; reflect/* runs LoopEngine`
+44. `test(http): compatibility test using the official openai client against TestClient`
+45. `feat(cli): 'serve'`
+46. `ops: systemd --user unit for serve`
+47. `ops: add Open WebUI to deploy/runtime/compose.yaml (connections: llama-swap + serve)`
+48. `feat(cli): 'ui up|down|open' wrapping compose`
+49. `feat(doctor): wrapper + Open WebUI checks`
+50. `polish: README onboarding timed run, demo GIF, architecture diagram final, CHANGELOG; release v1.0.0`
+
+**STOP AND POLISH.** Phase 3 is done only when the DoD (§8) passes and the onboarding test has been timed under 15 minutes by someone (or a fresh VM) other than your working checkout.
+
+Reflection loop in the UI: Open WebUI connects to llama-swap directly (plain chat, model switching for free, because llama-swap lists its configured models on `/v1/models`) **and** to `crisol serve` as an OpenAI connection, where `reflect/qwen3` etc. appear as selectable models. Intermediate critiques stream inside a collapsible `<details>` block in the response, so no UI code is needed.
+
+---
+
+## 5. First 10 tests
+
+| # | Test | Why first |
+|---|---|---|
+| 1 | `tests/contracts/test_llm_provider.py`: fake (unit) + llama-swap (`slow`). Stream concat equals chat; exactly one final chunk; errors translated. | Core seam; proves engines are swappable. |
+| 2 | `test_model_runtime.py` contract: fake + llama-swap (respx, plus `slow`). Reachable never raises, running ⊆ available, unload/unload_all idempotent. | Backs `doctor`, `bench`, `loop eval`. |
+| 3 | `test_model_registry.py` contract: in-memory + YAML. Unknown alias raises; role defaults. | Same suite validates P3 adapter for free. |
+| 4 | `test_hardware_detector.py` contract: fake + nvidia-smi with recorded CSV; missing binary gives `gpus=()`. | No GPU in CI. |
+| 5 | `test_run_store.py` contract: memory + SQLite (`tmp_path`). Round-trip, upsert, ordering. | Schema mistakes are expensive later. |
+| 6 | `test_loop_stage.py` contract over all stages with fake provider: no mutation, exactly one Iteration appended, correct name. | Guards the extension point you'll touch most. |
+| 7 | Architecture: `lint-imports` in CI (domain imports nothing outward or third-party; application has no infra/entrypoints; only `bootstrap` instantiates adapters). | The anti-rot guard. |
+| 8 | `test_openai_wire.py`: SSE events split across reads, `[DONE]`, error payload mid-stream, final usage/timings chunk, missing timings → `None`. | Most bug-prone code. |
+| 9 | `test_residency_checks.py`: model with ttl 0/missing → WARN, two running → WARN, GPU compute process while nothing running → WARN, server down → FAIL with fix hint. | Encodes the idle policy as executable spec. |
+| 10 | `test_loop_engine.py`: stops at max iterations; stops early when verdict acceptable; returns final draft; records all iterations. | Loop correctness without any LLM. |
+
+`CodeSandbox` contract (Phase 2) asserts no network (job tries a socket → fails), timeout enforced, failures returned not raised. MCPClient's contract test is written in 5b with the port (P4). The first Phase 3 test is the OpenAI-client compatibility test (#41).
+
+---
+
+## 6. `pyproject.toml`
+
+Lower bounds only; exact versions are pinned by `uv.lock` (committed). Check bounds against PyPI at `uv lock` time.
+
+```toml
+[project]
+name = "crisol-ai"                  # distribution name; import package and CLI stay `crisol` (ADR-0017)
+version = "0.1.0"
+description = "Local LLM platform: chat, reflection loop, OpenAI-compatible surface over llama.cpp."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "typer>=0.12",
+  "rich>=13.7",
+  "httpx>=0.27",
+  "pydantic>=2.7",
+  "pydantic-settings>=2.3",
+  "pyyaml>=6.0",
+  "psutil>=5.9",
+  "fastapi>=0.111",   # Phase 3; kept in core to avoid extras complexity
+  "uvicorn>=0.30",
+]
+
+[project.scripts]
+crisol = "crisol.entrypoints.cli.main:app"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.2",
+  "pytest-cov>=5.0",
+  "respx>=0.21",
+  "ruff>=0.5",
+  "mypy>=1.10",
+  "types-PyYAML",
+  "types-psutil",
+  "import-linter>=2.0",
+  "openai>=1.30",     # compatibility test only
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/crisol"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "N", "RUF", "PT", "C90", "ARG", "PTH", "TID"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 8          # forces small functions
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+warn_unreachable = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers -m 'not slow'"   # `pytest -m slow` overrides
+markers = [
+  "slow: requires running llama-swap/GPU or Docker sandbox",
+  "contract: port contract test",
+]
+
+[tool.coverage.run]
+source = ["crisol"]
+branch = true
+
+[tool.importlinter]
+root_package = "crisol"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Domain is pure"
+type = "forbidden"
+source_modules = ["crisol.domain"]
+forbidden_modules = ["crisol.application", "crisol.infrastructure", "crisol.entrypoints",
+                     "crisol.config", "crisol.bootstrap", "httpx", "pydantic", "fastapi", "yaml"]
+
+[[tool.importlinter.contracts]]
+name = "Application depends only on domain"
+type = "forbidden"
+source_modules = ["crisol.application"]
+forbidden_modules = ["crisol.infrastructure", "crisol.entrypoints", "crisol.bootstrap",
+                     "httpx", "fastapi"]
+
+[[tool.importlinter.contracts]]
+name = "Infrastructure does not reach up"
+type = "forbidden"
+source_modules = ["crisol.infrastructure"]
+forbidden_modules = ["crisol.application", "crisol.entrypoints", "crisol.bootstrap"]
+
+[[tool.importlinter.contracts]]
+name = "Entrypoints wire through bootstrap"
+type = "forbidden"
+source_modules = ["crisol.entrypoints"]
+forbidden_modules = ["crisol.infrastructure"]
+```
+
+---
+
+## 7. Runtime configuration (Linux, RTX 4060 8 GB)
+
+Two independent layers:
+- **Server layer:** one Compose file, `restart: unless-stopped`, Docker enabled at boot by systemd (`systemctl enable docker`). An idle llama-swap has **no `llama-server` process, so no CUDA context on the GPU**.
+- **Model layer:** per-model `ttl` in `llama-swap.yaml`. When it expires, llama-swap **terminates** the `llama-server` process. By default llama-swap runs one model and swaps on demand. Do not configure `groups` (they allow concurrent models).
+
+> Endpoint names, CLI flags and the in-image binary path differ between llama-swap releases. Pin the image tag, verify against that release's README, and keep all endpoint knowledge inside `LlamaSwapRuntime`.
+
+### `deploy/runtime/compose.yaml` (Phase 1; Open WebUI added in Phase 3)
+```yaml
+services:
+  llama-swap:
+    image: ghcr.io/mostlygeek/llama-swap:${LLAMA_SWAP_TAG}  # pinned versioned CUDA tag; never a floating tag
+    network_mode: host               # listens on 127.0.0.1 only; Open WebUI and `serve` reach it on loopback
+    restart: unless-stopped
+    volumes:
+      - ${MODELS_DIR}:/models:ro
+      - ./llama-swap.yaml:/app/config.yaml:ro
+    command: ["--config", "/app/config.yaml", "--listen", "127.0.0.1:8080"]
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+```
+Prerequisite: `nvidia-container-toolkit`. Device reservation does not create a GPU context. Only a running `llama-server` does, and `doctor` verifies that.
+
+### `deploy/runtime/llama-swap.yaml` (the hardware-tuning file)
+```yaml
+healthCheckTimeout: 300
+macros:
+  "base": >
+    /app/llama-server --host 127.0.0.1 --port ${PORT}
+    --n-gpu-layers 99 --flash-attn on
+    --cache-type-k q8_0 --cache-type-v q8_0
+    --parallel 1 --jinja
+    --threads 6
+models:
+  "chat-dense":                     # dense ~8B, fully in VRAM at Q4: fastest interactive option
+    cmd: |
+      ${base}
+      --model /models/<dense-8b>-Q4_K_M.gguf
+      --ctx-size 16384
+    ttl: 900
+  "code-moe":                       # ~30B-A3B MoE: higher quality, experts partly in system RAM
+    cmd: |
+      ${base}
+      --model /models/<moe-30b-a3b>-Q4_K_M.gguf
+      --ctx-size 32768
+      --n-cpu-moe 28
+    ttl: 900
+```
+Notes: `--threads 6` = the i7-8700's physical cores (not its 12 hyperthreads). `--n-cpu-moe 28` is only a starting point; set it from `crisol bench`. Comments must stay outside `cmd` blocks, because text inside a YAML block scalar is passed to `llama-server` verbatim.
+
+Specific models are deliberately left open. Pick two candidates per slot and let `bench` + `loop eval` decide. The MoE slot needs enough **system RAM** for the offloaded experts: 64 GB is sufficient (§10).
+
+### Tuning procedure (`docs/runtime.md`)
+1. For the MoE model, run `crisol bench --model code-moe` at several `--n-cpu-moe` values (edit, `docker compose restart`, re-run).
+2. Pick the fastest setting that leaves ~0.8–1 GB VRAM headroom at your target context. Running at the limit causes instability.
+3. Each bench row stores a fingerprint of the launch command, so results stay comparable after you change flags or hardware.
+4. After a GPU upgrade, re-run the same procedure. The likely outcome is fewer CPU-offloaded experts and a larger context. The tuning file changes, the code doesn't.
+
+### Batch and idle behavior
+- `bench` and `loop eval` call `ModelRuntime.unload_all()` when they finish, so the GPU is released immediately.
+- Known gap: Open WebUI sends background requests (title/tag generation) that reset the model's TTL and can load a model by themselves. Point its task model at `chat-dense` or disable those features. Documented in `runtime.md`.
+
+### `deploy/linux/crisol-serve.service` (Phase 3, systemd user unit)
+```ini
+[Unit]
+Description=crisol OpenAI-compatible wrapper (reflection loop)
+After=network-online.target docker.service
+
+[Service]
+ExecStart=%h/.local/bin/crisol serve --host 127.0.0.1 --port 8090
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+Install: `uv tool install .`, then `systemctl --user enable --now crisol-serve`, plus `loginctl enable-linger $USER` so it starts without a login session. It uses no GPU: it only calls llama-swap.
+
+### `doctor` checks (decision table)
+| Check | Source | Condition | Status | Fix hint |
+|---|---|---|---|---|
+| Server reachable | llama-swap health / `/v1/models` | non-2xx or timeout 2 s | FAIL | `docker compose -f deploy/runtime/compose.yaml up -d` |
+| Default model configured | `/v1/models` vs `config` | alias missing | FAIL | Add to `llama-swap.yaml` |
+| Model files present | config reader | `--model` path missing under `MODELS_DIR` | FAIL | Download the GGUF |
+| TTL policy | config reader | any model with no `ttl` or `ttl: 0` | WARN | "Model never unloads; set ttl (ADR-0005)" |
+| Multiple running | running models | count > 1 | WARN | "Remove llama-swap groups; concurrent models block GPU idle" |
+| Orphaned GPU process | nvidia-smi compute processes vs running models | GPU process exists while nothing is running | WARN | `crisol runtime unload-all` or restart the container |
+| VRAM headroom | nvidia-smi while a model runs | free < 800 MB | WARN | Raise `--n-cpu-moe` or lower `--ctx-size` |
+| GPU visible | HardwareDetector | `gpus == ()` | WARN | Driver / nvidia-container-toolkit |
+| Image pinned | compose `.env` | floating tag | WARN | Pin a versioned tag (ADR-0015) |
+| Idle state | running models + nvidia-smi | nothing running, no GPU process | PASS (info) | "GPU idle" |
+
+Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
+
+---
+
+## 8. Anti-restart artifacts
+
+### ADRs to write
+| ADR | Decision |
+|---|---|
+| 0001 Record architecture decisions | Every significant choice gets an ADR; superseded ADRs stay, marked superseded. |
+| 0002 Clean Architecture, enforced | domain/application/infrastructure/entrypoints, rules enforced by import-linter in CI. |
+| 0003 llama.cpp + llama-swap as inference runtime | Max performance on 8 GB (expert offload, KV quant); TTL process termination for true GPU idle. Ollama/router mode rejected (see top of doc). |
+| 0004 Integrate Open WebUI | No custom UI; all UX via OpenAI-compatible endpoints. |
+| 0005 Finite TTL, one resident model | Every model has `ttl` (default 900 s), no llama-swap groups; no request-level residency field in the domain. |
+| 0006 OS-native autostart | Docker (systemd-enabled) with `restart: unless-stopped` for the runtime; systemd user unit for `serve`; no custom daemon. |
+| 0007 Synchronous core | Sync everywhere; async only inside adapters that need it (MCP). |
+| 0008 Stdlib dataclasses in domain | Pydantic only at edges (config, HTTP). |
+| 0009 Protocols, no plugin framework | Add a loader only after a second real implementation of a port exists. |
+| 0010 Config and prompts as data | YAML + Pydantic Settings; no magic constants in code. |
+| 0011 Reflection loop as virtual models | Expose `reflect/<alias>` through the OpenAI-compat wrapper. |
+| 0012 One OpenAI-compatible client over httpx | Engine-agnostic inference adapter; `openai` SDK only as a dev dependency for compatibility tests. |
+| 0013 SQLite via stdlib for runs | No ORM; schema version table + forward-only migrations. |
+| 0014 uv + committed lockfile | Reproducible environments. |
+| 0015 Runtime stack in pinned Docker Compose | llama-swap (bundled llama-server) + Open WebUI with versioned image tags; neither is a Python dependency. |
+| 0016 Docker sandbox for generated code | Verifier runs model code with `--network none`, read-only root, CPU/memory/time limits. |
+| 0017 Project name: Crisol | Brand, repo, CLI and import package `crisol`; PyPI distribution `crisol-ai` because `crisol` is taken. Rejected: LoLLA, Forja, Fragua (taken), Yunque (Tencent YunqueAgent conflict), Navaja, Taller (taken/crowded on GitHub). |
+| 0018 Development workflow | Test-first per layer (§11); Claude writes tests and code, Adrian reviews tests before code; one behavior per commit; `make check` gates every commit and CI. |
+| Later | Unsloth in an isolated env (P4); screen-automation safety model (5b); DOM automation before pixels (5b). |
+
+### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)
+```markdown
+## Phase N DoD — vX.Y.Z
+- [ ] All unit + contract tests pass; `pytest -m slow` passes locally against real llama-swap
+- [ ] CI green (ruff, mypy --strict, lint-imports, tests)
+- [ ] Every new port has a contract test; every new adapter passes it
+- [ ] `doctor` covers every new component (or backlog entry explains why not)
+- [ ] Demo command exists and is in README: `crisol …`
+- [ ] ADR(s) written for each significant decision in this phase
+- [ ] docs/architecture.md updated (diagram + "how to add X" if a new extension point)
+- [ ] CHANGELOG updated; version bumped; tag pushed
+- [ ] Deferred ideas recorded in docs/backlog.md with one-line rationale
+- [ ] Onboarding path re-run from a fresh clone; time: ___ min (must be < 15)
+- [ ] No TODOs without a backlog link
+```
+
+### README outline (15-minute onboarding)
+1. **One-line description + demo GIF** (chat → reflect model in Open WebUI)
+2. **What it does / what it deliberately doesn't** (3 bullets each; links to ADR-0004/0005)
+3. **Requirements:** Linux, NVIDIA GPU + driver, Docker + nvidia-container-toolkit, uv, RAM/disk per model table
+4. **Quickstart (timed steps):**
+   1. Install Docker + nvidia-container-toolkit (if missing) — 3 min
+   2. `git clone … && uv sync` — 2 min
+   3. `cp config/crisol.example.yaml ~/.config/crisol/config.yaml` — 1 min
+   4. Download the default GGUF into `MODELS_DIR`, `docker compose -f deploy/runtime/compose.yaml up -d` — ~5 min (network-bound)
+   5. **`uv run crisol doctor`** → expected green output shown verbatim — 1 min
+   6. `uv run crisol chat` — 1 min
+   7. `uv run crisol serve` + `uv run crisol ui up` → open browser — 2 min
+5. **No GPU? Try it anyway:** `--provider fake`
+6. **Usage:** chat, loop run/eval, serve, ui
+7. **GPU idle policy:** short explanation + link to `docs/runtime.md`
+8. **Architecture:** diagram + link; **Extending:** links to each "how to add X"
+9. **Development:** `uv run pytest`, `-m slow`, CI, commit conventions
+10. **Troubleshooting:** each `doctor` FAIL/WARN → fix
+11. **Roadmap & backlog**, **Changelog**, **License**
+
+### `docs/architecture.md` "how to add a new X" sections
+New provider · new loop stage · new stop policy · new model (registry entry) · new doctor check · new CLI command · new MCP tool (5b). Each one: files to touch, contract test to pass, bootstrap line to add, DoD items.
+
+---
+
+## 9. Three over-engineering risks
+
+**1. Custom UI creep.** It starts as "Open WebUI doesn't show loop iterations nicely" and ends with a React app.
+- Mitigation: loop internals render as markdown `<details>` in the streamed response. Anything more goes to the backlog with a rationale.
+- Guard: CI fails if `*.html`, `*.js`, `*.ts(x)` or `*.css` appear under `src/`.
+- Tripwire: if you want a UI feature, first check whether Open WebUI Functions/Pipelines or a markdown rendering trick covers it. Record the answer in the backlog.
+
+**2. Custom fine-tune pipeline.** It starts as "just a small training loop" and ends with data loaders, schedulers, a hyperparameter UI, and a torch/CUDA dependency conflict that breaks your main environment.
+- Mitigation: Phase 4 owns only (a) dataset JSONL schema + validator, (b) a `finetune` command that runs a **pinned Unsloth script in its own env/container** (Unsloth/torch are never dependencies of `crisol`), and (c) registering the output (merged GGUF or LoRA GGUF → new entry in `llama-swap.yaml` (`--lora` for adapters) → registry entry).
+- Guard: `import-linter` forbids `torch`, `transformers`, `unsloth` anywhere in `crisol`.
+
+**3. Fully general screen agent.** It starts as "fill one field" and ends with a planner, vision grounding, arbitrary clicks, and a tool that can submit applications under your name with wrong data.
+- Mitigation: 5b scope is one site, one form, the `fill_field(selector, value)` tool only, via Playwright MCP (DOM/accessibility tree). **Submit is never automated** in 5b. All tools default to `destructive=True` unless allowlisted. Every call passes through `GuardedMCPClient` (allowlist → approval → audit), and `bootstrap` is the only place an `MCPClient` is built, so unguarded use can't happen by accident.
+- Guard: a contract test asserts `bootstrap` returns a `GuardedMCPClient`. The audit log is append-only JSONL.
+
+---
+
+## 10. Hardware profile (all questions resolved)
+
+| Part | Spec | Consequence |
+|---|---|---|
+| GPU | RTX 4060 8 GB (PCIe 4.0 x8 card) | Dense ~8B fully in VRAM; MoE ~30B-A3B with experts offloaded. |
+| CPU | i7-8700, 6C/12T | `--threads 6`. CPU-side expert compute is the decode bottleneck for the MoE slot. |
+| RAM | 64 GB DDR4 (platform max) | MoE slot is viable: ~18–20 GB of offloaded weights leaves ample headroom. RAM is not the constraint; RAM **bandwidth** is. |
+| Platform | 8th-gen Intel → PCIe 3.0 | The 4060 runs at PCIe 3.0 x8 (~8 GB/s). This mostly hurts **prompt processing** for offloaded MoE (weights copied to GPU for large batches). Decode is bound by RAM bandwidth. |
+
+Expectations (inference, to be confirmed by `bench`): MoE decode below the published 8 GB numbers, which mostly come from newer CPUs and faster RAM; long-prompt ingestion noticeably slower than dense models. Dense-in-VRAM stays the fastest interactive option.
+
+**Upgrade guidance:** the weak links are CPU, RAM bandwidth and PCIe 3.0, all of which only matter when weights spill out of VRAM. So the upgrade that pays off on this platform is **more VRAM** (16 GB+), which lets mid-size models run fully on the GPU, not a faster GPU with 8 GB. Decide with `bench` data: if your daily driver is the offloaded MoE and prompt ingestion is the pain point, VRAM is the fix.
+
+---
+
+## 11. Development workflow (ADR-0018)
+
+### Loop per layer
+| Layer | Loop | Why |
+|---|---|---|
+| Domain and application (entities, LoopEngine, StopPolicy, use cases) | Strict TDD: red → green → refactor | Pure Python, no I/O, millisecond tests. This is where test-driven design pressure pays off most. |
+| Ports | Contract test written first, run against the fake and every real adapter | Guarantees the fake behaves like the real thing, which is what makes GPU-free unit tests trustworthy. |
+| Adapters (llama-swap, nvidia-smi, Docker sandbox) | Spike, delete, then test-first with `respx` or recorded fixtures | You can't TDD an API you don't understand yet. Spikes live on a throwaway branch and are never merged. |
+| Real GPU and model | A few `slow` smoke tests, run by hand | Never in CI. They answer "does it work on this machine", nothing more. |
+| Model quality (prompts, loop behavior) | Eval harness (`crisol loop eval`), not unit tests | LLM output is nondeterministic. A prompt change is an improvement only if the eval pass rate goes up. Unit tests never assert on model-generated content. |
+
+### Roles
+- **Claude** writes the tests and the implementation for each commit.
+- **Adrian** reviews every change, in this order:
+  1. **Tests first.** They are the specification. Check that each test name states one behavior, that the behavior is the one you want, and that you could explain why it exists in an interview. If a test is wrong or missing, stop here; the code doesn't matter yet.
+  2. **Then the code.** Check it against the tests, the dependency rule and §9's over-engineering risks.
+- Risk of this split: you review a design you didn't drive, and review fatigue lets weak tests through. Mitigations: commits stay small (one behavior each), each PR description lists the behaviors added in plain language, and any test you can't explain is rewritten or removed before merge.
+
+### Mechanics
+1. One commit = one behavior: failing test + implementation + refactor, as a single conventional commit.
+2. `make check` = `ruff check`, `ruff format --check`, `mypy --strict`, `lint-imports`, `pytest` (not slow). Run before every commit; CI runs the same target. Pre-commit runs ruff only, to stay fast.
+3. Short-lived branches, one PR per feature slice, squash-merge with CI green. The PR history documents the process for reviewers of the portfolio.
+4. A phase ends when its DoD checklist (§8) passes, not when the code runs.
+5. Working environment: local clone opened in VS Code; Claude Code runs in the integrated terminal on the same checkout, so tests, `make check` and commits happen in one place.
+
+---
+
+## Backlog seeds (`docs/backlog.md`)
+- Windows/macOS deploy artifacts: single target machine is Linux.
+- llama-server router mode instead of llama-swap: revisit when idle processes fully release the GPU.
+- Automatic flag sweeps / auto-tune: needs `bench` data first (capability 8).
+- LocalDeploy: reference for hardware-aware recommendation UX in Phase 4.
+- AMD/Intel GPU detection: no such hardware yet.
+- Pixel-level desktop automation: DOM automation covers the job-form use case first.
+- `doctor` check that compose YAML `cmd` blocks contain no `#` (comment leak into launch args).
