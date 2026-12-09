@@ -1,0 +1,76 @@
+"""What a contract test needs to know about one ModelRegistry implementation.
+
+Each implementation describes itself with a `RegistryHarness` and is listed in
+`REGISTRY_FACTORIES` so the contract suite picks it up.
+
+The file is ordered classes, functions, then constants.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from crisol.domain.models import ModelRole, ModelSpec
+from crisol.domain.ports import ModelRegistry
+from crisol.infrastructure.fakes import InMemoryRegistry
+
+
+@dataclass(frozen=True, slots=True)
+class RegistryHarness:
+    """
+    One implementation of `ModelRegistry`, ready for the contract tests.
+
+    The registry must hold at least one spec, and at least one role must be
+    covered by no spec, so the "no default" case can be tested.
+
+    :ivar ModelRegistry registry: A registry holding the specs.
+    :ivar str unknown_alias: An alias that no spec has.
+    :ivar ModelRole uncovered_role: A role that no spec has.
+    """
+
+    registry: ModelRegistry
+    unknown_alias: str
+    uncovered_role: ModelRole
+
+
+@dataclass(frozen=True, slots=True)
+class RegistryFactory:
+    """
+    A named way to build a `RegistryHarness`.
+
+    :ivar str name: Label shown in the test ids, for example "in-memory".
+    :ivar Callable[[], RegistryHarness] build: Builds a fresh harness.
+    :ivar bool slow: True when the implementation needs real infrastructure.
+    """
+
+    name: str
+    build: Callable[[], RegistryHarness]
+    slow: bool = False
+
+
+def build_in_memory_harness() -> RegistryHarness:
+    """
+    Describe InMemoryRegistry for the contract tests.
+
+    :returns: A harness whose registry holds a chat model and a code-and-chat
+        model, leaving the critic role uncovered.
+    :rtype: RegistryHarness
+    """
+    dense = ModelSpec(
+        "chat-dense", "qwen3-8b", frozenset({ModelRole.CHAT}), 16384
+    )
+    moe = ModelSpec(
+        "code-moe",
+        "qwen3-30b",
+        frozenset({ModelRole.CODE, ModelRole.CHAT}),
+        None,
+    )
+    return RegistryHarness(
+        registry=InMemoryRegistry([dense, moe]),
+        unknown_alias="not-an-alias",
+        uncovered_role=ModelRole.CRITIC,
+    )
+
+
+REGISTRY_FACTORIES: list[RegistryFactory] = [
+    RegistryFactory(name="in-memory", build=build_in_memory_harness),
+]

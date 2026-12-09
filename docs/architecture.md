@@ -1,0 +1,82 @@
+# Architecture (v0, Phase 0)
+
+This describes what exists in v0.1.0. The target design is in `docs/plan.md`;
+the rules are ADR-0002. Parts that arrive in later phases are marked.
+
+## Layers
+
+```mermaid
+flowchart TD
+    entrypoints["entrypoints (CLI)"] --> bootstrap
+    bootstrap --> config
+    bootstrap --> infrastructure
+    bootstrap --> application
+    application --> domain
+    infrastructure --> domain
+    config --> domain
+```
+
+- `domain`: standard library only. Frozen, slotted dataclasses and `Protocol`
+  ports.
+- `application`: use cases. Depends only on `domain`. Empty until Phase 1.
+- `infrastructure`: adapters that implement ports (today only the fakes).
+- `entrypoints`: the CLI. Reaches adapters only through `bootstrap`.
+- `config`: reads the user's settings (`Settings`, `load_settings`).
+- `bootstrap.py`: the one module that instantiates adapters.
+
+`import-linter` enforces this in CI (`make check`). A forbidden import fails
+the build; it is not left to discipline.
+
+## What exists in v0.1.0
+
+| Piece | Where |
+|---|---|
+| Chat entities (`Message`, `ChatRequest`, `ChatResult`, ...) | `src/crisol/domain/chat.py` |
+| `ModelSpec`, `ModelRole` | `src/crisol/domain/models.py` |
+| Ports `LLMProvider`, `ModelRegistry` | `src/crisol/domain/ports.py` |
+| Errors | `src/crisol/domain/errors.py` |
+| `FakeLLMProvider`, `InMemoryRegistry` | `src/crisol/infrastructure/fakes/` |
+| `Settings` | `src/crisol/config/settings.py` |
+| `Container`, `build_container` | `src/crisol/bootstrap.py` |
+| CLI root and `version` | `src/crisol/entrypoints/cli/main.py` |
+
+Not built yet: real providers, `ModelRuntime`, `HardwareDetector`, the use
+cases, the reflection loop, the HTTP server. See the phases in the plan.
+
+## How to add a new X
+
+Every recipe has the same end: `make check` passes, the CHANGELOG has a line,
+and the items of `docs/dod.md` that apply are ticked.
+
+### A new LLM provider (an adapter for an existing port)
+1. Write `tests/contracts/` wiring first: add a factory for it to
+   `tests/contracts/harness.py` (`PROVIDER_FACTORIES`). The existing
+   `test_llm_provider.py` then runs on it with no new test code.
+2. Implement the adapter under `src/crisol/infrastructure/<name>/`. It may
+   import `domain` and third-party libraries, never `application`,
+   `entrypoints` or `bootstrap`.
+3. Add one branch for it in `build_container` (`src/crisol/bootstrap.py`) and
+   its name to the `provider` values in `Settings`.
+4. Tests that need a server, a GPU or Docker are marked `slow`.
+
+### A new model registry implementation
+Same as a provider, using `tests/contracts/model_registry_harness.py`
+(`REGISTRY_FACTORIES`) and `test_model_registry.py`.
+
+### A new CLI command
+1. Test it first with `typer.testing.CliRunner` in
+   `tests/unit/entrypoints/cli/`.
+2. Add a module under `src/crisol/entrypoints/cli/` and register it in
+   `main.py`.
+3. If it needs adapters, take them from the `Container` built by
+   `bootstrap`. Never import `infrastructure` from an entrypoint.
+
+### A new port
+Only in the phase that first uses it (plan rule P4). Add the `Protocol` to
+`src/crisol/domain/ports.py` with its invariants and a `Since:` version, a
+harness and contract test in `tests/contracts/`, and a fake in
+`src/crisol/infrastructure/fakes/`. Export it from `crisol.domain`.
+
+### Later phases
+A new loop stage, a new stop policy, a new doctor check and a new MCP tool get
+their recipes when their extension points exist (Phases 1, 2 and 5b).

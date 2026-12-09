@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Shell completion for the CLI (`crisol --install-completion`).
+
+## [0.1.0] - 2026-12-08
+
+The skeleton: the architecture, its guards and the first domain pieces, all
+running on fakes. Nothing talks to a model yet.
+
+### Added
+- Project skeleton: uv, `src` layout, ruff (79 columns), mypy `--strict`,
+  pytest, and a GitHub Actions workflow that runs `make check`.
+- Architecture rules as import-linter contracts, checked in CI (ADR-0002).
+- Domain entities with validation: `Message`, `ChatRequest`, `ChatResult`,
+  `ChatChunk`, `Usage`, `Timings`, `GenerationOptions`, `ModelSpec`.
+- Domain ports with contract tests: `LLMProvider` and `ModelRegistry`.
+- Fakes: `FakeLLMProvider` (scripted, deterministic streaming) and
+  `InMemoryRegistry`.
+- `Settings`: a YAML file overridden by `CRISOL_*` environment variables,
+  with `config/crisol.example.yaml`.
+- Composition root (`bootstrap.py`) that builds the fake provider and registry.
+- `crisol version` command.
+- ADRs 0001, 0002, 0017 and 0018, and the plan in `docs/plan.md`.
+- `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
+  `docs/salvage.md`.
+
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Adrian-Toledano/crisol/releases/tag/v0.1.0
