@@ -1,0 +1,315 @@
+"""Tests for Settings: YAML file plus CRISOL_* environment overrides.
+
+Precedence, highest first: environment variables, the YAML file, defaults.
+Each test runs with a clean environment and a fake home directory, so the
+developer's real configuration never leaks in.
+
+The file is ordered constants, functions, then tests.
+"""
+
+from pathlib import Path
+
+import pytest
+
+import crisol.config
+from crisol.config.settings import (
+    ConfigError,
+    Settings,
+    default_config_path,
+    load_settings,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+EXAMPLE_CONFIG = REPO_ROOT / "config" / "crisol.example.yaml"
+ENV_VARIABLES_TO_CLEAR = (
+    "CRISOL_CONFIG",
+    "CRISOL_PROVIDER",
+    "CRISOL_RUNTIME",
+    "CRISOL_BASE_URL",
+    "CRISOL_DEFAULT_MODEL",
+    "XDG_CONFIG_HOME",
+)
+
+
+@pytest.fixture(autouse=True)
+def isolated_environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Remove every variable Settings reads and point HOME at an empty folder.
+
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture used to edit the
+        environment for this test only.
+    :param Path tmp_path: Pytest fixture, a fresh empty directory used as HOME.
+    :returns: Nothing. The environment is clean when the test starts.
+    :rtype: None
+    """
+    for name in ENV_VARIABLES_TO_CLEAR:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+
+def write_config(directory: Path, text: str) -> Path:
+    """
+    Write `text` to `config.yaml` inside `directory`.
+
+    :param Path directory: An existing directory.
+    :param str text: The YAML content of the file.
+    :returns: The path of the file that was written.
+    :rtype: Path
+    """
+    path = directory / "config.yaml"
+    path.write_text(text)
+    return path
+
+
+def test_defaults_are_used_when_no_config_file_exists() -> None:
+    """
+    With no file at the default path, load_settings returns the defaults.
+
+    :returns: Nothing. Passes when the result equals `Settings()` defaults.
+    :rtype: None
+    """
+    assert load_settings() == Settings()
+
+
+def test_defaults_select_the_fake_engine() -> None:
+    """
+    Out of the box nothing needs a running server: both engines are fakes.
+
+    :returns: Nothing. Passes when provider and runtime default to "fake".
+    :rtype: None
+    """
+    settings = Settings()
+    assert settings.provider == "fake"
+    assert settings.runtime == "fake"
+
+
+def test_yaml_file_overrides_defaults(tmp_path: Path) -> None:
+    """
+    A value in the YAML file replaces the default for that field only.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the file's value is used and the other
+        fields keep their defaults.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "default_model: code-moe\n")
+    settings = load_settings(path)
+    assert settings.default_model == "code-moe"
+    assert settings.base_url == Settings().base_url
+
+
+def test_environment_overrides_the_yaml_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    An environment variable wins over the same key in the YAML file.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture for the environment.
+    :returns: Nothing. Passes when the environment value is the one used.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "default_model: from-file\n")
+    monkeypatch.setenv("CRISOL_DEFAULT_MODEL", "from-env")
+    assert load_settings(path).default_model == "from-env"
+
+
+def test_environment_alone_overrides_the_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    An environment variable works even when there is no YAML file.
+
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture for the environment.
+    :returns: Nothing. Passes when the environment value is used.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_BASE_URL", "http://example.test/v1")
+    assert load_settings().base_url == "http://example.test/v1"
+
+
+def test_empty_yaml_file_gives_the_defaults(tmp_path: Path) -> None:
+    """
+    A file with no content is valid and changes nothing.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the result equals the defaults.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "")
+    assert load_settings(path) == Settings()
+
+
+def test_explicit_path_that_does_not_exist_is_an_error(
+    tmp_path: Path,
+) -> None:
+    """
+    A path the user named must exist, unlike the optional default path.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when ConfigError names the missing file.
+    :rtype: None
+    """
+    missing = tmp_path / "nope.yaml"
+    with pytest.raises(ConfigError, match=r"nope\.yaml"):
+        load_settings(missing)
+
+
+def test_unknown_key_is_an_error_that_names_it(tmp_path: Path) -> None:
+    """
+    A misspelled key must not be silently ignored.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when ConfigError names the unknown key.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "defualt_model: x\n")
+    with pytest.raises(ConfigError, match="defualt_model"):
+        load_settings(path)
+
+
+def test_invalid_value_is_an_error_that_names_the_field(
+    tmp_path: Path,
+) -> None:
+    """
+    A value outside the allowed set is refused, naming the field.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when ConfigError names the `provider` field.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "provider: banana\n")
+    with pytest.raises(ConfigError, match="provider"):
+        load_settings(path)
+
+
+def test_invalid_environment_value_is_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The same validation applies to values that come from the environment.
+
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture for the environment.
+    :returns: Nothing. Passes when ConfigError names the `runtime` field.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_RUNTIME", "banana")
+    with pytest.raises(ConfigError, match="runtime"):
+        load_settings()
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["provider: [unclosed\n", "- just\n- a list\n", "42\n"],
+    ids=["broken-yaml", "list-at-top-level", "scalar-at-top-level"],
+)
+def test_file_that_is_not_a_yaml_mapping_is_an_error(
+    tmp_path: Path, text: str
+) -> None:
+    """
+    Broken YAML, or YAML that is not a key/value mapping, is refused.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :param str text: The file content, supplied by the parametrize table.
+    :returns: Nothing. Passes when ConfigError is raised and names the file.
+    :rtype: None
+    """
+    path = write_config(tmp_path, text)
+    with pytest.raises(ConfigError, match=r"config\.yaml"):
+        load_settings(path)
+
+
+def test_crisol_config_variable_selects_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    CRISOL_CONFIG points load_settings at a file when no path is passed.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture for the environment.
+    :returns: Nothing. Passes when the value comes from that file.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "default_model: chosen\n")
+    monkeypatch.setenv("CRISOL_CONFIG", str(path))
+    assert load_settings().default_model == "chosen"
+
+
+def test_default_path_lives_under_home_dot_config(tmp_path: Path) -> None:
+    """
+    Without XDG_CONFIG_HOME the file is ~/.config/crisol/config.yaml.
+
+    :param Path tmp_path: Pytest fixture, used as HOME by the autouse fixture.
+    :returns: Nothing. Passes when the path is the expected one.
+    :rtype: None
+    """
+    expected = tmp_path / ".config" / "crisol" / "config.yaml"
+    assert default_config_path() == expected
+
+
+def test_default_path_follows_xdg_config_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    XDG_CONFIG_HOME, when set, replaces ~/.config.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture for the environment.
+    :returns: Nothing. Passes when the path is under XDG_CONFIG_HOME.
+    :rtype: None
+    """
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    expected = tmp_path / "xdg" / "crisol" / "config.yaml"
+    assert default_config_path() == expected
+
+
+def test_default_path_file_is_read_when_it_exists(tmp_path: Path) -> None:
+    """
+    A file at the default path is used with no argument and no variable.
+
+    :param Path tmp_path: Pytest fixture, used as HOME by the autouse fixture.
+    :returns: Nothing. Passes when the file's value is used.
+    :rtype: None
+    """
+    directory = tmp_path / ".config" / "crisol"
+    directory.mkdir(parents=True)
+    write_config(directory, "default_model: from-home\n")
+    assert load_settings().default_model == "from-home"
+
+
+def test_settings_cannot_be_modified_after_creation() -> None:
+    """
+    Settings are frozen, so nothing changes configuration at runtime.
+
+    :returns: Nothing. Passes when assigning a field raises.
+    :rtype: None
+    """
+    settings = Settings()
+    with pytest.raises(ValueError, match="frozen"):
+        settings.provider = "fake"
+
+
+def test_example_config_loads_and_matches_the_defaults() -> None:
+    """
+    crisol.example.yaml is valid and shows exactly the default values.
+
+    The example is what users copy, so it must not drift from the code.
+
+    :returns: Nothing. Passes when loading the file equals the defaults.
+    :rtype: None
+    """
+    assert load_settings(EXAMPLE_CONFIG) == Settings()
+
+
+def test_config_package_exports_the_public_names() -> None:
+    """
+    The config package re-exports what other layers need.
+
+    :returns: Nothing. Passes when each name is in `__all__` and importable.
+    :rtype: None
+    """
+    for name in ("ConfigError", "Settings", "load_settings"):
+        assert name in crisol.config.__all__
+        assert hasattr(crisol.config, name)

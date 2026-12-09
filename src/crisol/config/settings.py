@@ -1,0 +1,159 @@
+"""User settings: a YAML file overridden by CRISOL_* environment variables.
+
+Precedence, highest first: environment variables, the YAML file, defaults.
+This module is the only place that reads configuration; every other layer
+receives a `Settings` object from `bootstrap`.
+
+The file is ordered constants, classes, then functions.
+"""
+
+import os
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import ValidationError
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
+
+ENV_PREFIX = "CRISOL_"
+CONFIG_PATH_VARIABLE = "CRISOL_CONFIG"
+CONFIG_DIRECTORY_NAME = "crisol"
+CONFIG_FILE_NAME = "config.yaml"
+
+
+class ConfigError(Exception):
+    """
+    The configuration could not be loaded or is invalid.
+
+    The message names the file, or the field, that is at fault.
+    """
+
+
+class Settings(BaseSettings):
+    """
+    Everything a user can configure. Frozen: it never changes at runtime.
+
+    :ivar str provider: Which `LLMProvider` bootstrap builds: "fake" or
+        "openai_compat".
+    :ivar str runtime: Which `ModelRuntime` bootstrap builds: "fake" or
+        "llamaswap".
+    :ivar str base_url: Root URL of the OpenAI-compatible server (llama-swap).
+    :ivar str default_model: Registry alias used when none is requested.
+    """
+
+    model_config = SettingsConfigDict(
+        env_prefix=ENV_PREFIX,
+        extra="forbid",
+        frozen=True,
+    )
+
+    provider: Literal["fake", "openai_compat"] = "fake"
+    runtime: Literal["fake", "llamaswap"] = "fake"
+    base_url: str = "http://127.0.0.1:8080/v1"
+    default_model: str = "chat-dense"
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """
+        Put the environment before the init values, and drop other sources.
+
+        `load_settings` passes the YAML content as init values, so listing
+        the environment first is what lets it win over the file.
+
+        :param type settings_cls: The settings class being built.
+        :param PydanticBaseSettingsSource init_settings: Values passed to the
+            constructor (the YAML content).
+        :param PydanticBaseSettingsSource env_settings: Environment variables
+            that start with `CRISOL_`.
+        :param PydanticBaseSettingsSource dotenv_settings: Unused.
+        :param PydanticBaseSettingsSource file_secret_settings: Unused.
+        :returns: The sources to read, highest priority first.
+        :rtype: tuple[PydanticBaseSettingsSource, ...]
+        """
+        return (env_settings, init_settings)
+
+
+def default_config_path() -> Path:
+    """
+    Return where the user's config file lives when no path is given.
+
+    :returns: `$XDG_CONFIG_HOME/crisol/config.yaml`, or
+        `~/.config/crisol/config.yaml` when that variable is unset or empty.
+    :rtype: Path
+    """
+    xdg_home = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(xdg_home) if xdg_home else Path.home() / ".config"
+    return base / CONFIG_DIRECTORY_NAME / CONFIG_FILE_NAME
+
+
+def read_yaml_mapping(path: Path) -> dict[str, Any]:
+    """
+    Read a YAML file that must hold a key/value mapping (or nothing).
+
+    :param Path path: An existing file.
+    :returns: The mapping in the file, or an empty dict for an empty file.
+    :rtype: dict[str, Any]
+    :raises ConfigError: If the YAML is broken or is not a mapping.
+    """
+    try:
+        content = yaml.safe_load(path.read_text())
+    except yaml.YAMLError as error:
+        raise ConfigError(f"{path}: invalid YAML: {error}") from error
+    if content is None:
+        return {}
+    if not isinstance(content, dict):
+        raise ConfigError(f"{path}: expected a mapping of settings")
+    return content
+
+
+def describe_validation_error(error: ValidationError) -> str:
+    """
+    Turn a pydantic error into one line per problem, naming each field.
+
+    :param ValidationError error: The error raised while building Settings.
+    :returns: Lines such as "provider: Input should be 'fake' or ...".
+    :rtype: str
+    """
+    lines = []
+    for problem in error.errors():
+        field = ".".join(str(part) for part in problem["loc"])
+        lines.append(f"{field}: {problem['msg']}")
+    return "\n".join(lines)
+
+
+def load_settings(path: Path | None = None) -> Settings:
+    """
+    Build Settings from the YAML file and the environment.
+
+    The file is chosen in this order: the `path` argument, the
+    `CRISOL_CONFIG` variable, then `default_config_path()`. A file the user
+    named must exist; the default file is optional.
+
+    :param Path | None path: Config file to read, or None to look it up.
+    :returns: The validated settings.
+    :rtype: Settings
+    :raises ConfigError: If a named file is missing, the YAML is broken, or a
+        key or value is invalid.
+    """
+    named = path or os.environ.get(CONFIG_PATH_VARIABLE)
+    chosen = Path(named) if named else default_config_path()
+    if named and not chosen.is_file():
+        raise ConfigError(f"{chosen}: config file not found")
+    values = read_yaml_mapping(chosen) if chosen.is_file() else {}
+    try:
+        return Settings(**values)
+    except ValidationError as error:
+        raise ConfigError(
+            f"invalid settings ({chosen}):\n{describe_validation_error(error)}"
+        ) from error

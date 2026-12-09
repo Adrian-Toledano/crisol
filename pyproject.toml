@@ -52,6 +52,10 @@ extend-select = ["E203"]
 ignore = ["N818"]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "N", "RUF", "PT", "C90", "ARG", "PTH", "TID"]
 
+[tool.ruff.lint.per-file-ignores]
+# pydantic fixes the signature of settings_customise_sources
+"src/crisol/config/settings.py" = ["ARG003"]
+
 [tool.ruff.lint.mccabe]
 max-complexity = 8
 
