@@ -40,6 +40,8 @@ and stop instead of improvising.
   function, method and test has `:param Type name: meaning`, `:returns:` plus `:rtype:`, and
   `:raises Type:` when it can raise. Omit `:param` when there are no arguments. Classes document
   fields with `:ivar Type name:`. A test returns `None`: say in `:returns:` what a pass means.
+- No E203: never put whitespace before `:`. `ruff format` writes `x[a + 1 :]`, so avoid complex
+  slice bounds: assign the bound to a variable first (`start = ...; x[start:]`). Ruff enforces E203.
 - Each port docstring lists its invariants and a `Since:` version.
 - Significant decisions get an ADR in `docs/adr/` (template: `0000-template.md`).
 - Update `CHANGELOG.md` (Keep a Changelog) for user-visible changes.

@@ -58,7 +58,8 @@ def read_linter_section_of_real_pyproject() -> str:
     :raises ValueError: If the header is not found in `pyproject.toml`.
     """
     text = (REPO_ROOT / "pyproject.toml").read_text()
-    return text[text.index(LINTER_SECTION_HEADER) :]
+    section_start = text.index(LINTER_SECTION_HEADER)
+    return text[section_start:]
 
 
 def write_project_with_one_import(

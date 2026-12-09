@@ -46,6 +46,9 @@ src = ["src", "tests"]
 extend-exclude = ["docs"]
 
 [tool.ruff.lint]
+preview = true
+explicit-preview-rules = true
+extend-select = ["E203"]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "N", "RUF", "PT", "C90", "ARG", "PTH", "TID"]
 
 [tool.ruff.lint.mccabe]
