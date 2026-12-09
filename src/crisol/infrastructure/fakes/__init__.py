@@ -1,0 +1,9 @@
+"""Fakes: working stand-ins for the real adapters.
+
+They live in `src/` and not in `tests/` so that `--provider fake` works for
+demos and onboarding without a GPU (plan section 0).
+"""
+
+from crisol.infrastructure.fakes.llm_provider import FakeLLMProvider
+
+__all__ = ["FakeLLMProvider"]

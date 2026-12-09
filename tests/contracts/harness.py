@@ -4,13 +4,14 @@ Contract tests are written once and run against every implementation. Each
 implementation describes itself with a `ProviderHarness`, and is listed in
 `PROVIDER_FACTORIES` so the contract suite picks it up.
 
-The file is ordered classes, then constants.
+The file is ordered classes, functions, then constants.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from crisol.domain.ports import LLMProvider
+from crisol.infrastructure.fakes import FakeLLMProvider
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +49,25 @@ class ProviderFactory:
     slow: bool = False
 
 
-PROVIDER_FACTORIES: list[ProviderFactory] = []
+def build_fake_harness() -> ProviderHarness:
+    """
+    Describe FakeLLMProvider for the contract tests.
+
+    :returns: A harness whose provider knows one model, and whose unreachable
+        variant raises ProviderUnavailable on every call.
+    :rtype: ProviderHarness
+    """
+    return ProviderHarness(
+        provider=FakeLLMProvider(known_models=("fake-model",)),
+        model="fake-model",
+        unknown_model="not-a-model",
+        make_unreachable=lambda: FakeLLMProvider(unavailable=True),
+    )
+
+
+PROVIDER_FACTORIES: list[ProviderFactory] = [
+    ProviderFactory(name="fake", build=build_fake_harness),
+]
 """Every implementation the contract suite runs against.
 
 Add one entry when you add an `LLMProvider` implementation.
