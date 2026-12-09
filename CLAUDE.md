@@ -52,9 +52,11 @@ Report each commit in this shape, in plain prose with clickable links:
 1. Open with: `Commit N is <hash>. To see the raw diff yourself, run git show <hash>.`
    Say whether files are new or modified.
 2. A table of files: `File | Lines | What it is` (mark generated files as such).
-3. For each file, a breakdown by section with clickable line-range links,
-   e.g. `[pyproject.toml](pyproject.toml#L1-L17)`. One line per section saying what it does.
-   For modified files, list only the changed ranges and why.
+3. Divide the description of code fragments by file: one heading per file, in the table's
+   order, with that file's own clickable line-range links, e.g.
+   `[pyproject.toml](pyproject.toml#L1-L17)`, one line per section or function saying what
+   it does. Never mix fragments of different files in one list. For modified files,
+   list only the changed ranges and why.
 4. Tests (one plain-language line per test), then implementation, then `make check` output,
    as the workflow above requires.
 5. Close with "What's different from the plan" (a short list, including anything
