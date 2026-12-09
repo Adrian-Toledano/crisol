@@ -16,7 +16,6 @@ from crisol.domain.errors import NoModelForRole
 from crisol.domain.models import ModelRole, ModelSpec
 
 CHAT_ONLY = frozenset({ModelRole.CHAT})
-MODEL_NAMES_EXPORTED_BY_DOMAIN = ("ModelRole", "ModelSpec", "NoModelForRole")
 
 
 def test_model_role_values_are_lowercase_names() -> None:
@@ -138,6 +137,7 @@ def test_model_entities_are_exported_from_the_domain_package() -> None:
     :returns: Nothing. Passes when each name is in `__all__` and importable.
     :rtype: None
     """
-    for name in MODEL_NAMES_EXPORTED_BY_DOMAIN:
+    exported_names = ("ModelRole", "ModelSpec", "NoModelForRole")
+    for name in exported_names:
         assert name in crisol.domain.__all__
         assert hasattr(crisol.domain, name)

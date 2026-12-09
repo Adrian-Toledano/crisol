@@ -35,8 +35,10 @@ and stop instead of improvising.
 ## Conventions
 - Python 3.12, uv, ruff (line length 79), mypy --strict.
 - Python files are ordered: constants, classes, functions, then tests (tests last).
-- Readability: name any literal collection used in a loop or comparison (module constant), and
-  split dense comprehensions one clause per line.
+- Readability: name any literal collection used in a loop or comparison, and split dense
+  comprehensions one clause per line. A cheap constant used in only one place is defined next
+  to that use (a local variable); module-level constants are for values shared by several
+  functions or expensive to build.
 - Docstrings: opening quotes on their own line, text on the next, wrapped to the line length.
 - Docstrings use reStructuredText field lists (PEP 287), not Google or NumPy style. Every
   function, method and test has `:param Type name: meaning`, `:returns:` plus `:rtype:`, and
