@@ -8,12 +8,14 @@ The file is ordered classes, then functions, then tests.
 """
 
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 
 import crisol.domain
 from crisol.domain.chat import ChatChunk, ChatRequest, ChatResult
-from crisol.domain.ports import LLMProvider
+from crisol.domain.models import ModelRole, ModelSpec
+from crisol.domain.ports import LLMProvider, ModelRegistry
 
 
 class CompleteProvider:
@@ -61,6 +63,71 @@ class ChatOnlyProvider:
         raise NotImplementedError
 
 
+class CompleteRegistry:
+    """
+    A class with all three ModelRegistry methods and no link to the port.
+    """
+
+    def get(self, alias: str) -> ModelSpec:
+        """
+        Not implemented, only the shape matters here.
+
+        :param str alias: Ignored.
+        :returns: Never returns.
+        :rtype: ModelSpec
+        :raises NotImplementedError: Always.
+        """
+        raise NotImplementedError
+
+    def list(self) -> tuple[ModelSpec, ...]:
+        """
+        Not implemented, only the shape matters here.
+
+        :returns: Never returns.
+        :rtype: tuple[ModelSpec, ...]
+        :raises NotImplementedError: Always.
+        """
+        raise NotImplementedError
+
+    def default_for(self, role: ModelRole) -> ModelSpec:
+        """
+        Not implemented, only the shape matters here.
+
+        :param ModelRole role: Ignored.
+        :returns: Never returns.
+        :rtype: ModelSpec
+        :raises NotImplementedError: Always.
+        """
+        raise NotImplementedError
+
+
+class PartialRegistry:
+    """
+    A class that has `get` and `list` but no `default_for`.
+    """
+
+    def get(self, alias: str) -> ModelSpec:
+        """
+        Not implemented, only the shape matters here.
+
+        :param str alias: Ignored.
+        :returns: Never returns.
+        :rtype: ModelSpec
+        :raises NotImplementedError: Always.
+        """
+        raise NotImplementedError
+
+    def list(self) -> tuple[ModelSpec, ...]:
+        """
+        Not implemented, only the shape matters here.
+
+        :returns: Never returns.
+        :rtype: tuple[ModelSpec, ...]
+        :raises NotImplementedError: Always.
+        """
+        raise NotImplementedError
+
+
 def test_class_with_chat_and_stream_chat_is_an_llm_provider() -> None:
     """
     Any class with the two methods satisfies the port, with no inheritance.
@@ -81,20 +148,43 @@ def test_class_missing_stream_chat_is_not_an_llm_provider() -> None:
     assert not isinstance(ChatOnlyProvider(), LLMProvider)
 
 
+@pytest.mark.parametrize("port", [LLMProvider, ModelRegistry])
 @pytest.mark.parametrize("required_text", ["Invariants", "Since:"])
-def test_llm_provider_documents_its_invariants_and_version(
+def test_port_documents_its_invariants_and_version(
+    port: Any,
     required_text: str,
 ) -> None:
     """
-    The port docstring lists its invariants and a Since version (CLAUDE.md).
+    Every port docstring lists its invariants and a Since version (CLAUDE.md).
 
+    :param Any port: A port class, supplied by the parametrize table.
     :param str required_text: A phrase the docstring must contain, supplied by
         the parametrize table.
     :returns: Nothing. Passes when the phrase is in the docstring.
     :rtype: None
     """
-    assert LLMProvider.__doc__ is not None
-    assert required_text in LLMProvider.__doc__
+    assert port.__doc__ is not None
+    assert required_text in port.__doc__
+
+
+def test_class_with_get_list_and_default_for_is_a_model_registry() -> None:
+    """
+    Any class with get, list and default_for satisfies the registry port.
+
+    :returns: Nothing. Passes when isinstance accepts the complete class.
+    :rtype: None
+    """
+    assert isinstance(CompleteRegistry(), ModelRegistry)
+
+
+def test_class_missing_default_for_is_not_a_model_registry() -> None:
+    """
+    A class that lacks one of the three methods does not satisfy the port.
+
+    :returns: Nothing. Passes when isinstance rejects the partial class.
+    :rtype: None
+    """
+    assert not isinstance(PartialRegistry(), ModelRegistry)
 
 
 def test_llm_provider_is_exported_from_the_domain_package() -> None:
@@ -106,3 +196,14 @@ def test_llm_provider_is_exported_from_the_domain_package() -> None:
     """
     assert "LLMProvider" in crisol.domain.__all__
     assert crisol.domain.LLMProvider is LLMProvider
+
+
+def test_model_registry_is_exported_from_the_domain_package() -> None:
+    """
+    The domain package re-exports the registry port as its public API.
+
+    :returns: Nothing. Passes when the name is in `__all__` and importable.
+    :rtype: None
+    """
+    assert "ModelRegistry" in crisol.domain.__all__
+    assert crisol.domain.ModelRegistry is ModelRegistry

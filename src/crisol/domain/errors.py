@@ -4,6 +4,8 @@ Adapters translate the failures of their own libraries into these errors, so
 the application layer never sees a raw `httpx` exception.
 """
 
+from crisol.domain.models import ModelRole
+
 
 class ProviderError(Exception):
     """
@@ -42,3 +44,22 @@ class InvalidRequest(ProviderError):
     """
     The server rejected the request as malformed or out of range.
     """
+
+
+class NoModelForRole(Exception):
+    """
+    No registered model is meant for the requested role.
+
+    :ivar ModelRole role: The role that has no model.
+    """
+
+    def __init__(self, role: ModelRole) -> None:
+        """
+        Build the error.
+
+        :param ModelRole role: The role that has no model.
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__(f"no model for role: {role.value}")
+        self.role = role

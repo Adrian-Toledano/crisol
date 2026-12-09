@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from typing import Protocol, runtime_checkable
 
 from crisol.domain.chat import ChatChunk, ChatRequest, ChatResult
+from crisol.domain.models import ModelRole, ModelSpec
 
 
 @runtime_checkable
@@ -52,5 +53,53 @@ class LLMProvider(Protocol):
         :raises ProviderUnavailable: If the server cannot be reached.
         :raises InvalidRequest: If the server rejects the request.
         :raises ProviderError: For any other provider failure.
+        """
+        ...
+
+
+@runtime_checkable
+class ModelRegistry(Protocol):
+    """
+    Project-level model metadata: aliases, roles, policy. Since: 0.1.
+
+    Read-only until Phase 4.
+
+    Invariants:
+
+    - Aliases are unique.
+    - `get()` of an unknown alias raises `ModelNotFound`.
+    - `default_for(role)` returns a listed spec whose roles contain `role`,
+      the first one in `list()` order. If no spec has the role, it raises
+      `NoModelForRole`.
+    """
+
+    def get(self, alias: str) -> ModelSpec:
+        """
+        Find a model by its alias.
+
+        :param str alias: The alias to look up.
+        :returns: The spec with that alias.
+        :rtype: ModelSpec
+        :raises ModelNotFound: If no spec has that alias.
+        """
+        ...
+
+    def list(self) -> tuple[ModelSpec, ...]:
+        """
+        List every registered model.
+
+        :returns: The specs, in registration order.
+        :rtype: tuple[ModelSpec, ...]
+        """
+        ...
+
+    def default_for(self, role: ModelRole) -> ModelSpec:
+        """
+        Find the default model for a job.
+
+        :param ModelRole role: The job.
+        :returns: The first listed spec whose roles contain `role`.
+        :rtype: ModelSpec
+        :raises NoModelForRole: If no spec has that role.
         """
         ...

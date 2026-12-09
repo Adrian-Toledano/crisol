@@ -5,5 +5,6 @@ demos and onboarding without a GPU (plan section 0).
 """
 
 from crisol.infrastructure.fakes.llm_provider import FakeLLMProvider
+from crisol.infrastructure.fakes.registry import InMemoryRegistry
 
-__all__ = ["FakeLLMProvider"]
+__all__ = ["FakeLLMProvider", "InMemoryRegistry"]
