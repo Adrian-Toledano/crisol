@@ -1,0 +1,56 @@
+"""Ports: the interfaces the domain asks the outside world to implement.
+
+A port is a `typing.Protocol`. Implementations do not inherit from it. Each
+port is added in the phase that first uses it (plan section 0, P4).
+"""
+
+from collections.abc import Iterator
+from typing import Protocol, runtime_checkable
+
+from crisol.domain.chat import ChatChunk, ChatRequest, ChatResult
+
+
+@runtime_checkable
+class LLMProvider(Protocol):
+    """
+    Inference only: send a conversation, get the next reply. Since: 0.1.
+
+    Invariants:
+
+    - `chat()` and the concatenated deltas of `stream_chat()` for the same
+      request are the same text (asserted with a deterministic fake or seed).
+    - `stream_chat()` yields at least one chunk, and exactly the last chunk
+      has `done=True`.
+    - An unknown model raises `ModelNotFound`. An unreachable server raises
+      `ProviderUnavailable`. Raw library errors never escape.
+    - Engine-agnostic: it speaks the OpenAI chat-completions contract only.
+    """
+
+    def chat(self, request: ChatRequest) -> ChatResult:
+        """
+        Generate the whole reply and return it.
+
+        :param ChatRequest request: The conversation and options.
+        :returns: The complete reply.
+        :rtype: ChatResult
+        :raises ModelNotFound: If the model is unknown to the server.
+        :raises ProviderUnavailable: If the server cannot be reached.
+        :raises InvalidRequest: If the server rejects the request.
+        :raises ProviderError: For any other provider failure.
+        """
+        ...
+
+    def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
+        """
+        Generate the reply piece by piece.
+
+        :param ChatRequest request: The conversation and options.
+        :returns: Chunks in order. The last one has `done=True` and may carry
+            usage and timings.
+        :rtype: Iterator[ChatChunk]
+        :raises ModelNotFound: If the model is unknown to the server.
+        :raises ProviderUnavailable: If the server cannot be reached.
+        :raises InvalidRequest: If the server rejects the request.
+        :raises ProviderError: For any other provider failure.
+        """
+        ...

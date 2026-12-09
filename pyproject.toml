@@ -49,6 +49,7 @@ extend-exclude = ["docs"]
 preview = true
 explicit-preview-rules = true
 extend-select = ["E203"]
+ignore = ["N818"]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "N", "RUF", "PT", "C90", "ARG", "PTH", "TID"]
 
 [tool.ruff.lint.mccabe]

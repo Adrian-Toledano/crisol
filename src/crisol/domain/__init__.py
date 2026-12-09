@@ -14,13 +14,25 @@ from crisol.domain.chat import (
     Timings,
     Usage,
 )
+from crisol.domain.errors import (
+    InvalidRequest,
+    ModelNotFound,
+    ProviderError,
+    ProviderUnavailable,
+)
+from crisol.domain.ports import LLMProvider
 
 __all__ = [
     "ChatChunk",
     "ChatRequest",
     "ChatResult",
     "GenerationOptions",
+    "InvalidRequest",
+    "LLMProvider",
     "Message",
+    "ModelNotFound",
+    "ProviderError",
+    "ProviderUnavailable",
     "Role",
     "Timings",
     "Usage",
