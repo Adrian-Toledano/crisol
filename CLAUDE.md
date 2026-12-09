@@ -51,7 +51,8 @@ Report each commit in this shape, in plain prose with clickable links:
 
 1. Open with: `Commit N is <hash>. To see the raw diff yourself, run git show <hash>.`
    Say whether files are new or modified.
-2. A table of files: `File | Lines | What it is` (mark generated files as such).
+2. A table of files: `File | Lines | What it is` (mark generated files as such). Every file name
+   in the table is a clickable link, e.g. `[pyproject.toml](pyproject.toml)`.
 3. Divide the description of code fragments by file: one heading per file, in the table's
    order, with that file's own clickable line-range links, e.g.
    `[pyproject.toml](pyproject.toml#L1-L17)`, one line per section or function saying what
