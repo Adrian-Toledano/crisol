@@ -40,6 +40,19 @@ def test_help_lists_the_version_command() -> None:
     assert "version" in result.output
 
 
+def test_help_offers_shell_completion() -> None:
+    """
+    The root command offers the options that set up shell completion.
+
+    :returns: Nothing. Passes when `--help` lists `--install-completion` and
+        `--show-completion`.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["--help"])
+    assert "--install-completion" in result.output
+    assert "--show-completion" in result.output
+
+
 def test_unknown_command_fails() -> None:
     """
     A command that does not exist is an error, not a silent success.

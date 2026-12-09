@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Shell completion for the CLI (`crisol --install-completion`).
+
 ## [0.1.0] - 2026-12-08
 
 The skeleton: the architecture, its guards and the first domain pieces, all

@@ -11,7 +11,6 @@ app = typer.Typer(
     name="crisol",
     help="Crisol: a local LLM platform over llama.cpp.",
     no_args_is_help=True,
-    add_completion=False,
 )
 
 
