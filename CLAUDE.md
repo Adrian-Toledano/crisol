@@ -36,8 +36,10 @@ and stop instead of improvising.
 - Python 3.12, uv, ruff (line length 79), mypy --strict.
 - Python files are ordered: constants, classes, functions, then tests (tests last).
 - Docstrings: opening quotes on their own line, text on the next, wrapped to the line length.
-- Every function, method and test docstring has `Args:` (name, type, meaning), `Returns:`
-  (type and what it holds) and `Raises:` when it can raise. Use `None.` when there are no arguments.
+- Docstrings use reStructuredText field lists (PEP 287), not Google or NumPy style. Every
+  function, method and test has `:param Type name: meaning`, `:returns:` plus `:rtype:`, and
+  `:raises Type:` when it can raise. Omit `:param` when there are no arguments. Classes document
+  fields with `:ivar Type name:`. A test returns `None`: say in `:returns:` what a pass means.
 - Each port docstring lists its invariants and a `Since:` version.
 - Significant decisions get an ADR in `docs/adr/` (template: `0000-template.md`).
 - Update `CHANGELOG.md` (Keep a Changelog) for user-visible changes.
