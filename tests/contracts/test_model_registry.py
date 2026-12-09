@@ -82,10 +82,11 @@ def test_default_for_returns_a_spec_that_has_the_role(
     :rtype: None
     """
     registry = registry_harness.registry
-    covered_roles = {role for spec in registry.list() for role in spec.roles}
+    specs = registry.list()
+    covered_roles = {role for spec in specs for role in spec.roles}
     for role in covered_roles:
         default = registry.default_for(role)
-        assert default in registry.list()
+        assert default in specs
         assert role in default.roles
 
 
