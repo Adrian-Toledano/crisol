@@ -33,7 +33,9 @@ and stop instead of improvising.
 - Stop after each commit and wait for the user's review before starting the next.
 
 ## Conventions
-- Python 3.12, uv, ruff (line length 100), mypy --strict.
+- Python 3.12, uv, ruff (line length 79), mypy --strict.
+- Python files are ordered: constants, classes, functions, then tests (tests last).
+- Docstrings: opening quotes on their own line, text on the next, wrapped to the line length.
 - Each port docstring lists its invariants and a `Since:` version.
 - Significant decisions get an ADR in `docs/adr/` (template: `0000-template.md`).
 - Update `CHANGELOG.md` (Keep a Changelog) for user-visible changes.
