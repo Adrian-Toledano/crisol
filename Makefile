@@ -1,8 +1,7 @@
-.PHONY: check lint format typecheck test
+.PHONY: check lint format typecheck imports test
 
 # Single quality gate shared by local runs and CI (plan §11).
-# lint-imports joins this target in the commit that adds the import-linter contracts.
-check: lint typecheck test
+check: lint typecheck imports test
 
 lint:
 	uv run ruff check
@@ -11,6 +10,9 @@ lint:
 format:
 	uv run ruff format
 	uv run ruff check --fix
+
+imports:
+	uv run lint-imports
 
 typecheck:
 	uv run mypy

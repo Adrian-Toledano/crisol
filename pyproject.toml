@@ -71,3 +71,43 @@ markers = [
 [tool.coverage.run]
 source = ["crisol"]
 branch = true
+
+[tool.importlinter]
+root_package = "crisol"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Domain is pure"
+type = "forbidden"
+source_modules = ["crisol.domain"]
+forbidden_modules = [
+  "crisol.application", "crisol.infrastructure", "crisol.entrypoints",
+  "crisol.config", "crisol.bootstrap", "httpx", "pydantic", "fastapi", "yaml",
+]
+
+[[tool.importlinter.contracts]]
+name = "Application depends only on domain"
+type = "forbidden"
+source_modules = ["crisol.application"]
+forbidden_modules = [
+  "crisol.infrastructure", "crisol.entrypoints", "crisol.bootstrap", "httpx", "fastapi",
+]
+
+[[tool.importlinter.contracts]]
+name = "Infrastructure does not reach up"
+type = "forbidden"
+source_modules = ["crisol.infrastructure"]
+forbidden_modules = ["crisol.application", "crisol.entrypoints", "crisol.bootstrap"]
+
+[[tool.importlinter.contracts]]
+name = "Entrypoints wire through bootstrap"
+type = "forbidden"
+source_modules = ["crisol.entrypoints"]
+forbidden_modules = ["crisol.infrastructure"]
+
+[[tool.importlinter.contracts]]
+name = "No ML training stacks in crisol"
+type = "forbidden"
+source_modules = ["crisol"]
+forbidden_modules = ["torch", "transformers", "unsloth"]
+allow_indirect_imports = true
