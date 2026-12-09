@@ -21,12 +21,16 @@ and stop instead of improvising.
 - Ports get a contract test (`tests/contracts/`) parametrized over every implementation.
 - Never assert on model-generated content in unit tests. Model quality is measured by the eval harness.
 - Tests that need a GPU, llama-swap or Docker are marked `@pytest.mark.slow`.
-- Run `make check` before proposing a commit. Do not commit if it fails.
-- Do not commit or push until the user has reviewed. Present changes in this order:
+- Work on the `dev` branch. Never commit to `main` directly.
+- Run `make check` before every commit. Do not commit if it fails.
+- Once the code works and `make check` passes, commit it on `dev`, then tell the user so they can review.
+  Present, in this order:
   1. the tests, with one plain-language line per test stating the behavior it specifies;
   2. the implementation;
   3. the `make check` output.
-- Stop after each commit and wait for approval before starting the next.
+- The user reviews and may ask for changes; apply them as further commits on `dev`.
+- Merge `dev` into `main` only when the user says the work is done.
+- Stop after each commit and wait for the user's review before starting the next.
 
 ## Conventions
 - Python 3.12, uv, ruff (line length 100), mypy --strict.
