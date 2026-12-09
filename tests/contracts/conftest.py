@@ -1,0 +1,38 @@
+"""Fixtures that run each contract test once per implementation."""
+
+import pytest
+
+from tests.contracts.harness import (
+    PROVIDER_FACTORIES,
+    ProviderFactory,
+    ProviderHarness,
+)
+
+
+def parametrize_factory(factory: ProviderFactory) -> pytest.ParameterSet:
+    """
+    Turn a factory into a pytest parameter with a readable id and marks.
+
+    :param ProviderFactory factory: The implementation to run against.
+    :returns: A parameter whose id is the factory name, marked `slow` when the
+        factory needs real infrastructure.
+    :rtype: pytest.ParameterSet
+    """
+    marks = [pytest.mark.slow] if factory.slow else []
+    return pytest.param(factory, id=factory.name, marks=marks)
+
+
+@pytest.fixture(
+    params=[parametrize_factory(factory) for factory in PROVIDER_FACTORIES]
+)
+def harness(request: pytest.FixtureRequest) -> ProviderHarness:
+    """
+    A fresh harness for each implementation listed in PROVIDER_FACTORIES.
+
+    :param pytest.FixtureRequest request: Pytest's request object, holding the
+        current factory in `request.param`.
+    :returns: The harness built by that factory.
+    :rtype: ProviderHarness
+    """
+    factory: ProviderFactory = request.param
+    return factory.build()

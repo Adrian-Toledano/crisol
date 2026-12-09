@@ -1,0 +1,169 @@
+"""Contract tests for the LLMProvider port (plan section 3, Since 0.1).
+
+Each test states one invariant from the port docstring and runs against every
+implementation in `PROVIDER_FACTORIES`. An implementation that passes can be
+swapped for any other without the application layer noticing.
+
+The file is ordered constants, functions, then tests.
+"""
+
+import pytest
+
+from crisol.domain.chat import (
+    ChatRequest,
+    GenerationOptions,
+    Message,
+    Role,
+)
+from crisol.domain.errors import ModelNotFound, ProviderUnavailable
+from tests.contracts.harness import ProviderHarness
+
+pytestmark = pytest.mark.contract
+
+DETERMINISTIC_OPTIONS = GenerationOptions(
+    temperature=0.0, seed=7, max_tokens=32
+)
+
+
+def build_request(model: str) -> ChatRequest:
+    """
+    Build a one-question request with deterministic sampling options.
+
+    :param str model: The model id to ask.
+    :returns: A request with a single user message.
+    :rtype: ChatRequest
+    """
+    return ChatRequest(
+        model=model,
+        messages=(Message(Role.USER, "Say hello."),),
+        options=DETERMINISTIC_OPTIONS,
+    )
+
+
+def test_chat_returns_a_reply_from_the_assistant(
+    harness: ProviderHarness,
+) -> None:
+    """
+    chat() answers a known model with a non-empty assistant message.
+
+    :param ProviderHarness harness: The implementation under test.
+    :returns: Nothing. Passes when the reply has the assistant role and text.
+    :rtype: None
+    """
+    result = harness.provider.chat(build_request(harness.model))
+    assert result.message.role is Role.ASSISTANT
+    assert result.message.content != ""
+
+
+def test_streamed_text_equals_the_chat_text(
+    harness: ProviderHarness,
+) -> None:
+    """
+    The concatenated deltas of stream_chat() equal the text of chat().
+
+    :param ProviderHarness harness: The implementation under test.
+    :returns: Nothing. Passes when both calls produce the same text for the
+        same deterministic request.
+    :rtype: None
+    """
+    request = build_request(harness.model)
+    chat_text = harness.provider.chat(request).message.content
+    chunks = list(harness.provider.stream_chat(request))
+    assert "".join(chunk.delta for chunk in chunks) == chat_text
+
+
+def test_stream_chat_yields_at_least_one_chunk(
+    harness: ProviderHarness,
+) -> None:
+    """
+    A stream is never empty.
+
+    :param ProviderHarness harness: The implementation under test.
+    :returns: Nothing. Passes when the stream has one or more chunks.
+    :rtype: None
+    """
+    chunks = list(harness.provider.stream_chat(build_request(harness.model)))
+    assert len(chunks) >= 1
+
+
+def test_only_the_last_chunk_is_marked_done(
+    harness: ProviderHarness,
+) -> None:
+    """
+    Exactly the last chunk has done=True.
+
+    :param ProviderHarness harness: The implementation under test.
+    :returns: Nothing. Passes when every chunk but the last has done=False and
+        the last has done=True.
+    :rtype: None
+    """
+    chunks = list(harness.provider.stream_chat(build_request(harness.model)))
+    assert [chunk.done for chunk in chunks[:-1]] == [False] * (len(chunks) - 1)
+    assert chunks[-1].done is True
+
+
+def test_chat_raises_model_not_found_for_an_unknown_model(
+    harness: ProviderHarness,
+) -> None:
+    """
+    chat() reports an unknown model as ModelNotFound and names the model.
+
+    :param ProviderHarness harness: The implementation under test.
+    :returns: Nothing. Passes when ModelNotFound is raised for the model.
+    :rtype: None
+    """
+    with pytest.raises(ModelNotFound) as raised:
+        harness.provider.chat(build_request(harness.unknown_model))
+    assert raised.value.model == harness.unknown_model
+
+
+def test_stream_chat_raises_model_not_found_for_an_unknown_model(
+    harness: ProviderHarness,
+) -> None:
+    """
+    stream_chat() reports an unknown model as ModelNotFound.
+
+    The error may be raised when the stream is created or when it is first
+    read, so the test consumes the stream.
+
+    :param ProviderHarness harness: The implementation under test.
+    :returns: Nothing. Passes when ModelNotFound is raised for the model.
+    :rtype: None
+    """
+    request = build_request(harness.unknown_model)
+    with pytest.raises(ModelNotFound) as raised:
+        list(harness.provider.stream_chat(request))
+    assert raised.value.model == harness.unknown_model
+
+
+def test_chat_raises_provider_unavailable_when_unreachable(
+    harness: ProviderHarness,
+) -> None:
+    """
+    chat() reports an unreachable server as ProviderUnavailable.
+
+    :param ProviderHarness harness: The implementation under test.
+    :returns: Nothing. Passes when ProviderUnavailable is raised.
+    :rtype: None
+    """
+    unreachable = harness.make_unreachable()
+    with pytest.raises(ProviderUnavailable):
+        unreachable.chat(build_request(harness.model))
+
+
+def test_stream_chat_raises_provider_unavailable_when_unreachable(
+    harness: ProviderHarness,
+) -> None:
+    """
+    stream_chat() reports an unreachable server as ProviderUnavailable.
+
+    The error may be raised when the stream is created or when it is first
+    read, so the test consumes the stream.
+
+    :param ProviderHarness harness: The implementation under test.
+    :returns: Nothing. Passes when ProviderUnavailable is raised.
+    :rtype: None
+    """
+    unreachable = harness.make_unreachable()
+    with pytest.raises(ProviderUnavailable):
+        list(unreachable.stream_chat(build_request(harness.model)))
