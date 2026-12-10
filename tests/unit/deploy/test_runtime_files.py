@@ -22,19 +22,6 @@ PINNED_TAG = re.compile(r"v\d+-cuda-b\d+")
 MODEL_FILE = re.compile(r"--model /models/\S+\.gguf")
 
 
-def read_yaml(name: str) -> dict[str, Any]:
-    """
-    Read a YAML file from `deploy/runtime/`.
-
-    :param str name: The file name, for example "compose.yaml".
-    :returns: The parsed top-level mapping.
-    :rtype: dict[str, Any]
-    """
-    content = yaml.safe_load((RUNTIME_DIR / name).read_text())
-    assert isinstance(content, dict)
-    return content
-
-
 def read_env_example() -> dict[str, str]:
     """
     Read `.env.example` as a name-to-value mapping.
@@ -61,6 +48,19 @@ def llama_swap_service() -> dict[str, Any]:
     service = read_yaml("compose.yaml")["services"]["llama-swap"]
     assert isinstance(service, dict)
     return service
+
+
+def read_yaml(name: str) -> dict[str, Any]:
+    """
+    Read a YAML file from `deploy/runtime/`.
+
+    :param str name: The file name, for example "compose.yaml".
+    :returns: The parsed top-level mapping.
+    :rtype: dict[str, Any]
+    """
+    content = yaml.safe_load((RUNTIME_DIR / name).read_text())
+    assert isinstance(content, dict)
+    return content
 
 
 def model_commands() -> dict[str, str]:

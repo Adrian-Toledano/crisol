@@ -29,6 +29,24 @@ class Container:
     registry: ModelRegistry
 
 
+def build_container(settings: Settings) -> Container:
+    """
+    Create the adapters the settings ask for and wire them together.
+
+    :param Settings settings: The validated user settings.
+    :returns: The container with the provider and the registry.
+    :rtype: Container
+    :raises ConfigError: If `provider` or `runtime` names an engine whose
+        adapter does not exist yet.
+    """
+    if settings.provider != "fake":
+        raise refuse_engine_not_built_yet("provider", settings.provider)
+    if settings.runtime != "fake":
+        raise refuse_engine_not_built_yet("runtime", settings.runtime)
+    provider = FakeLLMProvider(known_models=[FAKE_RUNTIME_MODEL_ID])
+    return Container(provider=provider, registry=build_fake_registry(settings))
+
+
 def refuse_engine_not_built_yet(setting: str, value: str) -> ConfigError:
     """
     Make the error for a setting whose adapter does not exist yet.
@@ -60,21 +78,3 @@ def build_fake_registry(settings: Settings) -> ModelRegistry:
         context_length=None,
     )
     return InMemoryRegistry([spec])
-
-
-def build_container(settings: Settings) -> Container:
-    """
-    Create the adapters the settings ask for and wire them together.
-
-    :param Settings settings: The validated user settings.
-    :returns: The container with the provider and the registry.
-    :rtype: Container
-    :raises ConfigError: If `provider` or `runtime` names an engine whose
-        adapter does not exist yet.
-    """
-    if settings.provider != "fake":
-        raise refuse_engine_not_built_yet("provider", settings.provider)
-    if settings.runtime != "fake":
-        raise refuse_engine_not_built_yet("runtime", settings.runtime)
-    provider = FakeLLMProvider(known_models=[FAKE_RUNTIME_MODEL_ID])
-    return Container(provider=provider, registry=build_fake_registry(settings))

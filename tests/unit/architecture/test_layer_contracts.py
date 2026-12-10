@@ -45,23 +45,6 @@ class LinterOutcome:
     report: str
 
 
-def read_linter_section_of_real_pyproject() -> str:
-    """
-    Return the text of `pyproject.toml` from `[tool.importlinter]` to the end.
-
-    The section must stay last in the file, so everything after the header
-    belongs to it.
-
-    :returns: The text of the repository's `pyproject.toml`, starting at the
-        `[tool.importlinter]` header and running to the end of the file.
-    :rtype: str
-    :raises ValueError: If the header is not found in `pyproject.toml`.
-    """
-    text = (REPO_ROOT / "pyproject.toml").read_text()
-    section_start = text.index(LINTER_SECTION_HEADER)
-    return text[section_start:]
-
-
 def write_project_with_one_import(
     project_dir: Path, layer: str, import_statement: str
 ) -> None:
@@ -94,6 +77,23 @@ def write_project_with_one_import(
 
     offender = package_dir / layer / "offender.py"
     offender.write_text(import_statement + "\n")
+
+
+def read_linter_section_of_real_pyproject() -> str:
+    """
+    Return the text of `pyproject.toml` from `[tool.importlinter]` to the end.
+
+    The section must stay last in the file, so everything after the header
+    belongs to it.
+
+    :returns: The text of the repository's `pyproject.toml`, starting at the
+        `[tool.importlinter]` header and running to the end of the file.
+    :rtype: str
+    :raises ValueError: If the header is not found in `pyproject.toml`.
+    """
+    text = (REPO_ROOT / "pyproject.toml").read_text()
+    section_start = text.index(LINTER_SECTION_HEADER)
+    return text[section_start:]
 
 
 def run_linter_in(project_dir: Path) -> LinterOutcome:

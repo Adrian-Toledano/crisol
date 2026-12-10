@@ -84,6 +84,33 @@ class Settings(BaseSettings):
         return (env_settings, init_settings)
 
 
+def load_settings(path: Path | None = None) -> Settings:
+    """
+    Build Settings from the YAML file and the environment.
+
+    The file is chosen in this order: the `path` argument, the
+    `CRISOL_CONFIG` variable, then `default_config_path()`. A file the user
+    named must exist; the default file is optional.
+
+    :param Path | None path: Config file to read, or None to look it up.
+    :returns: The validated settings.
+    :rtype: Settings
+    :raises ConfigError: If a named file is missing, the YAML is broken, or a
+        key or value is invalid.
+    """
+    named = path or os.environ.get(CONFIG_PATH_VARIABLE)
+    chosen = Path(named) if named else default_config_path()
+    if named and not chosen.is_file():
+        raise ConfigError(f"{chosen}: config file not found")
+    values = read_yaml_mapping(chosen) if chosen.is_file() else {}
+    try:
+        return Settings(**values)
+    except ValidationError as error:
+        raise ConfigError(
+            f"invalid settings ({chosen}):\n{describe_validation_error(error)}"
+        ) from error
+
+
 def default_config_path() -> Path:
     """
     Return where the user's config file lives when no path is given.
@@ -130,30 +157,3 @@ def describe_validation_error(error: ValidationError) -> str:
         field = ".".join(str(part) for part in problem["loc"])
         lines.append(f"{field}: {problem['msg']}")
     return "\n".join(lines)
-
-
-def load_settings(path: Path | None = None) -> Settings:
-    """
-    Build Settings from the YAML file and the environment.
-
-    The file is chosen in this order: the `path` argument, the
-    `CRISOL_CONFIG` variable, then `default_config_path()`. A file the user
-    named must exist; the default file is optional.
-
-    :param Path | None path: Config file to read, or None to look it up.
-    :returns: The validated settings.
-    :rtype: Settings
-    :raises ConfigError: If a named file is missing, the YAML is broken, or a
-        key or value is invalid.
-    """
-    named = path or os.environ.get(CONFIG_PATH_VARIABLE)
-    chosen = Path(named) if named else default_config_path()
-    if named and not chosen.is_file():
-        raise ConfigError(f"{chosen}: config file not found")
-    values = read_yaml_mapping(chosen) if chosen.is_file() else {}
-    try:
-        return Settings(**values)
-    except ValidationError as error:
-        raise ConfigError(
-            f"invalid settings ({chosen}):\n{describe_validation_error(error)}"
-        ) from error
