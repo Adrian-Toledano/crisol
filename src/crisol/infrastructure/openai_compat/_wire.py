@@ -4,7 +4,8 @@ These functions are pure: dictionaries in, dictionaries or domain objects
 out, no network. llama-server (behind llama-swap) adds a non-standard
 `timings` object to its replies; it is read here and nowhere else.
 
-The file is ordered constants, then functions.
+The file is ordered constants, then functions. Functions follow the stepdown
+rule: each public function comes first, followed by the helpers it calls.
 """
 
 from collections.abc import Mapping
@@ -23,43 +24,25 @@ from crisol.domain.chat import (
 from crisol.domain.errors import ProviderError
 
 
-def is_number(value: object) -> bool:
+def build_request_body(request: ChatRequest, stream: bool) -> dict[str, Any]:
     """
-    Tell whether a JSON value is a number (a bool is not one).
+    Build the JSON body of a chat completion request.
 
-    :param object value: Any value decoded from JSON.
-    :returns: True for an int or float that is not a bool.
-    :rtype: bool
+    :param ChatRequest request: The conversation, model and options.
+    :param bool stream: True to ask for a streamed reply. Streamed requests
+        also ask the server to report token usage in the last event.
+    :returns: A dictionary that holds only JSON types.
+    :rtype: dict[str, Any]
     """
-    return isinstance(value, int | float) and not isinstance(value, bool)
-
-
-def is_count(value: object) -> TypeGuard[int]:
-    """
-    Tell whether a JSON value is a whole number (a bool is not one).
-
-    :param object value: Any value decoded from JSON.
-    :returns: True for an int that is not a bool; type checkers then see
-        an `int`.
-    :rtype: TypeGuard[int]
-    """
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def require_mapping(payload: object, what: str) -> Mapping[str, Any]:
-    """
-    Check that a JSON value is an object.
-
-    :param object payload: Any value decoded from JSON.
-    :param str what: Name of the value, used in the error message, for
-        example "usage".
-    :returns: The same value, typed as a mapping.
-    :rtype: Mapping[str, Any]
-    :raises ProviderError: If the value is not an object.
-    """
-    if not isinstance(payload, Mapping):
-        raise ProviderError(f"malformed {what}: expected an object")
-    return payload
+    body: dict[str, Any] = {
+        "model": request.model,
+        "messages": [message_to_json(m) for m in request.messages],
+        "stream": stream,
+    }
+    body.update(options_to_json(request.options))
+    if stream:
+        body["stream_options"] = {"include_usage": True}
+    return body
 
 
 def message_to_json(message: Message) -> dict[str, str]:
@@ -99,143 +82,30 @@ def options_to_json(options: GenerationOptions) -> dict[str, Any]:
     return written
 
 
-def build_request_body(request: ChatRequest, stream: bool) -> dict[str, Any]:
+def parse_chat_response(
+    payload: Mapping[str, Any], fallback_model: str
+) -> ChatResult:
     """
-    Build the JSON body of a chat completion request.
+    Turn a non-streaming reply into a `ChatResult`.
 
-    :param ChatRequest request: The conversation, model and options.
-    :param bool stream: True to ask for a streamed reply. Streamed requests
-        also ask the server to report token usage in the last event.
-    :returns: A dictionary that holds only JSON types.
-    :rtype: dict[str, Any]
+    The role is always the assistant, whatever the reply says.
+
+    :param Mapping[str, Any] payload: The decoded JSON reply.
+    :param str fallback_model: The model that was requested, used when the
+        reply does not name one.
+    :returns: The reply as a domain object.
+    :rtype: ChatResult
+    :raises ProviderError: If the reply has no readable assistant message, or
+        its usage or timings are malformed.
     """
-    body: dict[str, Any] = {
-        "model": request.model,
-        "messages": [message_to_json(m) for m in request.messages],
-        "stream": stream,
-    }
-    body.update(options_to_json(request.options))
-    if stream:
-        body["stream_options"] = {"include_usage": True}
-    return body
-
-
-def build_usage(prompt_tokens: object, completion_tokens: object) -> Usage:
-    """
-    Make a `Usage` from two counts read from JSON.
-
-    :param object prompt_tokens: The prompt count; must be a whole number.
-    :param object completion_tokens: The generated count; must be a whole
-        number.
-    :returns: The validated counts.
-    :rtype: Usage
-    :raises ProviderError: If a count is not a whole number or is negative.
-    """
-    if not (is_count(prompt_tokens) and is_count(completion_tokens)):
-        raise ProviderError("malformed usage: counts must be integers")
-    try:
-        return Usage(prompt_tokens, completion_tokens)
-    except ValueError as error:
-        raise ProviderError(f"malformed usage: {error}") from error
-
-
-def parse_usage(payload: object) -> Usage | None:
-    """
-    Read token counts from a reply's `usage` object.
-
-    :param object payload: The `usage` value of a reply, or None.
-    :returns: The counts, or None when the object is absent or lacks either
-        count.
-    :rtype: Usage | None
-    :raises ProviderError: If the object is present but malformed: not a
-        mapping, counts that are not whole numbers, or negative counts.
-    """
-    if payload is None:
-        return None
-    usage = require_mapping(payload, "usage")
-    prompt = usage.get("prompt_tokens")
-    completion = usage.get("completion_tokens")
-    if prompt is None or completion is None:
-        return None
-    return build_usage(prompt, completion)
-
-
-def read_optional_number(payload: Mapping[str, Any], key: str) -> float | None:
-    """
-    Read a number from a mapping, where a missing key means "unknown".
-
-    :param Mapping[str, Any] payload: The `timings` object.
-    :param str key: The key to read.
-    :returns: The number, or None when the key is missing or null.
-    :rtype: float | None
-    :raises ProviderError: If the value is present but not a number.
-    """
-    value = payload.get(key)
-    if value is None:
-        return None
-    if not is_number(value):
-        raise ProviderError(f"malformed timings: {key} must be a number")
-    return float(value)
-
-
-def read_time_to_first_token(payload: Mapping[str, Any]) -> timedelta | None:
-    """
-    Read the time to first token from llama-server's `prompt_ms`.
-
-    :param Mapping[str, Any] payload: The `timings` object.
-    :returns: The prompt processing time, or None when it is not reported.
-    :rtype: timedelta | None
-    :raises ProviderError: If `prompt_ms` is present but not a number.
-    """
-    prompt_ms = read_optional_number(payload, "prompt_ms")
-    if prompt_ms is None:
-        return None
-    return timedelta(milliseconds=prompt_ms)
-
-
-def build_timings(
-    prompt_tps: float | None,
-    gen_tps: float | None,
-    ttft: timedelta | None,
-) -> Timings:
-    """
-    Make a `Timings`, reporting bad values as a provider error.
-
-    :param float | None prompt_tps: Prompt speed in tokens per second.
-    :param float | None gen_tps: Generation speed in tokens per second.
-    :param timedelta | None ttft: Time to first token.
-    :returns: The validated timings.
-    :rtype: Timings
-    :raises ProviderError: If a value is negative.
-    """
-    try:
-        return Timings(prompt_tps=prompt_tps, gen_tps=gen_tps, ttft=ttft)
-    except ValueError as error:
-        raise ProviderError(f"malformed timings: {error}") from error
-
-
-def parse_timings(payload: object) -> Timings | None:
-    """
-    Read speeds from llama-server's `timings` object.
-
-    Mapping: `prompt_per_second` is `prompt_tps`, `predicted_per_second` is
-    `gen_tps`, and `prompt_ms` (the time spent on the prompt) is `ttft`.
-
-    :param object payload: The `timings` value of a reply, or None.
-    :returns: The speeds, with None for each one the server left out, or
-        None when it reported none of them.
-    :rtype: Timings | None
-    :raises ProviderError: If the object is present but malformed.
-    """
-    if payload is None:
-        return None
-    timings = require_mapping(payload, "timings")
-    prompt_tps = read_optional_number(timings, "prompt_per_second")
-    gen_tps = read_optional_number(timings, "predicted_per_second")
-    ttft = read_time_to_first_token(timings)
-    if prompt_tps is None and gen_tps is None and ttft is None:
-        return None
-    return build_timings(prompt_tps, gen_tps, ttft)
+    choice = read_first_choice(payload)
+    return ChatResult(
+        message=Message(Role.ASSISTANT, read_message_text(choice)),
+        model=read_model_name(payload, fallback_model),
+        usage=parse_usage(payload.get("usage")),
+        timings=parse_timings(payload.get("timings")),
+        finish_reason=read_finish_reason(choice),
+    )
 
 
 def read_first_choice(payload: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -294,6 +164,163 @@ def read_model_name(payload: Mapping[str, Any], fallback_model: str) -> str:
     return fallback_model
 
 
+def parse_usage(payload: object) -> Usage | None:
+    """
+    Read token counts from a reply's `usage` object.
+
+    :param object payload: The `usage` value of a reply, or None.
+    :returns: The counts, or None when the object is absent or lacks either
+        count.
+    :rtype: Usage | None
+    :raises ProviderError: If the object is present but malformed: not a
+        mapping, counts that are not whole numbers, or negative counts.
+    """
+    if payload is None:
+        return None
+    usage = require_mapping(payload, "usage")
+    prompt = usage.get("prompt_tokens")
+    completion = usage.get("completion_tokens")
+    if prompt is None or completion is None:
+        return None
+    return build_usage(prompt, completion)
+
+
+def require_mapping(payload: object, what: str) -> Mapping[str, Any]:
+    """
+    Check that a JSON value is an object.
+
+    :param object payload: Any value decoded from JSON.
+    :param str what: Name of the value, used in the error message, for
+        example "usage".
+    :returns: The same value, typed as a mapping.
+    :rtype: Mapping[str, Any]
+    :raises ProviderError: If the value is not an object.
+    """
+    if not isinstance(payload, Mapping):
+        raise ProviderError(f"malformed {what}: expected an object")
+    return payload
+
+
+def build_usage(prompt_tokens: object, completion_tokens: object) -> Usage:
+    """
+    Make a `Usage` from two counts read from JSON.
+
+    :param object prompt_tokens: The prompt count; must be a whole number.
+    :param object completion_tokens: The generated count; must be a whole
+        number.
+    :returns: The validated counts.
+    :rtype: Usage
+    :raises ProviderError: If a count is not a whole number or is negative.
+    """
+    if not (is_count(prompt_tokens) and is_count(completion_tokens)):
+        raise ProviderError("malformed usage: counts must be integers")
+    try:
+        return Usage(prompt_tokens, completion_tokens)
+    except ValueError as error:
+        raise ProviderError(f"malformed usage: {error}") from error
+
+
+def is_count(value: object) -> TypeGuard[int]:
+    """
+    Tell whether a JSON value is a whole number (a bool is not one).
+
+    :param object value: Any value decoded from JSON.
+    :returns: True for an int that is not a bool; type checkers then see
+        an `int`.
+    :rtype: TypeGuard[int]
+    """
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def parse_timings(payload: object) -> Timings | None:
+    """
+    Read speeds from llama-server's `timings` object.
+
+    Mapping: `prompt_per_second` is `prompt_tps`, `predicted_per_second` is
+    `gen_tps`, and `prompt_ms` (the time spent on the prompt) is `ttft`.
+
+    :param object payload: The `timings` value of a reply, or None.
+    :returns: The speeds, with None for each one the server left out, or
+        None when it reported none of them.
+    :rtype: Timings | None
+    :raises ProviderError: If the object is present but malformed.
+    """
+    if payload is None:
+        return None
+    timings = require_mapping(payload, "timings")
+    prompt_tps = read_optional_number(timings, "prompt_per_second")
+    gen_tps = read_optional_number(timings, "predicted_per_second")
+    ttft = read_time_to_first_token(timings)
+    if prompt_tps is None and gen_tps is None and ttft is None:
+        return None
+    return build_timings(prompt_tps, gen_tps, ttft)
+
+
+def read_optional_number(payload: Mapping[str, Any], key: str) -> float | None:
+    """
+    Read a number from a mapping, where a missing key means "unknown".
+
+    :param Mapping[str, Any] payload: The `timings` object.
+    :param str key: The key to read.
+    :returns: The number, or None when the key is missing or null.
+    :rtype: float | None
+    :raises ProviderError: If the value is present but not a number.
+    """
+    value = payload.get(key)
+    if value is None:
+        return None
+    if not is_number(value):
+        raise ProviderError(f"malformed timings: {key} must be a number")
+    return float(value)
+
+
+def is_number(value: object) -> bool:
+    """
+    Tell whether a JSON value is a number (a bool is not one).
+
+    :param object value: Any value decoded from JSON.
+    :returns: True for an int or float that is not a bool.
+    :rtype: bool
+    """
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def read_time_to_first_token(payload: Mapping[str, Any]) -> timedelta | None:
+    """
+    Read the time to first token from llama-server's `prompt_ms`.
+
+    :param Mapping[str, Any] payload: The `timings` object.
+    :returns: The prompt processing time, or None when it is not reported.
+    :rtype: timedelta | None
+    :raises ProviderError: If `prompt_ms` is present but not a number.
+    """
+    prompt_ms = read_optional_number(payload, "prompt_ms")
+    if prompt_ms is None:
+        return None
+    return timedelta(milliseconds=prompt_ms)
+
+
+def build_timings(
+    prompt_tps: float | None,
+    gen_tps: float | None,
+    ttft: timedelta | None,
+) -> Timings:
+    """
+    Make a `Timings`, reporting bad values as a provider error.
+
+    :param float | None prompt_tps: Prompt speed in tokens per second.
+    :param float | None gen_tps: Generation speed in tokens per second.
+    :param timedelta | None ttft: Time to first token.
+    :returns: The validated timings.
+    :rtype: Timings
+    :raises ProviderError: If a value is negative.
+    """
+    try:
+        return Timings(prompt_tps=prompt_tps, gen_tps=gen_tps, ttft=ttft)
+    except ValueError as error:
+        raise ProviderError(f"malformed timings: {error}") from error
+
+
 def read_finish_reason(choice: Mapping[str, Any]) -> str | None:
     """
     Read why generation ended.
@@ -304,29 +331,3 @@ def read_finish_reason(choice: Mapping[str, Any]) -> str | None:
     """
     reason = choice.get("finish_reason")
     return reason if isinstance(reason, str) else None
-
-
-def parse_chat_response(
-    payload: Mapping[str, Any], fallback_model: str
-) -> ChatResult:
-    """
-    Turn a non-streaming reply into a `ChatResult`.
-
-    The role is always the assistant, whatever the reply says.
-
-    :param Mapping[str, Any] payload: The decoded JSON reply.
-    :param str fallback_model: The model that was requested, used when the
-        reply does not name one.
-    :returns: The reply as a domain object.
-    :rtype: ChatResult
-    :raises ProviderError: If the reply has no readable assistant message, or
-        its usage or timings are malformed.
-    """
-    choice = read_first_choice(payload)
-    return ChatResult(
-        message=Message(Role.ASSISTANT, read_message_text(choice)),
-        model=read_model_name(payload, fallback_model),
-        usage=parse_usage(payload.get("usage")),
-        timings=parse_timings(payload.get("timings")),
-        finish_reason=read_finish_reason(choice),
-    )
