@@ -238,6 +238,8 @@ def parse_timings(payload: object) -> Timings | None:
 
     Mapping: `prompt_per_second` is `prompt_tps`, `predicted_per_second` is
     `gen_tps`, and `prompt_ms` (the time spent on the prompt) is `ttft`.
+    The three values are kept in one tuple, in the order `build_timings`
+    takes them.
 
     :param object payload: The `timings` value of a reply, or None.
     :returns: The speeds, with None for each one the server left out, or
@@ -248,12 +250,14 @@ def parse_timings(payload: object) -> Timings | None:
     if payload is None:
         return None
     timings = require_mapping(payload, "timings")
-    prompt_tps = read_optional_number(timings, "prompt_per_second")
-    gen_tps = read_optional_number(timings, "predicted_per_second")
-    ttft = read_time_to_first_token(timings)
-    if prompt_tps is None and gen_tps is None and ttft is None:
+    fields = (
+        read_optional_number(timings, "prompt_per_second"),
+        read_optional_number(timings, "predicted_per_second"),
+        read_time_to_first_token(timings),
+    )
+    if all(field is None for field in fields):
         return None
-    return build_timings(prompt_tps, gen_tps, ttft)
+    return build_timings(*fields)
 
 
 def read_optional_number(payload: Mapping[str, Any], key: str) -> float | None:
