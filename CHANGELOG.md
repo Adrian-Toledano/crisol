@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- OpenAI-compatible provider (`provider: openai_compat`): chat and streaming over
+  HTTP, with errors translated to domain errors. Works with llama-swap.
 - Shell completion for the CLI (`crisol --install-completion`).
 
 ## [0.1.0] - 2026-12-08

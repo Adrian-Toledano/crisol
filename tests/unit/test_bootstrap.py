@@ -15,6 +15,7 @@ from crisol.config.settings import ConfigError, Settings
 from crisol.domain.chat import ChatRequest, ChatResult, Message, Role
 from crisol.domain.models import ModelRole
 from crisol.domain.ports import LLMProvider, ModelRegistry
+from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 
 
 def build_default_container() -> Container:
@@ -82,15 +83,36 @@ def test_provider_answers_for_the_registry_default_model() -> None:
     assert isinstance(container.provider.chat(request), ChatResult)
 
 
-def test_real_provider_is_refused_until_it_exists() -> None:
+def test_openai_compat_setting_builds_the_http_provider() -> None:
     """
-    `openai_compat` is a valid setting, but its adapter arrives in Phase 1.
+    `provider: openai_compat` wires the provider that talks HTTP.
 
-    :returns: Nothing. Passes when ConfigError names the unavailable value.
+    Building it opens no connection, so no server is needed.
+
+    :returns: Nothing. Passes when the container holds an
+        `OpenAICompatProvider`.
     :rtype: None
     """
-    with pytest.raises(ConfigError, match="openai_compat"):
-        build_container(Settings(provider="openai_compat"))
+    container = build_container(Settings(provider="openai_compat"))
+    assert isinstance(container.provider, OpenAICompatProvider)
+
+
+def test_real_server_registry_uses_the_alias_as_the_server_model_name() -> (
+    None
+):
+    """
+    llama-swap names its models by the same string as their alias.
+
+    With a real server the registry must not hand out the fake model id,
+    which the server does not know.
+
+    :returns: Nothing. Passes when the default model's runtime id equals the
+        configured alias.
+    :rtype: None
+    """
+    settings = Settings(provider="openai_compat", default_model="my-alias")
+    spec = build_container(settings).registry.get("my-alias")
+    assert spec.runtime_id == "my-alias"
 
 
 def test_real_runtime_is_refused_until_it_exists() -> None:
