@@ -48,7 +48,8 @@ class OpenAICompatProvider:
             builds one with a short connect timeout and a long read timeout.
             Tests pass a client with a mock transport.
         :param float read_timeout_seconds: Seconds to wait for the server
-            between reads, used only when `client` is None.
+            between reads, used only when `client` is None. The default client
+            ignores proxy environment variables, because the server is local.
         :returns: Nothing.
         :rtype: None
         """
@@ -56,7 +57,8 @@ class OpenAICompatProvider:
         self._client = client or httpx.Client(
             timeout=httpx.Timeout(
                 read_timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS
-            )
+            ),
+            trust_env=False,
         )
 
     def chat(self, request: ChatRequest) -> ChatResult:
@@ -126,10 +128,14 @@ def read_sse_payloads(response: httpx.Response) -> Iterator[str]:
     :param httpx.Response response: An open streamed reply.
     :returns: The `data` of each event, as it completes.
     :rtype: Iterator[str]
+    :raises ProviderError: If the bytes are not valid UTF-8.
     """
     parser = SseParser()
-    for raw in response.iter_bytes():
-        yield from parser.feed(raw)
+    try:
+        for raw in response.iter_bytes():
+            yield from parser.feed(raw)
+    except UnicodeDecodeError as error:
+        raise ProviderError("stream is not valid UTF-8") from error
 
 
 def decode_json(response: httpx.Response) -> dict[str, object]:

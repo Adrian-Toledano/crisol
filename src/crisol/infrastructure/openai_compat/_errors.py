@@ -8,6 +8,7 @@ The file is ordered constants, then functions (callers before helpers).
 """
 
 import json
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -20,15 +21,6 @@ from crisol.domain.errors import (
     ProviderUnavailable,
 )
 
-MODEL_NOT_FOUND_CODE = "model_not_found"
-MODEL_MISSING_PHRASES = (
-    "not found",
-    "does not exist",
-    "could not find",
-    "unknown",
-    "no such",
-)
-UNAVAILABLE_STATUSES = (502, 503, 504)
 MAX_MESSAGE_LENGTH = 200
 
 
@@ -53,7 +45,7 @@ def error_from_response(response: httpx.Response, model: str) -> ProviderError:
             f"404 from the server: {message}. Check base_url (it usually "
             "ends with /v1)."
         )
-    if status in UNAVAILABLE_STATUSES:
+    if status in (502, 503, 504):
         return ProviderUnavailable(f"server unavailable ({status}): {message}")
     if 400 <= status < 500:
         return InvalidRequest(f"request refused ({status}): {message}")
@@ -114,14 +106,26 @@ def says_model_is_unknown(code: str | None, message: str) -> bool:
     """
     Tell whether an error reply means "that model does not exist".
 
+    Matches the code `model_not_found`, or a message that says the model
+    itself is missing, such as "The model `x` does not exist" (OpenAI) or
+    "could not find real modelID for x" (llama-swap). A message that merely
+    mentions a model, such as "unknown parameter for model x", does not
+    match.
+
     :param str | None code: The error code, if the server sent one.
     :param str message: The error message.
-    :returns: True for the code `model_not_found`, or a message that
-        mentions "model" together with a phrase such as "not found".
+    :returns: True when the server says the model is unknown.
     :rtype: bool
     """
-    if code == MODEL_NOT_FOUND_CODE:
+    if code == "model_not_found":
         return True
-    lowered = message.lower()
-    mentions_model = "model" in lowered
-    return mentions_model and any(p in lowered for p in MODEL_MISSING_PHRASES)
+    named_model_missing = (
+        r"model\s+[`'\"]?[\w./:-]+[`'\"]?\s+(is\s+)?"
+        r"(not found|does not exist)"
+    )
+    unnamed_model_missing = r"model\s+(is\s+)?not found"
+    llama_swap_wording = r"could not find real modelid"
+    pattern = "|".join(
+        (named_model_missing, unnamed_model_missing, llama_swap_wording)
+    )
+    return re.search(pattern, message.lower()) is not None

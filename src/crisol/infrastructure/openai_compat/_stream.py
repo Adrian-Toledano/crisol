@@ -21,8 +21,6 @@ from crisol.infrastructure.openai_compat._wire import (
     require_mapping,
 )
 
-DONE_MARKER = "[DONE]"
-
 
 @dataclass(frozen=True, slots=True)
 class StreamEvent:
@@ -82,7 +80,8 @@ def parse_stream_event(payload: str) -> StreamEvent:
     :raises ProviderError: If the payload is not JSON, not an object, holds
         a server error, or has malformed choices, usage or timings.
     """
-    if payload.strip() == DONE_MARKER:
+    done_marker = "[DONE]"
+    if payload.strip() == done_marker:
         return StreamEvent(delta="", usage=None, timings=None, is_done=True)
     event = load_event_object(payload)
     raise_if_server_error(event)

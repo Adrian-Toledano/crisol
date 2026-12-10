@@ -259,6 +259,30 @@ def test_unknown_model_replies_become_model_not_found(
     assert raised.value.model == "m"
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Unknown parameter 'top_k' for model qwen",
+        "unknown field in request; model must be a string",
+        "model qwen: max_tokens not found in allowed range",
+    ],
+    ids=["unknown-parameter", "unknown-field", "other-not-found"],
+)
+def test_other_errors_that_mention_the_model_are_not_model_not_found(
+    message: str,
+) -> None:
+    """
+    Only a missing model gives `ModelNotFound`, not any message naming one.
+
+    :param str message: The server's message, from the parametrize table.
+    :returns: Nothing. Passes when the error is `InvalidRequest`.
+    :rtype: None
+    """
+    response = httpx.Response(400, json={"error": {"message": message}})
+    with pytest.raises(InvalidRequest):
+        reply_with(response).chat(REQUEST)
+
+
 def test_404_that_is_not_about_a_model_points_at_the_url() -> None:
     """
     A bare 404 usually means a wrong `base_url`, not a missing model.
@@ -482,6 +506,34 @@ def test_an_error_event_in_the_stream_is_a_provider_error() -> None:
     assert next(chunks).delta == "hel"
     with pytest.raises(ProviderError, match="out of memory"):
         next(chunks)
+
+
+def test_invalid_utf8_in_a_stream_is_a_provider_error() -> None:
+    """
+    Garbled bytes from the server do not escape as a `UnicodeDecodeError`.
+
+    :returns: Nothing. Passes when ProviderError is raised.
+    :rtype: None
+    """
+    stream = PiecewiseStream([b"data: \xff\xfe\n\n"])
+    provider = reply_with(httpx.Response(200, stream=stream))
+    with pytest.raises(ProviderError, match="UTF-8"):
+        list(provider.stream_chat(REQUEST))
+
+
+def test_default_client_ignores_proxy_environment_variables() -> None:
+    """
+    A proxy set in the shell must not capture requests to a local server.
+
+    :returns: Nothing. Passes when the default client does not trust the
+        environment.
+    :rtype: None
+    """
+    provider = OpenAICompatProvider(BASE_URL)
+    try:
+        assert provider._client.trust_env is False
+    finally:
+        provider.close()
 
 
 def test_close_releases_the_http_client() -> None:
