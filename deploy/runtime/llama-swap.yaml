@@ -1,0 +1,27 @@
+# Per-model launch flags and idle timeout. This is the hardware-tuning file
+# for an RTX 4060 8 GB and an i7-8700.
+#
+# Rules:
+# - Never put a comment inside a `cmd` block or a macro: text in a YAML block
+#   scalar is passed to llama-server verbatim.
+# - Do not add `groups`: they let models run side by side on the GPU.
+# - Replace <dense-8b> with the file name of the GGUF you downloaded into
+#   MODELS_DIR.
+# - `--threads 6` is the number of physical cores, not hyperthreads.
+healthCheckTimeout: 300
+macros:
+  "base": >
+    /app/llama-server --host 127.0.0.1 --port ${PORT}
+    --n-gpu-layers 99 --flash-attn on
+    --cache-type-k q8_0 --cache-type-v q8_0
+    --parallel 1 --jinja
+    --threads 6
+models:
+  # Dense ~8B, fully in VRAM at Q4: the fastest interactive option.
+  # ttl is seconds idle before llama-swap stops the process and frees VRAM.
+  "chat-dense":
+    cmd: |
+      ${base}
+      --model /models/<dense-8b>-Q4_K_M.gguf
+      --ctx-size 16384
+    ttl: 900
