@@ -7,11 +7,20 @@ implementation describes itself with a `ProviderHarness`, and is listed in
 The file is ordered classes, functions, then constants.
 """
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
+
+import httpx
 
 from crisol.domain.ports import LLMProvider
 from crisol.infrastructure.fakes import FakeLLMProvider
+from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
+
+STUB_BASE_URL = "http://stub.test/v1"
+STUB_MODEL = "stub-model"
+STUB_PIECES = ("Hello ", "from the ", "stub server.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,8 +74,75 @@ def build_fake_harness() -> ProviderHarness:
     )
 
 
+def stub_server(request: httpx.Request) -> httpx.Response:
+    """
+    Play a tiny OpenAI-style server: one known model, plain and streamed.
+
+    :param httpx.Request request: A chat-completions request.
+    :returns: The reply a real server would send: JSON, or an event stream
+        when the request sets `stream`, or a 404 for an unknown model.
+    :rtype: httpx.Response
+    """
+    body = json.loads(request.content)
+    if body["model"] != STUB_MODEL:
+        error = {"message": "model does not exist", "code": "model_not_found"}
+        return httpx.Response(404, json={"error": error})
+    if not body["stream"]:
+        message = {"role": "assistant", "content": "".join(STUB_PIECES)}
+        choice = {"message": message, "finish_reason": "stop"}
+        return httpx.Response(
+            200, json={"model": STUB_MODEL, "choices": [choice]}
+        )
+    events: list[dict[str, Any]] = [
+        {"choices": [{"delta": {"content": p}}]} for p in STUB_PIECES
+    ]
+    events.append({"choices": [{"delta": {}, "finish_reason": "stop"}]})
+    text = "".join(f"data: {json.dumps(e)}\n\n" for e in events)
+    return httpx.Response(200, text=text + "data: [DONE]\n\n")
+
+
+def refuse_connection(_request: httpx.Request) -> httpx.Response:
+    """
+    Play a server that nobody is listening on.
+
+    :param httpx.Request _request: Any request; it is ignored.
+    :returns: Nothing; it always raises.
+    :rtype: httpx.Response
+    :raises httpx.ConnectError: Always.
+    """
+    raise httpx.ConnectError("connection refused")
+
+
+def build_openai_compat_harness() -> ProviderHarness:
+    """
+    Describe OpenAICompatProvider, talking to a stub server, for the tests.
+
+    No network is used: the HTTP client's transport is the stub above.
+
+    :returns: A harness whose provider knows `STUB_MODEL`, and whose
+        unreachable variant gets "connection refused" on every call.
+    :rtype: ProviderHarness
+    """
+
+    def build(
+        handler: Callable[[httpx.Request], httpx.Response],
+    ) -> LLMProvider:
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        return OpenAICompatProvider(STUB_BASE_URL, client=client)
+
+    return ProviderHarness(
+        provider=build(stub_server),
+        model=STUB_MODEL,
+        unknown_model="not-a-model",
+        make_unreachable=lambda: build(refuse_connection),
+    )
+
+
 PROVIDER_FACTORIES: list[ProviderFactory] = [
     ProviderFactory(name="fake", build=build_fake_harness),
+    ProviderFactory(
+        name="openai-compat-stub", build=build_openai_compat_harness
+    ),
 ]
 """Every implementation the contract suite runs against.
 
