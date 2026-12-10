@@ -1,0 +1,40 @@
+"""Hardware entities: what the machine offers to run models."""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class GpuInfo:
+    """
+    One GPU and what it is doing now.
+
+    :ivar int index: The GPU index, unique in a profile.
+    :ivar str name: The marketing name.
+    :ivar int vram_total_mb: Total VRAM in MiB.
+    :ivar int vram_used_mb: VRAM in use in MiB, at most the total.
+    :ivar str | None driver: The driver version, or None when unknown.
+    :ivar tuple[str, ...] compute_processes: The processes holding a compute
+        context on this GPU, each as `"<pid>:<process name>"`. Empty when
+        the GPU is idle.
+    """
+
+    index: int
+    name: str
+    vram_total_mb: int
+    vram_used_mb: int
+    driver: str | None
+    compute_processes: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class HardwareProfile:
+    """
+    The hardware found on this machine.
+
+    :ivar tuple[GpuInfo, ...] gpus: The GPUs. May be empty, which is not an
+        error: it means none was found or the tools are missing.
+    :ivar int ram_total_mb: Total system RAM in MiB.
+    """
+
+    gpus: tuple[GpuInfo, ...]
+    ram_total_mb: int

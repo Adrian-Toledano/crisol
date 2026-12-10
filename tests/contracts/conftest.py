@@ -2,6 +2,11 @@
 
 import pytest
 
+from tests.contracts.hardware_harness import (
+    HARDWARE_FACTORIES,
+    HardwareFactory,
+    HardwareHarness,
+)
 from tests.contracts.harness import (
     PROVIDER_FACTORIES,
     ProviderFactory,
@@ -15,13 +20,13 @@ from tests.contracts.model_registry_harness import (
 
 
 def parametrize_factory(
-    factory: ProviderFactory | RegistryFactory,
+    factory: ProviderFactory | RegistryFactory | HardwareFactory,
 ) -> pytest.ParameterSet:
     """
     Turn a factory into a pytest parameter with a readable id and marks.
 
-    :param ProviderFactory | RegistryFactory factory: The implementation to
-        run against.
+    :param ProviderFactory | RegistryFactory | HardwareFactory factory: The
+        implementation to run against.
     :returns: A parameter whose id is the factory name, marked `slow` when the
         factory needs real infrastructure.
     :rtype: pytest.ParameterSet
@@ -59,4 +64,20 @@ def registry_harness(request: pytest.FixtureRequest) -> RegistryHarness:
     :rtype: RegistryHarness
     """
     factory: RegistryFactory = request.param
+    return factory.build()
+
+
+@pytest.fixture(
+    params=[parametrize_factory(factory) for factory in HARDWARE_FACTORIES]
+)
+def hardware_harness(request: pytest.FixtureRequest) -> HardwareHarness:
+    """
+    A fresh harness for each implementation listed in HARDWARE_FACTORIES.
+
+    :param pytest.FixtureRequest request: Pytest's request object, holding the
+        current factory in `request.param`.
+    :returns: The harness built by that factory.
+    :rtype: HardwareHarness
+    """
+    factory: HardwareFactory = request.param
     return factory.build()

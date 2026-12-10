@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - OpenAI-compatible provider (`provider: openai_compat`): chat and streaming over
   HTTP, with errors translated to domain errors. Works with llama-swap.
+- Hardware detection: `NvidiaSmiDetector` reads GPUs, VRAM, driver and GPU
+  compute processes from `nvidia-smi`, and RAM from psutil. No GPU gives an
+  empty list, not an error.
 - Shell completion for the CLI (`crisol --install-completion`).
 
 ## [0.1.0] - 2026-12-08

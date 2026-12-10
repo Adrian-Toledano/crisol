@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from typing import Protocol, runtime_checkable
 
 from crisol.domain.chat import ChatChunk, ChatRequest, ChatResult
+from crisol.domain.hardware import HardwareProfile
 from crisol.domain.models import ModelRole, ModelSpec
 
 
@@ -101,5 +102,28 @@ class ModelRegistry(Protocol):
         :returns: The first listed spec whose roles contain `role`.
         :rtype: ModelSpec
         :raises NoModelForRole: If no spec has that role.
+        """
+        ...
+
+
+@runtime_checkable
+class HardwareDetector(Protocol):
+    """
+    Read what GPUs and RAM the machine has. Since: 0.2.
+
+    Invariants:
+
+    - It never raises because a tool or driver is missing or fails: it
+      returns `gpus=()` instead.
+    - Detection is read-only and takes under 2 seconds.
+    - GPU indexes are unique and `0 <= vram_used_mb <= vram_total_mb`.
+    """
+
+    def detect(self) -> HardwareProfile:
+        """
+        Inspect the machine.
+
+        :returns: The GPUs found (possibly none) and the total RAM.
+        :rtype: HardwareProfile
         """
         ...
