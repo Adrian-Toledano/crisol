@@ -21,15 +21,20 @@ and stop instead of improvising.
 - Ports get a contract test (`tests/contracts/`) parametrized over every implementation.
 - Never assert on model-generated content in unit tests. Model quality is measured by the eval harness.
 - Tests that need a GPU, llama-swap or Docker are marked `@pytest.mark.slow`.
-- Work on the `dev` branch. Never commit to `main` directly.
+- Never work on `main` directly, not even for docs or hotfixes. For every piece of work:
+  1. update `main` and create a branch from it (`phase-N`, `hotfix/<topic>`, `docs/<topic>`);
+  2. commit all the changes on that branch;
+  3. open a draft pull request into `main` from the first commit and keep its summary current;
+  4. merge the PR (merge commit) only when the user says the work is done and CI is green.
+  Create tags only on `main`, after the merge, and only when the user asks.
 - Run `make check` before every commit. Do not commit if it fails.
-- Once the code works and `make check` passes, commit it on `dev`, then tell the user so they can review.
+- Once the code works and `make check` passes, commit it on the work branch, then tell the user so they can review.
   Present, in this order:
   1. the tests, with one plain-language line per test stating the behavior it specifies;
   2. the implementation;
   3. the `make check` output.
-- The user reviews and may ask for changes; apply them as further commits on `dev`.
-- Merge `dev` into `main` only when the user says the work is done.
+- The user reviews and may ask for changes; apply them as further commits on the same branch.
+- Check that CI is green on GitHub, not just `make check` locally, before saying work is ready or merging.
 - Stop after each commit and wait for the user's review before starting the next.
 
 ## Conventions
