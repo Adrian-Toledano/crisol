@@ -76,6 +76,9 @@ Keep it short; the PR diff has the detail. In plain prose with clickable links:
    `N. <hash> <title>`; say how to see a diff: `git show <hash>`.
 2. For each commit, a table `File | Lines | What it is`. Every file name is a clickable link and
    `Lines` gives `+N/-M` (a new file is `+N`).
+   Under the table, for every file in table order, list the modified line ranges as clickable
+   links (`[file.py](src/file.py#L10-L25)`) and say in one line what was done in each fragment
+   (for a modified file only the changed ranges; for a new file its main blocks).
 3. The tests as one plain-language line per test (grouped by commit).
 4. `make check` output summary and whether CI is green on GitHub; whether deliberate bugs were
    caught by the tests (mutation check).
