@@ -10,6 +10,12 @@ provider: fake
 # Which engine manages model loading: "fake" or "llamaswap".
 runtime: fake
 
+# Which hardware detector `doctor` uses: "fake" (sees no GPU) or "nvidia-smi".
+hardware: fake
+
+# The llama-swap config file that `doctor` reads for the ttl policy.
+llama_swap_config: deploy/runtime/llama-swap.yaml
+
 # Root URL of the OpenAI-compatible server.
 base_url: http://127.0.0.1:8080/v1
 

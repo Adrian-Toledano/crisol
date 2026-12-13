@@ -22,11 +22,17 @@ from crisol.domain.chat import (
     Timings,
     Usage,
 )
+from crisol.domain.hardware import HardwareProfile
 from crisol.domain.models import ModelRole, ModelSpec
 from crisol.entrypoints.cli import chat as chat_module
 from crisol.entrypoints.cli.chat import format_footer
 from crisol.entrypoints.cli.main import app
-from crisol.infrastructure.fakes import FakeRuntime, InMemoryRegistry
+from crisol.infrastructure.fakes import (
+    FakeHardware,
+    FakeModelConfigSource,
+    FakeRuntime,
+    InMemoryRegistry,
+)
 
 RUNNER = CliRunner()
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
@@ -106,6 +112,8 @@ def install_provider(
             provider=provider,  # type: ignore[arg-type]
             registry=registry,
             runtime=FakeRuntime(available=[]),
+            hardware=FakeHardware(HardwareProfile((), 0)),
+            model_config=FakeModelConfigSource(),
         )
 
     monkeypatch.setattr(chat_module, "build_container", build)

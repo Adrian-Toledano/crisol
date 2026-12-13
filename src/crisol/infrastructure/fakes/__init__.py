@@ -6,12 +6,14 @@ demos and onboarding without a GPU (plan section 0).
 
 from crisol.infrastructure.fakes.hardware import FakeHardware
 from crisol.infrastructure.fakes.llm_provider import FakeLLMProvider
+from crisol.infrastructure.fakes.model_config import FakeModelConfigSource
 from crisol.infrastructure.fakes.registry import InMemoryRegistry
 from crisol.infrastructure.fakes.runtime import FakeRuntime
 
 __all__ = [
     "FakeHardware",
     "FakeLLMProvider",
+    "FakeModelConfigSource",
     "FakeRuntime",
     "InMemoryRegistry",
 ]

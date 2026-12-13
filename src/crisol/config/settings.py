@@ -41,6 +41,11 @@ class Settings(BaseSettings):
         "openai_compat".
     :ivar str runtime: Which `ModelRuntime` bootstrap builds: "fake" or
         "llamaswap".
+    :ivar str hardware: Which `HardwareDetector` bootstrap builds: "fake"
+        (sees no GPU) or "nvidia-smi".
+    :ivar Path llama_swap_config: The llama-swap YAML file that `doctor`
+        reads for the ttl policy. Relative paths are relative to where
+        crisol runs.
     :ivar str base_url: Root URL of the OpenAI-compatible server (llama-swap).
     :ivar str default_model: Registry alias used when none is requested.
     """
@@ -53,6 +58,8 @@ class Settings(BaseSettings):
 
     provider: Literal["fake", "openai_compat"] = "fake"
     runtime: Literal["fake", "llamaswap"] = "fake"
+    hardware: Literal["fake", "nvidia-smi"] = "fake"
+    llama_swap_config: Path = Path("deploy/runtime/llama-swap.yaml")
     base_url: str = "http://127.0.0.1:8080/v1"
     default_model: str = "chat-dense"
 

@@ -85,3 +85,32 @@ class RunningModel:
             raise ValueError("id must not be blank")
         if self.ttl is not None and self.ttl < timedelta(0):
             raise ValueError("ttl must not be negative")
+
+
+@dataclass(frozen=True, slots=True)
+class ConfiguredModel:
+    """
+    A model as the engine's configuration file declares it.
+
+    :ivar str id: The id the engine knows the model by. Not blank.
+    :ivar timedelta | None ttl: The EFFECTIVE idle time after which the
+        engine unloads the model, once the engine's global default is
+        applied, or None when the model never unloads. Never negative.
+    """
+
+    id: str
+    ttl: timedelta | None
+
+    def __post_init__(self) -> None:
+        """
+        Validate the model.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If a value is invalid. The message names the
+            field.
+        """
+        if not self.id.strip():
+            raise ValueError("id must not be blank")
+        if self.ttl is not None and self.ttl < timedelta(0):
+            raise ValueError("ttl must not be negative")

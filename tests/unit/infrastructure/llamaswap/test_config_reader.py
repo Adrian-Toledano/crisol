@@ -1,0 +1,193 @@
+"""Tests for LlamaSwapConfigReader (llama-swap v280 config semantics).
+
+Semantics, from the v280 loader: `globalTTL` (seconds, default 0, not
+negative) is the default; a model `ttl` of -1 or none uses it; `ttl: 0`
+never unloads; a model ttl below -1 is invalid.
+
+The file is ordered functions, then tests.
+"""
+
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+
+from crisol.domain.errors import ModelConfigError
+from crisol.domain.models import ConfiguredModel
+from crisol.infrastructure.llamaswap.config_reader import LlamaSwapConfigReader
+
+
+def read(tmp_path: Path, text: str) -> list[ConfiguredModel]:
+    """
+    Write `text` as the config file and read the models from it.
+
+    :param Path tmp_path: An existing directory.
+    :param str text: The YAML content.
+    :returns: What the reader returns.
+    :rtype: list[ConfiguredModel]
+    """
+    path = tmp_path / "llama-swap.yaml"
+    path.write_text(text)
+    return LlamaSwapConfigReader(path).models()
+
+
+def ttls(models: list[ConfiguredModel]) -> dict[str, timedelta | None]:
+    """
+    Map each model id to its ttl.
+
+    :param list[ConfiguredModel] models: The models.
+    :returns: The ttl by id.
+    :rtype: dict[str, timedelta | None]
+    """
+    return {model.id: model.ttl for model in models}
+
+
+def test_model_ttl_is_used_when_set(tmp_path: Path) -> None:
+    """
+    A positive model ttl wins over the global one.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the model ttl is in seconds.
+    :rtype: None
+    """
+    text = "globalTTL: 60\nmodels:\n  a:\n    ttl: 900\n"
+    assert ttls(read(tmp_path, text)) == {"a": timedelta(seconds=900)}
+
+
+def test_missing_model_ttl_inherits_the_global_ttl(tmp_path: Path) -> None:
+    """
+    A model without ttl uses globalTTL.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the global value is the effective ttl.
+    :rtype: None
+    """
+    text = "globalTTL: 60\nmodels:\n  a:\n    cmd: x\n"
+    assert ttls(read(tmp_path, text)) == {"a": timedelta(seconds=60)}
+
+
+def test_ttl_minus_one_inherits_the_global_ttl(tmp_path: Path) -> None:
+    """
+    An explicit -1 means "use globalTTL", like no ttl.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the global value is the effective ttl.
+    :rtype: None
+    """
+    text = "globalTTL: 60\nmodels:\n  a:\n    ttl: -1\n"
+    assert ttls(read(tmp_path, text)) == {"a": timedelta(seconds=60)}
+
+
+def test_ttl_zero_never_unloads_even_with_a_global_ttl(
+    tmp_path: Path,
+) -> None:
+    """
+    An explicit 0 means never unload, not "use globalTTL".
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the effective ttl is None.
+    :rtype: None
+    """
+    text = "globalTTL: 60\nmodels:\n  a:\n    ttl: 0\n"
+    assert ttls(read(tmp_path, text)) == {"a": None}
+
+
+def test_no_ttl_anywhere_means_never_unloads(tmp_path: Path) -> None:
+    """
+    The global default is 0 (never), so a model without ttl never unloads.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the effective ttl is None.
+    :rtype: None
+    """
+    assert ttls(read(tmp_path, "models:\n  a:\n    cmd: x\n")) == {"a": None}
+
+
+def test_models_keep_the_file_order(tmp_path: Path) -> None:
+    """
+    Models come in the order the file declares them.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the ids are in file order.
+    :rtype: None
+    """
+    models = read(tmp_path, "models:\n  b:\n    ttl: 1\n  a:\n    ttl: 1\n")
+    assert [model.id for model in models] == ["b", "a"]
+
+
+@pytest.mark.parametrize(
+    ("text", "needle"),
+    [
+        pytest.param("globalTTL: -5\nmodels:\n  a: {}\n", "globalTTL", id="g"),
+        pytest.param("models:\n  a:\n    ttl: -2\n", "'a'", id="below-minus"),
+        pytest.param("models:\n  a:\n    ttl: true\n", "'a'", id="bool"),
+        pytest.param("models:\n  a:\n    ttl: '15'\n", "'a'", id="string"),
+        pytest.param("models:\n  a:\n    ttl: 1.5\n", "'a'", id="float"),
+        pytest.param(
+            "globalTTL: true\nmodels:\n  a: {}\n", "globalTTL", id="gbool"
+        ),
+        pytest.param("models:\n  a: 3\n", "'a'", id="model-not-mapping"),
+        pytest.param("models:\n  a:\n", "'a'", id="model-null"),
+        pytest.param("models: [a]\n", "models", id="models-list"),
+        pytest.param("models: {}\n", "no models", id="models-empty"),
+        pytest.param("globalTTL: 5\n", "no models", id="models-missing"),
+        pytest.param("- a\n- b\n", "mapping", id="not-mapping"),
+        pytest.param("", "no models", id="empty-file"),
+        pytest.param("models: [\n", "invalid YAML", id="syntax"),
+        pytest.param("models:\n  '':\n    ttl: 1\n", "models", id="blank-id"),
+    ],
+)
+def test_invalid_files_raise_a_config_error_naming_the_file(
+    tmp_path: Path, text: str, needle: str
+) -> None:
+    """
+    Each invalid file raises ModelConfigError naming the file and the cause.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :param str text: The YAML content, from the parametrize table.
+    :param str needle: Text the message must contain, from the table.
+    :returns: Nothing. Passes when the error names the file and the needle.
+    :rtype: None
+    """
+    with pytest.raises(ModelConfigError) as caught:
+        read(tmp_path, text)
+    assert "llama-swap.yaml" in str(caught.value)
+    assert needle in str(caught.value)
+
+
+def test_missing_file_names_the_path(tmp_path: Path) -> None:
+    """
+    A file that does not exist raises ModelConfigError with its path.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the message holds the path.
+    :rtype: None
+    """
+    path = tmp_path / "absent.yaml"
+    with pytest.raises(ModelConfigError, match=r"absent\.yaml"):
+        LlamaSwapConfigReader(path).models()
+
+
+def test_a_directory_is_a_config_error_not_an_os_error(
+    tmp_path: Path,
+) -> None:
+    """
+    A path that is a directory does not leak an OSError.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when ModelConfigError is raised.
+    :rtype: None
+    """
+    with pytest.raises(ModelConfigError):
+        LlamaSwapConfigReader(tmp_path).models()
+
+
+def test_building_the_reader_does_not_read_the_file(tmp_path: Path) -> None:
+    """
+    A missing file only fails when models() is called.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when construction succeeds.
+    :rtype: None
+    """
+    LlamaSwapConfigReader(tmp_path / "later.yaml")

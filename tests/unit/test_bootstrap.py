@@ -7,6 +7,7 @@ The file is ordered functions, then tests.
 """
 
 import dataclasses
+from pathlib import Path
 
 import pytest
 
@@ -14,8 +15,22 @@ from crisol.bootstrap import Container, build_container
 from crisol.config.settings import Settings
 from crisol.domain.chat import ChatRequest, ChatResult, Message, Role
 from crisol.domain.models import ModelRole
-from crisol.domain.ports import LLMProvider, ModelRegistry, ModelRuntime
-from crisol.infrastructure.fakes import FakeRuntime
+from crisol.domain.ports import (
+    HardwareDetector,
+    LLMProvider,
+    ModelConfigSource,
+    ModelRegistry,
+    ModelRuntime,
+)
+from crisol.infrastructure.fakes import (
+    FakeHardware,
+    FakeModelConfigSource,
+    FakeRuntime,
+)
+from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
+from crisol.infrastructure.llamaswap.config_reader import (
+    LlamaSwapConfigReader,
+)
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 
@@ -174,3 +189,61 @@ def test_container_cannot_be_modified_after_creation() -> None:
     container = build_default_container()
     with pytest.raises(dataclasses.FrozenInstanceError):
         container.provider = container.provider  # type: ignore[misc]
+
+
+def test_default_container_has_a_fake_detector_without_gpus() -> None:
+    """
+    With the default settings no GPU tool is called.
+
+    :returns: Nothing. Passes when it is a FakeHardware that sees no GPU.
+    :rtype: None
+    """
+    hardware = build_default_container().hardware
+    assert isinstance(hardware, HardwareDetector)
+    assert isinstance(hardware, FakeHardware)
+    assert hardware.detect().gpus == ()
+
+
+def test_nvidia_smi_setting_builds_the_nvidia_smi_detector() -> None:
+    """
+    `hardware: nvidia-smi` wires NvidiaSmiDetector (nothing runs yet).
+
+    :returns: Nothing. Passes when the detector is a NvidiaSmiDetector.
+    :rtype: None
+    """
+    container = build_container(Settings(hardware="nvidia-smi"))
+    assert isinstance(container.hardware, NvidiaSmiDetector)
+
+
+def test_default_container_has_a_fake_model_config_with_a_finite_ttl() -> None:
+    """
+    With the fake runtime the config source is a fake that names its model.
+
+    :returns: Nothing. Passes when the fake lists the fake model, finite.
+    :rtype: None
+    """
+    source = build_default_container().model_config
+    assert isinstance(source, ModelConfigSource)
+    assert isinstance(source, FakeModelConfigSource)
+    models = source.models()
+    assert [model.id for model in models] == ["fake-model"]
+    assert models[0].ttl is not None
+
+
+def test_llamaswap_runtime_builds_the_reader_with_the_configured_path(
+    tmp_path: Path,
+) -> None:
+    """
+    `runtime: llamaswap` reads the file named by `llama_swap_config`.
+
+    The file does not exist: building must not fail, reading would.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the reader is built over that path.
+    :rtype: None
+    """
+    path = tmp_path / "ls.yaml"
+    settings = Settings(runtime="llamaswap", llama_swap_config=path)
+    source = build_container(settings).model_config
+    assert isinstance(source, LlamaSwapConfigReader)
+    assert source._path == path

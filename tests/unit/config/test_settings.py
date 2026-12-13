@@ -27,6 +27,8 @@ ENV_VARIABLES_TO_CLEAR = (
     "CRISOL_RUNTIME",
     "CRISOL_BASE_URL",
     "CRISOL_DEFAULT_MODEL",
+    "CRISOL_HARDWARE",
+    "CRISOL_LLAMA_SWAP_CONFIG",
     "XDG_CONFIG_HOME",
 )
 
@@ -83,6 +85,62 @@ def test_defaults_select_the_fake_engine() -> None:
     settings = Settings()
     assert settings.provider == "fake"
     assert settings.runtime == "fake"
+
+
+def test_defaults_for_hardware_and_llama_swap_config() -> None:
+    """
+    Hardware is the fake and the llama-swap file is the deploy one.
+
+    :returns: Nothing. Passes when both defaults are as documented.
+    :rtype: None
+    """
+    settings = Settings()
+    assert settings.hardware == "fake"
+    assert settings.llama_swap_config == Path("deploy/runtime/llama-swap.yaml")
+
+
+def test_yaml_sets_hardware_and_llama_swap_config(tmp_path: Path) -> None:
+    """
+    Both new keys can be set in the YAML file.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the file's values are used.
+    :rtype: None
+    """
+    text = "hardware: nvidia-smi\nllama_swap_config: /etc/ls.yaml\n"
+    settings = load_settings(write_config(tmp_path, text))
+    assert settings.hardware == "nvidia-smi"
+    assert settings.llama_swap_config == Path("/etc/ls.yaml")
+
+
+def test_environment_sets_hardware_and_llama_swap_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    CRISOL_HARDWARE and CRISOL_LLAMA_SWAP_CONFIG override the defaults.
+
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture for the environment.
+    :returns: Nothing. Passes when the environment values are used.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_HARDWARE", "nvidia-smi")
+    monkeypatch.setenv("CRISOL_LLAMA_SWAP_CONFIG", "/x/ls.yaml")
+    settings = load_settings()
+    assert settings.hardware == "nvidia-smi"
+    assert settings.llama_swap_config == Path("/x/ls.yaml")
+
+
+def test_unknown_hardware_value_is_an_error(tmp_path: Path) -> None:
+    """
+    Only "fake" and "nvidia-smi" are accepted, and the error names the field.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when ConfigError names `hardware`.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "hardware: rocm\n")
+    with pytest.raises(ConfigError, match="hardware"):
+        load_settings(path)
 
 
 def test_yaml_file_overrides_defaults(tmp_path: Path) -> None:

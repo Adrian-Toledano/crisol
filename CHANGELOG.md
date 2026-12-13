@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Doctor residency checks: a model that never unloads (read from the
+  llama-swap config), more than one model running, and a GPU process while
+  no model runs. Two new settings: `llama_swap_config` (the llama-swap
+  YAML to read, default `deploy/runtime/llama-swap.yaml`) and `hardware`
+  (`fake` or `nvidia-smi`, env `CRISOL_HARDWARE`).
 - `crisol chat`: streams a model's reply in the terminal, one-shot or as a
   conversation (`--model`, `--provider`), with a footer of tokens and speed.
   Errors print a short message and exit 1. With `provider: fake` it answers

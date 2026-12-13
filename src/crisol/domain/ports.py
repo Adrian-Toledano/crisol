@@ -9,7 +9,12 @@ from typing import Protocol, runtime_checkable
 
 from crisol.domain.chat import ChatChunk, ChatRequest, ChatResult
 from crisol.domain.hardware import HardwareProfile
-from crisol.domain.models import ModelRole, ModelSpec, RunningModel
+from crisol.domain.models import (
+    ConfiguredModel,
+    ModelRole,
+    ModelSpec,
+    RunningModel,
+)
 
 
 @runtime_checkable
@@ -208,5 +213,31 @@ class ModelRuntime(Protocol):
         :rtype: None
         :raises ProviderUnavailable: If the engine cannot be reached.
         :raises ProviderError: For any other failure.
+        """
+        ...
+
+
+@runtime_checkable
+class ModelConfigSource(Protocol):
+    """
+    Read which models the engine is configured to serve. Since: 0.2.
+
+    Invariants:
+
+    - Model ids are unique.
+    - Each `ConfiguredModel.ttl` is the effective value: the engine's
+      global default is already applied. None means it never unloads.
+    - Read-only: it never changes the configuration.
+    - A source that is missing or invalid raises `ModelConfigError`. Raw
+      library or file errors never escape.
+    """
+
+    def models(self) -> list[ConfiguredModel]:
+        """
+        Read the configured models.
+
+        :returns: The models, in the order the source declares them.
+        :rtype: list[ConfiguredModel]
+        :raises ModelConfigError: If the source is missing or invalid.
         """
         ...

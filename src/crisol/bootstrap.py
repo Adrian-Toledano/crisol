@@ -7,19 +7,34 @@ The file is ordered classes, then functions.
 """
 
 from dataclasses import dataclass
+from datetime import timedelta
 
 from crisol.config.settings import Settings
-from crisol.domain.models import ModelRole, ModelSpec
-from crisol.domain.ports import LLMProvider, ModelRegistry, ModelRuntime
+from crisol.domain.hardware import HardwareProfile
+from crisol.domain.models import ConfiguredModel, ModelRole, ModelSpec
+from crisol.domain.ports import (
+    HardwareDetector,
+    LLMProvider,
+    ModelConfigSource,
+    ModelRegistry,
+    ModelRuntime,
+)
 from crisol.infrastructure.fakes import (
+    FakeHardware,
     FakeLLMProvider,
+    FakeModelConfigSource,
     FakeRuntime,
     InMemoryRegistry,
+)
+from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
+from crisol.infrastructure.llamaswap.config_reader import (
+    LlamaSwapConfigReader,
 )
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 
 FAKE_RUNTIME_MODEL_ID = "fake-model"
+FAKE_MODEL_TTL = timedelta(seconds=900)
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,11 +45,16 @@ class Container:
     :ivar LLMProvider provider: The engine that answers chat requests.
     :ivar ModelRegistry registry: The catalog of models and their roles.
     :ivar ModelRuntime runtime: Which models the engine has and keeps loaded.
+    :ivar HardwareDetector hardware: Reports the GPUs and RAM of the machine.
+    :ivar ModelConfigSource model_config: Reads which models the engine is
+        configured to serve, and their ttl.
     """
 
     provider: LLMProvider
     registry: ModelRegistry
     runtime: ModelRuntime
+    hardware: HardwareDetector
+    model_config: ModelConfigSource
 
 
 def build_container(settings: Settings) -> Container:
@@ -42,13 +62,15 @@ def build_container(settings: Settings) -> Container:
     Create the adapters the settings ask for and wire them together.
 
     :param Settings settings: The validated user settings.
-    :returns: The container with the provider, registry and runtime.
+    :returns: The container with every port wired.
     :rtype: Container
     """
     return Container(
         provider=build_provider(settings),
         registry=build_registry(settings),
         runtime=build_runtime(settings),
+        hardware=build_hardware(settings),
+        model_config=build_model_config_source(settings),
     )
 
 
@@ -101,3 +123,35 @@ def build_runtime(settings: Settings) -> ModelRuntime:
     if settings.runtime == "llamaswap":
         return LlamaSwapRuntime(base_url=settings.base_url)
     return FakeRuntime(available=[FAKE_RUNTIME_MODEL_ID])
+
+
+def build_hardware(settings: Settings) -> HardwareDetector:
+    """
+    Create the `HardwareDetector` the settings ask for.
+
+    :param Settings settings: Supplies `hardware`.
+    :returns: The nvidia-smi detector for "nvidia-smi", else a fake that
+        sees no GPU.
+    :rtype: HardwareDetector
+    """
+    if settings.hardware == "nvidia-smi":
+        return NvidiaSmiDetector()
+    return FakeHardware(HardwareProfile((), 0))
+
+
+def build_model_config_source(settings: Settings) -> ModelConfigSource:
+    """
+    Create the `ModelConfigSource` the settings ask for.
+
+    The reader is built even when the file does not exist: the error
+    surfaces when `models()` is called, so `doctor` can report it.
+
+    :param Settings settings: Supplies `runtime` and `llama_swap_config`.
+    :returns: The llama-swap file reader for "llamaswap", else a fake that
+        holds the fake model with a finite ttl.
+    :rtype: ModelConfigSource
+    """
+    if settings.runtime == "llamaswap":
+        return LlamaSwapConfigReader(settings.llama_swap_config)
+    fake_model = ConfiguredModel(FAKE_RUNTIME_MODEL_ID, FAKE_MODEL_TTL)
+    return FakeModelConfigSource([fake_model])
