@@ -5,8 +5,10 @@ on llama.cpp and llama-swap.
 
 Status: Phase 1 (chat, `doctor`, `bench`). The reflection loop, the HTTP
 server and the Open WebUI integration are future work. The real-server path
-below has not been run end to end yet: the Docker and model setup is
-pending, so the times are the plan's estimates, not measurements.
+below has not been run end to end yet: Docker and the NVIDIA toolkit are
+installed on the author's machine, but the model download and the server
+start have not been run, so the times are the plan's estimates, not
+measurements.
 
 ## What it does, and what it does not
 
@@ -36,15 +38,70 @@ Deliberately not:
   system RAM for its offloaded experts.
 - No GPU needed for the fake provider (see "No GPU?").
 
+## Install the system software (Docker and GPU support)
+
+For Ubuntu, Debian-family distributions and Linux Mint with an NVIDIA driver
+already installed. Skip it if `docker run --rm --gpus all ubuntu nvidia-smi`
+already works.
+
+1. Check the driver: `nvidia-smi` must print your GPU. The script never
+   installs drivers.
+2. Preview, which changes nothing:
+
+   ```bash
+   make docker-setup
+   ```
+
+3. Install. It asks for your sudo password, removes conflicting
+   `docker.io`, `containerd` and `runc` packages (images are kept), installs
+   Docker CE and the Compose plugin, installs the NVIDIA container toolkit,
+   configures the GPU runtime and adds you to the `docker` group:
+
+   ```bash
+   make docker-setup ARGS=--yes
+   # same thing, direct form:
+   ./deploy/runtime/install-prereqs.sh --yes
+   ```
+
+   Run it as your normal user. Do not use `sudo ./...`: the script refuses
+   to run as root and calls sudo itself where needed.
+4. Log out and back in so the `docker` group applies (or run
+   `newgrp docker` for the current terminal only). Check with `groups`.
+5. Verify:
+
+   ```bash
+   docker compose version
+   docker run --rm --gpus all ubuntu nvidia-smi
+   ```
+
+6. Update later (Docker and toolkit packages only, never the driver):
+
+   ```bash
+   make docker-setup ARGS="--upgrade --yes"
+   ```
+
+   Python libraries: `make setup`.
+
+Linux Mint and other Ubuntu derivatives work: the script uses the Ubuntu
+codename from `/etc/os-release` (`noble` on Mint 22). On a distribution that
+is not Ubuntu or Debian based, install by hand from the
+[Docker](https://docs.docker.com/engine/install/) and
+[NVIDIA container toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+guides. More detail: "Docker setup" in [docs/runtime.md](docs/runtime.md).
+
+Problems:
+
+- `permission denied ... /var/run/docker.sock`: the group is not active yet;
+  log out and back in.
+- `could not select device driver "nvidia"`: the toolkit step was not
+  applied; run `make docker-setup ARGS=--yes` again.
+
 ## Quickstart
 
 Step times are the plan's estimates.
 
-1. Install Docker and the nvidia-container-toolkit, if missing (3 min):
-   `make docker-setup` shows what would run; install with
-   `make docker-setup ARGS=--yes`, update later with
-   `make docker-setup ARGS="--upgrade --yes"`. See "Docker setup" in
-   [docs/runtime.md](docs/runtime.md).
+1. Install Docker and the nvidia-container-toolkit, if missing (3 min): see
+   "Install the system software" above.
 2. `git clone <repo> && cd crisol && make setup` (2 min).
 3. Copy the settings (1 min):
 
