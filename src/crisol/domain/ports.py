@@ -117,13 +117,15 @@ class HardwareDetector(Protocol):
       returns `gpus=()` instead.
     - Detection is read-only and takes under 2 seconds.
     - GPU indexes are unique and `0 <= vram_used_mb <= vram_total_mb`.
+    - `ram_total_mb` is 0 when the RAM size cannot be read.
     """
 
     def detect(self) -> HardwareProfile:
         """
         Inspect the machine.
 
-        :returns: The GPUs found (possibly none) and the total RAM.
+        :returns: The GPUs found (possibly none) and the total RAM (0 if it
+            cannot be read).
         :rtype: HardwareProfile
         """
         ...

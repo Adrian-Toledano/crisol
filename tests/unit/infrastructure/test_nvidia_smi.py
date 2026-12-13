@@ -4,30 +4,75 @@ The file is ordered functions, then tests.
 """
 
 import subprocess
+import sys
 from collections.abc import Callable, Sequence
+from types import SimpleNamespace
 
-from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
-from tests.contracts.hardware_harness import RAM_MB, replay_runner
+import psutil
+import pytest
+
+from crisol.domain.hardware import HardwareProfile
+from crisol.infrastructure.hardware.nvidia_smi import (
+    NvidiaSmiDetector,
+    psutil_ram_total_mb,
+    run_command,
+)
+from tests.contracts.hardware_harness import (
+    APPS_COMMAND,
+    GPU_COMMAND,
+    RAM_MB,
+    replay_runner,
+    text_runner,
+)
+
+GPU_ROW = "0, NVIDIA GeForce RTX 4060, GPU-aa, 8188, 1203, 555.42.06"
 
 
-def failing_runner(error: Exception) -> Callable[[Sequence[str]], str]:
+def failing_runner(
+    error: Exception,
+) -> Callable[[Sequence[str], float], str]:
     """
     Build a runner that always raises.
 
     :param Exception error: What to raise.
     :returns: A runner raising `error`.
-    :rtype: Callable[[Sequence[str]], str]
+    :rtype: Callable[[Sequence[str], float], str]
     """
 
-    def runner(_command: Sequence[str]) -> str:
+    def runner(_command: Sequence[str], _timeout: float) -> str:
         raise error
 
     return runner
 
 
+def detect_text(gpus_text: str, apps_text: str = "") -> HardwareProfile:
+    """
+    Detect from literal command output.
+
+    :param str gpus_text: What the GPU query prints.
+    :param str apps_text: What the compute-apps query prints.
+    :returns: The profile.
+    :rtype: HardwareProfile
+    """
+    runner = text_runner(gpus_text, apps_text)
+    return NvidiaSmiDetector(runner, lambda: RAM_MB).detect()
+
+
+def fixed_clock(*readings: float) -> Callable[[], float]:
+    """
+    Build a clock that returns the given readings in order.
+
+    :param float readings: The values to return, one per call.
+    :returns: The clock.
+    :rtype: Callable[[], float]
+    """
+    values = iter(readings)
+    return lambda: next(values)
+
+
 def test_reads_gpu_fields_and_compute_processes() -> None:
     """
-    The recorded CSV becomes one GpuInfo with its processes.
+    The fixture CSV becomes one GpuInfo with its processes.
 
     :returns: Nothing. Passes when every field matches the fixture.
     :rtype: None
@@ -70,23 +115,30 @@ def test_no_compute_processes_gives_an_empty_tuple() -> None:
     assert gpu.compute_processes == ()
 
 
-def test_failures_give_no_gpus_and_keep_the_ram() -> None:
-    """
-    A non-zero exit, a timeout or garbage output all give gpus=().
-
-    :returns: Nothing. Passes when each failure yields an empty tuple.
-    :rtype: None
-    """
-    failures = (
+@pytest.mark.parametrize(
+    "error",
+    [
         subprocess.CalledProcessError(9, "nvidia-smi"),
         subprocess.TimeoutExpired("nvidia-smi", 2),
         PermissionError("denied"),
-    )
-    for error in failures:
-        detector = NvidiaSmiDetector(failing_runner(error), lambda: RAM_MB)
-        profile = detector.detect()
-        assert profile.gpus == ()
-        assert profile.ram_total_mb == RAM_MB
+        FileNotFoundError("nvidia-smi"),
+    ],
+    ids=["non-zero-exit", "timeout", "permission", "missing-binary"],
+)
+def test_a_failing_command_gives_no_gpus_and_keeps_the_ram(
+    error: Exception,
+) -> None:
+    """
+    Each kind of command failure gives gpus=() and the RAM size.
+
+    :param Exception error: What the runner raises, from the table.
+    :returns: Nothing. Passes when gpus is empty and the RAM is kept.
+    :rtype: None
+    """
+    detector = NvidiaSmiDetector(failing_runner(error), lambda: RAM_MB)
+    profile = detector.detect()
+    assert profile.gpus == ()
+    assert profile.ram_total_mb == RAM_MB
 
 
 def test_garbage_output_gives_no_gpus() -> None:
@@ -97,7 +149,233 @@ def test_garbage_output_gives_no_gpus() -> None:
     :rtype: None
     """
 
-    def runner(_command: Sequence[str]) -> str:
-        return "NVIDIA-SMI has failed because it couldn't communicate"
+    text = "NVIDIA-SMI has failed because it couldn't communicate"
+    assert detect_text(text).gpus == ()
+
+
+def test_it_sends_exactly_the_two_documented_queries() -> None:
+    """
+    The GPU query, then the apps query, with the documented fields.
+
+    :returns: Nothing. Passes when the recorded argv equal the literals.
+    :rtype: None
+    """
+    seen: list[tuple[str, ...]] = []
+
+    def runner(command: Sequence[str], _timeout: float) -> str:
+        seen.append(tuple(command))
+        return ""
+
+    NvidiaSmiDetector(runner, lambda: RAM_MB).detect()
+    assert seen == [GPU_COMMAND, APPS_COMMAND]
+
+
+def test_the_two_calls_share_one_two_second_budget() -> None:
+    """
+    The second call gets only the time the first one left.
+
+    :returns: Nothing. Passes when the timeouts are 2.0 then 1.25.
+    :rtype: None
+    """
+    timeouts: list[float] = []
+
+    def runner(_command: Sequence[str], timeout: float) -> str:
+        timeouts.append(timeout)
+        return ""
+
+    clock = fixed_clock(10.0, 10.0, 10.75)
+    NvidiaSmiDetector(runner, lambda: RAM_MB, clock).detect()
+    assert timeouts == [2.0, 1.25]
+
+
+def test_no_second_call_once_the_budget_is_used_up() -> None:
+    """
+    When the first call used all the time, detection stops with no GPUs.
+
+    :returns: Nothing. Passes when one command ran and gpus is empty.
+    :rtype: None
+    """
+    seen: list[tuple[str, ...]] = []
+
+    def runner(command: Sequence[str], _timeout: float) -> str:
+        seen.append(tuple(command))
+        return GPU_ROW
+
+    clock = fixed_clock(10.0, 10.0, 12.0)
+    profile = NvidiaSmiDetector(runner, lambda: RAM_MB, clock).detect()
+    assert (seen, profile.gpus) == ([GPU_COMMAND], ())
+
+
+def test_a_ram_failure_gives_zero_and_keeps_the_gpus() -> None:
+    """
+    If psutil fails, RAM is 0 and detect() still returns the GPUs.
+
+    :returns: Nothing. Passes when ram_total_mb is 0 and one GPU is found.
+    :rtype: None
+    """
+
+    def broken() -> int:
+        raise RuntimeError("psutil failed")
+
+    runner = text_runner(GPU_ROW, "")
+    profile = NvidiaSmiDetector(runner, broken).detect()
+    assert profile.ram_total_mb == 0
+    assert len(profile.gpus) == 1
+
+
+def test_run_command_returns_stdout() -> None:
+    """
+    The command output comes back as text.
+
+    :returns: Nothing. Passes when stdout is returned.
+    :rtype: None
+    """
+    command = (sys.executable, "-c", "print('hi')")
+    assert run_command(command, 10.0) == "hi\n"
+
+
+def test_run_command_raises_on_a_non_zero_exit() -> None:
+    """
+    A failing command raises CalledProcessError instead of returning.
+
+    :returns: Nothing. Passes when CalledProcessError is raised.
+    :rtype: None
+    """
+    command = (sys.executable, "-c", "import sys; sys.exit(3)")
+    with pytest.raises(subprocess.CalledProcessError):
+        run_command(command, 10.0)
+
+
+def test_run_command_raises_when_the_command_hangs() -> None:
+    """
+    A command that outlives the timeout raises TimeoutExpired.
+
+    :returns: Nothing. Passes when TimeoutExpired is raised.
+    :rtype: None
+    """
+    command = (sys.executable, "-c", "import time; time.sleep(30)")
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_command(command, 0.2)
+
+
+def test_missing_binary_with_the_default_runner_gives_no_gpus(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    With an empty PATH the real runner cannot find nvidia-smi.
+
+    :param pytest.MonkeyPatch monkeypatch: Empties PATH.
+    :returns: Nothing. Passes when gpus is empty and the RAM is kept.
+    :rtype: None
+    """
+    monkeypatch.setenv("PATH", "")
+    profile = NvidiaSmiDetector(ram_total_mb=lambda: RAM_MB).detect()
+    assert profile == HardwareProfile((), RAM_MB)
+
+
+def test_psutil_ram_is_whole_mebibytes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Total bytes are divided by 1024 squared and floored to an int.
+
+    :param pytest.MonkeyPatch monkeypatch: Fakes psutil.virtual_memory.
+    :returns: Nothing. Passes when 8 GiB plus 5 bytes is the int 8192.
+    :rtype: None
+    """
+    memory = SimpleNamespace(total=8 * 1024**3 + 5)
+    monkeypatch.setattr(psutil, "virtual_memory", lambda: memory)
+    ram = psutil_ram_total_mb()
+    assert ram == 8192
+    assert type(ram) is int
+
+
+@pytest.mark.parametrize(
+    "gpus_text", ["0, name", "0, name, GPU-aa, 8188, 1203"], ids=["2", "5"]
+)
+def test_a_gpu_row_with_too_few_fields_gives_no_gpus(
+    gpus_text: str,
+) -> None:
+    """
+    A short GPU row is a parse failure, not a crash.
+
+    :param str gpus_text: The short row, from the parametrize table.
+    :returns: Nothing. Passes when gpus is empty.
+    :rtype: None
+    """
+    assert detect_text(gpus_text).gpus == ()
+
+
+def test_an_apps_row_with_too_few_fields_gives_no_gpus() -> None:
+    """
+    A short compute-apps row is a parse failure, not a crash.
+
+    :returns: Nothing. Passes when gpus is empty.
+    :rtype: None
+    """
+    assert detect_text(GPU_ROW, "GPU-aa, 42").gpus == ()
+
+
+def test_a_failing_apps_query_gives_no_gpus() -> None:
+    """
+    Documented behaviour: if the apps query fails, no GPU is reported.
+
+    :returns: Nothing. Passes when the GPU query worked but gpus is empty.
+    :rtype: None
+    """
+    good = text_runner(GPU_ROW, "")
+
+    def runner(command: Sequence[str], timeout: float) -> str:
+        if tuple(command) == APPS_COMMAND:
+            raise subprocess.CalledProcessError(1, "nvidia-smi")
+        return good(command, timeout)
 
     assert NvidiaSmiDetector(runner, lambda: RAM_MB).detect().gpus == ()
+
+
+def test_a_malformed_number_gives_no_gpus() -> None:
+    """
+    "[N/A]" where a number is expected gives gpus=().
+
+    :returns: Nothing. Passes when gpus is empty.
+    :rtype: None
+    """
+    row = "0, NVIDIA GeForce RTX 4060, GPU-aa, [N/A], 1203, 555.42.06"
+    assert detect_text(row).gpus == ()
+
+
+def test_an_empty_driver_is_none() -> None:
+    """
+    A blank driver field becomes None.
+
+    :returns: Nothing. Passes when driver is None.
+    :rtype: None
+    """
+    row = "0, NVIDIA GeForce RTX 4060, GPU-aa, 8188, 1203, "
+    assert detect_text(row).gpus[0].driver is None
+
+
+def test_spaces_after_commas_are_not_part_of_the_values() -> None:
+    """
+    The name keeps its inner spaces but loses the one after the comma.
+
+    :returns: Nothing. Passes when the name and the driver are exact.
+    :rtype: None
+    """
+    gpu = detect_text(GPU_ROW).gpus[0]
+    assert (gpu.name, gpu.driver) == ("NVIDIA GeForce RTX 4060", "555.42.06")
+
+
+def test_blank_lines_are_ignored() -> None:
+    """
+    A blank line in the middle or at the end does not add or break a GPU.
+
+    :returns: Nothing. Passes when two GPUs and their processes are read.
+    :rtype: None
+    """
+    second = "1, Other GPU, GPU-bb, 4096, 0, 555.42.06"
+    gpus_text = f"{GPU_ROW}\n\n{second}\n\n"
+    apps_text = "GPU-bb, 7, /bin/x\n\n"
+    gpus = detect_text(gpus_text, apps_text).gpus
+    assert [g.index for g in gpus] == [0, 1]
+    assert gpus[1].compute_processes == ("7:/bin/x",)

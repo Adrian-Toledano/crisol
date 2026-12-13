@@ -33,7 +33,8 @@ class HardwareProfile:
 
     :ivar tuple[GpuInfo, ...] gpus: The GPUs. May be empty, which is not an
         error: it means none was found or the tools are missing.
-    :ivar int ram_total_mb: Total system RAM in MiB.
+    :ivar int ram_total_mb: Total system RAM in MiB. 0 means it could not
+        be read.
     """
 
     gpus: tuple[GpuInfo, ...]

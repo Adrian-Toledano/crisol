@@ -17,6 +17,16 @@ from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 RAM_MB = 31000
+GPU_COMMAND = (
+    "nvidia-smi",
+    "--query-gpu=index,name,uuid,memory.total,memory.used,driver_version",
+    "--format=csv,noheader,nounits",
+)
+APPS_COMMAND = (
+    "nvidia-smi",
+    "--query-compute-apps=gpu_uuid,pid,process_name",
+    "--format=csv,noheader,nounits",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,9 +81,9 @@ def build_fake_empty_harness() -> HardwareHarness:
 
 def build_nvidia_smi_harness() -> HardwareHarness:
     """
-    Describe NvidiaSmiDetector replaying recorded CSV.
+    Describe NvidiaSmiDetector replaying fixture CSV.
 
-    :returns: A harness whose detector reads the recorded fixtures.
+    :returns: A harness whose detector reads the fixture files.
     :rtype: HardwareHarness
     """
     runner = replay_runner("nvidia_smi_gpus.csv", "nvidia_smi_apps.csv")
@@ -88,7 +98,7 @@ def build_nvidia_smi_missing_binary_harness() -> HardwareHarness:
     :rtype: HardwareHarness
     """
 
-    def runner(command: Sequence[str]) -> str:
+    def runner(command: Sequence[str], _timeout: float) -> str:
         raise FileNotFoundError(command[0])
 
     return HardwareHarness(NvidiaSmiDetector(runner, lambda: RAM_MB), 0)
@@ -96,20 +106,41 @@ def build_nvidia_smi_missing_binary_harness() -> HardwareHarness:
 
 def replay_runner(
     gpus_file: str, apps_file: str
-) -> Callable[[Sequence[str]], str]:
+) -> Callable[[Sequence[str], float], str]:
     """
-    Build a command runner that answers from recorded files.
+    Build a command runner that answers from fixture files.
 
-    :param str gpus_file: Fixture answering `--query-gpu`.
-    :param str apps_file: Fixture answering `--query-compute-apps`.
-    :returns: A runner returning the recorded text for each query.
-    :rtype: Callable[[Sequence[str]], str]
+    :param str gpus_file: Fixture answering the GPU query.
+    :param str apps_file: Fixture answering the compute-apps query.
+    :returns: A runner returning the fixture text for each query.
+    :rtype: Callable[[Sequence[str], float], str]
     """
+    return text_runner(
+        (FIXTURES / gpus_file).read_text(),
+        (FIXTURES / apps_file).read_text(),
+    )
 
-    def runner(command: Sequence[str]) -> str:
-        is_apps = any("query-compute-apps" in part for part in command)
-        name = apps_file if is_apps else gpus_file
-        return (FIXTURES / name).read_text()
+
+def text_runner(
+    gpus_text: str, apps_text: str
+) -> Callable[[Sequence[str], float], str]:
+    """
+    Build a runner that answers the two exact nvidia-smi commands.
+
+    Any other command fails the test, so a changed query is noticed.
+
+    :param str gpus_text: The answer to `GPU_COMMAND`.
+    :param str apps_text: The answer to `APPS_COMMAND`.
+    :returns: A runner that raises AssertionError for an unknown command.
+    :rtype: Callable[[Sequence[str], float], str]
+    """
+    answers = {GPU_COMMAND: gpus_text, APPS_COMMAND: apps_text}
+
+    def runner(command: Sequence[str], _timeout: float) -> str:
+        key = tuple(command)
+        if key not in answers:
+            raise AssertionError(f"unexpected command: {key}")
+        return answers[key]
 
     return runner
 
@@ -117,7 +148,7 @@ def replay_runner(
 HARDWARE_FACTORIES: list[HardwareFactory] = [
     HardwareFactory("fake", build_fake_harness),
     HardwareFactory("fake-empty", build_fake_empty_harness),
-    HardwareFactory("nvidia-smi-recorded", build_nvidia_smi_harness),
+    HardwareFactory("nvidia-smi-fixture", build_nvidia_smi_harness),
     HardwareFactory(
         "nvidia-smi-missing-binary", build_nvidia_smi_missing_binary_harness
     ),
