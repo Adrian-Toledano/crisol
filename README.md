@@ -124,6 +124,17 @@ Each current `crisol doctor` WARN or FAIL and its fix:
 | Orphaned GPU process | WARN | The GPU is held while no model runs. | `docker compose -f deploy/runtime/compose.yaml restart` |
 | Any | WARN | "skipped: server not reachable" or "no GPU detected". | Fix the server first; set `hardware: nvidia-smi` and check the driver. |
 
+## Extending
+
+To add a provider, a registry, a CLI command or a port, follow the recipes
+in [docs/architecture.md](docs/architecture.md#how-to-add-a-new-x).
+
+## Roadmap and changelog
+
+- Roadmap: deferred ideas are in [docs/backlog.md](docs/backlog.md) and the
+  phases in [docs/plan.md](docs/plan.md).
+- Changelog: [CHANGELOG.md](CHANGELOG.md).
+
 ## Development
 
 ```bash
