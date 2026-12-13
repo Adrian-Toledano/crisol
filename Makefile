@@ -1,4 +1,4 @@
-.PHONY: check lint format typecheck imports test
+.PHONY: check lint format typecheck imports test docker-setup
 
 # Single quality gate shared by local runs and CI (plan §11).
 check: lint typecheck imports test
@@ -19,3 +19,7 @@ typecheck:
 
 test:
 	uv run pytest
+
+# Review the Docker and NVIDIA toolkit install; pass ARGS=--yes to run it.
+docker-setup:
+	deploy/runtime/install-prereqs.sh $(or $(ARGS),--dry-run)

@@ -10,6 +10,50 @@ fakes and recorded responses. They have not yet been run against a real
 llama-swap server with a real model; the first real run may adjust this
 page.
 
+## Docker setup
+
+Crisol's server runs in Docker with the NVIDIA GPU. The NVIDIA driver must
+already work (`nvidia-smi`); the script does not install it. For Ubuntu and
+derivatives such as Linux Mint 22, `deploy/runtime/install-prereqs.sh`
+installs Docker Engine, the Compose plugin and the NVIDIA container
+toolkit. Review it first, then run it:
+
+```bash
+deploy/runtime/install-prereqs.sh --dry-run   # prints, changes nothing
+deploy/runtime/install-prereqs.sh --yes       # or `make docker-setup ARGS=--yes`
+```
+
+It uses Ubuntu's codename (`UBUNTU_CODENAME` in `/etc/os-release`, so
+"noble" on Mint 22, not "wilma"). If `docker.io`, `containerd`, `runc` or
+similar packages are installed, it lists them and removes them only after
+you agree (`--yes` or a prompt), as the official guide says. Each step is
+skipped when already done. The commands it wraps:
+
+```bash
+# Docker: https://docs.docker.com/engine/install/ubuntu/
+sudo apt-get remove docker.io docker-compose docker-compose-v2 docker-doc podman-docker containerd runc
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+# add the repo with the Ubuntu codename, then:
+sudo apt-get update
+sudo apt-get install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+# NVIDIA: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html
+sudo apt-get install nvidia-container-toolkit
+sudo nvidia-ctk runtime configure --runtime=docker
+sudo systemctl restart docker
+sudo usermod -aG docker "$USER"
+```
+
+Group membership needs a new session: log out and back in (or run
+`newgrp docker`). Then verify:
+
+```bash
+docker compose version
+docker run --rm --gpus all ubuntu nvidia-smi
+```
+
+`--verify` runs both checks with `sudo docker` at the end of the script.
+
 ## Idle policy
 
 - Inference runs in `llama-server`, started and stopped by llama-swap.

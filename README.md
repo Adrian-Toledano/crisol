@@ -40,7 +40,9 @@ Deliberately not:
 
 Step times are the plan's estimates.
 
-1. Install Docker and the nvidia-container-toolkit, if missing (3 min).
+1. Install Docker and the nvidia-container-toolkit, if missing (3 min):
+   `make docker-setup` shows what would run; see "Docker setup" in
+   [docs/runtime.md](docs/runtime.md).
 2. `git clone <repo> && cd crisol && uv sync` (2 min).
 3. Copy the settings (1 min):
 
