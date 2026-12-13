@@ -12,7 +12,11 @@ from collections.abc import Iterator
 import httpx
 
 from crisol.domain.chat import ChatChunk, ChatRequest, ChatResult
-from crisol.domain.errors import ProviderError, ProviderUnavailable
+from crisol.domain.errors import (
+    InvalidRequest,
+    ProviderError,
+    ProviderUnavailable,
+)
 from crisol.infrastructure.openai_compat._errors import error_from_response
 from crisol.infrastructure.openai_compat._sse import SseParser
 from crisol.infrastructure.openai_compat._stream import chunks_from_data
@@ -22,6 +26,10 @@ from crisol.infrastructure.openai_compat._wire import (
 )
 
 READ_TIMEOUT_SECONDS = 300.0
+THINKING_HINT = (
+    "if the server rejects the thinking switch, set think: true or drop "
+    "--no-think"
+)
 
 
 class OpenAICompatProvider:
@@ -80,7 +88,7 @@ class OpenAICompatProvider:
         except httpx.HTTPError as error:
             raise translate_http_error(error) from error
         if response.is_error:
-            raise error_from_response(response, request.model)
+            raise error_for_request(response, request)
         return parse_chat_response(decode_json(response), request.model)
 
     def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
@@ -106,7 +114,7 @@ class OpenAICompatProvider:
             with self._client.stream("POST", self._url, json=body) as response:
                 if response.is_error:
                     response.read()
-                    raise error_from_response(response, request.model)
+                    raise error_for_request(response, request)
                 yield from chunks_from_data(read_sse_payloads(response))
         except httpx.HTTPError as error:
             raise translate_http_error(error) from error
@@ -119,6 +127,26 @@ class OpenAICompatProvider:
         :rtype: None
         """
         self._client.close()
+
+
+def error_for_request(
+    response: httpx.Response, request: ChatRequest
+) -> ProviderError:
+    """
+    Choose the domain error for an error reply, hinting at the thinking
+    switch when the request carried it and the server refused.
+
+    :param httpx.Response response: A reply whose status is an error and
+        whose body has been read.
+    :param ChatRequest request: The request that was sent.
+    :returns: The error of `error_from_response`; an `InvalidRequest` gets
+        the hint added when `request.options.think` is set.
+    :rtype: ProviderError
+    """
+    error = error_from_response(response, request.model)
+    if isinstance(error, InvalidRequest) and request.options.think is not None:
+        return InvalidRequest(f"{error} ({THINKING_HINT})")
+    return error
 
 
 def read_sse_payloads(response: httpx.Response) -> Iterator[str]:

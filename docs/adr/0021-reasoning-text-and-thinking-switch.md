@@ -47,9 +47,15 @@ server. `reasoning_format: none` only moves the thinking into the reply.
 ## Consequences
 
 - A reply that only thinks is visible, and a user can pick fast short replies.
-- `chat_template_kwargs` is a llama-server feature. Another OpenAI-style
-  server may ignore it; that is harmless, and it stays in the wire layer.
-- The bench CSV does not record the switch. Compare runs made with the same
-  setting.
+- `chat_template_kwargs` is a llama-server feature. It was tested on
+  llama-server only; a server that validates the body strictly may refuse
+  it with 400/422. The provider then adds a hint to the `InvalidRequest`
+  message ("if the server rejects the thinking switch, set think: true or
+  drop --no-think"), only when the request carried the switch. The switch
+  stays in the wire layer.
+- The bench CSV does not record the switch, so runs made with different
+  `think` settings are not comparable from the CSV alone. This remains a
+  known gap (a new column would change the plan); compare runs made with
+  the same setting.
 - Other consumers (the reflection loop, Open WebUI) have to decide what to
   do with `reasoning` when they use it.

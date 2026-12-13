@@ -597,3 +597,87 @@ def test_the_recorded_stream_keeps_its_thinking_out_of_the_text() -> None:
     chunks = list(provider.stream_chat(REQUEST))
     assert "".join(c.reasoning for c in chunks).startswith("Okay, the user")
     assert "".join(c.delta for c in chunks) == ""
+
+
+THINK_HINT = "if the server rejects the thinking switch"
+THINKING_REQUEST = ChatRequest(
+    model="m",
+    messages=(Message(Role.USER, "hi"),),
+    options=GenerationOptions(think=False),
+)
+
+
+def whole_reply(provider: OpenAICompatProvider, request: ChatRequest) -> None:
+    """
+    Ask for the whole reply and discard it.
+
+    :param OpenAICompatProvider provider: The provider to call.
+    :param ChatRequest request: The request to send.
+    :returns: Nothing.
+    :rtype: None
+    """
+    provider.chat(request)
+
+
+def streamed_reply(
+    provider: OpenAICompatProvider, request: ChatRequest
+) -> None:
+    """
+    Read the whole stream and discard it.
+
+    :param OpenAICompatProvider provider: The provider to call.
+    :param ChatRequest request: The request to send.
+    :returns: Nothing.
+    :rtype: None
+    """
+    list(provider.stream_chat(request))
+
+
+@pytest.mark.parametrize(
+    "call", [whole_reply, streamed_reply], ids=["chat", "stream"]
+)
+def test_a_refusal_of_the_thinking_switch_carries_a_hint(
+    call: Callable[[OpenAICompatProvider, ChatRequest], None],
+) -> None:
+    """
+    When the request carried the thinking switch, the refusal says what to
+    change, and still shows the server's own text.
+
+    :param Callable call: Calls `chat` or `stream_chat`, from the table.
+    :returns: Nothing. Passes when InvalidRequest has the server text and
+        the hint.
+    :rtype: None
+    """
+    response = httpx.Response(
+        422, json={"error": {"message": "unknown field"}}
+    )
+    with pytest.raises(InvalidRequest, match="unknown field") as raised:
+        call(reply_with(response), THINKING_REQUEST)
+    assert THINK_HINT in str(raised.value)
+    assert "set think: true or drop --no-think" in str(raised.value)
+
+
+def test_a_refusal_without_the_thinking_switch_has_no_hint() -> None:
+    """
+    A refusal of a request that did not carry the switch is not blamed on it.
+
+    :returns: Nothing. Passes when the message has no hint.
+    :rtype: None
+    """
+    response = httpx.Response(400, json={"error": {"message": "too long"}})
+    with pytest.raises(InvalidRequest) as raised:
+        reply_with(response).chat(REQUEST)
+    assert THINK_HINT not in str(raised.value)
+
+
+def test_other_errors_do_not_get_the_thinking_hint() -> None:
+    """
+    Only a refusal (InvalidRequest) gets the hint, not a server error.
+
+    :returns: Nothing. Passes when a 500 has no hint.
+    :rtype: None
+    """
+    response = httpx.Response(500, json={"error": {"message": "boom"}})
+    with pytest.raises(ProviderError) as raised:
+        reply_with(response).chat(THINKING_REQUEST)
+    assert THINK_HINT not in str(raised.value)

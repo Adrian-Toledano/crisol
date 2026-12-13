@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its placeholder.
 
 ### Fixed
+- A server that refuses the thinking switch (400/422) now gets a hint in
+  the error: set `think: true` or drop `--no-think`.
 - `crisol chat` no longer shows extra blank lines between the model's
   thinking and a reply that starts with newlines.
 - A request for a model that llama-swap v280 does not know now raises
