@@ -24,7 +24,9 @@ page.
   `ModelRuntime.unload_all()` when it finishes (`loop eval` will do the same
   once it exists).
 
-How to verify: run `crisol doctor --provider openai_compat`, wait longer
+How to verify: run `crisol doctor --provider openai_compat` with the
+settings `runtime: llamaswap` and `hardware: nvidia-smi` (the defaults are
+fake, and the fake runtime and detector check nothing real), wait longer
 than the ttl, then check `nvidia-smi`. No `llama-server` compute process
 should be listed.
 
@@ -52,7 +54,11 @@ short, one long) through a model and prints generation speed, prompt speed,
 time to first token and VRAM in use. It appends one row per prompt to a CSV
 file.
 
-1. Run the bench for the MoE model at several `--n-cpu-moe` values. For each
+1. Real runs need the settings `runtime: llamaswap` and
+   `hardware: nvidia-smi` (the defaults are `fake`) as well as the provider.
+   With the fake runtime, `bench` prints a warning on standard error: the
+   fingerprint is `unknown`, the VRAM is made up and nothing is unloaded.
+   Run the bench for the MoE model at several `--n-cpu-moe` values. For each
    value, edit `deploy/runtime/llama-swap.yaml`, restart the server, and
    run the bench again:
 

@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `crisol bench`: if unloading the models fails while another error is
   being reported, the original error is kept (the unload failure is added
   as a note).
+- `crisol bench` warns on standard error when the provider is real but
+  the runtime is `fake` (fingerprint `unknown`, made-up VRAM, no unload).
 
 ## [0.1.0] - 2026-12-08
 

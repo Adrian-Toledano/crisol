@@ -327,6 +327,48 @@ def test_provider_option_reaches_the_container(
     assert [settings.provider for settings in seen] == ["openai_compat"]
 
 
+def test_a_real_provider_with_the_fake_runtime_warns_on_stderr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The fake runtime gives a fake VRAM reading and unloads nothing, so
+    the command says so, without failing.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit is 0 and stderr has a warning that
+        names the `runtime` setting.
+    :rtype: None
+    """
+    install(monkeypatch, make_container(FakeRuntime(["id-a"]), ["id-a"]))
+    result = RUNNER.invoke(app, ["bench", "--provider", "openai_compat"])
+    assert result.exit_code == 0
+    assert result.stderr.startswith("warning:")
+    assert "runtime" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("provider", "runtime"),
+    [("fake", "fake"), ("fake", "llamaswap"), ("openai_compat", "llamaswap")],
+)
+def test_other_provider_runtime_pairs_do_not_warn(
+    monkeypatch: pytest.MonkeyPatch, provider: str, runtime: str
+) -> None:
+    """
+    Only a real provider on the fake runtime is warned about.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param str provider: The provider setting, from the table.
+    :param str runtime: The runtime setting, from the table.
+    :returns: Nothing. Passes when stderr is empty.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_RUNTIME", runtime)
+    install(monkeypatch, make_container(FakeRuntime(["id-a"]), ["id-a"]))
+    result = RUNNER.invoke(app, ["bench", "--provider", provider])
+    assert result.exit_code == 0
+    assert result.stderr == ""
+
+
 def test_an_unknown_model_exits_1_without_writing(
     bench_files: Path,
 ) -> None:

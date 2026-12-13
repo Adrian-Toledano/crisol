@@ -33,6 +33,12 @@ from crisol.entrypoints.cli.common import (
 
 BENCH_HELP = "Measure a model's speed and VRAM with fixed prompts."
 NOT_AVAILABLE = "n/a"
+FAKE_RUNTIME_WARNING = (
+    "warning: the provider is real but the runtime is fake, so the "
+    "fingerprint is 'unknown', VRAM is not measured and models are not "
+    "unloaded. Set `runtime: llamaswap` and `hardware: nvidia-smi` for a "
+    "real run."
+)
 
 
 def bench_command(
@@ -89,6 +95,7 @@ def run_bench(
     :raises OSError: If the CSV cannot be written.
     """
     settings = apply_provider(load_settings(), provider)
+    warn_if_runtime_is_fake(settings)
     cases = load_bench_cases(settings.bench_prompts)
     container = build_container(settings)
     model_id = resolve_model_id(
@@ -102,6 +109,23 @@ def run_bench(
 
     make_runner(container).run(model_id, cases, record)
     summarize(console, settings, saved)
+
+
+def warn_if_runtime_is_fake(settings: Settings) -> None:
+    """
+    Warn when a real server is measured through the fake runtime.
+
+    The fake runtime has no launch command, gives a made-up GPU reading
+    through the fake hardware and unloads nothing, so the run would look
+    real and not be.
+
+    :param Settings settings: Supplies `provider` and `runtime`.
+    :returns: Nothing. Writes a line to standard error when the provider
+        is real and the runtime is the fake one.
+    :rtype: None
+    """
+    if settings.provider == "openai_compat" and settings.runtime == "fake":
+        typer.echo(FAKE_RUNTIME_WARNING, err=True)
 
 
 def make_runner(container: Container) -> BenchRunner:

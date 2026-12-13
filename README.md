@@ -72,7 +72,10 @@ Step times are the plan's estimates.
    uv run crisol chat "hello"
    ```
 
-7. Optional: measure it with `uv run crisol bench --model chat-dense`. See
+7. Optional: measure it with
+   `uv run crisol bench --model chat-dense --provider openai_compat`. Real
+   runs also need `runtime: llamaswap` and `hardware: nvidia-smi` in the
+   settings, or `bench` warns that the numbers are not real. See
    [docs/runtime.md](docs/runtime.md).
 
 `crisol serve` and `crisol ui up` (plan step 7) do not exist yet.
