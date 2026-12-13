@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was reported as a generic provider error.
 
 ### Added
+- ADR-0021: reasoning text and the thinking switch.
 - `crisol chat --no-think` turns the model's thinking off (`--think` turns
   it on). The `think` setting (`CRISOL_THINK`, `think:` in the config,
   default true) sets the default for `chat` and `bench`. It is sent to
