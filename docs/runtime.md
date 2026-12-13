@@ -23,6 +23,11 @@ deploy/runtime/install-prereqs.sh --dry-run   # prints, changes nothing
 deploy/runtime/install-prereqs.sh --yes       # or `make docker-setup ARGS=--yes`
 ```
 
+First install: `make docker-setup ARGS=--yes`. Update later:
+`make docker-setup ARGS="--upgrade --yes"` (upgrades only the installed
+Docker and toolkit packages, restarts docker if something changed, never
+touches the driver). Python dependencies: `make setup`.
+
 It uses Ubuntu's codename (`UBUNTU_CODENAME` in `/etc/os-release`, so
 "noble" on Mint 22, not "wilma"). If `docker.io`, `containerd`, `runc` or
 similar packages are installed, it lists them and removes them only after

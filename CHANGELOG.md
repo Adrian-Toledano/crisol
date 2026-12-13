@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run unless `ARGS` is set. See "Docker setup" in `docs/runtime.md`.
   `--upgrade` updates only the installed packages and restarts docker if
   any changed (`make docker-setup ARGS="--upgrade --yes"`).
+- `make setup`: installs the Python dependencies (`uv sync`, no sudo).
 - Docs: `docs/runtime.md` (idle policy, tuning with `bench`, the Open
   WebUI background-request gap), ADR-0003 to ADR-0008, and a README
   quickstart with troubleshooting for `doctor`.
