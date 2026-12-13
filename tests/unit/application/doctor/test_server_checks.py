@@ -1,0 +1,154 @@
+"""Tests for the doctor server checks (plan section 7).
+
+They run on `FakeRuntime` and `InMemoryRegistry`, so no server is needed.
+
+The file is ordered constants, classes, functions, then tests.
+"""
+
+from crisol.application.doctor.check import Status
+from crisol.application.doctor.server_checks import (
+    DefaultModelCheck,
+    ServerReachableCheck,
+)
+from crisol.domain.errors import ProviderUnavailable
+from crisol.domain.models import ModelRole, ModelSpec
+from crisol.infrastructure.fakes.registry import InMemoryRegistry
+from crisol.infrastructure.fakes.runtime import FakeRuntime
+
+START_HINT = "docker compose -f deploy/runtime/compose.yaml up -d"
+ALIAS = "chat-dense"
+RUNTIME_ID = "qwen-dense"
+SPEC = ModelSpec(ALIAS, RUNTIME_ID, frozenset({ModelRole.CHAT}), None)
+
+
+class FlakyRuntime(FakeRuntime):
+    """
+    A runtime that answers `is_reachable()` True but fails on listing.
+    """
+
+    def available(self) -> list[str]:
+        """
+        Fail like an engine that went down between the two calls.
+
+        :returns: Never.
+        :rtype: list[str]
+        :raises ProviderUnavailable: Always.
+        """
+        raise ProviderUnavailable("went down")
+
+
+def make_check(runtime: FakeRuntime, alias: str = ALIAS) -> DefaultModelCheck:
+    """
+    Build the default-model check over a registry holding `SPEC`.
+
+    :param FakeRuntime runtime: The runtime to ask.
+    :param str alias: The default alias to verify.
+    :returns: The check.
+    :rtype: DefaultModelCheck
+    """
+    return DefaultModelCheck(runtime, InMemoryRegistry([SPEC]), alias)
+
+
+def test_server_reachable_passes_when_runtime_answers() -> None:
+    """
+    A reachable runtime is a PASS.
+
+    :returns: None. A pass means the status is PASS.
+    :rtype: None
+    """
+    result = ServerReachableCheck(FakeRuntime()).run()
+
+    assert result.status is Status.PASS
+
+
+def test_server_unreachable_fails_with_start_hint() -> None:
+    """
+    An unreachable runtime is a FAIL that says how to start it.
+
+    :returns: None. A pass means FAIL with the compose command as hint.
+    :rtype: None
+    """
+    result = ServerReachableCheck(FakeRuntime(reachable=False)).run()
+
+    assert result.status is Status.FAIL
+    assert result.fix_hint == START_HINT
+
+
+def test_check_names_match_the_plan() -> None:
+    """
+    The checks carry the names of the plan's decision table.
+
+    :returns: None. A pass means both names match.
+    :rtype: None
+    """
+    runtime = FakeRuntime()
+
+    assert ServerReachableCheck(runtime).name == "Server reachable"
+    assert make_check(runtime).name == "Default model configured"
+
+
+def test_default_model_passes_when_server_lists_its_runtime_id() -> None:
+    """
+    The default alias resolves and its runtime id is served.
+
+    :returns: None. A pass means PASS.
+    :rtype: None
+    """
+    result = make_check(FakeRuntime([RUNTIME_ID])).run()
+
+    assert result.status is Status.PASS
+
+
+def test_default_model_fails_when_server_does_not_list_it() -> None:
+    """
+    A runtime id missing from the server is a FAIL with a hint.
+
+    :returns: None. A pass means FAIL, naming the id, with the hint.
+    :rtype: None
+    """
+    result = make_check(FakeRuntime(["other-model"])).run()
+
+    assert result.status is Status.FAIL
+    assert RUNTIME_ID in result.message
+    assert result.fix_hint == "Add it to llama-swap.yaml"
+
+
+def test_default_model_fails_when_alias_is_not_registered() -> None:
+    """
+    An alias the registry does not know is a FAIL naming the alias.
+
+    :returns: None. A pass means FAIL, naming the alias, with a hint.
+    :rtype: None
+    """
+    result = make_check(FakeRuntime([RUNTIME_ID]), "ghost").run()
+
+    assert result.status is Status.FAIL
+    assert "ghost" in result.message
+    assert result.fix_hint is not None
+
+
+def test_default_model_is_warned_as_skipped_when_unreachable() -> None:
+    """
+    With the server down the root cause is reported once, by the other
+    check, so this one is a WARN that says it was skipped.
+
+    :returns: None. A pass means WARN mentioning the skip.
+    :rtype: None
+    """
+    result = make_check(FakeRuntime([RUNTIME_ID], reachable=False)).run()
+
+    assert result.status is Status.WARN
+    assert "skipped" in result.message
+
+
+def test_default_model_fails_cleanly_when_listing_goes_down() -> None:
+    """
+    The server answers the ping but fails the listing: a FAIL, no raise.
+
+    :returns: None. A pass means FAIL with a message and no exception.
+    :rtype: None
+    """
+    result = make_check(FlakyRuntime([RUNTIME_ID])).run()
+
+    assert result.status is Status.FAIL
+    assert result.message
