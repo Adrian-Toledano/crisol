@@ -161,6 +161,16 @@ class Timings:
         if self.ttft is not None and self.ttft < timedelta(0):
             raise ValueError("ttft must not be negative")
 
+    @property
+    def ttft_seconds(self) -> float | None:
+        """
+        Give the time to first token in seconds.
+
+        :returns: The seconds, or None when the server omitted it.
+        :rtype: float | None
+        """
+        return None if self.ttft is None else self.ttft.total_seconds()
+
 
 @dataclass(frozen=True, slots=True)
 class ChatChunk:

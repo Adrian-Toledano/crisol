@@ -264,6 +264,18 @@ def test_timings_may_be_entirely_unknown() -> None:
     assert timings.ttft is None
 
 
+def test_ttft_seconds_converts_the_duration_and_keeps_unknown() -> None:
+    """
+    The time to first token is also given as float seconds, or None.
+
+    :returns: Nothing. Passes when 250 ms is 0.25 and unknown is None.
+    :rtype: None
+    """
+    known = Timings(None, None, timedelta(milliseconds=250))
+    assert known.ttft_seconds == 0.25
+    assert Timings(None, None, None).ttft_seconds is None
+
+
 @pytest.mark.parametrize(
     ("build_timings", "field_name"),
     [

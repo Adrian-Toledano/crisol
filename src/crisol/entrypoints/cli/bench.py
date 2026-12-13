@@ -205,11 +205,10 @@ def format_result(result: BenchResult) -> str:
     :rtype: str
     """
     timings = result.timings
-    ttft = timings.ttft.total_seconds() if timings.ttft is not None else None
     parts = [
         f"{show(timings.gen_tps, '.1f')} tok/s generation",
         f"{show(timings.prompt_tps, '.1f')} tok/s prompt",
-        f"{show(ttft, '.2f')} s to first token",
+        f"{show(timings.ttft_seconds, '.2f')} s to first token",
         f"{show(result.peak_vram_mb, 'd')} MiB VRAM",
     ]
     return f"{result.case}: " + ", ".join(parts)

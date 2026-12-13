@@ -53,14 +53,13 @@ def to_row(result: BenchResult) -> list[str]:
     :rtype: list[str]
     """
     timings = result.timings
-    ttft = timings.ttft.total_seconds() if timings.ttft is not None else None
     return [
         result.at.isoformat(),
         result.model,
         result.case,
         cell(timings.prompt_tps),
         cell(timings.gen_tps),
-        cell(ttft),
+        cell(timings.ttft_seconds),
         cell(result.peak_vram_mb),
         result.flags_fingerprint,
     ]
