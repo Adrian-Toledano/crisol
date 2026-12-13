@@ -1,0 +1,107 @@
+# Runtime: idle policy and tuning
+
+How Crisol keeps the GPU free when idle, how to tune the launch flags for
+your card, and how `crisol doctor` checks both. The decisions behind it are
+ADR-0003 (llama.cpp + llama-swap) and ADR-0005 (finite ttl, one resident
+model).
+
+Status: the commands below (`doctor`, `bench`) exist and are tested against
+fakes and recorded responses. They have not yet been run against a real
+llama-swap server with a real model; the first real run may adjust this
+page.
+
+## Idle policy
+
+- Inference runs in `llama-server`, started and stopped by llama-swap.
+- Every model in `deploy/runtime/llama-swap.yaml` has a `ttl`: the seconds
+  without requests after which llama-swap terminates the `llama-server`
+  process. The process is gone, so it holds no VRAM. The default is 900.
+- One model is resident at a time. Do not add llama-swap groups: concurrent
+  models hold VRAM together and block GPU idle.
+- The domain has no per-request residency field. A model with no `ttl`, or
+  `ttl: 0`, never unloads.
+- Batch jobs release the GPU themselves: `crisol bench` calls
+  `ModelRuntime.unload_all()` when it finishes (`loop eval` will do the same
+  once it exists).
+
+How to verify: run `crisol doctor --provider openai_compat`, wait longer
+than the ttl, then check `nvidia-smi`. No `llama-server` compute process
+should be listed.
+
+## How `doctor` relates
+
+`crisol doctor` checks the policy above. The checks that exist today:
+
+| Check | Looks at | Result |
+|---|---|---|
+| Server reachable | the server's model list | FAIL if it does not answer |
+| Default model configured | the registry and the server | FAIL if the alias is unknown or not served |
+| TTL policy | the llama-swap YAML | WARN if a model has no ttl or `ttl: 0` |
+| Multiple models running | running models | WARN if more than one |
+| Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs |
+
+Checks that depend on a running server are reported as skipped when the
+server is down. `doctor` exits with 1 when a check is a FAIL.
+Planned checks from the plan (model files present, VRAM headroom, image
+pinned) are not implemented yet, so check those by hand when you tune.
+
+## Tuning procedure with `crisol bench`
+
+`crisol bench` sends the fixed prompts of `config/bench/prompts.yaml` (one
+short, one long) through a model and prints generation speed, prompt speed,
+time to first token and VRAM in use. It appends one row per prompt to a CSV
+file.
+
+1. Run the bench for the MoE model at several `--n-cpu-moe` values. For each
+   value, edit `deploy/runtime/llama-swap.yaml`, restart the server, and
+   run the bench again:
+
+   ```bash
+   docker compose -f deploy/runtime/compose.yaml restart
+   uv run crisol bench --model code-moe --provider openai_compat
+   ```
+
+   `--n-cpu-moe 28` in the file is only a starting point. Replace the
+   `<moe-30b-a3b>` placeholder with your GGUF file name first.
+2. Pick the fastest setting that leaves about 0.8-1 GB of VRAM headroom at
+   your target context. Running at the limit causes instability. Look at the
+   `peak_vram_mb` column and compare it with the card's total memory.
+3. Each row stores a fingerprint of the model's launch command with the
+   macros expanded, so results stay comparable after you change flags or
+   hardware. Rows with the same fingerprint used the same flags.
+4. After a GPU upgrade, repeat the procedure. The likely outcome is fewer
+   CPU-offloaded experts and a larger context. The tuning file changes, the
+   code does not.
+
+Keep comments outside the `cmd` blocks of the YAML: text inside a block
+scalar is passed to `llama-server` verbatim.
+
+### The CSV
+
+The default path is `~/.local/share/crisol/bench.csv` (setting
+`bench_csv`). The header is written once; runs accumulate in the same file.
+
+| Column | Meaning |
+|---|---|
+| `at` | When the row was measured. |
+| `model` | The llama-swap model id. |
+| `case` | The prompt case (`short` or `long`). |
+| `prompt_tps` | Prompt processing speed, tokens per second. |
+| `gen_tps` | Generation speed, tokens per second. |
+| `ttft_s` | Seconds to the first token. |
+| `peak_vram_mb` | VRAM in use during the run, in MiB. |
+| `flags_fingerprint` | Short hash of the launch command. |
+
+The prompts must stay stable: rows are only comparable while the prompts do
+not change.
+
+## Known gap: Open WebUI background requests
+
+Open WebUI sends background requests (title and tag generation) after a
+chat. They reset the model's ttl and can load a model by themselves, so the
+GPU may not go idle when you expect it to. Point Open WebUI's task model at
+`chat-dense`, or disable those features in its settings.
+
+Open WebUI is not part of the runnable stack yet (it arrives with Phase 3),
+so this has not been observed here. It is a documented behavior of the
+plan, not a measured one.

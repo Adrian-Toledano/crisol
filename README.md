@@ -3,6 +3,135 @@
 A local AI platform (chat, reflection loop, Open WebUI integration) that runs
 on llama.cpp and llama-swap.
 
+Status: Phase 1 (chat, `doctor`, `bench`). The reflection loop, the HTTP
+server and the Open WebUI integration are future work. The real-server path
+below has not been run end to end yet: the Docker and model setup is
+pending, so the times are the plan's estimates, not measurements.
+
+## What it does, and what it does not
+
+Today:
+
+- `crisol chat` streams a reply from any OpenAI-compatible server.
+- `crisol doctor` checks the server and the GPU idle policy.
+- `crisol bench` measures speed and VRAM per model and flag set.
+
+Deliberately not:
+
+- No custom UI: Open WebUI will be the UI
+  ([ADR-0004](docs/adr/0004-integrate-open-webui.md)).
+- No model stays loaded forever: every model has a ttl
+  ([ADR-0005](docs/adr/0005-finite-ttl-one-resident-model.md)).
+- No Ollama and no router mode: the engine is llama.cpp behind llama-swap
+  ([ADR-0003](docs/adr/0003-llama-cpp-llama-swap-runtime.md)).
+
+## Requirements
+
+- Linux, Python 3.12 and [uv](https://docs.astral.sh/uv/).
+- For the real server: an NVIDIA GPU and driver, Docker with the
+  nvidia-container-toolkit, and the GGUF files named in
+  `deploy/runtime/llama-swap.yaml` (the `chat-dense` and `code-moe` entries
+  hold placeholders for the file names). The MoE model also needs enough
+  system RAM for its offloaded experts.
+- No GPU needed for the fake provider (see "No GPU?").
+
+## Quickstart
+
+Step times are the plan's estimates.
+
+1. Install Docker and the nvidia-container-toolkit, if missing (3 min).
+2. `git clone <repo> && cd crisol && uv sync` (2 min).
+3. Copy the settings (1 min):
+
+   ```bash
+   mkdir -p ~/.config/crisol
+   cp config/crisol.example.yaml ~/.config/crisol/config.yaml
+   ```
+
+   Then set `provider: openai_compat`, `runtime: llamaswap` and
+   `hardware: nvidia-smi` in that file.
+4. Download the default GGUF into a folder, set `MODELS_DIR` in
+   `deploy/runtime/.env` (start from `.env.example`), put the file name in
+   `deploy/runtime/llama-swap.yaml`, and start the server (about 5 min,
+   network-bound):
+
+   ```bash
+   docker compose -f deploy/runtime/compose.yaml up -d
+   ```
+
+5. Check the setup (1 min). Every line should be PASS; a WARN or FAIL comes
+   with a fix hint (see Troubleshooting):
+
+   ```bash
+   uv run crisol doctor
+   ```
+
+6. Talk to the model (1 min). The first request waits for the model to load:
+
+   ```bash
+   uv run crisol chat "hello"
+   ```
+
+7. Optional: measure it with `uv run crisol bench --model chat-dense`. See
+   [docs/runtime.md](docs/runtime.md).
+
+`crisol serve` and `crisol ui up` (plan step 7) do not exist yet.
+
+## No GPU? Try it anyway
+
+The default settings use fake adapters, so this needs no server and no GPU.
+The reply is canned text, not a model answer:
+
+```bash
+uv run crisol chat "hello" --provider fake
+uv run crisol doctor --provider fake
+```
+
+## Usage
+
+| Command | What it does |
+|---|---|
+| `crisol chat TEXT [--model ALIAS] [--provider P]` | Streams a reply. |
+| `crisol doctor [--json] [--provider P]` | Checks the setup; exit 1 on a FAIL. |
+| `crisol bench [--model M] [--provider P]` | Runs the fixed prompts, appends rows to `~/.local/share/crisol/bench.csv`. |
+
+Future (not available yet): `crisol serve`, `crisol ui up`,
+`crisol loop run`, `crisol loop eval`.
+
+## GPU idle policy
+
+Each model has a ttl: after that many idle seconds llama-swap terminates the
+`llama-server` process, so no GPU memory is held. One model is resident at a
+time. Details, the tuning procedure with `bench`, and a known gap with Open
+WebUI background requests are in [docs/runtime.md](docs/runtime.md).
+
+## Troubleshooting
+
+Each current `crisol doctor` WARN or FAIL and its fix:
+
+| Check | Status | Meaning | Fix |
+|---|---|---|---|
+| Server reachable | FAIL | The server does not answer. | `docker compose -f deploy/runtime/compose.yaml up -d` |
+| Default model configured | FAIL | The `default_model` alias is not registered. | Set `default_model` to a registered alias. |
+| Default model configured | FAIL | The server does not list the model, or the list cannot be read. | Add it to `llama-swap.yaml` (or start the server). |
+| TTL policy | WARN | A model has no ttl or `ttl: 0`. | Set a `ttl` on it ([ADR-0005](docs/adr/0005-finite-ttl-one-resident-model.md)). |
+| TTL policy | WARN | The llama-swap file cannot be read. | Set `llama_swap_config` to the file in use. |
+| Multiple models running | WARN | More than one model is loaded. | Remove llama-swap groups or matrix entries. |
+| Orphaned GPU process | WARN | The GPU is held while no model runs. | `docker compose -f deploy/runtime/compose.yaml restart` |
+| Any | WARN | "skipped: server not reachable" or "no GPU detected". | Fix the server first; set `hardware: nvidia-smi` and check the driver. |
+
+## Development
+
+```bash
+uv run pytest            # unit and contract tests
+uv run pytest -m slow    # needs a GPU, llama-swap or Docker
+make check               # ruff, mypy --strict, import-linter, tests
+```
+
+Commits follow Conventional Commits, one behavior per commit; the workflow
+is in [ADR-0018](docs/adr/0018-development-workflow.md). CI runs
+`make check`.
+
 ## Architecture
 
 ### Layers

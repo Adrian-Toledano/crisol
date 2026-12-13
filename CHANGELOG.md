@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Docs: `docs/runtime.md` (idle policy, tuning with `bench`, the Open
+  WebUI background-request gap), ADR-0003 to ADR-0008, and a README
+  quickstart with troubleshooting for `doctor`.
 - `crisol bench [--model] [--provider]`: runs the fixed prompts of
   `config/bench/prompts.yaml` (short and long) through a model and prints
   generation speed, prompt speed, time to first token and VRAM in use. It

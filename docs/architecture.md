@@ -51,7 +51,7 @@ the build; it is not left to discipline.
 | `crisol chat` | `src/crisol/entrypoints/cli/chat.py` |
 | `crisol doctor` | `src/crisol/entrypoints/cli/doctor.py` |
 
-Not built yet: `crisol bench`, the reflection loop, the SQLite run store, the
+Not built yet: the reflection loop, the SQLite run store, the
 HTTP server. See the phases in the plan.
 
 ## How to add a new X
