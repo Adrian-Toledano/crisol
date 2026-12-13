@@ -1,1 +1,13 @@
-{"running":[{"model":"chat-dense","state":"ready","cmd":"/app/llama-server --port 5800 -m /models/chat-dense.gguf","proxy":"http://127.0.0.1:5800","ttl":300,"name":"Chat dense","description":""}]}
+{
+  "running": [
+    {
+      "model": "chat-dense",
+      "state": "ready",
+      "cmd": "/app/llama-server --host 127.0.0.1 --port 5800 --n-gpu-layers 99 --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 --jinja --threads 6\n\n--model /models/Qwen3-8B-Q4_K_M.gguf\n--ctx-size 16384\n",
+      "proxy": "http://localhost:5800",
+      "ttl": 900,
+      "name": "",
+      "description": ""
+    }
+  ]
+}

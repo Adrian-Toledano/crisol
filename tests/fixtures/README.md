@@ -4,13 +4,21 @@
 hand from the documented `nvidia-smi --format=csv,noheader,nounits` output.
 Re-record them on a machine with an NVIDIA GPU when one is available.
 
-`llamaswap_*.json` are NOT recorded from a live server. They were built from
-the llama-swap v280 source (`internal/server/api.go`, `apigroup.go`,
-`server.go`), except `llamaswap_models.json`, which follows the standard
-OpenAI model list (not checked in the source). Re-record them against a real
-server when one is available (slow tests).
+`llamaswap_models.json`, `llamaswap_running.json`,
+`llamaswap_running_empty.json` and `llamaswap_stream.sse` were RECORDED from
+a real llama-swap v280 (llama.cpp b13119) serving `chat-dense` (Qwen3-8B
+Q4_K_M), on 2026-12-13. Changes after recording: the `created` timestamps
+of `llamaswap_models.json` are set to a constant, and `llamaswap_stream.sse`
+is a request for 8 tokens (`max_tokens: 8`, `include_usage: true`). The
+model list carries extra `meta`, `status`, `architecture` and `capabilities`
+fields, and the stream has a first event with null content, `reasoning_content`
+deltas, and a last event with empty `choices` that holds `usage` and
+`timings`. To re-record, `curl` `/v1/models`, `/running` and a streaming
+`/v1/chat/completions` request on a running server. `uv run pytest -m slow`
+checks the assumptions against it.
 
-`llamaswap_config.yaml` is NOT a real deployment's file. It was written by
+`llamaswap_config.yaml` is NOT a real deployment's file (the real one is
+`deploy/runtime/llama-swap.yaml`, checked by a slow test). It was written by
 hand from the llama-swap v280 docs (`docs/config.example.yaml`) and the
 loader (`internal/config/load.go`): `globalTTL` is the default, a model
 `ttl` of -1 or none uses it, and `ttl: 0` never unloads.

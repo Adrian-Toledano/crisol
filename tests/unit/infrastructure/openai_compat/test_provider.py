@@ -10,6 +10,7 @@ The file is ordered constants, classes, functions, then tests.
 
 import json
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -34,6 +35,9 @@ from crisol.domain.ports import LLMProvider
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 
 BASE_URL = "http://server.test/v1"
+RECORDED_STREAM = (
+    Path(__file__).resolve().parents[3] / "fixtures" / "llamaswap_stream.sse"
+)
 REQUEST = ChatRequest(
     model="m",
     messages=(Message(Role.USER, "hi"),),
@@ -558,3 +562,23 @@ def test_close_releases_the_http_client() -> None:
     client = httpx.Client(transport=httpx.MockTransport(lambda r: r))
     OpenAICompatProvider(BASE_URL, client=client).close()
     assert client.is_closed
+
+
+def test_a_stream_recorded_from_llama_swap_ends_with_usage_and_timings() -> (
+    None
+):
+    """
+    A real v280 stream has a null-content first event, reasoning deltas and a
+    last event with no choices that holds usage and timings.
+
+    :returns: Nothing. Passes when only the last chunk is done, and it
+        carries both usage and timings.
+    :rtype: None
+    """
+    body = RECORDED_STREAM.read_bytes()
+    provider = reply_with(httpx.Response(200, content=body))
+    chunks = list(provider.stream_chat(REQUEST))
+    assert [c.done for c in chunks[:-1]] == [False] * (len(chunks) - 1)
+    assert chunks[-1].done
+    assert chunks[-1].usage is not None
+    assert chunks[-1].timings is not None

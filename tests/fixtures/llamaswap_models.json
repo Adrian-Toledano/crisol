@@ -1,1 +1,53 @@
-{"object":"list","data":[{"id":"chat-dense","object":"model","created":1700000000,"owned_by":"llama-swap"},{"id":"code-moe","object":"model","created":1700000000,"owned_by":"llama-swap"}]}
+{
+  "data": [
+    {
+      "id": "chat-dense",
+      "object": "model",
+      "created": 1700000000,
+      "owned_by": "llama-swap",
+      "architecture": {
+        "input_modalities": [
+          "text"
+        ],
+        "modality": "text->text",
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "function_calling": true
+      },
+      "supported_parameters": [
+        "tools",
+        "tool_choice"
+      ],
+      "context_length": 16384,
+      "context_window": 16384,
+      "meta": {
+        "llamaswap": {
+          "type": "model",
+          "upstream": "llama-server"
+        },
+        "n_ctx": 16384
+      },
+      "status": {
+        "value": "loaded"
+      }
+    },
+    {
+      "id": "code-moe",
+      "object": "model",
+      "created": 1700000000,
+      "owned_by": "llama-swap",
+      "meta": {
+        "llamaswap": {
+          "type": "model"
+        }
+      },
+      "status": {
+        "value": "unloaded"
+      }
+    }
+  ],
+  "object": "list"
+}
