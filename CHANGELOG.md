@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was reported as a generic provider error.
 
 ### Added
+- `uv run pytest -m slow` runs the LLMProvider and ModelRuntime contracts,
+  and a few checks of the deploy config, against a real llama-swap at
+  `CRISOL_BASE_URL` (default `http://127.0.0.1:8080/v1`). They skip when no
+  server answers, and leave every model unloaded. `make check` skips them.
 - `deploy/runtime/install-prereqs.sh`: installs Docker Engine, the Compose
   plugin and the NVIDIA container toolkit on Ubuntu-based systems (uses the
   Ubuntu codename, asks before removing conflicting packages). Flags

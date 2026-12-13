@@ -17,6 +17,12 @@ import httpx
 from crisol.domain.ports import LLMProvider
 from crisol.infrastructure.fakes import FakeLLMProvider
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
+from tests.contracts.live_server import (
+    DEAD_BASE_URL,
+    LIVE_MODEL,
+    UNKNOWN_MODEL,
+    require_live_server,
+)
 
 STUB_BASE_URL = "http://stub.test/v1"
 STUB_MODEL = "stub-model"
@@ -138,10 +144,31 @@ def build_openai_compat_harness() -> ProviderHarness:
     )
 
 
+def build_live_harness() -> ProviderHarness:
+    """
+    Describe OpenAICompatProvider talking to a real llama-swap.
+
+    :returns: A harness for the real server's `chat-dense` model. Its
+        unreachable variant points at a port nobody listens on.
+    :rtype: ProviderHarness
+    :raises pytest.skip.Exception: If no llama-swap answers.
+    """
+    base_url = require_live_server()
+    return ProviderHarness(
+        provider=OpenAICompatProvider(base_url),
+        model=LIVE_MODEL,
+        unknown_model=UNKNOWN_MODEL,
+        make_unreachable=lambda: OpenAICompatProvider(DEAD_BASE_URL),
+    )
+
+
 PROVIDER_FACTORIES: list[ProviderFactory] = [
     ProviderFactory(name="fake", build=build_fake_harness),
     ProviderFactory(
         name="openai-compat-stub", build=build_openai_compat_harness
+    ),
+    ProviderFactory(
+        name="openai-compat-live", build=build_live_harness, slow=True
     ),
 ]
 """Every implementation the contract suite runs against.

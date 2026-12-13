@@ -19,6 +19,14 @@ from crisol.domain.models import RunningModel
 from crisol.domain.ports import ModelRuntime
 from crisol.infrastructure.fakes import FakeRuntime
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
+from tests.contracts.live_server import (
+    DEAD_BASE_URL,
+    LIVE_IDLE_MODEL,
+    LIVE_MODEL,
+    UNKNOWN_MODEL,
+    load_model_with_a_tiny_request,
+    require_live_server,
+)
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 STUB_BASE_URL = "http://stub.test/v1"
@@ -188,9 +196,34 @@ def build_llamaswap_harness() -> RuntimeHarness:
     )
 
 
+def build_live_harness() -> RuntimeHarness:
+    """
+    Describe LlamaSwapRuntime talking to a real llama-swap.
+
+    The harness loads `chat-dense` with a one-token request, so the
+    "loaded model" part of the contract holds. The conftest leaves the
+    server unloaded after each test.
+
+    :returns: A harness whose unreachable variant points at a port nobody
+        listens on.
+    :rtype: RuntimeHarness
+    :raises pytest.skip.Exception: If no llama-swap answers.
+    """
+    base_url = require_live_server()
+    load_model_with_a_tiny_request(base_url, LIVE_MODEL)
+    return RuntimeHarness(
+        runtime=LlamaSwapRuntime(base_url),
+        loaded_model=LIVE_MODEL,
+        idle_model=LIVE_IDLE_MODEL,
+        unknown_model=UNKNOWN_MODEL,
+        make_unreachable=lambda: LlamaSwapRuntime(DEAD_BASE_URL),
+    )
+
+
 RUNTIME_FACTORIES: list[RuntimeFactory] = [
     RuntimeFactory("fake", build_fake_harness),
     RuntimeFactory("llamaswap-stub", build_llamaswap_harness),
+    RuntimeFactory("llamaswap-live", build_live_harness, slow=True),
 ]
 """Every implementation the contract suite runs against.
 

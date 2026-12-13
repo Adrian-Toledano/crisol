@@ -1,0 +1,133 @@
+"""Checks against a real llama-swap that no contract can state.
+
+Every test is `slow`: `make check` and CI skip them. Run them with
+`uv run pytest -m slow`. They skip when no server answers (see
+`tests/contracts/live_server.py`). They load `chat-dense` with one-token
+requests and leave the server unloaded.
+
+The file is ordered constants, fixtures, then tests.
+"""
+
+from collections.abc import Iterator
+
+import pytest
+
+from crisol.domain.chat import (
+    ChatRequest,
+    GenerationOptions,
+    Message,
+    Role,
+)
+from crisol.infrastructure.llamaswap.config_reader import LlamaSwapConfigReader
+from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
+from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
+from tests.contracts.live_server import (
+    DEPLOY_CONFIG,
+    LIVE_MODEL,
+    load_model_with_a_tiny_request,
+    require_live_server,
+    unload_everything_quietly,
+)
+
+pytestmark = pytest.mark.slow
+
+TINY_REQUEST = ChatRequest(
+    model=LIVE_MODEL,
+    messages=(Message(Role.USER, "Hi."),),
+    options=GenerationOptions(temperature=0.0, seed=7, max_tokens=4),
+)
+
+
+@pytest.fixture
+def base_url() -> Iterator[str]:
+    """
+    The URL of the real server, or a skip; unloads everything afterwards.
+
+    :returns: The API root of a reachable llama-swap.
+    :rtype: Iterator[str]
+    """
+    url = require_live_server()
+    yield url
+    unload_everything_quietly()
+
+
+def test_deploy_config_lists_the_models_the_server_serves(
+    base_url: str,
+) -> None:
+    """
+    The models in `deploy/runtime/llama-swap.yaml` are the ones served.
+
+    :param str base_url: The real server, from the fixture.
+    :returns: Nothing. Passes when the ids of the config and of the server
+        are the same set.
+    :rtype: None
+    """
+    configured = LlamaSwapConfigReader(DEPLOY_CONFIG).models()
+    runtime = LlamaSwapRuntime(base_url)
+    assert {m.id for m in configured} == set(runtime.available())
+
+
+def test_the_config_ttl_is_the_ttl_the_server_reports(
+    base_url: str,
+) -> None:
+    """
+    The idle time the doctor reads from the file is the one in force.
+
+    :param str base_url: The real server, from the fixture.
+    :returns: Nothing. Passes when the loaded model's running ttl equals the
+        effective ttl the reader computes for it.
+    :rtype: None
+    """
+    load_model_with_a_tiny_request(base_url, LIVE_MODEL)
+    configured = {
+        m.id: m.ttl for m in LlamaSwapConfigReader(DEPLOY_CONFIG).models()
+    }
+    running = LlamaSwapRuntime(base_url).running()
+    assert [m.id for m in running] == [LIVE_MODEL]
+    assert running[0].ttl == configured[LIVE_MODEL]
+
+
+def test_a_loaded_model_is_reported_ready(base_url: str) -> None:
+    """
+    A model that answered a request is in the "ready" state.
+
+    :param str base_url: The real server, from the fixture.
+    :returns: Nothing. Passes when running() reports state "ready".
+    :rtype: None
+    """
+    load_model_with_a_tiny_request(base_url, LIVE_MODEL)
+    running = LlamaSwapRuntime(base_url).running()
+    assert [m.state for m in running] == ["ready"]
+
+
+def test_the_last_stream_chunk_carries_usage_and_timings(
+    base_url: str,
+) -> None:
+    """
+    The final chunk holds the token counts and speeds `bench` reads.
+
+    :param str base_url: The real server, from the fixture.
+    :returns: Nothing. Passes when the done chunk has usage and timings and
+        no earlier chunk has them.
+    :rtype: None
+    """
+    chunks = list(OpenAICompatProvider(base_url).stream_chat(TINY_REQUEST))
+    last = chunks[-1]
+    assert last.done
+    assert last.usage is not None
+    assert last.usage.completion_tokens > 0
+    assert last.timings is not None
+    assert all(c.usage is None and c.timings is None for c in chunks[:-1])
+
+
+def test_chat_reports_usage_and_timings(base_url: str) -> None:
+    """
+    A non-streamed reply carries the same usage and timings.
+
+    :param str base_url: The real server, from the fixture.
+    :returns: Nothing. Passes when both are present.
+    :rtype: None
+    """
+    result = OpenAICompatProvider(base_url).chat(TINY_REQUEST)
+    assert result.usage is not None
+    assert result.timings is not None

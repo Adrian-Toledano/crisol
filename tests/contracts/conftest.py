@@ -1,5 +1,7 @@
 """Fixtures that run each contract test once per implementation."""
 
+from collections.abc import Iterator
+
 import pytest
 
 from tests.contracts.hardware_harness import (
@@ -12,6 +14,7 @@ from tests.contracts.harness import (
     ProviderFactory,
     ProviderHarness,
 )
+from tests.contracts.live_server import unload_everything_quietly
 from tests.contracts.model_config_harness import (
     MODEL_CONFIG_FACTORIES,
     ModelConfigFactory,
@@ -49,6 +52,27 @@ def parametrize_factory(
     """
     marks = [pytest.mark.slow] if factory.slow else []
     return pytest.param(factory, id=factory.name, marks=marks)
+
+
+@pytest.fixture(autouse=True)
+def leave_the_live_server_unloaded(
+    request: pytest.FixtureRequest,
+) -> Iterator[None]:
+    """
+    After a `slow` test, unload every model from the real server.
+
+    Tests that need the server load what they use, so the next run, or the
+    user, finds the GPU free. Does nothing for tests that are not `slow`,
+    and does nothing when the server is down.
+
+    :param pytest.FixtureRequest request: Pytest's request object, used to
+        read the test's marks.
+    :returns: Nothing; it runs the test, then cleans up.
+    :rtype: Iterator[None]
+    """
+    yield
+    if request.node.get_closest_marker("slow") is not None:
+        unload_everything_quietly()
 
 
 @pytest.fixture(
