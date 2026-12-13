@@ -116,6 +116,8 @@ forbidden_modules = ["crisol.infrastructure"]
 # bootstrap's own imports leaves every other path to infrastructure,
 # direct or indirect, forbidden (plan 6 deviation, user-approved).
 ignore_imports = ["crisol.bootstrap -> crisol.infrastructure.**"]
+# The ignore above matches only while bootstrap imports infrastructure; do
+# not fail the contract if it ever stops matching.
 unmatched_ignore_imports_alerting = "none"
 
 [[tool.importlinter.contracts]]
