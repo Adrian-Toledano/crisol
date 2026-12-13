@@ -8,8 +8,10 @@ The file is ordered constants, functions, then tests.
 """
 
 import csv
+import os
 import re
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -119,6 +121,35 @@ class FailsOnSecondCase(FakeLLMProvider):
         self._calls += 1
         if self._calls > 1:
             raise ProviderUnavailable("down")
+        return super().stream_chat(request)
+
+
+class RecordingProvider(FakeLLMProvider):
+    """
+    A fake provider that keeps the requests it receives.
+
+    :ivar list[ChatRequest] requests: Every request, in order.
+    """
+
+    def __init__(self) -> None:
+        """
+        Build the provider, knowing `id-a`.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__(known_models=["id-a"])
+        self.requests: list[ChatRequest] = []
+
+    def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
+        """
+        Record the request, then stream the scripted reply.
+
+        :param ChatRequest request: The request.
+        :returns: The chunks of the scripted reply.
+        :rtype: Iterator[ChatChunk]
+        """
+        self.requests.append(request)
         return super().stream_chat(request)
 
 
@@ -568,3 +599,52 @@ def test_a_long_csv_path_is_printed_on_one_line(
     result = RUNNER.invoke(app, ["bench"])
     last_line = plain(result.stdout).strip().splitlines()[-1]
     assert last_line == f"2 rows appended to {long_csv}"
+
+
+def sent_think(
+    monkeypatch: pytest.MonkeyPatch, config: str = ""
+) -> set[bool | None]:
+    """
+    Run `crisol bench` and collect the `think` option of every request.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param str config: Text of the config file, empty for none.
+    :returns: The set of `think` values the provider received.
+    :rtype: set[bool | None]
+    """
+    if config:
+        path = Path(os.environ["XDG_CONFIG_HOME"]) / "crisol" / "config.yaml"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(config)
+    provider = RecordingProvider()
+    container = make_container(FakeRuntime(["id-a"]), ["id-a"])
+    install(monkeypatch, replace(container, provider=provider))
+    assert RUNNER.invoke(app, ["bench"]).exit_code == 0
+    assert provider.requests
+    return {request.options.think for request in provider.requests}
+
+
+def test_the_think_setting_reaches_every_bench_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `think: false` in the config turns thinking off for each prompt.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when every request has `think` False.
+    :rtype: None
+    """
+    assert sent_think(monkeypatch, "think: false\n") == {False}
+
+
+def test_bench_leaves_thinking_to_the_server_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Without the setting, no request touches thinking.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when every request has `think` None.
+    :rtype: None
+    """
+    assert sent_think(monkeypatch) == {None}
