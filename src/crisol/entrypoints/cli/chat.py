@@ -26,9 +26,6 @@ from crisol.entrypoints.cli.common import (
     exit_with_error,
 )
 
-EXIT_WORDS = frozenset({"exit", "quit", ":q"})
-PROMPT_MARK = "> "
-DOCTOR_HINT = "Hint: run `crisol doctor` to check the server."
 CHAT_HELP = "Chat with a model. Without a prompt, start a conversation."
 
 
@@ -111,12 +108,14 @@ def read_line() -> str | None:
         or when the user types an exit word.
     :rtype: str | None
     """
+    prompt_mark = "> "
+    exit_words = frozenset({"exit", "quit", ":q"})
     while True:
         try:
-            line = input(PROMPT_MARK).strip()
+            line = input(prompt_mark).strip()
         except EOFError:
             return None
-        if line.lower() in EXIT_WORDS:
+        if line.lower() in exit_words:
             return None
         if line:
             return line
@@ -220,5 +219,6 @@ def fail(error: Exception) -> NoReturn:
     """
     message = str(error)
     if isinstance(error, ProviderUnavailable):
-        message = f"{message}\n{DOCTOR_HINT}"
+        hint = "Hint: run `crisol doctor` to check the server."
+        message = f"{message}\n{hint}"
     exit_with_error(message)

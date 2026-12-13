@@ -14,9 +14,9 @@ class Status(StrEnum):
     """
     How a check turned out.
 
-    :cvar PASS: Nothing to do.
-    :cvar WARN: Works, but worth fixing.
-    :cvar FAIL: Broken. The doctor exits non-zero.
+    :ivar PASS: Nothing to do.
+    :ivar WARN: Works, but worth fixing.
+    :ivar FAIL: Broken. The doctor exits non-zero.
     """
 
     PASS = "pass"
@@ -78,18 +78,6 @@ def run_checks(checks: Sequence[Check]) -> tuple[CheckResult, ...]:
     return tuple(_run_safely(check) for check in checks)
 
 
-def exit_code(results: Sequence[CheckResult]) -> int:
-    """
-    Compute the doctor's exit code.
-
-    :param Sequence[CheckResult] results: The results of a run.
-    :returns: 0 when no result is a FAIL, 1 otherwise.
-    :rtype: int
-    """
-    failed = any(result.status is Status.FAIL for result in results)
-    return 1 if failed else 0
-
-
 def _run_safely(check: Check) -> CheckResult:
     """
     Run one check, turning an exception into a FAIL result.
@@ -103,3 +91,15 @@ def _run_safely(check: Check) -> CheckResult:
     except Exception as error:
         message = f"{check.name} crashed: {type(error).__name__}"
         return CheckResult(Status.FAIL, message, None)
+
+
+def exit_code(results: Sequence[CheckResult]) -> int:
+    """
+    Compute the doctor's exit code.
+
+    :param Sequence[CheckResult] results: The results of a run.
+    :returns: 0 when no result is a FAIL, 1 otherwise.
+    :rtype: int
+    """
+    failed = any(result.status is Status.FAIL for result in results)
+    return 1 if failed else 0

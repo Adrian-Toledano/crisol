@@ -662,7 +662,7 @@ def test_unavailable_error_has_the_hint_on_its_own_line(
     result = RUNNER.invoke(app, ["chat", "hi"])
     assert result.stderr.splitlines() == [
         "error: server is down",
-        chat_module.DOCTOR_HINT,
+        "Hint: run `crisol doctor` to check the server.",
     ]
 
 

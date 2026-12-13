@@ -39,12 +39,6 @@ from crisol.entrypoints.cli.common import (
 )
 
 DOCTOR_HELP = "Check the server, the default model and the GPU."
-STATUS_STYLES = {
-    Status.PASS: "green",
-    Status.WARN: "yellow",
-    Status.FAIL: "bold red",
-}
-HINT_PREFIX = "    Fix: "
 
 Report = tuple[tuple[str, CheckResult], ...]
 
@@ -175,12 +169,17 @@ def print_result(console: Console, name: str, result: CheckResult) -> None:
     :returns: Nothing.
     :rtype: None
     """
-    style = STATUS_STYLES[result.status]
+    styles = {
+        Status.PASS: "green",
+        Status.WARN: "yellow",
+        Status.FAIL: "bold red",
+    }
+    style = styles[result.status]
     marker = Text(result.status.name, style=style)
     line = Text.assemble(marker, f"  {name}: {result.message}")
     console.print(line, soft_wrap=True)
     if result.fix_hint is not None:
-        hint = Text(f"{HINT_PREFIX}{result.fix_hint}", style="dim")
+        hint = Text(f"    Fix: {result.fix_hint}", style="dim")
         console.print(hint, soft_wrap=True)
 
 

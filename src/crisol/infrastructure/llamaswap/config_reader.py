@@ -28,7 +28,6 @@ from crisol.domain.errors import ModelConfigError
 from crisol.domain.models import ConfiguredModel
 
 INHERIT_TTL = -1
-NEVER_UNLOADS = 0
 
 
 class LlamaSwapConfigReader:
@@ -177,6 +176,7 @@ def to_ttl(seconds: int) -> timedelta | None:
     :returns: None for never, else the duration.
     :rtype: timedelta | None
     """
-    if seconds == NEVER_UNLOADS:
+    never_unloads = 0
+    if seconds == never_unloads:
         return None
     return timedelta(seconds=seconds)
