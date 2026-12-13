@@ -19,7 +19,10 @@ from crisol.domain.errors import (
     ProviderUnavailable,
 )
 from crisol.domain.models import RunningModel
-from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
+from crisol.infrastructure.llamaswap.runtime import (
+    LlamaSwapRuntime,
+    server_root,
+)
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
@@ -282,3 +285,338 @@ def test_is_reachable_is_false_on_an_error_status(
     :rtype: None
     """
     assert build_runtime(answer(reply)).is_reachable() is False
+
+
+def record_requests(
+    seen: list[httpx.Request], reply: httpx.Response | None = None
+) -> Handler:
+    """
+    Make a handler that stores every request and answers 200.
+
+    :param list[httpx.Request] seen: Receives each request.
+    :param httpx.Response | None reply: The reply; None sends "OK".
+    :returns: The handler.
+    :rtype: Handler
+    """
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return reply or httpx.Response(200, text="OK")
+
+    return handler
+
+
+@pytest.mark.parametrize(
+    ("model_id", "raw_path"),
+    [
+        ("a b", b"/api/models/unload/a%20b"),
+        ("org/model", b"/api/models/unload/org%2Fmodel"),
+        ("a?b#c", b"/api/models/unload/a%3Fb%23c"),
+    ],
+)
+def test_unload_encodes_the_id_as_one_path_segment(
+    model_id: str, raw_path: bytes
+) -> None:
+    """
+    Reserved characters in an id, "/" included, are percent-encoded.
+
+    :param str model_id: The id to unload, from the parametrize table.
+    :param bytes raw_path: The expected raw request path.
+    :returns: Nothing. Passes when one POST has exactly that raw path.
+    :rtype: None
+    """
+    seen: list[httpx.Request] = []
+    build_runtime(record_requests(seen)).unload(model_id)
+    assert [(r.method, r.url.raw_path) for r in seen] == [("POST", raw_path)]
+
+
+@pytest.mark.parametrize("model_id", ["", "  ", ".", ".."])
+def test_unload_rejects_an_unusable_id_without_sending(
+    model_id: str,
+) -> None:
+    """
+    A blank id, "." or ".." cannot name a model, so nothing is sent.
+
+    :param str model_id: The id, from the parametrize table.
+    :returns: Nothing. Passes when ModelNotFound is raised and no request
+        was made.
+    :rtype: None
+    """
+    seen: list[httpx.Request] = []
+    with pytest.raises(ModelNotFound):
+        build_runtime(record_requests(seen)).unload(model_id)
+    assert seen == []
+
+
+@pytest.mark.parametrize("call", ["available", "running", "unload_all"])
+def test_404_without_a_model_is_a_plain_provider_error(call: str) -> None:
+    """
+    A 404 only means ModelNotFound when the call is about one model.
+
+    :param str call: The method name, from the parametrize table.
+    :returns: Nothing. Passes when the error type is exactly ProviderError.
+    :rtype: None
+    """
+    runtime = build_runtime(answer(httpx.Response(404, text="nope")))
+    with pytest.raises(ProviderError) as caught:
+        getattr(runtime, call)()
+    assert type(caught.value) is ProviderError
+
+
+@pytest.mark.parametrize("status", [502, 503, 504])
+def test_gateway_statuses_are_provider_unavailable(status: int) -> None:
+    """
+    502, 503 and 504 each give ProviderUnavailable.
+
+    :param int status: The status, from the parametrize table.
+    :returns: Nothing. Passes when the error type is ProviderUnavailable.
+    :rtype: None
+    """
+    runtime = build_runtime(answer(httpx.Response(status, text="down")))
+    with pytest.raises(ProviderUnavailable):
+        runtime.available()
+
+
+@pytest.mark.parametrize("status", [400, 500])
+def test_other_error_statuses_are_plain_provider_errors(status: int) -> None:
+    """
+    400 and 500 give ProviderError, not ProviderUnavailable.
+
+    :param int status: The status, from the parametrize table.
+    :returns: Nothing. Passes when the error type is exactly ProviderError.
+    :rtype: None
+    """
+    runtime = build_runtime(answer(httpx.Response(status, text="bad")))
+    with pytest.raises(ProviderError) as caught:
+        runtime.available()
+    assert type(caught.value) is ProviderError
+
+
+def test_error_message_has_the_stripped_body() -> None:
+    """
+    The body is stripped of whitespace and shown after the status.
+
+    :returns: Nothing. Passes when the message is exactly the expected one.
+    :rtype: None
+    """
+    runtime = build_runtime(answer(httpx.Response(500, text="  boom \n")))
+    with pytest.raises(ProviderError) as caught:
+        runtime.available()
+    assert str(caught.value) == "llama-swap error (500): boom"
+
+
+def test_error_message_truncates_a_long_body_to_200_characters() -> None:
+    """
+    A long body is cut so a message stays short.
+
+    :returns: Nothing. Passes when exactly 200 body characters are kept.
+    :rtype: None
+    """
+    runtime = build_runtime(answer(httpx.Response(500, text="x" * 500)))
+    with pytest.raises(ProviderError) as caught:
+        runtime.available()
+    assert str(caught.value) == "llama-swap error (500): " + "x" * 200
+
+
+def test_running_without_a_ttl_key_means_never_unloads() -> None:
+    """
+    A missing ttl is read as None.
+
+    :returns: Nothing. Passes when the model has ttl None.
+    :rtype: None
+    """
+    reply = running_reply({"model": "a", "state": "ready"})
+    models = build_runtime(answer(reply)).running()
+    assert models == [RunningModel("a", "ready", None)]
+
+
+@pytest.mark.parametrize("ttl", [-1, True, "5", 1.5, None])
+def test_running_rejects_an_invalid_ttl(ttl: object) -> None:
+    """
+    A negative, boolean, text, float or null ttl is a ProviderError.
+
+    :param object ttl: The ttl, from the parametrize table.
+    :returns: Nothing. Passes when ProviderError is raised.
+    :rtype: None
+    """
+    reply = running_reply({"model": "a", "state": "ready", "ttl": ttl})
+    with pytest.raises(ProviderError):
+        build_runtime(answer(reply)).running()
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"model": "", "state": "ready"},
+        {"model": "  ", "state": "ready"},
+        {"model": "a", "state": "ready", "ttl": 10**20},
+    ],
+)
+def test_running_turns_values_the_domain_refuses_into_provider_errors(
+    entry: dict[str, object],
+) -> None:
+    """
+    A blank id or a huge ttl never leaks ValueError or OverflowError.
+
+    :param dict[str, object] entry: The entry, from the parametrize table.
+    :returns: Nothing. Passes when ProviderError is raised.
+    :rtype: None
+    """
+    with pytest.raises(ProviderError):
+        build_runtime(answer(running_reply(entry))).running()
+
+
+@pytest.mark.parametrize(
+    ("method", "body"),
+    [
+        ("running", {"running": {}}),
+        ("available", {"data": [{"id": 5}]}),
+        ("running", {"running": [{"model": 1, "state": "x"}]}),
+        ("running", {"running": [{"model": "a", "state": 2}]}),
+        ("available", {"data": {}}),
+    ],
+)
+def test_malformed_entries_are_provider_errors(
+    method: str, body: object
+) -> None:
+    """
+    Entries of the wrong type are a ProviderError.
+
+    :param str method: The runtime method to call.
+    :param object body: The malformed JSON body.
+    :returns: Nothing. Passes when ProviderError is raised.
+    :rtype: None
+    """
+    runtime = build_runtime(answer(httpx.Response(200, json=body)))
+    with pytest.raises(ProviderError):
+        getattr(runtime, method)()
+
+
+@pytest.mark.parametrize(
+    "error", [httpx.ReadTimeout("slow"), httpx.ConnectTimeout("slow")]
+)
+def test_is_reachable_is_false_on_a_timeout(error: httpx.HTTPError) -> None:
+    """
+    A timeout while checking health is False, not an exception.
+
+    :param httpx.HTTPError error: The error the transport raises.
+    :returns: Nothing. Passes when is_reachable() is False.
+    :rtype: None
+    """
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        raise error
+
+    assert build_runtime(handler).is_reachable() is False
+
+
+def test_is_reachable_gives_every_timeout_two_seconds() -> None:
+    """
+    The per-request timeout is 2 s for connect, read, write and pool.
+
+    :returns: Nothing. Passes when all four timeouts are 2.0.
+    :rtype: None
+    """
+    seen: list[httpx.Request] = []
+    build_runtime(record_requests(seen)).is_reachable()
+    timeout = seen[0].extensions["timeout"]
+    assert timeout == {"connect": 2.0, "read": 2.0, "write": 2.0, "pool": 2.0}
+
+
+def test_is_reachable_is_false_for_an_invalid_url() -> None:
+    """
+    A base URL httpx cannot parse never makes is_reachable() raise.
+
+    :returns: Nothing. Passes when is_reachable() is False.
+    :rtype: None
+    """
+    runtime = build_runtime(answer(httpx.Response(200)), "http://h:bad")
+    assert runtime.is_reachable() is False
+
+
+def test_an_invalid_url_is_a_provider_error() -> None:
+    """
+    A base URL httpx cannot parse is a ProviderError, not an httpx error.
+
+    :returns: Nothing. Passes when ProviderError is raised.
+    :rtype: None
+    """
+    runtime = build_runtime(answer(httpx.Response(200)), "http://h:bad")
+    with pytest.raises(ProviderError):
+        runtime.available()
+
+
+def test_a_non_transport_http_error_is_a_provider_error() -> None:
+    """
+    A decoding error is a ProviderError, and not ProviderUnavailable.
+
+    :returns: Nothing. Passes when the error type is exactly ProviderError.
+    :rtype: None
+    """
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        raise httpx.DecodingError("bad gzip")
+
+    with pytest.raises(ProviderError) as caught:
+        build_runtime(handler).available()
+    assert type(caught.value) is ProviderError
+
+
+def test_default_client_has_the_documented_timeouts_and_no_proxy_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Without an injected client, one is built with connect 2 s, read 60 s,
+    and trust_env off.
+
+    :param pytest.MonkeyPatch monkeypatch: Replaces httpx.Client.
+    :returns: Nothing. Passes when the constructor got those arguments.
+    :rtype: None
+    """
+    given: dict[str, object] = {}
+    real_client = httpx.Client
+
+    def fake_client(**kwargs: object) -> httpx.Client:
+        given.update(kwargs)
+        return real_client()
+
+    monkeypatch.setattr(httpx, "Client", fake_client)
+    LlamaSwapRuntime("http://h:1")
+    assert given == {
+        "timeout": httpx.Timeout(60.0, connect=2.0),
+        "trust_env": False,
+    }
+
+
+def test_close_closes_the_injected_client() -> None:
+    """
+    close() closes the HTTP client.
+
+    :returns: Nothing. Passes when the client reports closed.
+    :rtype: None
+    """
+    transport = httpx.MockTransport(answer(httpx.Response(200)))
+    client = httpx.Client(transport=transport)
+    LlamaSwapRuntime("http://h:1", client=client).close()
+    assert client.is_closed
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "http://h:1",
+        "http://h:1/",
+        "http://h:1/v1",
+        "http://h:1/v1/",
+        "http://h:1//v1/",
+    ],
+)
+def test_server_root_drops_v1_and_slashes(base_url: str) -> None:
+    """
+    Every spelling of the base URL gives the same root.
+
+    :param str base_url: The URL, from the parametrize table.
+    :returns: Nothing. Passes when the root is "http://h:1".
+    :rtype: None
+    """
+    assert server_root(base_url) == "http://h:1"

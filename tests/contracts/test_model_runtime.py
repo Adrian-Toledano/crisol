@@ -165,3 +165,37 @@ def test_unload_on_an_unreachable_engine_raises_provider_unavailable(
     runtime = runtime_harness.make_unreachable()
     with pytest.raises(ProviderUnavailable):
         runtime.unload(runtime_harness.loaded_model)
+
+
+def test_available_and_running_return_copies(
+    runtime_harness: RuntimeHarness,
+) -> None:
+    """
+    Changing a returned list does not change what the runtime reports.
+
+    :param RuntimeHarness runtime_harness: The implementation under test.
+    :returns: Nothing. Passes when a second call is unaffected by edits to
+        the first result.
+    :rtype: None
+    """
+    runtime = runtime_harness.runtime
+    runtime.available().clear()
+    runtime.running().clear()
+    assert runtime_harness.loaded_model in runtime.available()
+    assert [m.id for m in runtime.running()] == [runtime_harness.loaded_model]
+
+
+@pytest.mark.parametrize("model_id", ["", "   "])
+def test_unload_of_a_blank_id_raises_model_not_found(
+    runtime_harness: RuntimeHarness, model_id: str
+) -> None:
+    """
+    A blank id names no model, so it is ModelNotFound.
+
+    :param RuntimeHarness runtime_harness: The implementation under test.
+    :param str model_id: The blank id, from the parametrize table.
+    :returns: Nothing. Passes when ModelNotFound is raised.
+    :rtype: None
+    """
+    with pytest.raises(ModelNotFound):
+        runtime_harness.runtime.unload(model_id)

@@ -140,6 +140,30 @@ def test_llamaswap_runtime_setting_builds_the_llamaswap_adapter() -> None:
     assert isinstance(container.runtime, LlamaSwapRuntime)
 
 
+def test_fake_runtime_setting_serves_the_fake_model() -> None:
+    """
+    `runtime: fake` wires a FakeRuntime that offers the fake model id.
+
+    :returns: Nothing. Passes when available() is ["fake-model"].
+    :rtype: None
+    """
+    runtime = build_container(Settings(runtime="fake")).runtime
+    assert runtime.available() == ["fake-model"]
+
+
+def test_llamaswap_runtime_uses_the_configured_base_url() -> None:
+    """
+    The llama-swap runtime is built from `settings.base_url`.
+
+    :returns: Nothing. Passes when its URL root is the configured host.
+    :rtype: None
+    """
+    settings = Settings(runtime="llamaswap", base_url="http://h:9/v1")
+    runtime = build_container(settings).runtime
+    assert isinstance(runtime, LlamaSwapRuntime)
+    assert runtime._root == "http://h:9"
+
+
 def test_container_cannot_be_modified_after_creation() -> None:
     """
     The container is frozen, so wiring cannot change after startup.
