@@ -124,7 +124,9 @@ tokens: a short question took 268 tokens with thinking and 4 without.
 `think: false` in the settings (or `CRISOL_THINK=false`, or
 `crisol chat --no-think`) sends `chat_template_kwargs: {enable_thinking:
 false}`. `crisol bench` uses the same setting, so measure with the setting
-you will use. See ADR-0021.
+you will use. `think: true` and `crisol chat --think` send nothing: the
+server default (thinking on) applies, and `--think` just cancels
+`think: false` from the settings. See ADR-0021.
 
 ## Tuning procedure with `crisol bench`
 

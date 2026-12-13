@@ -22,8 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - ADR-0021: reasoning text and the thinking switch.
-- `crisol chat --no-think` turns the model's thinking off (`--think` turns
-  it on). The `think` setting (`CRISOL_THINK`, `think:` in the config,
+- `crisol chat --no-think` turns the model's thinking off. `--think` only
+  cancels `think: false` from the settings; otherwise the server default
+  applies (it sends nothing). The `think` setting (`CRISOL_THINK`, `think:` in the config,
   default true) sets the default for `chat` and `bench`. It is sent to
   llama-server as `chat_template_kwargs.enable_thinking`. With Qwen3-8B a
   short question went from 268 tokens to 4.

@@ -39,8 +39,10 @@ server. `reasoning_format: none` only moves the thinking into the reply.
   default), sent as `chat_template_kwargs.enable_thinking`. It is set by
   `crisol chat --think/--no-think` or the `think` setting (`CRISOL_THINK`,
   default true). `crisol bench` honors the setting, so the numbers are
-  measured the way the user chats. `think: true` sends nothing: the server
-  default is already to think.
+  measured the way the user chats. `think: true` and `--think` send
+  nothing: the server default is already to think, so `--think` only
+  cancels `think: false` from the settings. Only turning thinking off was
+  asked for, so the CLI never sends `enable_thinking: true`.
 
 ## Consequences
 

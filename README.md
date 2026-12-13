@@ -143,7 +143,8 @@ Step times are the plan's estimates.
 Qwen3 thinks before it answers. `crisol chat` shows that text dimmed, above
 the reply, and a short question can spend hundreds of tokens on it. Use
 `--no-think` (or `think: false` in the settings, which `bench` also honors)
-for short, fast replies.
+for short, fast replies. `--think` sends nothing: it only cancels
+`think: false` from the settings, and the server default applies.
 
 `crisol serve` and `crisol ui up` (plan step 7) do not exist yet.
 
@@ -161,7 +162,7 @@ uv run crisol doctor --provider fake
 
 | Command | What it does |
 |---|---|
-| `crisol chat TEXT [--model ALIAS] [--provider P] [--think/--no-think]` | Streams a reply. A model that thinks shows it dimmed first; `--no-think` (or `think: false` in the config) turns it off. |
+| `crisol chat TEXT [--model ALIAS] [--provider P] [--think/--no-think]` | Streams a reply. A model that thinks shows it dimmed first; `--no-think` (or `think: false` in the config) turns it off; `--think` cancels that setting and sends nothing. |
 | `crisol doctor [--json] [--provider P]` | Checks the setup; exit 1 on a FAIL. |
 | `crisol bench [--model M] [--provider P]` | Runs the fixed prompts, appends rows to `~/.local/share/crisol/bench.csv`. |
 

@@ -43,8 +43,9 @@ class GenerationOptions:
     :ivar int | None max_tokens: Longest reply allowed, at least 1.
     :ivar int | None seed: Seed for reproducible sampling. Any integer.
     :ivar tuple[str, ...] stop: Strings that end generation. None may be empty.
-    :ivar bool | None think: False asks a reasoning model not to think, True
-        asks it to think, None leaves the server default.
+    :ivar bool | None think: False asks a reasoning model not to think, None
+        leaves the server default. True asks it to think; the CLI never sets
+        True, and the wire layer sends the switch for True like for False.
     """
 
     temperature: float | None = None

@@ -151,7 +151,10 @@ def chat_command(
         bool | None,
         typer.Option(
             "--think/--no-think",
-            help="Let the model think, or not. Default: the `think` setting.",
+            help=(
+                "--no-think turns thinking off. --think sends nothing: it "
+                "cancels `think: false` from the settings."
+            ),
         ),
     ] = None,
 ) -> None:
