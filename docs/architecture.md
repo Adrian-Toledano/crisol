@@ -8,12 +8,14 @@ the rules are ADR-0002. Parts that arrive in later phases are marked.
 ```mermaid
 flowchart TD
     entrypoints["entrypoints (CLI)"] --> bootstrap
+    entrypoints --> application
+    entrypoints --> domain
+    entrypoints --> config
     bootstrap --> config
     bootstrap --> infrastructure
-    bootstrap --> application
+    bootstrap --> domain
     application --> domain
     infrastructure --> domain
-    config --> domain
 ```
 
 - `domain`: standard library only. Frozen, slotted dataclasses and `Protocol`
