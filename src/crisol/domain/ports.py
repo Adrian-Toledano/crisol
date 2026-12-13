@@ -118,6 +118,9 @@ class HardwareDetector(Protocol):
     - Detection is read-only and takes under 2 seconds.
     - GPU indexes are unique and `0 <= vram_used_mb <= vram_total_mb`.
     - `ram_total_mb` is 0 when the RAM size cannot be read.
+
+    Crisol supports a single GPU. `gpus` is a tuple so multi-GPU support
+    can be added later (see docs/backlog.md); callers use gpus[0].
     """
 
     def detect(self) -> HardwareProfile:

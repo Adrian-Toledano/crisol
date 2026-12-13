@@ -523,6 +523,89 @@ def test_is_reachable_gives_every_timeout_two_seconds() -> None:
     assert timeout == {"connect": 2.0, "read": 2.0, "write": 2.0, "pool": 2.0}
 
 
+@pytest.mark.parametrize(
+    ("method", "read_timeout"),
+    [
+        ("available", 5.0),
+        ("running", 5.0),
+        ("unload_all", 60.0),
+    ],
+)
+def test_each_call_sends_its_own_timeout(
+    method: str, read_timeout: float
+) -> None:
+    """
+    List calls wait 5 s to read, unloading waits 60 s, connect is 2 s.
+
+    :param str method: The runtime method to call.
+    :param float read_timeout: The expected read timeout in seconds.
+    :returns: Nothing. Passes when the request carries those timeouts.
+    :rtype: None
+    """
+    seen: list[httpx.Request] = []
+    reply = httpx.Response(200, json={"data": [], "running": []})
+    getattr(build_runtime(record_requests(seen, reply)), method)()
+    timeout = seen[0].extensions["timeout"]
+    assert (timeout["connect"], timeout["read"]) == (2.0, read_timeout)
+
+
+def test_unload_one_model_waits_60_seconds_to_read() -> None:
+    """
+    Unloading a single model may wait for the process to stop.
+
+    :returns: Nothing. Passes when connect is 2 s and read is 60 s.
+    :rtype: None
+    """
+    seen: list[httpx.Request] = []
+    build_runtime(record_requests(seen)).unload("a")
+    timeout = seen[0].extensions["timeout"]
+    assert (timeout["connect"], timeout["read"]) == (2.0, 60.0)
+
+
+def test_is_reachable_is_true_for_a_204_reply() -> None:
+    """
+    Any 2xx health reply counts, not only 200.
+
+    :returns: Nothing. Passes when is_reachable() is True for a 204.
+    :rtype: None
+    """
+    assert build_runtime(answer(httpx.Response(204))).is_reachable() is True
+
+
+@pytest.mark.parametrize("entry", [["x"], [1]])
+def test_a_running_entry_that_is_not_an_object_is_a_provider_error(
+    entry: object,
+) -> None:
+    """
+    A list or a number as a /running entry is a ProviderError.
+
+    :param object entry: The entry, from the parametrize table.
+    :returns: Nothing. Passes when ProviderError is raised.
+    :rtype: None
+    """
+    body = {"running": [entry]}
+    runtime = build_runtime(answer(httpx.Response(200, json=body)))
+    with pytest.raises(ProviderError):
+        runtime.running()
+
+
+@pytest.mark.parametrize("entry", ["x", None])
+def test_a_model_entry_that_is_not_an_object_is_a_provider_error(
+    entry: object,
+) -> None:
+    """
+    A string or null as a /v1/models entry is a ProviderError.
+
+    :param object entry: The entry, from the parametrize table.
+    :returns: Nothing. Passes when ProviderError is raised.
+    :rtype: None
+    """
+    body = {"data": [entry]}
+    runtime = build_runtime(answer(httpx.Response(200, json=body)))
+    with pytest.raises(ProviderError):
+        runtime.available()
+
+
 def test_is_reachable_is_false_for_an_invalid_url() -> None:
     """
     A base URL httpx cannot parse never makes is_reachable() raise.

@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Unloading an unknown model id raises `ModelNotFound`.
 - Shell completion for the CLI (`crisol --install-completion`).
 
+### Changed
+- `LlamaSwapRuntime` list calls (`available`, `running`) give up after 5 s
+  instead of 60 s, so a hung server no longer blocks `doctor` for a minute.
+  Unloading still waits up to 60 s.
+
 ## [0.1.0] - 2026-12-08
 
 The skeleton: the architecture, its guards and the first domain pieces, all

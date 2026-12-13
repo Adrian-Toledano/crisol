@@ -30,14 +30,19 @@ from crisol.domain.errors import (
 from crisol.domain.models import RunningModel
 
 API_SUFFIX = "/v1"
+# Listing is quick, so a hung server must not block callers like `doctor`.
+LIST_TIMEOUT = httpx.Timeout(5.0, connect=2.0)
+# Unloading may wait for the model process to stop.
+UNLOAD_TIMEOUT = httpx.Timeout(60.0, connect=2.0)
 
 
 class LlamaSwapRuntime:
     """
     A `ModelRuntime` that talks to a llama-swap proxy over HTTP.
 
-    The read timeout is generous because unloading waits for the model
-    process to stop.
+    Every call sends its own timeout, so an injected client works the same:
+    5 s to read for the list calls, 60 s for unloading (the model process
+    must stop), 2 s for the health check. Connect is always 2 s.
     """
 
     def __init__(
@@ -51,7 +56,8 @@ class LlamaSwapRuntime:
             example "http://127.0.0.1:8080/v1".
         :param httpx.Client | None client: The HTTP client to use. None
             builds one that ignores proxy environment variables, because the
-            server is local. Tests pass a client with a mock transport.
+            server is local, with a 60 s read timeout as a fallback.
+            Tests pass a client with a mock transport.
         :returns: Nothing.
         :rtype: None
         """
@@ -83,7 +89,7 @@ class LlamaSwapRuntime:
         :raises ProviderUnavailable: If the server cannot be reached.
         :raises ProviderError: For an error reply or a malformed one.
         """
-        body = self._send("GET", f"{API_SUFFIX}/models")
+        body = self._send("GET", f"{API_SUFFIX}/models", LIST_TIMEOUT)
         return [read_text(entry, "id") for entry in read_list(body, "data")]
 
     def running(self) -> list[RunningModel]:
@@ -95,7 +101,7 @@ class LlamaSwapRuntime:
         :raises ProviderUnavailable: If the server cannot be reached.
         :raises ProviderError: For an error reply or a malformed one.
         """
-        body = self._send("GET", "/running")
+        body = self._send("GET", "/running", LIST_TIMEOUT)
         return [to_running_model(e) for e in read_list(body, "running")]
 
     def unload(self, model_id: str) -> None:
@@ -114,7 +120,7 @@ class LlamaSwapRuntime:
         :raises ProviderError: For any other failure.
         """
         path = unload_path(model_id)
-        self._send("POST", path, model_id=model_id)
+        self._send("POST", path, UNLOAD_TIMEOUT, model_id)
 
     def unload_all(self) -> None:
         """
@@ -125,7 +131,7 @@ class LlamaSwapRuntime:
         :raises ProviderUnavailable: If the server cannot be reached.
         :raises ProviderError: For any other failure.
         """
-        self._send("POST", "/api/models/unload")
+        self._send("POST", "/api/models/unload", UNLOAD_TIMEOUT)
 
     def close(self) -> None:
         """
@@ -137,13 +143,18 @@ class LlamaSwapRuntime:
         self._client.close()
 
     def _send(
-        self, method: str, path: str, model_id: str | None = None
+        self,
+        method: str,
+        path: str,
+        timeout: httpx.Timeout,
+        model_id: str | None = None,
     ) -> httpx.Response:
         """
         Send one request and turn failures into domain errors.
 
         :param str method: The HTTP method.
         :param str path: The path, starting with "/".
+        :param httpx.Timeout timeout: The timeouts for this request.
         :param str | None model_id: The model the call is about, so a 404
             becomes `ModelNotFound`. None means a 404 is a plain error.
         :returns: The successful reply.
@@ -153,7 +164,9 @@ class LlamaSwapRuntime:
         :raises ProviderError: For any other failure.
         """
         try:
-            response = self._client.request(method, f"{self._root}{path}")
+            response = self._client.request(
+                method, f"{self._root}{path}", timeout=timeout
+            )
         except httpx.TransportError as error:
             raise ProviderUnavailable(
                 f"cannot reach llama-swap: {error}"

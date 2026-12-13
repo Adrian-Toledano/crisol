@@ -14,6 +14,7 @@ import pytest
 from crisol.domain.hardware import HardwareProfile
 from crisol.infrastructure.hardware.nvidia_smi import (
     NvidiaSmiDetector,
+    parse_rows,
     psutil_ram_total_mb,
     run_command,
 )
@@ -234,6 +235,27 @@ def test_run_command_returns_stdout() -> None:
     assert run_command(command, 10.0) == "hi\n"
 
 
+def test_run_command_passes_its_timeout_to_subprocess(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The timeout argument reaches subprocess.run unchanged.
+
+    :param pytest.MonkeyPatch monkeypatch: Replaces subprocess.run.
+    :returns: Nothing. Passes when the kwarg is exactly 1.5.
+    :rtype: None
+    """
+    given: dict[str, object] = {}
+
+    def fake_run(*_args: object, **kwargs: object) -> SimpleNamespace:
+        given.update(kwargs)
+        return SimpleNamespace(stdout="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    run_command(("x",), 1.5)
+    assert given["timeout"] == 1.5
+
+
 def test_run_command_raises_on_a_non_zero_exit() -> None:
     """
     A failing command raises CalledProcessError instead of returning.
@@ -379,3 +401,13 @@ def test_blank_lines_are_ignored() -> None:
     gpus = detect_text(gpus_text, apps_text).gpus
     assert [g.index for g in gpus] == [0, 1]
     assert gpus[1].compute_processes == ("7:/bin/x",)
+
+
+def test_spaces_around_every_field_are_stripped() -> None:
+    """
+    Leading and trailing spaces in a row are not part of any field.
+
+    :returns: Nothing. Passes when parse_rows gives clean fields.
+    :rtype: None
+    """
+    assert parse_rows("0 ,  name , uuid") == [["0", "name", "uuid"]]

@@ -8,6 +8,9 @@ class GpuInfo:
     """
     One GPU and what it is doing now.
 
+    Crisol supports a single GPU; callers use `gpus[0]` of the profile
+    (see docs/backlog.md for multi-GPU).
+
     :ivar int index: The GPU index, unique in a profile.
     :ivar str name: The marketing name.
     :ivar int vram_total_mb: Total VRAM in MiB.
@@ -30,6 +33,9 @@ class GpuInfo:
 class HardwareProfile:
     """
     The hardware found on this machine.
+
+    Crisol supports a single GPU. `gpus` is a tuple so multi-GPU support
+    can be added later (see docs/backlog.md); callers use gpus[0].
 
     :ivar tuple[GpuInfo, ...] gpus: The GPUs. May be empty, which is not an
         error: it means none was found or the tools are missing.
