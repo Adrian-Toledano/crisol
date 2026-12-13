@@ -96,10 +96,14 @@ class ConfiguredModel:
     :ivar timedelta | None ttl: The EFFECTIVE idle time after which the
         engine unloads the model, once the engine's global default is
         applied, or None when the model never unloads. Never negative.
+    :ivar str | None cmd: The launch command with the engine config's
+        macros already expanded, or None when the source does not know it.
+        Not blank when given. It is what the bench fingerprints (ADR-0020).
     """
 
     id: str
     ttl: timedelta | None
+    cmd: str | None = None
 
     def __post_init__(self) -> None:
         """
@@ -114,3 +118,5 @@ class ConfiguredModel:
             raise ValueError("id must not be blank")
         if self.ttl is not None and self.ttl < timedelta(0):
             raise ValueError("ttl must not be negative")
+        if self.cmd is not None and not self.cmd.strip():
+            raise ValueError("cmd must not be blank")

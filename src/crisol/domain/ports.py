@@ -227,6 +227,9 @@ class ModelConfigSource(Protocol):
     - Model ids are unique.
     - Each `ConfiguredModel.ttl` is the effective value: the engine's
       global default is already applied. None means it never unloads.
+    - Each `ConfiguredModel.cmd` is the launch command with the source's
+      macros already expanded, or None when the source does not know it.
+      The same configuration always gives the same cmd.
     - Read-only: it never changes the configuration.
     - A source that is missing or invalid raises `ModelConfigError`. Raw
       library or file errors never escape.

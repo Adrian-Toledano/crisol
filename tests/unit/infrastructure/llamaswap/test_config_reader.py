@@ -220,3 +220,131 @@ def test_building_the_reader_does_not_read_the_file(tmp_path: Path) -> None:
     :rtype: None
     """
     LlamaSwapConfigReader(tmp_path / "later.yaml")
+
+
+def cmds(models: list[ConfiguredModel]) -> dict[str, str | None]:
+    """
+    Map each model id to its launch command.
+
+    :param list[ConfiguredModel] models: The models.
+    :returns: The cmd by id.
+    :rtype: dict[str, str | None]
+    """
+    return {model.id: model.cmd for model in models}
+
+
+def test_cmd_is_read_as_written_when_there_is_no_macro(
+    tmp_path: Path,
+) -> None:
+    """
+    A cmd without macros is kept, stripped of surrounding whitespace.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the cmd equals the written text.
+    :rtype: None
+    """
+    text = "models:\n  a:\n    cmd: |\n      server --port ${PORT}\n"
+    assert cmds(read(tmp_path, text)) == {"a": "server --port ${PORT}"}
+
+
+def test_missing_cmd_is_none(tmp_path: Path) -> None:
+    """
+    A model without cmd has no launch command.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when cmd is None.
+    :rtype: None
+    """
+    assert cmds(read(tmp_path, "models:\n  a:\n    ttl: 5\n")) == {"a": None}
+
+
+def test_macros_are_expanded_in_cmd(tmp_path: Path) -> None:
+    """
+    `${name}` is replaced by the macro text, and `${PORT}` stays.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the cmd holds the expanded text.
+    :rtype: None
+    """
+    text = (
+        "macros:\n"
+        '  "base": server --port ${PORT} --threads 6\n'
+        "models:\n"
+        "  a:\n"
+        "    cmd: |\n"
+        "      ${base}\n"
+        "      --ctx-size 8\n"
+    )
+    expected = "server --port ${PORT} --threads 6\n--ctx-size 8"
+    assert cmds(read(tmp_path, text)) == {"a": expected}
+
+
+def test_a_macro_may_use_an_earlier_macro(tmp_path: Path) -> None:
+    """
+    Macros are expanded in file order, so a later one can use an earlier.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when both levels are expanded.
+    :rtype: None
+    """
+    text = (
+        "macros:\n"
+        "  one: A\n"
+        '  two: "${one} B"\n'
+        "models:\n"
+        "  a:\n"
+        "    cmd: ${two} C\n"
+    )
+    assert cmds(read(tmp_path, text)) == {"a": "A B C"}
+
+
+def test_changing_a_macro_changes_the_cmd(tmp_path: Path) -> None:
+    """
+    The cmd reflects the macro value, so a flag change is visible.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when two macro values give two cmds.
+    :rtype: None
+    """
+    template = "macros:\n  m: {flag}\nmodels:\n  a:\n    cmd: ${{m}}\n"
+    first = cmds(read(tmp_path, template.format(flag="--x 1")))
+    second = cmds(read(tmp_path, template.format(flag="--x 2")))
+    assert first != second
+
+
+def test_an_unknown_macro_is_left_as_written(tmp_path: Path) -> None:
+    """
+    A `${name}` that is not a macro stays in the text.
+
+    llama-swap reserves some names, such as PORT, so it is not an error.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the placeholder is unchanged.
+    :rtype: None
+    """
+    text = "models:\n  a:\n    cmd: run ${nope}\n"
+    assert cmds(read(tmp_path, text)) == {"a": "run ${nope}"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "macros: [a]\nmodels:\n  a:\n    cmd: x\n",
+        "macros:\n  m: 3\nmodels:\n  a:\n    cmd: x\n",
+        "models:\n  a:\n    cmd: [x]\n",
+        "models:\n  a:\n    cmd: '   '\n",
+    ],
+)
+def test_invalid_macros_or_cmd_raise_a_config_error(
+    tmp_path: Path, text: str
+) -> None:
+    """
+    A macro table or cmd of the wrong type is a ModelConfigError.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :param str text: The YAML to try, from the parametrize table.
+    :returns: Nothing. Passes when ModelConfigError is raised.
+    :rtype: None
+    """
+    with pytest.raises(ModelConfigError):
+        read(tmp_path, text)

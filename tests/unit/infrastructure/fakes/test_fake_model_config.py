@@ -38,6 +38,17 @@ def test_fake_returns_a_copy_of_its_models() -> None:
     assert [model.id for model in source.models()] == ["a"]
 
 
+def test_fake_keeps_the_cmd_of_each_model() -> None:
+    """
+    A model's launch command goes through the fake unchanged.
+
+    :returns: Nothing. Passes when models() returns the same cmd.
+    :rtype: None
+    """
+    model = ConfiguredModel("a", None, "llama-server --ctx-size 8")
+    assert FakeModelConfigSource([model]).models()[0].cmd == model.cmd
+
+
 def test_unreadable_fake_raises_a_config_error() -> None:
     """
     A fake playing a missing source fails like a real one.

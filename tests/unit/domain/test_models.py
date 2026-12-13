@@ -224,6 +224,30 @@ def test_configured_model_rejects_invalid_values(
         ConfiguredModel(model_id, ttl)
 
 
+def test_configured_model_cmd_defaults_to_none_and_is_kept() -> None:
+    """
+    The launch command is optional and stored as given.
+
+    :returns: Nothing. Passes when the default is None and a value is kept.
+    :rtype: None
+    """
+    assert ConfiguredModel("a", None).cmd is None
+    assert ConfiguredModel("a", None, "llama-server -m x").cmd == (
+        "llama-server -m x"
+    )
+
+
+def test_configured_model_rejects_a_blank_cmd() -> None:
+    """
+    A blank launch command is refused, naming the field.
+
+    :returns: Nothing. Passes when ValueError names `cmd`.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="cmd"):
+        ConfiguredModel("a", None, "  \n")
+
+
 def test_configured_model_cannot_be_modified() -> None:
     """
     A configured model is frozen.

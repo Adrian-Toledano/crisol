@@ -10,6 +10,11 @@ server:
   of 0 means never unload. A `ttl` below -1 is invalid.
 - `models` maps each model id to its settings.
 
+- Top-level `macros` maps a name to text. `${name}` in a model's `cmd` is
+  replaced by that text. Macros are expanded in file order, so a macro may
+  use an earlier one. A `${name}` that is not a macro (llama-swap reserves
+  `${PORT}`, for one) is left as written: it is not an error here.
+
 A file with no models is an error: the doctor would otherwise report a
 healthy policy for an engine that serves nothing.
 
@@ -60,8 +65,9 @@ class LlamaSwapConfigReader:
         document = load_document(self._path)
         global_ttl = read_seconds(self._path, document, "globalTTL", 0)
         entries = read_entries(self._path, document)
+        macros = read_macros(self._path, document)
         return [
-            build_model(self._path, name, entry, global_ttl)
+            build_model(self._path, name, entry, global_ttl, macros)
             for name, entry in entries.items()
         ]
 
@@ -108,8 +114,74 @@ def read_entries(path: Path, document: dict[str, Any]) -> dict[Any, Any]:
     return entries
 
 
+def read_macros(path: Path, document: dict[str, Any]) -> dict[str, str]:
+    """
+    Take the `macros` mapping out of the document, expanded in file order.
+
+    :param Path path: The file, for messages.
+    :param dict[str, Any] document: The top-level mapping.
+    :returns: The macro name to its text, with earlier macros already
+        expanded inside later ones. Empty when there are none.
+    :rtype: dict[str, str]
+    :raises ModelConfigError: If `macros` is not a mapping of text.
+    """
+    raw = document.get("macros")
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ModelConfigError(f"{path}: 'macros' must be a mapping")
+    macros: dict[str, str] = {}
+    for name, text in raw.items():
+        if not isinstance(text, str):
+            raise ModelConfigError(f"{path}: macro '{name}' must be text")
+        macros[str(name)] = expand_macros(text, macros).strip()
+    return macros
+
+
+def expand_macros(text: str, macros: dict[str, str]) -> str:
+    """
+    Replace each `${name}` that names a macro with the macro's text.
+
+    :param str text: The text to expand.
+    :param dict[str, str] macros: The macros known so far.
+    :returns: The text, with unknown placeholders left as written.
+    :rtype: str
+    """
+    for name, value in macros.items():
+        text = text.replace("${" + name + "}", value)
+    return text
+
+
+def read_cmd(
+    path: Path, name: str, entry: dict[str, Any], macros: dict[str, str]
+) -> str | None:
+    """
+    Read a model's launch command and expand the macros in it.
+
+    :param Path path: The file, for messages.
+    :param str name: The model id, for messages.
+    :param dict[str, Any] entry: The model's settings.
+    :param dict[str, str] macros: The expanded macros.
+    :returns: The stripped, expanded command, or None when there is none.
+    :rtype: str | None
+    :raises ModelConfigError: If `cmd` is not text or is blank.
+    """
+    cmd = entry.get("cmd")
+    if cmd is None:
+        return None
+    if not isinstance(cmd, str) or not cmd.strip():
+        raise ModelConfigError(
+            f"{path}: model '{name}': cmd must be non-blank text"
+        )
+    return expand_macros(cmd, macros).strip()
+
+
 def build_model(
-    path: Path, name: Any, entry: Any, global_ttl: int
+    path: Path,
+    name: Any,
+    entry: Any,
+    global_ttl: int,
+    macros: dict[str, str],
 ) -> ConfiguredModel:
     """
     Build one model with its effective ttl.
@@ -118,10 +190,11 @@ def build_model(
     :param Any name: The key of the model in `models`.
     :param Any entry: The model's settings.
     :param int global_ttl: The validated `globalTTL`, in seconds.
+    :param dict[str, str] macros: The expanded macros.
     :returns: The model.
     :rtype: ConfiguredModel
-    :raises ModelConfigError: If the id, the settings or the ttl is invalid
-        (including a ttl too large for a duration).
+    :raises ModelConfigError: If the id, the settings, the cmd or the ttl
+        is invalid (including a ttl too large for a duration).
     """
     if not isinstance(name, str) or not name.strip():
         raise ModelConfigError(f"{path}: invalid model id in 'models'")
@@ -137,7 +210,7 @@ def build_model(
         raise ModelConfigError(
             f"{path}: model '{name}': ttl is too large"
         ) from error
-    return ConfiguredModel(name, ttl)
+    return ConfiguredModel(name, ttl, read_cmd(path, name, entry, macros))
 
 
 def read_seconds(

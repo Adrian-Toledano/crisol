@@ -18,9 +18,21 @@ from crisol.infrastructure.llamaswap.config_reader import LlamaSwapConfigReader
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 EXPECTED_MODELS = (
-    ConfiguredModel("explicit", timedelta(seconds=900)),
-    ConfiguredModel("inherits", timedelta(seconds=600)),
-    ConfiguredModel("never", None),
+    ConfiguredModel(
+        "explicit",
+        timedelta(seconds=900),
+        "llama-server --port ${PORT} --model /models/a.gguf",
+    ),
+    ConfiguredModel(
+        "inherits",
+        timedelta(seconds=600),
+        "llama-server --port ${PORT} --threads 6 --model /models/b.gguf",
+    ),
+    ConfiguredModel(
+        "never",
+        None,
+        "llama-server --port ${PORT} --model /models/c.gguf",
+    ),
 )
 
 
