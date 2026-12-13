@@ -9,6 +9,7 @@ The file is ordered constants, fixtures, then tests.
 """
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
@@ -22,7 +23,6 @@ from crisol.infrastructure.llamaswap.config_reader import LlamaSwapConfigReader
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 from tests.contracts.live_server import (
-    DEPLOY_CONFIG,
     LIVE_MODEL,
     load_model_with_a_tiny_request,
     require_live_server,
@@ -30,6 +30,13 @@ from tests.contracts.live_server import (
 )
 
 pytestmark = pytest.mark.slow
+
+DEPLOY_CONFIG = (
+    Path(__file__).resolve().parents[2]
+    / "deploy"
+    / "runtime"
+    / "llama-swap.yaml"
+)
 
 TINY_REQUEST = ChatRequest(
     model=LIVE_MODEL,
@@ -51,29 +58,57 @@ def base_url() -> Iterator[str]:
     unload_everything_quietly()
 
 
+@pytest.fixture
+def runtime(base_url: str) -> Iterator[LlamaSwapRuntime]:
+    """
+    A runtime on the real server, closed afterwards.
+
+    :param str base_url: The real server, from the fixture.
+    :returns: A runtime for that server.
+    :rtype: Iterator[LlamaSwapRuntime]
+    """
+    live = LlamaSwapRuntime(base_url)
+    yield live
+    live.close()
+
+
+@pytest.fixture
+def provider(base_url: str) -> Iterator[OpenAICompatProvider]:
+    """
+    A provider on the real server, closed afterwards.
+
+    :param str base_url: The real server, from the fixture.
+    :returns: A provider for that server.
+    :rtype: Iterator[OpenAICompatProvider]
+    """
+    live = OpenAICompatProvider(base_url)
+    yield live
+    live.close()
+
+
 def test_deploy_config_lists_the_models_the_server_serves(
-    base_url: str,
+    runtime: LlamaSwapRuntime,
 ) -> None:
     """
     The models in `deploy/runtime/llama-swap.yaml` are the ones served.
 
-    :param str base_url: The real server, from the fixture.
+    :param LlamaSwapRuntime runtime: The real server, from the fixture.
     :returns: Nothing. Passes when the ids of the config and of the server
         are the same set.
     :rtype: None
     """
     configured = LlamaSwapConfigReader(DEPLOY_CONFIG).models()
-    runtime = LlamaSwapRuntime(base_url)
     assert {m.id for m in configured} == set(runtime.available())
 
 
 def test_the_config_ttl_is_the_ttl_the_server_reports(
-    base_url: str,
+    base_url: str, runtime: LlamaSwapRuntime
 ) -> None:
     """
     The idle time the doctor reads from the file is the one in force.
 
     :param str base_url: The real server, from the fixture.
+    :param LlamaSwapRuntime runtime: A runtime on that server.
     :returns: Nothing. Passes when the loaded model's running ttl equals the
         effective ttl the reader computes for it.
     :rtype: None
@@ -82,36 +117,39 @@ def test_the_config_ttl_is_the_ttl_the_server_reports(
     configured = {
         m.id: m.ttl for m in LlamaSwapConfigReader(DEPLOY_CONFIG).models()
     }
-    running = LlamaSwapRuntime(base_url).running()
+    running = runtime.running()
     assert [m.id for m in running] == [LIVE_MODEL]
     assert running[0].ttl == configured[LIVE_MODEL]
 
 
-def test_a_loaded_model_is_reported_ready(base_url: str) -> None:
+def test_a_loaded_model_is_reported_ready(
+    base_url: str, runtime: LlamaSwapRuntime
+) -> None:
     """
     A model that answered a request is in the "ready" state.
 
     :param str base_url: The real server, from the fixture.
+    :param LlamaSwapRuntime runtime: A runtime on that server.
     :returns: Nothing. Passes when running() reports state "ready".
     :rtype: None
     """
     load_model_with_a_tiny_request(base_url, LIVE_MODEL)
-    running = LlamaSwapRuntime(base_url).running()
+    running = runtime.running()
     assert [m.state for m in running] == ["ready"]
 
 
 def test_the_last_stream_chunk_carries_usage_and_timings(
-    base_url: str,
+    provider: OpenAICompatProvider,
 ) -> None:
     """
     The final chunk holds the token counts and speeds `bench` reads.
 
-    :param str base_url: The real server, from the fixture.
+    :param OpenAICompatProvider provider: A provider on the real server.
     :returns: Nothing. Passes when the done chunk has usage and timings and
         no earlier chunk has them.
     :rtype: None
     """
-    chunks = list(OpenAICompatProvider(base_url).stream_chat(TINY_REQUEST))
+    chunks = list(provider.stream_chat(TINY_REQUEST))
     last = chunks[-1]
     assert last.done
     assert last.usage is not None
@@ -120,14 +158,16 @@ def test_the_last_stream_chunk_carries_usage_and_timings(
     assert all(c.usage is None and c.timings is None for c in chunks[:-1])
 
 
-def test_chat_reports_usage_and_timings(base_url: str) -> None:
+def test_chat_reports_usage_and_timings(
+    provider: OpenAICompatProvider,
+) -> None:
     """
     A non-streamed reply carries the same usage and timings.
 
-    :param str base_url: The real server, from the fixture.
+    :param OpenAICompatProvider provider: A provider on the real server.
     :returns: Nothing. Passes when both are present.
     :rtype: None
     """
-    result = OpenAICompatProvider(base_url).chat(TINY_REQUEST)
+    result = provider.chat(TINY_REQUEST)
     assert result.usage is not None
     assert result.timings is not None

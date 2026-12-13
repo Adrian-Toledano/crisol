@@ -26,6 +26,7 @@ from tests.contracts.live_server import (
     UNKNOWN_MODEL,
     load_model_with_a_tiny_request,
     require_live_server,
+    track_for_closing,
 )
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
@@ -212,11 +213,13 @@ def build_live_harness() -> RuntimeHarness:
     base_url = require_live_server()
     load_model_with_a_tiny_request(base_url, LIVE_MODEL)
     return RuntimeHarness(
-        runtime=LlamaSwapRuntime(base_url),
+        runtime=track_for_closing(LlamaSwapRuntime(base_url)),
         loaded_model=LIVE_MODEL,
         idle_model=LIVE_IDLE_MODEL,
         unknown_model=UNKNOWN_MODEL,
-        make_unreachable=lambda: LlamaSwapRuntime(DEAD_BASE_URL),
+        make_unreachable=lambda: track_for_closing(
+            LlamaSwapRuntime(DEAD_BASE_URL)
+        ),
     )
 
 

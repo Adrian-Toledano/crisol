@@ -22,6 +22,7 @@ from tests.contracts.live_server import (
     LIVE_MODEL,
     UNKNOWN_MODEL,
     require_live_server,
+    track_for_closing,
 )
 
 STUB_BASE_URL = "http://stub.test/v1"
@@ -155,10 +156,12 @@ def build_live_harness() -> ProviderHarness:
     """
     base_url = require_live_server()
     return ProviderHarness(
-        provider=OpenAICompatProvider(base_url),
+        provider=track_for_closing(OpenAICompatProvider(base_url)),
         model=LIVE_MODEL,
         unknown_model=UNKNOWN_MODEL,
-        make_unreachable=lambda: OpenAICompatProvider(DEAD_BASE_URL),
+        make_unreachable=lambda: track_for_closing(
+            OpenAICompatProvider(DEAD_BASE_URL)
+        ),
     )
 
 

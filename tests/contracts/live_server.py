@@ -9,7 +9,7 @@ The file is ordered constants, then functions.
 """
 
 import os
-from pathlib import Path
+from typing import Protocol
 
 import pytest
 
@@ -25,15 +25,52 @@ from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 DEFAULT_BASE_URL = "http://127.0.0.1:8080/v1"
 DEAD_BASE_URL = "http://127.0.0.1:9/v1"
 BASE_URL_VARIABLE = "CRISOL_BASE_URL"
-DEPLOY_CONFIG = (
-    Path(__file__).resolve().parents[2]
-    / "deploy"
-    / "runtime"
-    / "llama-swap.yaml"
-)
 LIVE_MODEL = "chat-dense"
 LIVE_IDLE_MODEL = "code-moe"
 UNKNOWN_MODEL = "not-a-model"
+
+
+class Closable(Protocol):
+    """
+    Anything with a `close()` method.
+
+    :ivar close: Releases the resources the object holds.
+    """
+
+    def close(self) -> None:
+        """
+        Release the resources.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+
+
+OPEN_CLIENTS: list[Closable] = []
+"""Live clients built by the harnesses and not yet closed."""
+
+
+def track_for_closing[T: Closable](client: T) -> T:
+    """
+    Remember a live client so the conftest closes it after the test.
+
+    :param T client: A runtime or provider talking to the real server.
+    :returns: The same client.
+    :rtype: T
+    """
+    OPEN_CLIENTS.append(client)
+    return client
+
+
+def close_tracked_clients() -> None:
+    """
+    Close every client registered with `track_for_closing`.
+
+    :returns: Nothing.
+    :rtype: None
+    """
+    while OPEN_CLIENTS:
+        OPEN_CLIENTS.pop().close()
 
 
 def live_base_url() -> str:

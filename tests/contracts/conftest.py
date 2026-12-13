@@ -14,7 +14,10 @@ from tests.contracts.harness import (
     ProviderFactory,
     ProviderHarness,
 )
-from tests.contracts.live_server import unload_everything_quietly
+from tests.contracts.live_server import (
+    close_tracked_clients,
+    unload_everything_quietly,
+)
 from tests.contracts.model_config_harness import (
     MODEL_CONFIG_FACTORIES,
     ModelConfigFactory,
@@ -59,7 +62,7 @@ def leave_the_live_server_unloaded(
     request: pytest.FixtureRequest,
 ) -> Iterator[None]:
     """
-    After a `slow` test, unload every model from the real server.
+    After a `slow` test, close the live clients and unload the server.
 
     Tests that need the server load what they use, so the next run, or the
     user, finds the GPU free. Does nothing for tests that are not `slow`,
@@ -71,6 +74,7 @@ def leave_the_live_server_unloaded(
     :rtype: Iterator[None]
     """
     yield
+    close_tracked_clients()
     if request.node.get_closest_marker("slow") is not None:
         unload_everything_quietly()
 
