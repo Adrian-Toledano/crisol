@@ -6,6 +6,7 @@ a recording provider that the tests put in place of `build_container`.
 The file is ordered constants, classes, functions, then tests.
 """
 
+import errno
 import re
 from collections.abc import Callable, Iterator
 from datetime import timedelta
@@ -22,6 +23,7 @@ from crisol.domain.chat import (
     Timings,
     Usage,
 )
+from crisol.domain.errors import ModelNotFound, ProviderUnavailable
 from crisol.domain.hardware import HardwareProfile
 from crisol.domain.models import ModelRole, ModelSpec
 from crisol.entrypoints.cli import chat as chat_module
@@ -94,18 +96,56 @@ def reply_with(
     return script
 
 
+def raising(error: BaseException, *deltas: str) -> ChunkScript:
+    """
+    Make a script that yields some deltas, then raises `error`.
+
+    :param BaseException error: What to raise after the deltas.
+    :param str deltas: Text of the chunks to yield first.
+    :returns: The script.
+    :rtype: ChunkScript
+    """
+
+    def script() -> Iterator[ChatChunk]:
+        for delta in deltas:
+            yield ChatChunk(delta=delta, done=False)
+        raise error
+
+    return script
+
+
+def deltas_then_done(*deltas: str) -> ChunkScript:
+    """
+    Make a script that yields the deltas and then an empty final chunk.
+
+    :param str deltas: Text of the chunks to yield first.
+    :returns: The script.
+    :rtype: ChunkScript
+    """
+
+    def script() -> Iterator[ChatChunk]:
+        for delta in deltas:
+            yield ChatChunk(delta=delta, done=False)
+        yield ChatChunk("", True)
+
+    return script
+
+
 def install_provider(
-    monkeypatch: pytest.MonkeyPatch, provider: RecordingProvider
+    monkeypatch: pytest.MonkeyPatch,
+    provider: RecordingProvider,
+    specs: tuple[ModelSpec, ...] = (DEFAULT_SPEC, OTHER_SPEC),
 ) -> None:
     """
     Make the command build a container around `provider`.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :param RecordingProvider provider: The provider to hand over.
+    :param tuple[ModelSpec, ...] specs: The models the registry holds.
     :returns: Nothing.
     :rtype: None
     """
-    registry = InMemoryRegistry([DEFAULT_SPEC, OTHER_SPEC])
+    registry = InMemoryRegistry(specs)
 
     def build(_settings: object) -> Container:
         return Container(
@@ -428,6 +468,43 @@ def test_footer_with_partial_timings_omits_the_none_values() -> None:
     assert "None" not in footer
 
 
+def test_footer_lists_usage_then_speed_then_first_token() -> None:
+    """
+    All three parts appear in that order, joined by a bar.
+
+    :returns: Nothing. Passes when the footer text is exactly the expected
+        line.
+    :rtype: None
+    """
+    timings = Timings(None, 42.5, timedelta(milliseconds=250))
+    assert format_footer(FINAL_USAGE, timings) == (
+        "7 prompt + 3 completion tokens | 42.5 tok/s | 0.25 s to first token"
+    )
+
+
+def test_footer_prints_a_speed_of_zero() -> None:
+    """
+    A speed of 0.0 is a value, not a missing one.
+
+    :returns: Nothing. Passes when the footer is "0.0 tok/s".
+    :rtype: None
+    """
+    assert format_footer(None, Timings(None, 0.0, None)) == "0.0 tok/s"
+
+
+def test_footer_with_speed_only_and_with_first_token_only() -> None:
+    """
+    Each timing alone gives only its own part.
+
+    :returns: Nothing. Passes when each footer is exactly one part.
+    :rtype: None
+    """
+    speed = format_footer(None, Timings(None, 42.5, None))
+    first = format_footer(None, Timings(None, None, timedelta(seconds=1)))
+    assert speed == "42.5 tok/s"
+    assert first == "1.00 s to first token"
+
+
 def test_footer_is_none_when_nothing_is_known() -> None:
     """
     With no usage and no timings there is no footer text.
@@ -436,3 +513,252 @@ def test_footer_is_none_when_nothing_is_known() -> None:
     :rtype: None
     """
     assert format_footer(None, None) is None
+
+
+def test_no_provider_option_keeps_the_configured_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Without --provider the configured provider is used.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the configured, unreachable real server
+        is tried, so the command fails with the doctor hint.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_PROVIDER", "openai_compat")
+    monkeypatch.setenv("CRISOL_BASE_URL", UNUSED_LOCAL_URL)
+    result = RUNNER.invoke(app, ["chat", "hi"])
+    assert result.exit_code == 1
+    assert "crisol doctor" in result.stderr
+
+
+@pytest.mark.parametrize("word", ["exit", "quit", ":q", "EXIT", "Quit"])
+def test_every_exit_word_ends_the_loop(
+    monkeypatch: pytest.MonkeyPatch, word: str
+) -> None:
+    """
+    Each exit word, in any case, ends the loop without being sent.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param str word: One exit word, from the parametrize table.
+    :returns: Nothing. Passes when only the line before the word was sent.
+    :rtype: None
+    """
+    provider = RecordingProvider(reply_with(None))
+    install_provider(monkeypatch, provider)
+    result = RUNNER.invoke(app, ["chat"], input=f"one\n{word}\nthree\n")
+    assert result.exit_code == 0
+    assert len(provider.requests) == 1
+
+
+def test_an_empty_prompt_argument_is_sent_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    An empty string as the prompt is a one-shot prompt, not a conversation.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when one empty user message is sent and the
+        standard input is not read.
+    :rtype: None
+    """
+    provider = RecordingProvider(reply_with(None))
+    install_provider(monkeypatch, provider)
+    RUNNER.invoke(app, ["chat", ""], input="never read\n")
+    assert [r.messages[-1].content for r in provider.requests] == [""]
+
+
+def test_a_stream_with_no_chunks_prints_nothing_and_succeeds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A provider that yields no chunk gives no text, no footer, no crash.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the exit code is 0 and the output holds
+        only whitespace.
+    :rtype: None
+    """
+    provider = RecordingProvider(lambda: iter(()))
+    install_provider(monkeypatch, provider)
+    result = RUNNER.invoke(app, ["chat", "hi"])
+    assert result.exit_code == 0
+    assert result.stdout.strip() == ""
+
+
+def test_deltas_are_printed_verbatim_not_as_markup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Square brackets in the reply are not read as rich markup.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the output is the delta, brackets kept.
+    :rtype: None
+    """
+    provider = RecordingProvider(deltas_then_done("[bold]x[/]"))
+    install_provider(monkeypatch, provider)
+    result = RUNNER.invoke(app, ["chat", "hi"])
+    assert plain(result.stdout) == "[bold]x[/]\n"
+
+
+def test_the_footer_starts_on_its_own_line_after_the_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A newline ends the reply before the footer is printed.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the output is the reply line, then the
+        footer line.
+    :rtype: None
+    """
+    provider = RecordingProvider(reply_with(FINAL_USAGE))
+    install_provider(monkeypatch, provider)
+    result = RUNNER.invoke(app, ["chat", "hi"])
+    assert plain(result.stdout).splitlines() == [
+        "ok",
+        "7 prompt + 3 completion tokens",
+    ]
+
+
+def test_no_chat_model_is_a_short_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A registry without a chat model exits 1 with a message, no traceback.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the exit code is 1, stderr starts with
+        "error: " and there is no traceback.
+    :rtype: None
+    """
+    provider = RecordingProvider(reply_with(None))
+    code_only = ModelSpec(
+        "coder", "id-code", frozenset({ModelRole.CODE}), None
+    )
+    install_provider(monkeypatch, provider, specs=(code_only,))
+    result = RUNNER.invoke(app, ["chat", "hi"])
+    assert result.exit_code == 1
+    assert result.stderr.startswith("error: ")
+    assert "Traceback" not in result.output
+    assert provider.requests == []
+
+
+def test_unavailable_error_has_the_hint_on_its_own_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A down server gives the message, then the doctor hint on a new line.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when stderr is exactly the prefixed message
+        and the hint line.
+    :rtype: None
+    """
+    script = raising(ProviderUnavailable("server is down"))
+    install_provider(monkeypatch, RecordingProvider(script))
+    result = RUNNER.invoke(app, ["chat", "hi"])
+    assert result.stderr.splitlines() == [
+        "error: server is down",
+        chat_module.DOCTOR_HINT,
+    ]
+
+
+def test_other_provider_errors_have_no_doctor_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    An error that is not "unavailable" gets no doctor hint.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the exit is 1 and stderr is the message
+        alone.
+    :rtype: None
+    """
+    script = raising(ModelNotFound("gone"))
+    install_provider(monkeypatch, RecordingProvider(script))
+    result = RUNNER.invoke(app, ["chat", "hi"])
+    assert result.exit_code == 1
+    assert "crisol doctor" not in result.stderr
+    assert result.stderr.startswith("error: ")
+
+
+def test_a_provider_error_ends_an_interactive_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    In a conversation, a provider error ends the session with exit 1.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the second line is never sent.
+    :rtype: None
+    """
+    provider = RecordingProvider(raising(ProviderUnavailable("down")))
+    install_provider(monkeypatch, provider)
+    result = RUNNER.invoke(app, ["chat"], input="a\nb\n")
+    assert result.exit_code == 1
+    assert len(provider.requests) == 1
+
+
+def test_ctrl_c_while_streaming_exits_130_without_traceback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Ctrl-C during a reply ends the command quietly with code 130.
+
+    Typer already turns KeyboardInterrupt into this exit; the test keeps it
+    from regressing (for example if chat_command ever catches it).
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the exit code is 130 and it is a clean
+        exit, not an uncaught exception.
+    :rtype: None
+    """
+    script = raising(KeyboardInterrupt(), "par")
+    install_provider(monkeypatch, RecordingProvider(script))
+    result = RUNNER.invoke(app, ["chat", "hi"])
+    assert result.exit_code == 130
+    assert isinstance(result.exception, SystemExit)
+
+
+def test_ctrl_c_at_the_prompt_exits_130(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Ctrl-C while the user is typing ends the conversation with code 130.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the exit code is 130.
+    :rtype: None
+    """
+    install_provider(monkeypatch, RecordingProvider(reply_with(None)))
+
+    def interrupt(_prompt: str) -> str:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("builtins.input", interrupt)
+    result = RUNNER.invoke(app, ["chat"])
+    assert result.exit_code == 130
+
+
+def test_a_broken_pipe_ends_the_command_without_traceback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A closed output pipe (such as `| head`) ends the command quietly.
+
+    Typer already handles an EPIPE OSError; the test keeps it that way.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the exit code is 1, it is a clean exit
+        and nothing is written on standard error.
+    :rtype: None
+    """
+    script = raising(BrokenPipeError(errno.EPIPE, "Broken pipe"), "par")
+    install_provider(monkeypatch, RecordingProvider(script))
+    result = RUNNER.invoke(app, ["chat", "hi"])
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit)
+    assert result.stderr == ""
