@@ -31,7 +31,11 @@ from crisol.domain.errors import ModelNotFound, ProviderUnavailable
 from crisol.domain.hardware import HardwareProfile
 from crisol.domain.models import ModelRole, ModelSpec
 from crisol.entrypoints.cli import chat as chat_module
-from crisol.entrypoints.cli.chat import format_footer, show_reply
+from crisol.entrypoints.cli.chat import (
+    ReplyWriter,
+    format_footer,
+    show_reply,
+)
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes import (
     FakeHardware,
@@ -944,3 +948,131 @@ def test_newlines_that_end_the_thinking_do_not_add_blank_lines(
     install_provider(monkeypatch, RecordingProvider(script))
     result = RUNNER.invoke(app, ["chat", "hi"])
     assert plain(result.stdout).splitlines() == ["one", "two", "", "ok"]
+
+
+def written_by_reply_writer(*chunks: ChatChunk) -> str:
+    """
+    Feed chunks to a ReplyWriter on a plain console and read the output.
+
+    :param ChatChunk chunks: The chunks to write, in order.
+    :returns: Everything printed, before `finish`.
+    :rtype: str
+    """
+    out = io.StringIO()
+    writer = ReplyWriter(Console(file=out, width=80))
+    for chunk in chunks:
+        writer.write(chunk)
+    return out.getvalue()
+
+
+def test_the_reply_after_thinking_starts_after_one_blank_line() -> None:
+    """
+    A reply cut in pieces follows the thinking after one blank line.
+
+    :returns: Nothing. Passes when the output is `t`, one blank line, `abc`.
+    :rtype: None
+    """
+    written = written_by_reply_writer(
+        ChatChunk("", False, reasoning="t"),
+        ChatChunk("a", False),
+        ChatChunk("b", False),
+        ChatChunk("c", False),
+    )
+    assert written == "t\n\nabc"
+
+
+def test_leading_newlines_of_the_reply_after_thinking_are_dropped() -> None:
+    """
+    Qwen3 starts its reply with blank lines; they must not add to the one
+    the command prints.
+
+    :returns: Nothing. Passes when exactly one blank line separates the
+        thinking and `ok`, also when the newlines come in their own chunk.
+    :rtype: None
+    """
+    joined = written_by_reply_writer(
+        ChatChunk("", False, reasoning="t"), ChatChunk("\n\nok", False)
+    )
+    apart = written_by_reply_writer(
+        ChatChunk("", False, reasoning="t"),
+        ChatChunk("\n\n", False),
+        ChatChunk("ok", False),
+    )
+    assert joined == "t\n\nok"
+    assert apart == "t\n\nok"
+
+
+def test_leading_newlines_without_thinking_are_kept() -> None:
+    """
+    Only the gap after thinking is trimmed; a plain reply is verbatim.
+
+    :returns: Nothing. Passes when the reply keeps its leading newline.
+    :rtype: None
+    """
+    assert written_by_reply_writer(ChatChunk("\nok", False)) == "\nok"
+
+
+def test_thinking_chunks_keep_their_inner_newlines() -> None:
+    """
+    Newlines that end one thinking chunk are printed once more text follows.
+
+    :returns: Nothing. Passes when the chunks join exactly.
+    :rtype: None
+    """
+    written = written_by_reply_writer(
+        ChatChunk("", False, reasoning="a\n"),
+        ChatChunk("", False, reasoning="b\n\n"),
+        ChatChunk("", False, reasoning="c"),
+    )
+    assert written == "a\nb\n\nc"
+
+
+def test_newline_only_thinking_chunks_are_held_and_then_printed() -> None:
+    """
+    Chunks made only of newlines add up and come out before the next text.
+
+    :returns: Nothing. Passes when a blank line separates `a` and `b`.
+    :rtype: None
+    """
+    written = written_by_reply_writer(
+        ChatChunk("", False, reasoning="a"),
+        ChatChunk("", False, reasoning="\n"),
+        ChatChunk("", False, reasoning="\n"),
+        ChatChunk("", False, reasoning="b"),
+    )
+    assert written == "a\n\nb"
+
+
+def test_trailing_spaces_of_thinking_are_kept() -> None:
+    """
+    Only newlines are held back at the end of thinking, not spaces.
+
+    :returns: Nothing. Passes when the spaces are printed.
+    :rtype: None
+    """
+    written = written_by_reply_writer(ChatChunk("", False, reasoning="a  "))
+    assert written == "a  "
+
+
+def test_one_chunk_with_thinking_and_reply_prints_them_in_order() -> None:
+    """
+    A chunk that carries both prints the thought, a blank line, the reply.
+
+    :returns: Nothing. Passes when the output has that order.
+    :rtype: None
+    """
+    written = written_by_reply_writer(ChatChunk("ok", False, reasoning="t"))
+    assert written == "t\n\nok"
+
+
+def test_only_newlines_are_dropped_from_the_start_of_the_reply() -> None:
+    """
+    Spaces at the start of a reply after thinking belong to the reply.
+
+    :returns: Nothing. Passes when the indentation is printed.
+    :rtype: None
+    """
+    written = written_by_reply_writer(
+        ChatChunk("", False, reasoning="t"), ChatChunk("\n  ok", False)
+    )
+    assert written == "t\n\n  ok"

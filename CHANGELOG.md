@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its placeholder.
 
 ### Fixed
+- `crisol chat` no longer shows extra blank lines between the model's
+  thinking and a reply that starts with newlines.
 - A request for a model that llama-swap v280 does not know now raises
   `ModelNotFound`. v280 answers 404 "no router for requested model", which
   was reported as a generic provider error.

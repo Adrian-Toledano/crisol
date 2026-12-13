@@ -106,14 +106,32 @@ class ReplyWriter:
         """
         Print reply text, after a blank line if the model thought first.
 
+        The newlines a reply starts with are dropped right after thinking, so
+        they do not add to that blank line.
+
         :param str text: The new reply text.
         :returns: Nothing.
         :rtype: None
         """
         if self.thought and not self.replied:
-            self.console.print("\n")
+            text = text.lstrip("\n")
+            if not text:
+                return
+            self._end_thought()
         self.console.print(text, end="", markup=False, highlight=False)
         self.replied = True
+
+    def _end_thought(self) -> None:
+        """
+        End the line of the thinking and leave one blank line.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        # `print` adds its own newline: one ends the thinking line and the
+        # other is the blank line.
+        blank_line = "\n"
+        self.console.print(blank_line)
 
 
 def chat_command(
@@ -226,8 +244,9 @@ def show_reply(
     session: ChatSession, console: Console, text: str, alias: str | None
 ) -> None:
     """
-    Stream one reply to the console (thinking dimmed first), then its
-    footer.
+    Stream one reply to the console, then its footer.
+
+    Thinking, if any, is printed dimmed before the reply.
 
     :param ChatSession session: The conversation.
     :param Console console: Where output goes.
