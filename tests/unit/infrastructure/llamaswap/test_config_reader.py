@@ -135,6 +135,19 @@ def test_models_keep_the_file_order(tmp_path: Path) -> None:
         pytest.param("", "no models", id="empty-file"),
         pytest.param("models: [\n", "invalid YAML", id="syntax"),
         pytest.param("models:\n  '':\n    ttl: 1\n", "models", id="blank-id"),
+        pytest.param(
+            "models:\n  a:\n    ttl: 99999999999999999999\n",
+            "'a'",
+            id="huge-ttl",
+        ),
+        pytest.param(
+            "globalTTL: 99999999999999999999\nmodels:\n  a: {}\n",
+            "'a'",
+            id="huge-global-ttl",
+        ),
+        pytest.param("models:\n  a:\n    ttl: null\n", "'a'", id="ttl-null"),
+        pytest.param("[]\n", "mapping", id="empty-list"),
+        pytest.param('""\n', "mapping", id="empty-string"),
     ],
 )
 def test_invalid_files_raise_a_config_error_naming_the_file(
@@ -180,6 +193,22 @@ def test_a_directory_is_a_config_error_not_an_os_error(
     """
     with pytest.raises(ModelConfigError):
         LlamaSwapConfigReader(tmp_path).models()
+
+
+def test_a_binary_file_is_a_config_error_not_a_decode_error(
+    tmp_path: Path,
+) -> None:
+    """
+    Bytes that are not UTF-8 do not leak a UnicodeDecodeError.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when ModelConfigError names the file.
+    :rtype: None
+    """
+    path = tmp_path / "llama-swap.yaml"
+    path.write_bytes(b"\xff\xfe\x00")
+    with pytest.raises(ModelConfigError, match=r"llama-swap\.yaml"):
+        LlamaSwapConfigReader(path).models()
 
 
 def test_building_the_reader_does_not_read_the_file(tmp_path: Path) -> None:

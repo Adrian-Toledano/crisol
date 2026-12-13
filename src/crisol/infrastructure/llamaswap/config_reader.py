@@ -78,7 +78,7 @@ def load_document(path: Path) -> dict[str, Any]:
         a mapping.
     """
     try:
-        document = yaml.safe_load(path.read_text())
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError) as error:
         raise ModelConfigError(f"{path}: cannot read: {error}") from error
     except yaml.YAMLError as error:
@@ -121,7 +121,8 @@ def build_model(
     :param int global_ttl: The validated `globalTTL`, in seconds.
     :returns: The model.
     :rtype: ConfiguredModel
-    :raises ModelConfigError: If the id, the settings or the ttl is invalid.
+    :raises ModelConfigError: If the id, the settings or the ttl is invalid
+        (including a ttl too large for a duration).
     """
     if not isinstance(name, str) or not name.strip():
         raise ModelConfigError(f"{path}: invalid model id in 'models'")
@@ -131,7 +132,13 @@ def build_model(
     if own_ttl < INHERIT_TTL:
         raise ModelConfigError(f"{path}: model '{name}': ttl below -1")
     seconds = global_ttl if own_ttl == INHERIT_TTL else own_ttl
-    return ConfiguredModel(name, to_ttl(seconds))
+    try:
+        ttl = to_ttl(seconds)
+    except OverflowError as error:
+        raise ModelConfigError(
+            f"{path}: model '{name}': ttl is too large"
+        ) from error
+    return ConfiguredModel(name, ttl)
 
 
 def read_seconds(
