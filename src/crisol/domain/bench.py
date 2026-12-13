@@ -1,0 +1,80 @@
+"""Benchmark entities: what is asked of a model and what is measured."""
+
+from dataclasses import dataclass
+from datetime import datetime
+
+from crisol.domain.chat import Timings
+
+
+@dataclass(frozen=True, slots=True)
+class BenchCase:
+    """
+    One fixed prompt to run through a model.
+
+    :ivar str name: A short label, not blank.
+    :ivar str prompt: The text sent as the user message, not blank.
+    :ivar int max_tokens: The longest reply allowed, at least 1.
+    """
+
+    name: str
+    prompt: str
+    max_tokens: int
+
+    def __post_init__(self) -> None:
+        """
+        Validate the case.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If a value is invalid. The message names the
+            field.
+        """
+        if not self.name.strip():
+            raise ValueError("name must not be blank")
+        if not self.prompt.strip():
+            raise ValueError("prompt must not be blank")
+        if self.max_tokens < 1:
+            raise ValueError("max_tokens must be at least 1")
+
+
+@dataclass(frozen=True, slots=True)
+class BenchResult:
+    """
+    What one case measured on one model.
+
+    :ivar str model: The runtime model id, not blank.
+    :ivar str case: The name of the `BenchCase`, not blank.
+    :ivar Timings timings: The speeds the server reported. Fields the
+        server omitted are None.
+    :ivar int | None peak_vram_mb: VRAM in use on the first GPU in MiB,
+        zero or greater, or None when no GPU was found.
+    :ivar str flags_fingerprint: A short hash of the model's launch
+        command, so results stay comparable after a flag change. Not
+        blank.
+    :ivar datetime at: When the case finished.
+    """
+
+    model: str
+    case: str
+    timings: Timings
+    peak_vram_mb: int | None
+    flags_fingerprint: str
+    at: datetime
+
+    def __post_init__(self) -> None:
+        """
+        Validate the result.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If a value is invalid. The message names the
+            field.
+        """
+        if not self.model.strip():
+            raise ValueError("model must not be blank")
+        if not self.case.strip():
+            raise ValueError("case must not be blank")
+        if self.peak_vram_mb is not None and self.peak_vram_mb < 0:
+            raise ValueError("peak_vram_mb must be 0 or greater")
+        if not self.flags_fingerprint.strip():
+            raise ValueError("flags_fingerprint must not be blank")

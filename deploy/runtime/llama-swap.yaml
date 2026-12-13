@@ -5,8 +5,10 @@
 # - Never put a comment inside a `cmd` block or a macro: text in a YAML block
 #   scalar is passed to llama-server verbatim.
 # - Do not add `groups`: they let models run side by side on the GPU.
-# - Replace <dense-8b> with the file name of the GGUF you downloaded into
-#   MODELS_DIR.
+# - Replace <dense-8b> and <moe-30b-a3b> with the file names of the GGUFs
+#   you downloaded into MODELS_DIR.
+# - `--n-cpu-moe 28` is only a starting point: tune it with `crisol bench`
+#   (edit, restart the container, bench again). Keep about 1 GB of VRAM free.
 # - `--threads 6` is the number of physical cores, not hyperthreads.
 healthCheckTimeout: 300
 macros:
@@ -24,4 +26,13 @@ models:
       ${base}
       --model /models/<dense-8b>-Q4_K_M.gguf
       --ctx-size 16384
+    ttl: 900
+  # ~30B-A3B MoE: higher quality, with part of the experts in system RAM.
+  # Needs enough RAM for the offloaded experts (64 GB is plenty).
+  "code-moe":
+    cmd: |
+      ${base}
+      --model /models/<moe-30b-a3b>-Q4_K_M.gguf
+      --ctx-size 32768
+      --n-cpu-moe 28
     ttl: 900

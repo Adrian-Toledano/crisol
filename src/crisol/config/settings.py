@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import ValidationError
+from pydantic import Field, ValidationError, field_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     :ivar Path llama_swap_config: The llama-swap YAML file that `doctor`
         reads for the ttl policy. Relative paths are relative to where
         crisol runs.
+    :ivar Path bench_prompts: The YAML file with the fixed prompts that
+        `bench` runs. Relative paths are relative to where crisol runs.
+    :ivar Path bench_csv: The CSV file `bench` appends its results to. A
+        leading `~` means the home directory.
     :ivar str base_url: Root URL of the OpenAI-compatible server (llama-swap).
     :ivar str default_model: Registry alias used when none is requested.
     """
@@ -60,8 +64,25 @@ class Settings(BaseSettings):
     runtime: Literal["fake", "llamaswap"] = "fake"
     hardware: Literal["fake", "nvidia-smi"] = "fake"
     llama_swap_config: Path = Path("deploy/runtime/llama-swap.yaml")
+    bench_prompts: Path = Path("config/bench/prompts.yaml")
+    bench_csv: Path = Field(
+        default=Path("~/.local/share/crisol/bench.csv"),
+        validate_default=True,
+    )
     base_url: str = "http://127.0.0.1:8080/v1"
     default_model: str = "chat-dense"
+
+    @field_validator("bench_csv")
+    @classmethod
+    def expand_home(cls, value: Path) -> Path:
+        """
+        Replace a leading `~` with the home directory.
+
+        :param Path value: The path as given.
+        :returns: The path with the home directory expanded.
+        :rtype: Path
+        """
+        return value.expanduser()
 
     @classmethod
     def settings_customise_sources(

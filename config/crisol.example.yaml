@@ -16,6 +16,12 @@ hardware: fake
 # The llama-swap config file that `doctor` reads for the ttl policy.
 llama_swap_config: deploy/runtime/llama-swap.yaml
 
+# The YAML file with the fixed prompts that `crisol bench` runs.
+bench_prompts: config/bench/prompts.yaml
+
+# The CSV file `crisol bench` appends its results to (~ is your home).
+bench_csv: ~/.local/share/crisol/bench.csv
+
 # Root URL of the OpenAI-compatible server.
 base_url: http://127.0.0.1:8080/v1
 

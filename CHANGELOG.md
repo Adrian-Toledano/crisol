@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `crisol bench [--model] [--provider]`: runs the fixed prompts of
+  `config/bench/prompts.yaml` (short and long) through a model and prints
+  generation speed, prompt speed, time to first token and VRAM in use. It
+  appends one CSV row per prompt to `~/.local/share/crisol/bench.csv` and
+  unloads the models at the end. Each row has a fingerprint of the model's
+  launch command (llama-swap macros expanded), so runs stay comparable after
+  a flag change. Settings `bench_prompts` and `bench_csv`.
+- `deploy/runtime/llama-swap.yaml`: a `code-moe` model (a ~30B-A3B MoE with
+  `--n-cpu-moe 28`, a starting point to tune with `bench`). Replace the
+  `<moe-30b-a3b>` placeholder with your GGUF file name.
 - `crisol doctor`: one line per check (PASS/WARN/FAIL, with a fix hint
   when the check has one; skipped checks and crashes have none) and a
   summary. Exit code 1 when a check is a FAIL, 0

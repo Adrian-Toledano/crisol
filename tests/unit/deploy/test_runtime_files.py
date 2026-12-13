@@ -215,6 +215,29 @@ def test_shared_flags_bind_to_loopback_and_serve_one_request() -> None:
     assert "--parallel 1" in base
 
 
+def test_the_moe_model_keeps_experts_in_system_ram() -> None:
+    """
+    `code-moe` offloads some experts to the CPU with `--n-cpu-moe`.
+
+    The number is a starting point to tune with `crisol bench`; the test
+    only requires that the flag is there with an integer.
+
+    :returns: Nothing. Passes when `code-moe` has `--n-cpu-moe <int>`.
+    :rtype: None
+    """
+    assert re.search(r"--n-cpu-moe \d+", model_commands()["code-moe"])
+
+
+def test_the_dense_model_does_not_offload_experts() -> None:
+    """
+    `chat-dense` stays fully in VRAM, so it has no `--n-cpu-moe`.
+
+    :returns: Nothing. Passes when the flag is absent from its command.
+    :rtype: None
+    """
+    assert "--n-cpu-moe" not in model_commands()["chat-dense"]
+
+
 def test_default_model_from_settings_exists_in_the_runtime_config() -> None:
     """
     The alias the app uses by default is a model the server can load.

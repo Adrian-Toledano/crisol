@@ -29,6 +29,8 @@ ENV_VARIABLES_TO_CLEAR = (
     "CRISOL_DEFAULT_MODEL",
     "CRISOL_HARDWARE",
     "CRISOL_LLAMA_SWAP_CONFIG",
+    "CRISOL_BENCH_CSV",
+    "CRISOL_BENCH_PROMPTS",
     "XDG_CONFIG_HOME",
 )
 
@@ -359,6 +361,40 @@ def test_example_config_loads_and_matches_the_defaults() -> None:
     :rtype: None
     """
     assert load_settings(EXAMPLE_CONFIG) == Settings()
+
+
+def test_bench_settings_have_defaults_under_the_home_directory(
+    tmp_path: Path,
+) -> None:
+    """
+    The bench CSV defaults to ~/.local/share/crisol/bench.csv and the
+    prompts to the repo file.
+
+    :param Path tmp_path: Pytest fixture, used as HOME by the autouse fixture.
+    :returns: Nothing. Passes when both defaults are as in the plan.
+    :rtype: None
+    """
+    settings = Settings()
+    assert settings.bench_csv == tmp_path / ".local/share/crisol/bench.csv"
+    assert settings.bench_prompts == Path("config/bench/prompts.yaml")
+
+
+def test_bench_csv_expands_a_home_prefix_from_yaml_and_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    `~` in the bench CSV path means the home directory, from the file and
+    from the environment.
+
+    :param Path tmp_path: Pytest fixture, used as HOME by the autouse fixture.
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture.
+    :returns: Nothing. Passes when both sources give an expanded path.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "bench_csv: ~/from-file.csv\n")
+    assert load_settings(path).bench_csv == tmp_path / "from-file.csv"
+    monkeypatch.setenv("CRISOL_BENCH_CSV", "~/from-env.csv")
+    assert load_settings(path).bench_csv == tmp_path / "from-env.csv"
 
 
 def test_config_package_exports_the_public_names() -> None:

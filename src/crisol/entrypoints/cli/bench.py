@@ -1,0 +1,200 @@
+"""`crisol bench`: measure a model with fixed prompts.
+
+It sends each prompt of the bench file to one model through the real
+server, prints the speeds and the VRAM in use, appends one CSV row per
+prompt, and releases the GPU at the end.
+
+The file is ordered constants, then functions.
+"""
+
+from typing import Annotated, NoReturn
+
+import typer
+from rich.console import Console
+
+from crisol.application.bench.results_csv import append_results
+from crisol.application.bench.runner import BenchRunner
+from crisol.bootstrap import Container, build_container
+from crisol.config.bench_cases import load_bench_cases
+from crisol.config.settings import ConfigError, Settings, load_settings
+from crisol.domain.bench import BenchResult
+from crisol.domain.errors import (
+    ModelConfigError,
+    ModelNotFound,
+    ProviderError,
+    ProviderUnavailable,
+)
+from crisol.domain.ports import ModelRegistry
+from crisol.entrypoints.cli.common import (
+    ProviderChoice,
+    apply_provider,
+    exit_with_error,
+)
+
+BENCH_HELP = "Measure a model's speed and VRAM with fixed prompts."
+NOT_AVAILABLE = "n/a"
+
+
+def bench_command(
+    model: Annotated[
+        str | None,
+        typer.Option(
+            "--model",
+            "-m",
+            help="Registry alias or llama-swap model id. Default: the "
+            "default model of the settings.",
+        ),
+    ] = None,
+    provider: Annotated[
+        ProviderChoice | None,
+        typer.Option(help="Provider for this run, instead of the settings."),
+    ] = None,
+) -> None:
+    """
+    Run the bench, turning domain errors into a short message.
+
+    :param str | None model: Alias or model id, or None for the default.
+    :param ProviderChoice | None provider: Provider override, or None.
+    :returns: Nothing. Prints one line per prompt and the CSV path; on a
+        domain error writes a message to standard error and exits with
+        code 1.
+    :rtype: None
+    :raises typer.Exit: With code 1 when a domain error happens.
+    """
+    try:
+        run_bench(Console(), model, provider)
+    except (
+        ProviderError,
+        ConfigError,
+        ModelConfigError,
+        OSError,
+    ) as error:
+        fail(error)
+
+
+def run_bench(
+    console: Console, model: str | None, provider: ProviderChoice | None
+) -> None:
+    """
+    Load the settings, run the prompts, report and save.
+
+    :param Console console: Where output goes.
+    :param str | None model: Alias or model id, or None for the default.
+    :param ProviderChoice | None provider: Provider override, or None.
+    :returns: Nothing.
+    :rtype: None
+    :raises ProviderError: If the provider fails.
+    :raises ConfigError: If the settings or the prompts are invalid.
+    :raises ModelConfigError: If the llama-swap file cannot be read.
+    :raises OSError: If the CSV cannot be written.
+    """
+    settings = apply_provider(load_settings(), provider)
+    cases = load_bench_cases(settings.bench_prompts)
+    container = build_container(settings)
+    model_id = resolve_model_id(
+        container.registry, model or settings.default_model
+    )
+    results = make_runner(container).run(model_id, cases)
+    for result in results:
+        console.print(format_result(result), markup=False, highlight=False)
+    save(console, settings, results)
+
+
+def make_runner(container: Container) -> BenchRunner:
+    """
+    Wire the runner with the ports it needs.
+
+    :param Container container: The wired ports.
+    :returns: The runner.
+    :rtype: BenchRunner
+    """
+    return BenchRunner(
+        container.provider,
+        container.runtime,
+        container.hardware,
+        container.model_config,
+    )
+
+
+def resolve_model_id(registry: ModelRegistry, name: str) -> str:
+    """
+    Turn an alias into its runtime id, or take the name as the id.
+
+    llama-swap ids are the keys of its file, such as `code-moe`, and the
+    registry does not list them all, so an unknown name is used as given.
+
+    :param ModelRegistry registry: The model catalog.
+    :param str name: An alias or a runtime model id.
+    :returns: The runtime model id.
+    :rtype: str
+    """
+    try:
+        return registry.get(name).runtime_id
+    except ModelNotFound:
+        return name
+
+
+def save(
+    console: Console, settings: Settings, results: list[BenchResult]
+) -> None:
+    """
+    Append the results to the CSV and say where they went.
+
+    :param Console console: Where output goes.
+    :param Settings settings: Supplies `bench_csv`.
+    :param list[BenchResult] results: The rows to append.
+    :returns: Nothing.
+    :rtype: None
+    :raises OSError: If the file cannot be written.
+    """
+    append_results(settings.bench_csv, results)
+    message = f"{len(results)} rows appended to {settings.bench_csv}"
+    console.print(message, markup=False, highlight=False, soft_wrap=True)
+
+
+def format_result(result: BenchResult) -> str:
+    """
+    Describe a result on one line, with "n/a" for unknown values.
+
+    :param BenchResult result: The result.
+    :returns: Text such as "short: 20.5 tok/s generation, 100.0 tok/s
+        prompt, 0.25 s to first token, 4321 MiB VRAM".
+    :rtype: str
+    """
+    timings = result.timings
+    ttft = timings.ttft.total_seconds() if timings.ttft is not None else None
+    parts = [
+        f"{show(timings.gen_tps, '.1f')} tok/s generation",
+        f"{show(timings.prompt_tps, '.1f')} tok/s prompt",
+        f"{show(ttft, '.2f')} s to first token",
+        f"{show(result.peak_vram_mb, 'd')} MiB VRAM",
+    ]
+    return f"{result.case}: " + ", ".join(parts)
+
+
+def show(value: float | int | None, spec: str) -> str:
+    """
+    Format a number, or "n/a" when it is unknown.
+
+    :param float | int | None value: The number.
+    :param str spec: A format specification such as ".1f".
+    :returns: The text.
+    :rtype: str
+    """
+    return NOT_AVAILABLE if value is None else format(value, spec)
+
+
+def fail(error: Exception) -> NoReturn:
+    """
+    Print a short message on standard error and exit with code 1.
+
+    :param Exception error: The domain error to report.
+    :returns: Never.
+    :rtype: NoReturn
+    :raises typer.Exit: Always, with code 1.
+    """
+    message = str(error)
+    if isinstance(error, ProviderUnavailable):
+        hint = "Hint: run `crisol doctor` to check the server."
+        message = f"{message}\n{hint}"
+    exit_with_error(message)
