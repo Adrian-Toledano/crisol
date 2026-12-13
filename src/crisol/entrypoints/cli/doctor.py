@@ -32,7 +32,6 @@ from crisol.application.doctor.server_checks import (
 )
 from crisol.bootstrap import Container, build_container
 from crisol.config.settings import ConfigError, load_settings
-from crisol.domain.errors import ProviderError
 from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
@@ -73,14 +72,15 @@ def doctor_command(
 
     :param ProviderChoice | None provider: Provider override, or None.
     :param bool as_json: Print JSON instead of text.
-    :returns: Nothing. Writes the report to standard output; on a domain
-        error writes a message to standard error and exits with code 1.
+    :returns: Nothing. Writes the report to standard output; on an
+        invalid setting writes a message to standard error and exits with
+        code 1.
     :rtype: None
-    :raises typer.Exit: With code 1 on a FAIL or a domain error.
+    :raises typer.Exit: With code 1 on a FAIL or an invalid setting.
     """
     try:
         report = run_report(provider)
-    except (ProviderError, ConfigError) as error:
+    except ConfigError as error:
         exit_with_error(str(error))
     if as_json:
         typer.echo(json.dumps(report_to_dict(report), indent=2))
