@@ -8,11 +8,15 @@
 #   deploy/runtime/install-prereqs.sh --dry-run   # review what would run
 #   deploy/runtime/install-prereqs.sh --yes       # install, no prompts
 #   deploy/runtime/install-prereqs.sh --yes --verify
+#   deploy/runtime/install-prereqs.sh --upgrade --yes   # update only
 #
 # Options:
 #   --dry-run   Print what would run and change nothing.
 #   --yes       Consent to everything without asking, including removing
 #               conflicting packages (docker.io, podman-docker, ...).
+#   --upgrade   Update the installed Docker and NVIDIA toolkit packages
+#               and restart docker if any changed. Does not install,
+#               remove or touch the driver; skips the install steps.
 #   --verify    At the end, run the GPU check with `sudo docker`.
 #   -h, --help  Show this help.
 #
@@ -25,6 +29,7 @@ set -euo pipefail
 DRY_RUN=0
 ASSUME_YES=0
 VERIFY=0
+UPGRADE=0
 
 DOCKER_KEYRING=/etc/apt/keyrings/docker.asc
 DOCKER_LIST=/etc/apt/sources.list.d/docker.list
@@ -35,6 +40,7 @@ DOCKER_PACKAGES=(
   docker-ce docker-ce-cli containerd.io
   docker-buildx-plugin docker-compose-plugin
 )
+NVIDIA_PACKAGE=nvidia-container-toolkit
 CONFLICTING_PACKAGES=(
   docker.io docker-doc docker-compose docker-compose-v2
   podman-docker containerd runc
@@ -46,6 +52,11 @@ main() {
   step "Checking user and operating system"
   check_not_root
   check_apt_system
+  if [ "$UPGRADE" -eq 1 ]; then
+    upgrade_packages
+    finish_upgrade
+    return 0
+  fi
   UBUNTU_CODENAME_RESOLVED="$(ubuntu_codename)"
   echo "Ubuntu codename for the apt repositories: ${UBUNTU_CODENAME_RESOLVED}"
   step "Checking the NVIDIA driver"
@@ -67,6 +78,7 @@ parse_args() {
       --dry-run) DRY_RUN=1 ;;
       --yes) ASSUME_YES=1 ;;
       --verify) VERIFY=1 ;;
+      --upgrade) UPGRADE=1 ;;
       -h | --help) usage; exit 0 ;;
       *) die "unknown option: $1 (try --help)" ;;
     esac
@@ -172,6 +184,51 @@ installed_among() {
       echo "$package"
     fi
   done
+}
+
+upgrade_packages() {
+  step "Upgrading the installed Docker and NVIDIA toolkit packages"
+  local all=("${DOCKER_PACKAGES[@]}" "$NVIDIA_PACKAGE")
+  local package present=()
+  for package in "${all[@]}"; do
+    if is_installed "$package"; then
+      present+=("$package")
+    else
+      echo "not installed, skipping: ${package}"
+    fi
+  done
+  run sudo apt-get update
+  if [ "${#present[@]}" -eq 0 ]; then
+    echo "Nothing to upgrade."
+    return 0
+  fi
+  local before
+  before="$(package_versions "${present[@]}")"
+  run sudo apt-get install -y --only-upgrade "${present[@]}"
+  restart_if_upgraded "$before" "${present[@]}"
+}
+
+# Print "name version" lines for the given installed packages.
+package_versions() {
+  dpkg-query -W -f='${Package} ${Version}\n' "$@" 2>/dev/null || true
+}
+
+restart_if_upgraded() {
+  local before="$1"
+  shift
+  if [ "$DRY_RUN" -eq 0 ] && [ "$before" = "$(package_versions "$@")" ]; then
+    echo "No package was upgraded; docker is not restarted."
+    return 0
+  fi
+  step "Restarting docker to load the upgraded packages"
+  run sudo systemctl restart docker
+}
+
+finish_upgrade() {
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo
+    echo "Dry run: nothing was changed."
+  fi
 }
 
 install_docker() {

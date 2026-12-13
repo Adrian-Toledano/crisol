@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Ubuntu codename, asks before removing conflicting packages). Flags
   `--dry-run`, `--yes`, `--verify`. `make docker-setup` runs it as a dry
   run unless `ARGS` is set. See "Docker setup" in `docs/runtime.md`.
+  `--upgrade` updates only the installed packages and restarts docker if
+  any changed (`make docker-setup ARGS="--upgrade --yes"`).
 - Docs: `docs/runtime.md` (idle policy, tuning with `bench`, the Open
   WebUI background-request gap), ADR-0003 to ADR-0008, and a README
   quickstart with troubleshooting for `doctor`.

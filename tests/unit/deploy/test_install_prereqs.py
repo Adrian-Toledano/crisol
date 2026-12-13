@@ -153,3 +153,41 @@ def test_non_ubuntu_system_is_refused(tmp_path: Path) -> None:
     result = run_script(tmp_path, DEBIAN_OS_RELEASE, "--dry-run")
     assert result.returncode == 1
     assert "Ubuntu" in result.stderr
+
+
+def test_help_mentions_upgrade() -> None:
+    """
+    Check that `--help` documents the `--upgrade` flag.
+
+    :returns: None. A pass means the flag appears in the help text.
+    :rtype: None
+    """
+    result = subprocess.run(
+        [str(SCRIPT), "--help"], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0
+    assert "--upgrade" in result.stdout
+
+
+@needs_normal_apt_user
+def test_dry_run_upgrade_prints_only_the_upgrade_plan(
+    tmp_path: Path,
+) -> None:
+    """
+    Check that `--dry-run --upgrade` plans an update and nothing else.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: None. A pass means the plan runs `apt-get update`, has no
+        repository-adding or `apt-get remove` step, and says nothing was
+        changed.
+    :rtype: None
+    """
+    result = run_script(tmp_path, MINT_OS_RELEASE, "--dry-run", "--upgrade")
+    assert result.returncode == 0, result.stderr
+    assert "==> " in result.stdout
+    assert "apt-get update" in result.stdout
+    assert "apt-get remove" not in result.stdout
+    assert "download.docker.com" not in result.stdout
+    assert "tee" not in result.stdout
+    assert "usermod" not in result.stdout
+    assert "Dry run: nothing was changed." in result.stdout
