@@ -30,6 +30,7 @@ class FakeLLMProvider:
         default_reply: str = DEFAULT_REPLY,
         chunk_size: int = 4,
         unavailable: bool = False,
+        reasoning: str = "",
     ) -> None:
         """
         Build the fake.
@@ -41,6 +42,8 @@ class FakeLLMProvider:
         :param int chunk_size: Characters per streamed chunk, at least 1.
         :param bool unavailable: When True, every call raises
             ProviderUnavailable, as if the server were down.
+        :param str reasoning: Thinking text sent before every reply, apart
+            from the reply text. Empty means the fake does not think.
         :returns: Nothing.
         :rtype: None
         :raises ValueError: If `chunk_size` is below 1.
@@ -52,6 +55,7 @@ class FakeLLMProvider:
         self._default_reply = default_reply
         self._chunk_size = chunk_size
         self._unavailable = unavailable
+        self._reasoning = reasoning
 
     def chat(self, request: ChatRequest) -> ChatResult:
         """
@@ -71,6 +75,7 @@ class FakeLLMProvider:
             usage=self._usage_for(request, reply),
             timings=None,
             finish_reason="stop",
+            reasoning=self._reasoning,
         )
 
     def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
@@ -80,7 +85,8 @@ class FakeLLMProvider:
         Errors are raised by this call, not when the stream is first read.
 
         :param ChatRequest request: The conversation and options.
-        :returns: Text chunks, then one empty final chunk with `done=True`
+        :returns: Reasoning chunks (if any), text chunks, then one empty final
+            chunk with `done=True`
             carrying the usage.
         :rtype: Iterator[ChatChunk]
         :raises ProviderUnavailable: If the fake was built unavailable.
@@ -145,6 +151,10 @@ class FakeLLMProvider:
         :rtype: Iterator[ChatChunk]
         """
         size = self._chunk_size
+        for start in range(0, len(self._reasoning), size):
+            end = start + size
+            piece = self._reasoning[start:end]
+            yield ChatChunk(delta="", done=False, reasoning=piece)
         for start in range(0, len(reply), size):
             end = start + size
             yield ChatChunk(delta=reply[start:end], done=False)

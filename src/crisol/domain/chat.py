@@ -181,12 +181,15 @@ class ChatChunk:
     :ivar bool done: True only for the last chunk.
     :ivar Usage | None usage: Token counts. Only the last chunk may have them.
     :ivar Timings | None timings: Speeds. Only the last chunk may have them.
+    :ivar str reasoning: New thinking text, apart from the reply. It may be
+        empty and it is never part of `delta`.
     """
 
     delta: str
     done: bool
     usage: Usage | None = None
     timings: Timings | None = None
+    reasoning: str = ""
 
     def __post_init__(self) -> None:
         """
@@ -211,6 +214,8 @@ class ChatResult:
     :ivar Usage | None usage: Token counts, if the server reported them.
     :ivar Timings | None timings: Speeds, if the server reported them.
     :ivar str | None finish_reason: Why generation ended, for example "stop".
+    :ivar str reasoning: The model's thinking text, apart from the reply.
+        Empty when the model did not think. It is never part of `message`.
     """
 
     message: Message
@@ -218,6 +223,7 @@ class ChatResult:
     usage: Usage | None
     timings: Timings | None
     finish_reason: str | None
+    reasoning: str = ""
 
     def __post_init__(self) -> None:
         """

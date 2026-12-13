@@ -50,6 +50,19 @@ def delta_event(text: str | None) -> str:
     return payload(choices=[choice])
 
 
+def reasoning_event(text: str | None, content: str | None = None) -> str:
+    """
+    Make an event that carries a piece of the model's thinking.
+
+    :param str | None text: The new reasoning text, or None for null.
+    :param str | None content: Reply text in the same event, if any.
+    :returns: The event as JSON text.
+    :rtype: str
+    """
+    delta = {"reasoning_content": text, "content": content}
+    return payload(choices=[{"delta": delta, "finish_reason": None}])
+
+
 def finish_event(**extras: Any) -> str:
     """
     Make the event that says generation stopped, with an empty delta.
@@ -335,3 +348,57 @@ def test_raw_bytes_cut_anywhere_become_the_same_chunks() -> None:
         assert collect(data) == expected, cut
     assert expected[-1].timings == Timings(80.0, 20.0, None)
     assert expected[-1].usage == Usage(5, 9)
+
+
+def test_a_reasoning_event_has_its_reasoning_and_no_delta() -> None:
+    """
+    Thinking is read from `delta.reasoning_content`, apart from the text.
+
+    :returns: Nothing. Passes when the reasoning is set and the delta is "".
+    :rtype: None
+    """
+    event = parse_stream_event(reasoning_event("hmm"))
+    assert (event.delta, event.reasoning) == ("", "hmm")
+
+
+def test_a_null_reasoning_is_an_empty_string() -> None:
+    """
+    A reply event has `reasoning_content` null or missing: no reasoning.
+
+    :returns: Nothing. Passes when the reasoning is "" for both.
+    :rtype: None
+    """
+    assert parse_stream_event(reasoning_event(None, "a")).reasoning == ""
+    assert parse_stream_event(delta_event("a")).reasoning == ""
+
+
+def test_reasoning_chunks_come_before_the_text_and_stay_apart() -> None:
+    """
+    Reasoning deltas become chunks of their own and never join the text.
+
+    :returns: Nothing. Passes when the reasoning and the text each join to
+        their own pieces.
+    :rtype: None
+    """
+    data = [
+        reasoning_event("a"),
+        reasoning_event("b"),
+        delta_event("X"),
+        finish_event(),
+        DONE,
+    ]
+    chunks = collect(data)
+    assert "".join(c.reasoning for c in chunks) == "ab"
+    assert "".join(c.delta for c in chunks) == "X"
+
+
+def test_a_malformed_reasoning_is_a_provider_error() -> None:
+    """
+    Reasoning that is not text is rejected like malformed content.
+
+    :returns: Nothing. Passes when ProviderError names the reasoning.
+    :rtype: None
+    """
+    text = payload(choices=[{"delta": {"reasoning_content": 3}}])
+    with pytest.raises(ProviderError, match="reasoning"):
+        parse_stream_event(text)

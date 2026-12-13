@@ -105,6 +105,7 @@ def parse_chat_response(
         usage=parse_usage(payload.get("usage")),
         timings=parse_timings(payload.get("timings")),
         finish_reason=read_finish_reason(choice),
+        reasoning=read_message_reasoning(choice),
     )
 
 
@@ -146,6 +147,27 @@ def read_message_text(choice: Mapping[str, Any]) -> str:
     if not isinstance(content, str):
         raise ProviderError("reply message content is not text")
     return content
+
+
+def read_message_reasoning(choice: Mapping[str, Any]) -> str:
+    """
+    Read the thinking text of a choice, which llama-server sends as
+    `reasoning_content` beside `content`.
+
+    :param Mapping[str, Any] choice: One element of `choices`.
+    :returns: The reasoning, or "" when it is missing or null.
+    :rtype: str
+    :raises ProviderError: If the reasoning is present but not text.
+    """
+    message = choice.get("message")
+    if not isinstance(message, Mapping):
+        return ""
+    reasoning = message.get("reasoning_content")
+    if reasoning is None:
+        return ""
+    if not isinstance(reasoning, str):
+        raise ProviderError("reply message reasoning is not text")
+    return reasoning
 
 
 def read_model_name(payload: Mapping[str, Any], fallback_model: str) -> str:

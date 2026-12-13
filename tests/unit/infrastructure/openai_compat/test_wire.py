@@ -412,3 +412,31 @@ def test_unusable_reply_is_a_provider_error(reply: dict[str, Any]) -> None:
     """
     with pytest.raises(ProviderError):
         parse_chat_response(reply, fallback_model="m")
+
+
+def test_reasoning_content_is_read_apart_from_the_text() -> None:
+    """
+    A reply from a reasoning model has `reasoning_content` beside `content`.
+
+    :returns: Nothing. Passes when the reasoning is on the result and the
+        message keeps only the reply.
+    :rtype: None
+    """
+    reply = make_response()
+    reply["choices"][0]["message"]["reasoning_content"] = "hmm"
+    result = parse_chat_response(reply, fallback_model="m")
+    assert result.reasoning == "hmm"
+    assert result.message.content == "hi there"
+
+
+def test_a_reply_without_reasoning_has_an_empty_one() -> None:
+    """
+    Null or missing `reasoning_content` is "".
+
+    :returns: Nothing. Passes when both give an empty reasoning.
+    :rtype: None
+    """
+    reply = make_response()
+    assert parse_chat_response(reply, "m").reasoning == ""
+    reply["choices"][0]["message"]["reasoning_content"] = None
+    assert parse_chat_response(reply, "m").reasoning == ""

@@ -28,6 +28,7 @@ from tests.contracts.live_server import (
 STUB_BASE_URL = "http://stub.test/v1"
 STUB_MODEL = "stub-model"
 STUB_PIECES = ("Hello ", "from the ", "stub server.")
+STUB_THOUGHT = ("Let me ", "think.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +75,9 @@ def build_fake_harness() -> ProviderHarness:
     :rtype: ProviderHarness
     """
     return ProviderHarness(
-        provider=FakeLLMProvider(known_models=("fake-model",)),
+        provider=FakeLLMProvider(
+            known_models=("fake-model",), reasoning="Let me think."
+        ),
         model="fake-model",
         unknown_model="not-a-model",
         make_unreachable=lambda: FakeLLMProvider(unavailable=True),
@@ -95,14 +98,20 @@ def stub_server(request: httpx.Request) -> httpx.Response:
         error = {"message": "model does not exist", "code": "model_not_found"}
         return httpx.Response(404, json={"error": error})
     if not body["stream"]:
-        message = {"role": "assistant", "content": "".join(STUB_PIECES)}
+        message = {
+            "role": "assistant",
+            "content": "".join(STUB_PIECES),
+            "reasoning_content": "".join(STUB_THOUGHT),
+        }
         choice = {"message": message, "finish_reason": "stop"}
         return httpx.Response(
             200, json={"model": STUB_MODEL, "choices": [choice]}
         )
     events: list[dict[str, Any]] = [
-        {"choices": [{"delta": {"content": p}}]} for p in STUB_PIECES
+        {"choices": [{"delta": {"reasoning_content": t}}]}
+        for t in STUB_THOUGHT
     ]
+    events += [{"choices": [{"delta": {"content": p}}]} for p in STUB_PIECES]
     events.append({"choices": [{"delta": {}, "finish_reason": "stop"}]})
     text = "".join(f"data: {json.dumps(e)}\n\n" for e in events)
     return httpx.Response(200, text=text + "data: [DONE]\n\n")

@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was reported as a generic provider error.
 
 ### Added
+- The provider keeps the model's thinking text (`reasoning_content` from
+  llama-server) apart from the reply: `ChatChunk.reasoning` and
+  `ChatResult.reasoning`. The reply text is unchanged.
 - `uv run pytest -m slow` runs the LLMProvider and ModelRuntime contracts,
   and a few checks of the deploy config, against a real llama-swap at
   `CRISOL_BASE_URL` (default `http://127.0.0.1:8080/v1`). They skip when no

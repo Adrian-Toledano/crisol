@@ -31,12 +31,14 @@ class StreamEvent:
     :ivar Usage | None usage: Token counts, if this event has them.
     :ivar Timings | None timings: Speeds, if this event has them.
     :ivar bool is_done: True for the `[DONE]` marker.
+    :ivar str reasoning: New thinking text. Empty for events that carry none.
     """
 
     delta: str
     usage: Usage | None
     timings: Timings | None
     is_done: bool
+    reasoning: str = ""
 
 
 def chunks_from_data(data: Iterable[str]) -> Iterator[ChatChunk]:
@@ -65,8 +67,10 @@ def chunks_from_data(data: Iterable[str]) -> Iterator[ChatChunk]:
             return
         usage = event.usage or usage
         timings = event.timings or timings
-        if event.delta:
-            yield ChatChunk(delta=event.delta, done=False)
+        if event.delta or event.reasoning:
+            yield ChatChunk(
+                delta=event.delta, done=False, reasoning=event.reasoning
+            )
     raise ProviderError("stream ended before [DONE]")
 
 
@@ -75,7 +79,8 @@ def parse_stream_event(payload: str) -> StreamEvent:
     Read one SSE payload.
 
     :param str payload: The `data` of one event: `[DONE]` or JSON.
-    :returns: The text, usage and timings it carries, or the done marker.
+    :returns: The text, thinking, usage and timings it carries, or the done
+        marker.
     :rtype: StreamEvent
     :raises ProviderError: If the payload is not JSON, not an object, holds
         a server error, or has malformed choices, usage or timings.
@@ -90,6 +95,7 @@ def parse_stream_event(payload: str) -> StreamEvent:
         usage=parse_usage(event.get("usage")),
         timings=parse_timings(event.get("timings")),
         is_done=False,
+        reasoning=read_reasoning(event),
     )
 
 
@@ -137,15 +143,44 @@ def read_delta(event: Mapping[str, Any]) -> str:
     :raises ProviderError: If `choices` is not a list, or the delta or its
         content has the wrong type.
     """
+    return read_delta_text(event, "content")
+
+
+def read_reasoning(event: Mapping[str, Any]) -> str:
+    """
+    Read the new thinking text of an event.
+
+    :param Mapping[str, Any] event: The decoded event.
+    :returns: `choices[0].delta.reasoning_content`, or "" when it is missing
+        or null.
+    :rtype: str
+    :raises ProviderError: If the reasoning is not text.
+    """
+    return read_delta_text(event, "reasoning_content")
+
+
+def read_delta_text(event: Mapping[str, Any], key: str) -> str:
+    """
+    Read one text field of the first choice's delta.
+
+    :param Mapping[str, Any] event: The decoded event.
+    :param str key: The delta field: `content` or `reasoning_content`.
+    :returns: The text, or "" when the event has no choice or the field is
+        missing or null.
+    :rtype: str
+    :raises ProviderError: If `choices` is not a list, or the delta or the
+        field has the wrong type.
+    """
     choices = event.get("choices", [])
     if not isinstance(choices, list):
         raise ProviderError("stream event choices is not a list")
     if not choices:
         return ""
     delta = require_mapping(choices[0], "stream choice").get("delta") or {}
-    content = require_mapping(delta, "stream delta").get("content")
-    if content is None:
+    text = require_mapping(delta, "stream delta").get(key)
+    if text is None:
         return ""
-    if not isinstance(content, str):
-        raise ProviderError("stream delta content is not text")
-    return content
+    if not isinstance(text, str):
+        what = "reasoning" if key == "reasoning_content" else "content"
+        raise ProviderError(f"stream delta {what} is not text")
+    return text

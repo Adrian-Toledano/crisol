@@ -329,6 +329,19 @@ def test_intermediate_chunk_carries_only_text() -> None:
     assert chunk.timings is None
 
 
+def test_chunk_carries_reasoning_apart_from_the_reply_text() -> None:
+    """
+    A chunk has no reasoning by default, and may carry some before the end.
+
+    :returns: Nothing. Passes when the default is "" and a non-final chunk
+        keeps reasoning next to an empty delta.
+    :rtype: None
+    """
+    assert ChatChunk(delta="hi", done=False).reasoning == ""
+    thinking = ChatChunk(delta="", done=False, reasoning="hmm")
+    assert (thinking.delta, thinking.reasoning) == ("", "hmm")
+
+
 def test_final_chunk_may_carry_usage_timings_and_an_empty_delta() -> None:
     """
     The last chunk can report usage and timings, and its text may be empty.
@@ -391,6 +404,21 @@ def test_chat_result_keeps_its_fields() -> None:
     assert result.usage == SOME_USAGE
     assert result.timings == SOME_TIMINGS
     assert result.finish_reason == "stop"
+
+
+def test_chat_result_keeps_reasoning_apart_from_the_message() -> None:
+    """
+    A result has no reasoning by default, and holds it outside the message.
+
+    :returns: Nothing. Passes when the default is "" and given reasoning does
+        not change the message.
+    :rtype: None
+    """
+    plain = ChatResult(ASSISTANT_HI, "m", None, None, None)
+    thinking = ChatResult(ASSISTANT_HI, "m", None, None, None, "hmm")
+    assert plain.reasoning == ""
+    assert thinking.reasoning == "hmm"
+    assert thinking.message == ASSISTANT_HI
 
 
 def test_chat_result_allows_missing_usage_timings_and_finish_reason() -> None:

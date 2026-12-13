@@ -26,6 +26,8 @@ class LLMProvider(Protocol):
 
     - `chat()` and the concatenated deltas of `stream_chat()` for the same
       request are the same text (asserted with a deterministic fake or seed).
+    - Thinking text is carried in `reasoning` (on the result and on chunks)
+      and never appears in the reply text.
     - `stream_chat()` yields at least one chunk, and exactly the last chunk
       has `done=True`.
     - An unknown model raises `ModelNotFound`. An unreachable server raises

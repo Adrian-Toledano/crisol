@@ -582,3 +582,18 @@ def test_a_stream_recorded_from_llama_swap_ends_with_usage_and_timings() -> (
     assert chunks[-1].done
     assert chunks[-1].usage is not None
     assert chunks[-1].timings is not None
+
+
+def test_the_recorded_stream_keeps_its_thinking_out_of_the_text() -> None:
+    """
+    The recorded Qwen3 stream only thinks (it was cut by max_tokens): the
+    reasoning deltas are parsed and the reply text stays empty.
+
+    :returns: Nothing. Passes when reasoning is non-empty and text is "".
+    :rtype: None
+    """
+    body = RECORDED_STREAM.read_bytes()
+    provider = reply_with(httpx.Response(200, content=body))
+    chunks = list(provider.stream_chat(REQUEST))
+    assert "".join(c.reasoning for c in chunks).startswith("Okay, the user")
+    assert "".join(c.delta for c in chunks) == ""
