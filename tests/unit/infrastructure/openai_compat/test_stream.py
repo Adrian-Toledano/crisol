@@ -392,13 +392,24 @@ def test_reasoning_chunks_come_before_the_text_and_stay_apart() -> None:
     assert "".join(c.delta for c in chunks) == "X"
 
 
-def test_a_malformed_reasoning_is_a_provider_error() -> None:
+@pytest.mark.parametrize("value", [3, 0, [], False], ids=repr)
+@pytest.mark.parametrize(
+    ("key", "name"),
+    [("content", "content"), ("reasoning_content", "reasoning")],
+)
+def test_a_delta_field_that_is_not_text_is_a_provider_error(
+    key: str, name: str, value: object
+) -> None:
     """
-    Reasoning that is not text is rejected like malformed content.
+    Content or reasoning that is not text is rejected, even when the value
+    is falsy (0, an empty list, false): only null means "no text".
 
-    :returns: Nothing. Passes when ProviderError names the reasoning.
+    :param str key: The delta field, from the parametrize table.
+    :param str name: The word the error uses for it.
+    :param object value: The wrong value, from the parametrize table.
+    :returns: Nothing. Passes when ProviderError names the field.
     :rtype: None
     """
-    text = payload(choices=[{"delta": {"reasoning_content": 3}}])
-    with pytest.raises(ProviderError, match="reasoning"):
+    text = payload(choices=[{"delta": {key: value}}])
+    with pytest.raises(ProviderError, match=f"delta {name} is not text"):
         parse_stream_event(text)

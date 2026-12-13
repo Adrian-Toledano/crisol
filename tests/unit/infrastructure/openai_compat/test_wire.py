@@ -474,3 +474,23 @@ def test_an_unset_thinking_switch_leaves_the_server_default() -> None:
     """
     body = build_request_body(make_request(), stream=True)
     assert "chat_template_kwargs" not in body
+
+
+@pytest.mark.parametrize("value", [123, 0, [], {}], ids=repr)
+def test_a_reply_reasoning_that_is_not_text_is_a_provider_error(
+    value: object,
+) -> None:
+    """
+    `reasoning_content` of any non-text type is rejected, falsy ones too;
+    only null counts as absent.
+
+    :param object value: The wrong value, from the parametrize table.
+    :returns: Nothing. Passes when ProviderError names the reasoning.
+    :rtype: None
+    """
+    reply = make_response()
+    reply["choices"][0]["message"]["reasoning_content"] = value
+    with pytest.raises(
+        ProviderError, match="reply message reasoning is not text"
+    ):
+        parse_chat_response(reply, fallback_model="m")

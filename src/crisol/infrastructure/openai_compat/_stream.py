@@ -143,7 +143,7 @@ def read_delta(event: Mapping[str, Any]) -> str:
     :raises ProviderError: If `choices` is not a list, or the delta or its
         content has the wrong type.
     """
-    return read_delta_text(event, "content")
+    return read_delta_text(event, "content", "content")
 
 
 def read_reasoning(event: Mapping[str, Any]) -> str:
@@ -156,15 +156,16 @@ def read_reasoning(event: Mapping[str, Any]) -> str:
     :rtype: str
     :raises ProviderError: If the reasoning is not text.
     """
-    return read_delta_text(event, "reasoning_content")
+    return read_delta_text(event, "reasoning_content", "reasoning")
 
 
-def read_delta_text(event: Mapping[str, Any], key: str) -> str:
+def read_delta_text(event: Mapping[str, Any], key: str, label: str) -> str:
     """
     Read one text field of the first choice's delta.
 
     :param Mapping[str, Any] event: The decoded event.
     :param str key: The delta field: `content` or `reasoning_content`.
+    :param str label: How errors name the field: `content` or `reasoning`.
     :returns: The text, or "" when the event has no choice or the field is
         missing or null.
     :rtype: str
@@ -181,6 +182,5 @@ def read_delta_text(event: Mapping[str, Any], key: str) -> str:
     if text is None:
         return ""
     if not isinstance(text, str):
-        what = "reasoning" if key == "reasoning_content" else "content"
-        raise ProviderError(f"stream delta {what} is not text")
+        raise ProviderError(f"stream delta {label} is not text")
     return text

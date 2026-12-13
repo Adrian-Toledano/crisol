@@ -155,8 +155,9 @@ def read_message_text(choice: Mapping[str, Any]) -> str:
 
 def read_message_reasoning(choice: Mapping[str, Any]) -> str:
     """
-    Read the thinking text of a choice, which llama-server sends as
-    `reasoning_content` beside `content`.
+    Read the thinking text of a choice.
+
+    llama-server sends it as `reasoning_content` beside `content`.
 
     :param Mapping[str, Any] choice: One element of `choices`.
     :returns: The reasoning, or "" when it is missing or null.
