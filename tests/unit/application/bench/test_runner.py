@@ -16,7 +16,7 @@ from crisol.application.bench.runner import (
     BenchRunner,
     fingerprint_of,
 )
-from crisol.domain.bench import BenchCase
+from crisol.domain.bench import BenchCase, BenchResult
 from crisol.domain.chat import (
     ChatChunk,
     ChatRequest,
@@ -49,17 +49,21 @@ class TimedProvider:
     :ivar list[ChatRequest] requests: The requests it received.
     """
 
-    def __init__(self, timings: Timings | None, fail: bool = False) -> None:
+    def __init__(
+        self, timings: Timings | None, fail_from: int | None = None
+    ) -> None:
         """
         Build the provider.
 
         :param Timings | None timings: Timings of the final chunk.
-        :param bool fail: True makes every call raise ProviderUnavailable.
+        :param int | None fail_from: The zero-based call from which every
+            call raises ProviderUnavailable. None means never.
         :returns: Nothing.
         :rtype: None
         """
         self._timings = timings
-        self._fail = fail
+        self._fail_from = fail_from
+        self._calls = 0
         self.requests: list[ChatRequest] = []
 
     def chat(self, request: ChatRequest) -> ChatResult:
@@ -80,9 +84,11 @@ class TimedProvider:
         :param ChatRequest request: The request.
         :returns: A text chunk, then the final chunk with the timings.
         :rtype: Iterator[ChatChunk]
-        :raises ProviderUnavailable: If built with `fail`.
+        :raises ProviderUnavailable: If built with `fail_from` and the
+            call is that one or a later one.
         """
-        if self._fail:
+        self._calls += 1
+        if self._fail_from is not None and self._calls > self._fail_from:
             raise ProviderUnavailable("down")
         self.requests.append(request)
         return iter(
@@ -177,6 +183,33 @@ def test_each_case_is_sent_as_a_user_message_with_its_limit() -> None:
     assert all(len(r.messages) == 1 for r in provider.requests)
 
 
+def test_each_result_is_reported_as_soon_as_it_is_measured() -> None:
+    """
+    The callback gets every result, in order, before `run` returns.
+
+    :returns: Nothing. Passes when the callback saw what `run` returned.
+    :rtype: None
+    """
+    seen: list[BenchResult] = []
+    results = make_runner().run(MODEL, CASES, seen.append)
+    assert seen == results
+
+
+def test_results_before_a_failure_are_still_reported() -> None:
+    """
+    When the second case fails, the first result already reached the
+    callback, and the error still propagates.
+
+    :returns: Nothing. Passes when one result was seen and the error rose.
+    :rtype: None
+    """
+    seen: list[BenchResult] = []
+    runner = make_runner(TimedProvider(TIMINGS, fail_from=1))
+    with pytest.raises(ProviderUnavailable):
+        runner.run(MODEL, CASES, seen.append)
+    assert [result.case for result in seen] == ["short"]
+
+
 def test_timings_come_from_the_final_chunk() -> None:
     """
     The result holds the timings the provider reported.
@@ -269,7 +302,7 @@ def test_the_gpu_is_released_when_the_run_fails() -> None:
     :rtype: None
     """
     runtime = FakeRuntime([MODEL], [LOADED])
-    runner = make_runner(TimedProvider(None, fail=True), runtime)
+    runner = make_runner(TimedProvider(None, fail_from=0), runtime)
     with pytest.raises(ProviderUnavailable):
         runner.run(MODEL, CASES)
     assert runtime.running() == []

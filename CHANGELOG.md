@@ -51,6 +51,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of 60 s, so a hung server no longer blocks `doctor` for a minute.
   Unloading still waits up to 60 s.
 
+### Fixed
+- `crisol bench` writes each CSV row as soon as its prompt finishes, so a
+  failure on a later prompt (such as a timeout loading a model) no longer
+  loses the earlier results.
+
 ## [0.1.0] - 2026-12-08
 
 The skeleton: the architecture, its guards and the first domain pieces, all

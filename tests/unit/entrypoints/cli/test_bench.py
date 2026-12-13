@@ -9,6 +9,7 @@ The file is ordered constants, functions, then tests.
 
 import csv
 import re
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -18,7 +19,8 @@ from typer.testing import CliRunner
 from crisol.bootstrap import Container
 from crisol.config.settings import Settings
 from crisol.domain.bench import BenchResult
-from crisol.domain.chat import Timings
+from crisol.domain.chat import ChatChunk, ChatRequest, Timings
+from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.models import (
     ConfiguredModel,
@@ -88,6 +90,36 @@ def make_container(runtime: FakeRuntime, provider_ids: list[str]) -> Container:
         hardware=FakeHardware(HardwareProfile((GPU,), 0)),
         model_config=FakeModelConfigSource(models),
     )
+
+
+class FailsOnSecondCase(FakeLLMProvider):
+    """
+    A fake provider that goes down after answering one request.
+    """
+
+    def __init__(self) -> None:
+        """
+        Build the provider, knowing `id-a`.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__(known_models=["id-a"])
+        self._calls = 0
+
+    def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
+        """
+        Stream the first request; raise ProviderUnavailable afterwards.
+
+        :param ChatRequest request: The request.
+        :returns: The chunks of the scripted reply.
+        :rtype: Iterator[ChatChunk]
+        :raises ProviderUnavailable: From the second call on.
+        """
+        self._calls += 1
+        if self._calls > 1:
+            raise ProviderUnavailable("down")
+        return super().stream_chat(request)
 
 
 def install(
@@ -248,6 +280,34 @@ def test_the_gpu_is_released_after_the_run(
     install(monkeypatch, make_container(runtime, ["code-moe"]))
     RUNNER.invoke(app, ["bench", "--model", "code-moe"])
     assert runtime.running() == []
+
+
+def test_rows_of_finished_cases_are_kept_when_a_later_case_fails(
+    monkeypatch: pytest.MonkeyPatch, bench_files: Path
+) -> None:
+    """
+    A failure on the second prompt still leaves the first row in the CSV,
+    and the error shows with its hint.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when exit is 1, the hint shows and the CSV
+        holds only the first case.
+    :rtype: None
+    """
+    container = make_container(FakeRuntime(["id-a"]), ["id-a"])
+    flaky = Container(
+        provider=FailsOnSecondCase(),
+        registry=container.registry,
+        runtime=container.runtime,
+        hardware=container.hardware,
+        model_config=container.model_config,
+    )
+    install(monkeypatch, flaky)
+    result = RUNNER.invoke(app, ["bench"])
+    assert result.exit_code == 1
+    assert "crisol doctor" in result.stderr
+    assert [row["case"] for row in read_csv(bench_files)] == ["short"]
 
 
 def test_provider_option_reaches_the_container(

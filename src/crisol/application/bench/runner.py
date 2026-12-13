@@ -63,13 +63,19 @@ class BenchRunner:
         self._clock = clock or utc_now
 
     def run(
-        self, model_id: str, cases: Sequence[BenchCase]
+        self,
+        model_id: str,
+        cases: Sequence[BenchCase],
+        on_result: Callable[[BenchResult], None] | None = None,
     ) -> list[BenchResult]:
         """
         Run every case, then release the GPU, even when a case fails.
 
         :param str model_id: The runtime model id to measure.
         :param Sequence[BenchCase] cases: The prompts, run in order.
+        :param Callable[[BenchResult], None] | None on_result: Called with
+            each result as soon as it is measured, so a later failure does
+            not lose the earlier results.
         :returns: One result per case, in order.
         :rtype: list[BenchResult]
         :raises ModelConfigError: If the model config cannot be read.
@@ -77,11 +83,36 @@ class BenchRunner:
         """
         fingerprint = self._fingerprint(model_id)
         try:
-            return [
-                self._run_case(model_id, case, fingerprint) for case in cases
-            ]
+            return self._run_cases(model_id, cases, fingerprint, on_result)
         finally:
             self._runtime.unload_all()
+
+    def _run_cases(
+        self,
+        model_id: str,
+        cases: Sequence[BenchCase],
+        fingerprint: str,
+        on_result: Callable[[BenchResult], None] | None,
+    ) -> list[BenchResult]:
+        """
+        Run the cases in order, reporting each result when it is ready.
+
+        :param str model_id: The runtime model id.
+        :param Sequence[BenchCase] cases: The prompts.
+        :param str fingerprint: The launch command fingerprint.
+        :param Callable[[BenchResult], None] | None on_result: The
+            callback, or None.
+        :returns: One result per case.
+        :rtype: list[BenchResult]
+        :raises ProviderError: If the provider fails on a case.
+        """
+        results: list[BenchResult] = []
+        for case in cases:
+            result = self._run_case(model_id, case, fingerprint)
+            results.append(result)
+            if on_result is not None:
+                on_result(result)
+        return results
 
     def _fingerprint(self, model_id: str) -> str:
         """

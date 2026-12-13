@@ -94,10 +94,14 @@ def run_bench(
     model_id = resolve_model_id(
         container.registry, model or settings.default_model
     )
-    results = make_runner(container).run(model_id, cases)
-    for result in results:
-        console.print(format_result(result), markup=False, highlight=False)
-    save(console, settings, results)
+    saved: list[BenchResult] = []
+
+    def record(result: BenchResult) -> None:
+        report_and_save(console, settings, result)
+        saved.append(result)
+
+    make_runner(container).run(model_id, cases, record)
+    summarize(console, settings, saved)
 
 
 def make_runner(container: Container) -> BenchRunner:
@@ -134,20 +138,35 @@ def resolve_model_id(registry: ModelRegistry, name: str) -> str:
         return name
 
 
-def save(
-    console: Console, settings: Settings, results: list[BenchResult]
+def report_and_save(
+    console: Console, settings: Settings, result: BenchResult
 ) -> None:
     """
-    Append the results to the CSV and say where they went.
+    Print one result and append its row, so a later failure keeps it.
 
     :param Console console: Where output goes.
     :param Settings settings: Supplies `bench_csv`.
-    :param list[BenchResult] results: The rows to append.
+    :param BenchResult result: The finished case.
     :returns: Nothing.
     :rtype: None
     :raises OSError: If the file cannot be written.
     """
-    append_results(settings.bench_csv, results)
+    console.print(format_result(result), markup=False, highlight=False)
+    append_results(settings.bench_csv, [result])
+
+
+def summarize(
+    console: Console, settings: Settings, results: list[BenchResult]
+) -> None:
+    """
+    Say how many rows went to the CSV and where.
+
+    :param Console console: Where output goes.
+    :param Settings settings: Supplies `bench_csv`.
+    :param list[BenchResult] results: The rows already appended.
+    :returns: Nothing.
+    :rtype: None
+    """
     message = f"{len(results)} rows appended to {settings.bench_csv}"
     console.print(message, markup=False, highlight=False, soft_wrap=True)
 
