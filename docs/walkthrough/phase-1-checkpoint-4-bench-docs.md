@@ -151,3 +151,22 @@ and `test_results_csv.py`, `tests/unit/entrypoints/cli/test_bench.py`,
   type reaches the CLI?
 - What is the ADR for "one resident model", and which config rule does it
   require?
+
+## Update after the first real-server run
+
+The first run against a real llama-swap v280 (2026-12-13) went like this.
+
+- `crisol doctor`: 5 passed, 0 warnings, 0 failures.
+- Chat: 44 tok/s on `chat-dense`. `crisol bench` wrote its CSV rows.
+- After unloading, the GPU went back to 1145 MiB used.
+- Fixtures: four are now recorded from the real server
+  (`llamaswap_models.json`, `llamaswap_running.json`,
+  `llamaswap_running_empty.json`, `llamaswap_stream.sse`). The config yaml
+  and the nvidia-smi files are still hand-written.
+- Fix 868c634: v280 answers an unknown model with 404 and the text "no
+  router for requested model". The provider now maps it to `ModelNotFound`.
+- Fix b7d092b: the `LLMProvider.chat` contract no longer requires reply
+  text.
+- Design gap, not decided: the provider drops `reasoning_content`. With
+  Qwen3 thinking on and a small `max_tokens`, `content` can be empty.
+- `ttl: 0` meaning "never unloads" is still not verified live.

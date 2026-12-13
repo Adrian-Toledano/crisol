@@ -88,21 +88,23 @@ Then the tests, which are the specification:
 - **Current behaviour, open decision:** if the compute-apps query fails, the
   whole result is `gpus=()`, even though the GPU query worked. Dropping only
   the process list might be better.
-- **Fixtures are not recorded.** llama-swap fixtures were built from the v280
-  source (`internal/server/api.go`, `apigroup.go`, `server.go`), except
-  `llamaswap_models.json`, which follows the OpenAI model list. nvidia-smi
-  CSVs were hand-built from the documented `csv,noheader,nounits` format.
+- **Fixtures were first built by hand.** They came from the v280 source
+  (`internal/server/api.go`, `apigroup.go`, `server.go`). Since the first
+  real-server run, four are recorded: `llamaswap_models.json`,
+  `llamaswap_running.json`, `llamaswap_running_empty.json` and
+  `llamaswap_stream.sse`. The config yaml and the nvidia-smi CSVs are still
+  hand-written from the documented formats.
 
 ## Not verified against a real server or GPU
 
-- Wire format of `/running`, `/health`, unload routes (from source only).
-- Meaning of `ttl: 0`.
-- Whether llama-swap routes ids containing `/` in the unload path.
-- Whether unloading a known but idle model answers 200.
+- Meaning of `ttl: 0` (still not verified live).
+- Whether llama-swap routes ids containing `/` in the unload path (still not
+  verified live).
+- Confirmed on 2026-12-13 against v280: the `/running`, `/health` and unload
+  wire formats, and that unloading a known idle model answers 200.
 - Real nvidia-smi output (units, `[N/A]` values, driver string).
 
-Re-record the fixtures and run a `slow` test when a real setup exists (plan
-commit 18).
+The `slow` tests ran against a real server on 2026-12-13 (plan commit 18).
 
 ## Open questions
 

@@ -108,8 +108,9 @@ class LlamaSwapRuntime:
         """
         Unload one model with `POST /api/models/unload/{id}`.
 
-        Whether the server accepts a known model that is not running is not
-        verified; the source suggests it answers 200.
+        A known model that is not running answers 200: confirmed against
+        v280 on 2026-12-13 (live contract case
+        test_unload_of_an_idle_model_is_a_no_op).
 
         :param str model_id: The id of a model the server knows.
         :returns: Nothing.
@@ -195,7 +196,7 @@ def unload_path(model_id: str) -> str:
 
     Every reserved character is percent-encoded, "/" included, so an id can
     never reach another route. Whether llama-swap routes ids that contain
-    "/" this way is not verified.
+    "/" this way is not verified live.
 
     :param str model_id: The model id.
     :returns: The path, for example "/api/models/unload/chat%20dense".
@@ -257,7 +258,7 @@ def to_running_model(entry: object) -> RunningModel:
 
     The state is passed through unchecked. `ttl` is the configured idle
     time in seconds; 0 or absent is read as "never unloads" (None), which
-    is not verified against the llama-swap source.
+    is not verified live.
 
     :param object entry: One element of the `running` list.
     :returns: The model.
