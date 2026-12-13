@@ -37,6 +37,14 @@ CHECK_NAMES = [
     "Orphaned GPU process",
 ]
 JSON_KEYS = {"name", "status", "message", "fix_hint"}
+FAKE_DEFAULT_REPORT = [
+    ("Server reachable", "pass", "the server answers"),
+    ("Default model configured", "pass", "'fake-model' is served"),
+    ("TTL policy", "pass", "every model has a ttl"),
+    ("Multiple models running", "pass", "at most one model is running"),
+    ("Orphaned GPU process", "warn", "skipped: no GPU detected"),
+]
+LONG_ALIAS = "x" * 120
 
 
 def plain(text: str) -> str:
@@ -117,6 +125,17 @@ def warning_only() -> Container:
     return make_container(runtime)
 
 
+def _boom() -> list[RunningModel]:
+    """
+    Raise an unexpected error.
+
+    :returns: Nothing.
+    :rtype: list[RunningModel]
+    :raises RuntimeError: Always.
+    """
+    raise RuntimeError("boom")
+
+
 @pytest.fixture(autouse=True)
 def clean_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """
@@ -135,6 +154,7 @@ def clean_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         "CRISOL_BASE_URL",
         "CRISOL_DEFAULT_MODEL",
         "CRISOL_HARDWARE",
+        "CRISOL_LLAMA_SWAP_CONFIG",
     ):
         monkeypatch.delenv(name, raising=False)
 
@@ -322,17 +342,6 @@ def test_crashing_check_is_a_fail_without_traceback(
     assert "Traceback" not in result.output
 
 
-def _boom() -> list[RunningModel]:
-    """
-    Raise an unexpected error.
-
-    :returns: Nothing.
-    :rtype: list[RunningModel]
-    :raises RuntimeError: Always.
-    """
-    raise RuntimeError("boom")
-
-
 @pytest.mark.parametrize("flags", [[], ["--json"]])
 def test_config_error_goes_to_stderr(
     monkeypatch: pytest.MonkeyPatch, flags: list[str]
@@ -364,3 +373,69 @@ def test_help_lists_the_options() -> None:
     text = plain(RUNNER.invoke(app, ["doctor", "--help"]).stdout)
     assert "--json" in text
     assert "--provider" in text
+
+
+def test_json_has_the_exact_message_of_each_check() -> None:
+    """
+    On the all-fake defaults each check reports a known name, status, text.
+
+    :returns: Nothing. Passes when name, status and message of every check
+        equal the expected table and no check has a hint.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["doctor", "--json"])
+    checks = json.loads(result.stdout)["checks"]
+    got = [(c["name"], c["status"], c["message"]) for c in checks]
+    assert got == FAKE_DEFAULT_REPORT
+    assert [c["fix_hint"] for c in checks] == [None] * len(checks)
+
+
+def test_json_is_indented() -> None:
+    """
+    The JSON document spans several lines, indented by two spaces.
+
+    :returns: Nothing. Passes when the output has many lines and the second
+        one starts with two spaces.
+    :rtype: None
+    """
+    lines = RUNNER.invoke(app, ["doctor", "--json"]).stdout.splitlines()
+    assert len(lines) > 5
+    assert lines[1].startswith('  "')
+
+
+def test_default_model_check_uses_the_configured_alias(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The default-model check verifies `default_model` from the settings.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the alias "other" from the environment is
+        the one found in the registry, so the check passes.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_DEFAULT_MODEL", "other")
+    runtime = FakeRuntime(available=["id-a"])
+    install(monkeypatch, make_container(runtime, alias="other"))
+    result = RUNNER.invoke(app, ["doctor", "--json"])
+    check = json.loads(result.stdout)["checks"][1]
+    assert (check["status"], check["message"]) == ("pass", "'id-a' is served")
+
+
+def test_a_long_message_is_not_wrapped_in_text_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A message wider than the terminal stays on one line.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the check's line is longer than 80
+        columns and holds the whole alias.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_DEFAULT_MODEL", LONG_ALIAS)
+    install(monkeypatch, make_container(FakeRuntime(available=["id-a"])))
+    result = RUNNER.invoke(app, ["doctor"])
+    lines = [line for line in result.stdout.splitlines() if LONG_ALIAS in line]
+    assert len(lines) == 1
+    assert len(lines[0]) > 80
