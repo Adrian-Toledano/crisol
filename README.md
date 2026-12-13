@@ -40,24 +40,27 @@ import each other.
 The driving side is whoever starts an action; the driven side is what Crisol
 calls out to. `application` talks to ports (interfaces in `domain`), and the
 adapters in `infrastructure` implement those ports. Solid boxes exist today;
-dashed boxes arrive in the phase shown.
+dashed boxes arrive in the phase shown. Every port also has a fake in
+`infrastructure/fakes`, which `bootstrap` picks when the setting says "fake".
 
 ```mermaid
 flowchart LR
     subgraph driving["Driving side"]
         chatcli["crisol chat"]
-        doctorcli["crisol doctor (Phase 1)"]
+        doctorcli["crisol doctor"]
         benchcli["crisol bench (Phase 1)"]
         http["HTTP server for Open WebUI (Phase 3)"]
     end
 
-    application["application: ChatSession"]
-    ports["domain ports: LLMProvider, ModelRegistry, ModelRuntime"]
+    application["application: ChatSession, doctor checks"]
+    ports["domain ports: LLMProvider, ModelRegistry, ModelRuntime, HardwareDetector, ModelConfigSource"]
 
     subgraph adapters["infrastructure adapters"]
         provider["OpenAICompatProvider"]
         runtime["LlamaSwapRuntime"]
-        smi["NvidiaSmiDetector (not wired yet)"]
+        smi["NvidiaSmiDetector"]
+        reader["LlamaSwapConfigReader"]
+        fakes["fakes: FakeLLMProvider, InMemoryRegistry, FakeRuntime, FakeHardware, FakeModelConfigSource"]
         sqlite["SQLite run store (Phase 2)"]
     end
 
@@ -69,24 +72,29 @@ flowchart LR
     end
 
     chatcli --> application
-    doctorcli -.-> application
+    doctorcli --> application
     benchcli -.-> application
     http -.-> application
     application --> ports
     provider --> ports
     runtime --> ports
     smi --> ports
+    reader --> ports
+    fakes --> ports
     sqlite -.-> ports
     provider --> swap
     runtime --> swap
     smi --> nvidia
+    reader --> yaml
     sqlite -.-> db
-    swap -.- yaml
 ```
 
 Legend: solid arrow = exists today, dashed = planned. An arrow into `ports`
-means "implements". The `llama-swap.yaml` file is read by llama-swap, not by
-Crisol, and `crisol doctor` will read it in Phase 1 to check residency.
+means "implements". The `llama-swap.yaml` file is read by llama-swap and also
+by `LlamaSwapConfigReader` (the `ModelConfigSource` adapter), so `crisol
+doctor` can check each model's ttl. `bootstrap` builds `NvidiaSmiDetector`
+when the `hardware` setting is "nvidia-smi" (default "fake"), and
+`LlamaSwapConfigReader` when `runtime` is "llamaswap".
 
 ### One `crisol chat` call
 
@@ -106,7 +114,7 @@ sequenceDiagram
     User->>Chat: crisol chat "hello"
     Chat->>Chat: load_settings()
     Chat->>Boot: build_container(settings)
-    Boot-->>Chat: Container (provider, registry, runtime)
+    Boot-->>Chat: Container (provider, registry, runtime, hardware, model_config)
     Chat->>Session: ChatSession(provider, registry)
     Chat->>Session: stream(text, alias)
     Session->>Port: stream_chat(request)
