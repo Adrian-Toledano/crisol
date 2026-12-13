@@ -79,13 +79,31 @@ class BenchRunner:
         :returns: One result per case, in order.
         :rtype: list[BenchResult]
         :raises ModelConfigError: If the model config cannot be read.
-        :raises ProviderError: If the provider fails on a case.
+        :raises ProviderError: If the provider fails on a case, or if the
+            GPU cannot be released after a good run.
         """
         fingerprint = self._fingerprint(model_id)
         try:
-            return self._run_cases(model_id, cases, fingerprint, on_result)
-        finally:
+            results = self._run_cases(model_id, cases, fingerprint, on_result)
+        except BaseException as error:
+            self._release_after(error)
+            raise
+        self._runtime.unload_all()
+        return results
+
+    def _release_after(self, error: BaseException) -> None:
+        """
+        Release the GPU while `error` propagates, without masking it.
+
+        :param BaseException error: The error of the run. If the release
+            fails too, that failure is added to it as a note.
+        :returns: Nothing.
+        :rtype: None
+        """
+        try:
             self._runtime.unload_all()
+        except Exception as unload_error:
+            error.add_note(f"unload_all also failed: {unload_error}")
 
     def _run_cases(
         self,

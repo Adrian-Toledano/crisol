@@ -24,7 +24,11 @@ from crisol.domain.chat import (
     Timings,
     Usage,
 )
-from crisol.domain.errors import ModelConfigError, ProviderUnavailable
+from crisol.domain.errors import (
+    ModelConfigError,
+    ProviderError,
+    ProviderUnavailable,
+)
 from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.models import ConfiguredModel, RunningModel
 from crisol.domain.ports import ModelRuntime
@@ -306,6 +310,50 @@ def test_the_gpu_is_released_when_the_run_fails() -> None:
     with pytest.raises(ProviderUnavailable):
         runner.run(MODEL, CASES)
     assert runtime.running() == []
+
+
+class BrokenUnload(FakeRuntime):
+    """
+    A runtime whose `unload_all` always fails.
+    """
+
+    def unload_all(self) -> None:
+        """
+        Fail like an engine that went away.
+
+        :returns: Never.
+        :rtype: None
+        :raises ProviderError: Always.
+        """
+        raise ProviderError("unload failed")
+
+
+def test_a_failed_unload_does_not_hide_the_run_error() -> None:
+    """
+    When a case fails and the unload fails too, the case error is the one
+    that propagates, and the unload failure is noted on it.
+
+    :returns: Nothing. Passes when ProviderUnavailable rises with a note.
+    :rtype: None
+    """
+    runner = make_runner(
+        TimedProvider(None, fail_from=0), BrokenUnload([MODEL])
+    )
+    with pytest.raises(ProviderUnavailable) as caught:
+        runner.run(MODEL, CASES)
+    assert any("unload failed" in note for note in caught.value.__notes__)
+
+
+def test_a_failed_unload_after_a_good_run_propagates() -> None:
+    """
+    With no earlier error, the unload error reaches the caller.
+
+    :returns: Nothing. Passes when ProviderError rises.
+    :rtype: None
+    """
+    runner = make_runner(runtime=BrokenUnload([MODEL]))
+    with pytest.raises(ProviderError, match="unload failed"):
+        runner.run(MODEL, CASES)
 
 
 def test_the_fingerprint_comes_from_the_models_cmd() -> None:

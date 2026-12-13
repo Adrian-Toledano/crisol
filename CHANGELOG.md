@@ -55,6 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `crisol bench` writes each CSV row as soon as its prompt finishes, so a
   failure on a later prompt (such as a timeout loading a model) no longer
   loses the earlier results.
+- `crisol bench`: if unloading the models fails while another error is
+  being reported, the original error is kept (the unload failure is added
+  as a note).
 
 ## [0.1.0] - 2026-12-08
 
