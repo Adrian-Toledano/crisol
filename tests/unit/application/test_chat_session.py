@@ -117,6 +117,35 @@ class BrokenStreamProvider:
         raise ProviderUnavailable(f"{model} dropped")
 
 
+class UnfinishedStreamProvider:
+    """
+    A provider whose stream ends without a chunk that has `done=True`.
+    """
+
+    def chat(self, request: ChatRequest) -> ChatResult:
+        """
+        Always fail: only the stream is used.
+
+        :param ChatRequest request: The request.
+        :returns: Never.
+        :rtype: ChatResult
+        :raises ProviderUnavailable: Always.
+        """
+        raise ProviderUnavailable(f"{request.model} is down")
+
+    def stream_chat(self, _request: ChatRequest) -> Iterator[ChatChunk]:
+        """
+        Yield two text chunks and stop.
+
+        :param ChatRequest _request: The request, ignored.
+        :returns: A stream with no final chunk.
+        :rtype: Iterator[ChatChunk]
+        """
+        return iter(
+            (ChatChunk("a", False), ChatChunk("b", False)),
+        )
+
+
 def make_spy(unavailable: bool = False) -> SpyProvider:
     """
     Build a spy over a fake that knows the runtime ids.
@@ -132,14 +161,15 @@ def make_spy(unavailable: bool = False) -> SpyProvider:
 
 
 def make_session(
-    provider: SpyProvider | BrokenStreamProvider,
+    provider: SpyProvider | BrokenStreamProvider | UnfinishedStreamProvider,
     system_prompt: str | None = None,
     options: GenerationOptions | None = None,
 ) -> ChatSession:
     """
     Build a session over the given provider and the test registry.
 
-    :param SpyProvider | BrokenStreamProvider provider: The provider.
+    :param SpyProvider | BrokenStreamProvider | UnfinishedStreamProvider
+        provider: The provider.
     :param str | None system_prompt: Optional system prompt.
     :param GenerationOptions | None options: Optional sampling options.
     :returns: The session.
@@ -414,3 +444,68 @@ def test_reset_clears_the_turns_but_keeps_the_system_prompt() -> None:
         Message(Role.SYSTEM, SYSTEM_PROMPT),
         Message(Role.USER, "two"),
     )
+
+
+def test_stream_without_a_final_chunk_records_nothing() -> None:
+    """
+    A stream that ends without `done` is incomplete, so nothing is kept.
+
+    :returns: Nothing. Passes when every chunk is yielded and the history
+        stays empty.
+    :rtype: None
+    """
+    session = make_session(UnfinishedStreamProvider())
+
+    chunks = list(session.stream("one"))
+
+    assert [c.delta for c in chunks] == ["a", "b"]
+    assert session.messages == ()
+
+
+def test_an_empty_alias_is_not_the_default() -> None:
+    """
+    An empty alias is an alias that does not exist, not "use the default".
+
+    :returns: Nothing. Passes when ModelNotFound is raised and no request
+        reaches the provider.
+    :rtype: None
+    """
+    spy = make_spy()
+    session = make_session(spy)
+
+    with pytest.raises(ModelNotFound):
+        session.send("one", "")
+
+    assert spy.requests == []
+
+
+def test_an_empty_system_prompt_is_still_a_system_message() -> None:
+    """
+    Only None means "no system prompt"; an empty one is sent as given.
+
+    :returns: Nothing. Passes when the history starts with an empty system
+        message.
+    :rtype: None
+    """
+    session = make_session(make_spy(), system_prompt="")
+
+    assert session.messages == (Message(Role.SYSTEM, ""),)
+
+
+@pytest.mark.parametrize("text", ["  padded  ", "line\n", ""])
+def test_user_text_is_sent_and_kept_verbatim(text: str) -> None:
+    """
+    The session does not strip or alter what the user said.
+
+    :param str text: The user text, from the parametrize table.
+    :returns: Nothing. Passes when the request and the history hold the
+        exact text.
+    :rtype: None
+    """
+    spy = make_spy()
+    session = make_session(spy)
+
+    session.send(text)
+
+    assert spy.requests[0].messages[-1] == Message(Role.USER, text)
+    assert session.messages[0] == Message(Role.USER, text)
