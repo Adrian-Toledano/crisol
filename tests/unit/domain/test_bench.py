@@ -102,6 +102,16 @@ def test_bench_result_rejects_invalid_values(
         BenchResult(model, case, NO_TIMINGS, vram, fingerprint, NOW)
 
 
+def test_bench_result_allows_zero_vram() -> None:
+    """
+    Zero MiB is a valid reading (the limit is "0 or greater").
+
+    :returns: Nothing. Passes when peak_vram_mb 0 is accepted.
+    :rtype: None
+    """
+    assert BenchResult("m", "c", NO_TIMINGS, 0, "f", NOW).peak_vram_mb == 0
+
+
 def test_bench_result_allows_unknown_vram() -> None:
     """
     No GPU reading is None, not an error.

@@ -12,7 +12,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from crisol.application.bench.runner import (
-    UNKNOWN_FINGERPRINT,
     BenchRunner,
     fingerprint_of,
 )
@@ -21,6 +20,9 @@ from crisol.domain.chat import (
     ChatChunk,
     ChatRequest,
     ChatResult,
+    GenerationOptions,
+    Message,
+    Role,
     Timings,
     Usage,
 )
@@ -160,31 +162,40 @@ def make_runner(
 
 def test_one_result_per_case_in_order() -> None:
     """
-    The runner returns one result per case, named after it.
+    The runner returns one result per case, named after it, for the
+    model and stamped by the injected clock.
 
-    :returns: Nothing. Passes when the case names match the input order.
+    :returns: Nothing. Passes when names, model and time match.
     :rtype: None
     """
     results = make_runner().run(MODEL, CASES)
     assert [result.case for result in results] == ["short", "long"]
     assert {result.model for result in results} == {MODEL}
+    assert {result.at for result in results} == {NOW}
 
 
-def test_each_case_is_sent_as_a_user_message_with_its_limit() -> None:
+def test_each_case_is_sent_as_one_user_message_with_its_limit() -> None:
     """
-    The request carries the prompt as the only message and the case limit.
+    The request is exactly the model id, the prompt as the only user
+    message, and the case limit as the only option.
 
-    :returns: Nothing. Passes when both requests match their cases.
+    :returns: Nothing. Passes when both requests equal the expected ones.
     :rtype: None
     """
     provider = TimedProvider(TIMINGS)
     make_runner(provider).run(MODEL, CASES)
-    sent = [
-        (r.model, r.messages[0].content, r.options.max_tokens)
-        for r in provider.requests
+    assert provider.requests == [
+        ChatRequest(
+            MODEL,
+            (Message(Role.USER, "Hi."),),
+            GenerationOptions(max_tokens=32),
+        ),
+        ChatRequest(
+            MODEL,
+            (Message(Role.USER, "Long text."),),
+            GenerationOptions(max_tokens=64),
+        ),
     ]
-    assert sent == [(MODEL, "Hi.", 32), (MODEL, "Long text.", 64)]
-    assert all(len(r.messages) == 1 for r in provider.requests)
 
 
 def test_each_result_is_reported_as_soon_as_it_is_measured() -> None:
@@ -236,24 +247,34 @@ def test_missing_timings_become_empty_timings() -> None:
     assert results[0].timings == Timings(None, None, None)
 
 
-def test_the_clock_stamps_each_result() -> None:
+def test_vram_is_read_from_the_first_gpu_only() -> None:
     """
-    `at` comes from the injected clock.
+    With two GPUs of different use, the reading is gpus[0], in MiB.
 
-    :returns: Nothing. Passes when it equals the fixed time.
+    :returns: Nothing. Passes when peak_vram_mb is the first GPU's value.
     :rtype: None
     """
-    assert make_runner().run(MODEL, CASES)[0].at == NOW
+    second = GpuInfo(1, "gpu", 8192, 7000, None, ())
+    hardware = FakeHardware(HardwareProfile((GPU, second), 0))
+    results = make_runner(hardware=hardware).run(MODEL, CASES)
+    assert [result.peak_vram_mb for result in results] == [5000, 5000]
 
 
-def test_peak_vram_is_the_first_gpu_used_memory() -> None:
+def test_the_default_clock_gives_timezone_aware_utc_times() -> None:
     """
-    VRAM is read from gpus[0], in MiB.
+    Without an injected clock, `at` is a UTC time, not a naive one.
 
-    :returns: Nothing. Passes when it equals the GPU's vram_used_mb.
+    :returns: Nothing. Passes when the offset is zero.
     :rtype: None
     """
-    assert make_runner().run(MODEL, CASES)[0].peak_vram_mb == 5000
+    runner = BenchRunner(
+        TimedProvider(TIMINGS),
+        FakeRuntime([MODEL]),
+        FakeHardware(HardwareProfile((GPU,), 0)),
+        FakeModelConfigSource([ConfiguredModel(MODEL, None, "x")]),
+    )
+    result = runner.run(MODEL, CASES)[0]
+    assert result.at.utcoffset() == timedelta(0)
 
 
 def test_no_gpu_gives_no_vram() -> None:
@@ -379,7 +400,7 @@ def test_a_model_without_a_cmd_has_the_unknown_fingerprint() -> None:
     other = make_runner(models=[ConfiguredModel("other", None, "x")])
     for runner in (no_cmd, other):
         result = runner.run(MODEL, CASES)[0]
-        assert result.flags_fingerprint == UNKNOWN_FINGERPRINT
+        assert result.flags_fingerprint == "unknown"
 
 
 def test_an_unreadable_config_is_an_error() -> None:
@@ -400,14 +421,24 @@ def test_an_unreadable_config_is_an_error() -> None:
         runner.run(MODEL, CASES)
 
 
-def test_fingerprint_changes_with_the_command_not_with_spacing() -> None:
+def test_fingerprint_is_a_pinned_sha256_prefix_of_the_normalized_cmd() -> None:
     """
-    Another flag changes the fingerprint; only whitespace does not.
+    Whitespace and line breaks do not matter, and the value is the first
+    12 hex digits of the SHA-256 of "a b c", so stored CSVs stay valid.
 
-    :returns: Nothing. Passes when the three comparisons hold.
+    :returns: Nothing. Passes when both spellings give the literal.
     :rtype: None
     """
-    base = fingerprint_of("server --a 1\n--b 2")
-    assert base == fingerprint_of("server  --a 1 --b 2\n")
-    assert base != fingerprint_of("server --a 1 --b 3")
-    assert len(base) == 12
+    pinned = "0e9f64031fcb"
+    assert fingerprint_of("a  b\n c") == pinned
+    assert fingerprint_of("a b c") == pinned
+
+
+def test_another_flag_changes_the_fingerprint() -> None:
+    """
+    A different command gives a different fingerprint.
+
+    :returns: Nothing. Passes when the two values differ.
+    :rtype: None
+    """
+    assert fingerprint_of("server --a 1") != fingerprint_of("server --a 2")
