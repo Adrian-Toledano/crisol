@@ -440,3 +440,37 @@ def test_a_reply_without_reasoning_has_an_empty_one() -> None:
     assert parse_chat_response(reply, "m").reasoning == ""
     reply["choices"][0]["message"]["reasoning_content"] = None
     assert parse_chat_response(reply, "m").reasoning == ""
+
+
+@pytest.mark.parametrize(
+    ("think", "expected"),
+    [
+        (False, {"enable_thinking": False}),
+        (True, {"enable_thinking": True}),
+    ],
+    ids=["off", "on"],
+)
+def test_the_thinking_switch_is_a_chat_template_kwarg(
+    think: bool, expected: dict[str, bool]
+) -> None:
+    """
+    `think` reaches llama-server as `chat_template_kwargs.enable_thinking`.
+
+    :param bool think: The option, from the parametrize table.
+    :param dict[str, bool] expected: The kwargs the body must carry.
+    :returns: Nothing. Passes when the body holds exactly those kwargs.
+    :rtype: None
+    """
+    body = build_request_body(make_request(think=think), stream=False)
+    assert body["chat_template_kwargs"] == expected
+
+
+def test_an_unset_thinking_switch_leaves_the_server_default() -> None:
+    """
+    With `think=None` the body has no template kwargs at all.
+
+    :returns: Nothing. Passes when the key is absent.
+    :rtype: None
+    """
+    body = build_request_body(make_request(), stream=True)
+    assert "chat_template_kwargs" not in body

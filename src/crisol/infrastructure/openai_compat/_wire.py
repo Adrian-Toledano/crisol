@@ -65,7 +65,8 @@ def options_to_json(options: GenerationOptions) -> dict[str, Any]:
 
     :param GenerationOptions options: The sampling options.
     :returns: Only the options that are set, under their OpenAI names. Stop
-        strings are a list.
+        strings are a list. The thinking switch goes under
+        `chat_template_kwargs.enable_thinking`, the llama-server way.
     :rtype: dict[str, Any]
     """
     optional = {
@@ -79,6 +80,9 @@ def options_to_json(options: GenerationOptions) -> dict[str, Any]:
     }
     if options.stop:
         written["stop"] = list(options.stop)
+    if options.think is not None:
+        kwargs = {"enable_thinking": options.think}
+        written["chat_template_kwargs"] = kwargs
     return written
 
 

@@ -41,6 +41,7 @@ class BenchRunner:
         hardware: HardwareDetector,
         model_config: ModelConfigSource,
         clock: Callable[[], datetime] | None = None,
+        think: bool | None = None,
     ) -> None:
         """
         Build the runner.
@@ -52,6 +53,8 @@ class BenchRunner:
             fingerprint.
         :param Callable[[], datetime] | None clock: Time source, for
             tests. None means the current UTC time.
+        :param bool | None think: The thinking switch sent with every
+            prompt. None leaves the server default.
         :returns: Nothing.
         :rtype: None
         """
@@ -60,6 +63,7 @@ class BenchRunner:
         self._hardware = hardware
         self._model_config = model_config
         self._clock = clock or utc_now
+        self._think = think
 
     def run(
         self,
@@ -182,7 +186,9 @@ class BenchRunner:
         request = ChatRequest(
             model=model_id,
             messages=(Message(Role.USER, case.prompt),),
-            options=GenerationOptions(max_tokens=case.max_tokens),
+            options=GenerationOptions(
+                max_tokens=case.max_tokens, think=self._think
+            ),
         )
         final: ChatChunk | None = None
         for chunk in self._provider.stream_chat(request):

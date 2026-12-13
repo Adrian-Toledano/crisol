@@ -116,6 +116,16 @@ server is down. `doctor` exits with 1 when a check is a FAIL.
 Planned checks from the plan (model files present, VRAM headroom, image
 pinned) are not implemented yet, so check those by hand when you tune.
 
+## Thinking models (Qwen3)
+
+Qwen3 thinks before it answers. llama-server (v280) sends that text as
+`reasoning_content`, apart from `content`, and it counts as completion
+tokens: a short question took 268 tokens with thinking and 4 without.
+`think: false` in the settings (or `CRISOL_THINK=false`, or
+`crisol chat --no-think`) sends `chat_template_kwargs: {enable_thinking:
+false}`. `crisol bench` uses the same setting, so measure with the setting
+you will use. See ADR-0021.
+
 ## Tuning procedure with `crisol bench`
 
 `crisol bench` sends the fixed prompts of `config/bench/prompts.yaml` (one

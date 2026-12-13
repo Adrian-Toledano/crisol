@@ -171,3 +171,31 @@ def test_chat_reports_usage_and_timings(
     result = provider.chat(TINY_REQUEST)
     assert result.usage is not None
     assert result.timings is not None
+
+
+def test_with_thinking_off_the_reply_has_no_reasoning(
+    provider: OpenAICompatProvider,
+) -> None:
+    """
+    `think=False` really stops Qwen3 from thinking, whole and streamed.
+
+    No text is asserted: only that no reasoning comes back and that the
+    token budget was not spent on it.
+
+    :param OpenAICompatProvider provider: A provider on the real server.
+    :returns: Nothing. Passes when neither call carries reasoning and both
+        finish within the budget without hitting the length limit.
+    :rtype: None
+    """
+    request = ChatRequest(
+        model=LIVE_MODEL,
+        messages=(Message(Role.USER, "What is 17 times 3? Be brief."),),
+        options=GenerationOptions(
+            temperature=0.0, seed=7, max_tokens=200, think=False
+        ),
+    )
+    result = provider.chat(request)
+    chunks = list(provider.stream_chat(request))
+    assert result.reasoning == ""
+    assert result.finish_reason == "stop"
+    assert all(chunk.reasoning == "" for chunk in chunks)

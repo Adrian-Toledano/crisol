@@ -31,6 +31,7 @@ ENV_VARIABLES_TO_CLEAR = (
     "CRISOL_LLAMA_SWAP_CONFIG",
     "CRISOL_BENCH_CSV",
     "CRISOL_BENCH_PROMPTS",
+    "CRISOL_THINK",
     "XDG_CONFIG_HOME",
 )
 
@@ -407,3 +408,22 @@ def test_config_package_exports_the_public_names() -> None:
     for name in ("ConfigError", "Settings", "load_settings"):
         assert name in crisol.config.__all__
         assert hasattr(crisol.config, name)
+
+
+def test_thinking_is_on_by_default_and_can_be_turned_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    `think` defaults to True; the YAML file and CRISOL_THINK can turn it off,
+    and the environment wins over the file.
+
+    :param Path tmp_path: A fresh directory for the config file.
+    :param pytest.MonkeyPatch monkeypatch: Used to set the variable.
+    :returns: Nothing. Passes when each source gives the expected value.
+    :rtype: None
+    """
+    assert load_settings().think is True
+    path = write_config(tmp_path, "think: false\n")
+    assert load_settings(path).think is False
+    monkeypatch.setenv("CRISOL_THINK", "true")
+    assert load_settings(path).think is True

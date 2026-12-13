@@ -137,6 +137,7 @@ def make_runner(
     runtime: FakeRuntime | None = None,
     hardware: FakeHardware | None = None,
     models: list[ConfiguredModel] | None = None,
+    think: bool | None = None,
 ) -> BenchRunner:
     """
     Build a runner over fakes.
@@ -146,6 +147,7 @@ def make_runner(
     :param FakeHardware | None hardware: The detector, or one GPU.
     :param list[ConfiguredModel] | None models: The config, or one model
         with a cmd.
+    :param bool | None think: The thinking switch, None for the default.
     :returns: The runner, with a fixed clock.
     :rtype: BenchRunner
     """
@@ -157,6 +159,7 @@ def make_runner(
         hardware or FakeHardware(HardwareProfile((GPU,), 0)),
         FakeModelConfigSource(config),
         lambda: NOW,
+        think=think,
     )
 
 
@@ -442,3 +445,18 @@ def test_another_flag_changes_the_fingerprint() -> None:
     :rtype: None
     """
     assert fingerprint_of("server --a 1") != fingerprint_of("server --a 2")
+
+
+def test_the_thinking_switch_reaches_every_request() -> None:
+    """
+    A runner built with `think=False` sends it on each case, and the default
+    leaves it unset.
+
+    :returns: Nothing. Passes when every request has the expected value.
+    :rtype: None
+    """
+    off, default = TimedProvider(TIMINGS), TimedProvider(TIMINGS)
+    make_runner(off, think=False).run(MODEL, CASES)
+    make_runner(default).run(MODEL, CASES)
+    assert {r.options.think for r in off.requests} == {False}
+    assert {r.options.think for r in default.requests} == {None}

@@ -81,6 +81,7 @@ def test_generation_options_default_to_no_overrides() -> None:
     assert options.max_tokens is None
     assert options.seed is None
     assert options.stop == ()
+    assert options.think is None
 
 
 @pytest.mark.parametrize(

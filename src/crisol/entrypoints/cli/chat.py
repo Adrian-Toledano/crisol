@@ -15,7 +15,7 @@ from rich.console import Console
 from crisol.application.chat_session import ChatSession
 from crisol.bootstrap import build_container
 from crisol.config.settings import ConfigError, load_settings
-from crisol.domain.chat import ChatChunk, Timings, Usage
+from crisol.domain.chat import ChatChunk, GenerationOptions, Timings, Usage
 from crisol.domain.errors import (
     NoModelForRole,
     ProviderError,
@@ -25,6 +25,7 @@ from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
     exit_with_error,
+    think_option,
 )
 
 CHAT_HELP = "Chat with a model. Without a prompt, start a conversation."
@@ -38,11 +39,15 @@ class ReplyWriter:
 
     :ivar Console console: Where output goes.
     :ivar bool thought: True once some thinking has been printed.
+    :ivar str held: Newlines that ended the thinking so far. They are printed
+        only if more thinking follows, so they never pile up before the
+        reply.
     :ivar bool replied: True once some reply text has been printed.
     """
 
     console: Console
     thought: bool = False
+    held: str = ""
     replied: bool = False
 
     def write(self, chunk: ChatChunk) -> None:
@@ -69,16 +74,33 @@ class ReplyWriter:
 
     def _write_thought(self, text: str) -> None:
         """
-        Print thinking text dim and italic.
+        Print thinking text dim and italic, holding back its end newlines.
 
         :param str text: The new thinking text.
+        :returns: Nothing.
+        :rtype: None
+        """
+        body = text.rstrip("\n")
+        start = len(body)
+        ending = text[start:]
+        self.thought = True
+        if not body:
+            self.held += ending
+            return
+        self._print_thought(self.held + body)
+        self.held = ending
+
+    def _print_thought(self, text: str) -> None:
+        """
+        Print text dim and italic, exactly as given.
+
+        :param str text: The text to print.
         :returns: Nothing.
         :rtype: None
         """
         self.console.print(
             text, end="", style=THOUGHT_STYLE, markup=False, highlight=False
         )
-        self.thought = True
 
     def _write_reply(self, text: str) -> None:
         """
@@ -107,6 +129,13 @@ def chat_command(
         ProviderChoice | None,
         typer.Option(help="Provider for this run, instead of the settings."),
     ] = None,
+    think: Annotated[
+        bool | None,
+        typer.Option(
+            "--think/--no-think",
+            help="Let the model think, or not. Default: the `think` setting.",
+        ),
+    ] = None,
 ) -> None:
     """
     Run the chat command, turning domain errors into a short message.
@@ -114,30 +143,37 @@ def chat_command(
     :param str | None prompt: One-shot prompt, or None for a conversation.
     :param str | None model: Model alias, or None for the chat default.
     :param ProviderChoice | None provider: Provider override, or None.
+    :param bool | None think: True or False to override the `think` setting
+        for this run, or None to keep it.
     :returns: Nothing. Writes the reply to standard output; on a domain error
         writes a message to standard error and exits with code 1.
     :rtype: None
     :raises typer.Exit: With code 1 when a domain error happens.
     """
     try:
-        session = open_session(provider)
+        session = open_session(provider, think)
         converse(session, Console(), prompt, model)
     except (ProviderError, NoModelForRole, ConfigError) as error:
         fail(error)
 
 
-def open_session(provider: ProviderChoice | None) -> ChatSession:
+def open_session(
+    provider: ProviderChoice | None, think: bool | None
+) -> ChatSession:
     """
-    Load the settings, apply the override and build the session.
+    Load the settings, apply the overrides and build the session.
 
     :param ProviderChoice | None provider: Provider override, or None.
+    :param bool | None think: Thinking override, or None for the setting.
     :returns: An empty session over the wired provider and registry.
     :rtype: ChatSession
     :raises ConfigError: If the settings are invalid.
     """
     settings = apply_provider(load_settings(), provider)
     container = build_container(settings)
-    return ChatSession(container.provider, container.registry)
+    chosen = settings.think if think is None else think
+    options = GenerationOptions(think=think_option(chosen))
+    return ChatSession(container.provider, container.registry, options=options)
 
 
 def converse(

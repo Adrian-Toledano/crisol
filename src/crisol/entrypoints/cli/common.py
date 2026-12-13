@@ -36,6 +36,17 @@ def apply_provider(
     return settings.model_copy(update={"provider": provider.value})
 
 
+def think_option(think: bool) -> bool | None:
+    """
+    Turn the `think` setting into the option sent to the provider.
+
+    :param bool think: The setting. True means "as the server does".
+    :returns: False when thinking is off, else None (server default).
+    :rtype: bool | None
+    """
+    return None if think else False
+
+
 def exit_with_error(message: str) -> NoReturn:
     """
     Print a short message on standard error and exit with code 1.

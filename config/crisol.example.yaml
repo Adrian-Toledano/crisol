@@ -27,3 +27,7 @@ base_url: http://127.0.0.1:8080/v1
 
 # Registry alias used when no model is requested.
 default_model: chat-dense
+
+# False turns the model's thinking off for `crisol chat` and `crisol bench`
+# (faster, shorter replies). `crisol chat --think/--no-think` overrides it.
+think: true

@@ -29,6 +29,7 @@ from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
     exit_with_error,
+    think_option,
 )
 
 BENCH_HELP = "Measure a model's speed and VRAM with fixed prompts."
@@ -100,7 +101,8 @@ def run_bench(
         report_and_save(console, settings, result)
         saved.append(result)
 
-    make_runner(container).run(model_id, cases, record)
+    runner = make_runner(container, think_option(settings.think))
+    runner.run(model_id, cases, record)
     summarize(console, settings, saved)
 
 
@@ -127,11 +129,12 @@ def warn_if_runtime_is_fake(settings: Settings) -> None:
         typer.echo(warning, err=True)
 
 
-def make_runner(container: Container) -> BenchRunner:
+def make_runner(container: Container, think: bool | None) -> BenchRunner:
     """
     Wire the runner with the ports it needs.
 
     :param Container container: The wired ports.
+    :param bool | None think: The thinking switch for every prompt.
     :returns: The runner.
     :rtype: BenchRunner
     """
@@ -140,6 +143,7 @@ def make_runner(container: Container) -> BenchRunner:
         container.runtime,
         container.hardware,
         container.model_config,
+        think=think,
     )
 
 

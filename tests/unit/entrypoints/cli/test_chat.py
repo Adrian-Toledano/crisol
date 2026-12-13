@@ -8,6 +8,7 @@ The file is ordered constants, classes, functions, then tests.
 
 import errno
 import io
+import os
 import re
 from collections.abc import Callable, Iterator
 from datetime import timedelta
@@ -195,7 +196,8 @@ def clean_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     :rtype: None
     """
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    for name in ("CRISOL_CONFIG", "CRISOL_PROVIDER", "CRISOL_BASE_URL"):
+    names = ("CRISOL_CONFIG", "CRISOL_PROVIDER", "CRISOL_BASE_URL")
+    for name in (*names, "CRISOL_THINK"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -854,3 +856,91 @@ def test_reasoning_is_dim_italic_and_the_reply_is_not() -> None:
     assert f"{dim_italic}[b]hmm\x1b[0m" in out.getvalue()
     assert "\nanswer" in out.getvalue()
     assert f"{dim_italic}answer" not in out.getvalue()
+
+
+def sent_think(
+    monkeypatch: pytest.MonkeyPatch, args: list[str], config: str = ""
+) -> bool | None:
+    """
+    Run `crisol chat hi` with the arguments and read the `think` option.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param list[str] args: Extra arguments after the prompt.
+    :param str config: Text of the config file, empty for none.
+    :returns: The `think` option of the request the provider received.
+    :rtype: bool | None
+    """
+    if config:
+        path = Path(os.environ["XDG_CONFIG_HOME"]) / "crisol" / "config.yaml"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(config)
+    provider = RecordingProvider(deltas_then_done("ok"))
+    install_provider(monkeypatch, provider)
+    result = RUNNER.invoke(app, ["chat", "hi", *args])
+    assert result.exit_code == 0
+    return provider.requests[0].options.think
+
+
+def test_thinking_is_left_to_the_server_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Without a flag or a setting, the request does not touch thinking.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when `think` is None.
+    :rtype: None
+    """
+    assert sent_think(monkeypatch, []) is None
+
+
+def test_no_think_turns_thinking_off_for_the_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `--no-think` asks the provider for no thinking.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when `think` is False.
+    :rtype: None
+    """
+    assert sent_think(monkeypatch, ["--no-think"]) is False
+
+
+def test_the_setting_can_turn_thinking_off_and_the_flag_overrides_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `think: false` in the config is the default; `--think` wins over it and
+    goes back to the server default (nothing is sent).
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the setting gives False and the flag
+        gives None.
+    :rtype: None
+    """
+    assert sent_think(monkeypatch, [], "think: false\n") is False
+    assert sent_think(monkeypatch, ["--think"], "think: false\n") is None
+
+
+def test_newlines_that_end_the_thinking_do_not_add_blank_lines(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Qwen3 ends its thinking with blank lines; they must not stack on top of
+    the one the command prints, while inner newlines are kept.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the output is one blank line, not three.
+    :rtype: None
+    """
+
+    def script() -> Iterator[ChatChunk]:
+        yield ChatChunk("", False, reasoning="one\ntwo")
+        yield ChatChunk("", False, reasoning="\n\n")
+        yield ChatChunk("ok", False)
+        yield ChatChunk("", True)
+
+    install_provider(monkeypatch, RecordingProvider(script))
+    result = RUNNER.invoke(app, ["chat", "hi"])
+    assert plain(result.stdout).splitlines() == ["one", "two", "", "ok"]

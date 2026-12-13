@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was reported as a generic provider error.
 
 ### Added
+- `crisol chat --no-think` turns the model's thinking off (`--think` turns
+  it on). The `think` setting (`CRISOL_THINK`, `think:` in the config,
+  default true) sets the default for `chat` and `bench`. It is sent to
+  llama-server as `chat_template_kwargs.enable_thinking`. With Qwen3-8B a
+  short question went from 268 tokens to 4.
 - `crisol chat` shows the model's thinking dimmed and in italics, then a
   blank line, then the reply. A reply that only thinks (a small
   `max_tokens`) is no longer blank. The thinking is never sent back to the

@@ -47,6 +47,8 @@ class Settings(BaseSettings):
         leading `~` means the home directory.
     :ivar str base_url: Root URL of the OpenAI-compatible server (llama-swap).
     :ivar str default_model: Registry alias used when none is requested.
+    :ivar bool think: False turns the model's thinking off for `chat` and
+        `bench`. True leaves it to the server (a model that thinks, thinks).
     """
 
     model_config = SettingsConfigDict(
@@ -66,6 +68,7 @@ class Settings(BaseSettings):
     )
     base_url: str = "http://127.0.0.1:8080/v1"
     default_model: str = "chat-dense"
+    think: bool = True
 
     @field_validator("bench_csv")
     @classmethod

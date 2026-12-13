@@ -43,6 +43,8 @@ class GenerationOptions:
     :ivar int | None max_tokens: Longest reply allowed, at least 1.
     :ivar int | None seed: Seed for reproducible sampling. Any integer.
     :ivar tuple[str, ...] stop: Strings that end generation. None may be empty.
+    :ivar bool | None think: False asks a reasoning model not to think, True
+        asks it to think, None leaves the server default.
     """
 
     temperature: float | None = None
@@ -50,6 +52,7 @@ class GenerationOptions:
     max_tokens: int | None = None
     seed: int | None = None
     stop: tuple[str, ...] = ()
+    think: bool | None = None
 
     def __post_init__(self) -> None:
         """
