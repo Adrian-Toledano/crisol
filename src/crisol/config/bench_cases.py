@@ -70,8 +70,10 @@ def build_case(path: Path, entry: Any) -> BenchCase:
     name = entry.get("name")
     prompt = entry.get("prompt")
     max_tokens = entry.get("max_tokens")
-    if not isinstance(name, str) or not isinstance(prompt, str):
-        raise ConfigError(f"{path}: name and prompt must be text")
+    if not isinstance(name, str):
+        raise ConfigError(f"{path}: name must be text")
+    if not isinstance(prompt, str):
+        raise ConfigError(f"{path}: case '{name}': prompt must be text")
     if isinstance(max_tokens, bool) or not isinstance(max_tokens, int):
         raise ConfigError(f"{path}: case '{name}': max_tokens must be int")
     try:

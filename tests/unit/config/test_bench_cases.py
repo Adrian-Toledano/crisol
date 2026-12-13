@@ -79,6 +79,52 @@ def test_invalid_files_raise_a_config_error(tmp_path: Path, text: str) -> None:
         load_bench_cases(write(tmp_path, text))
 
 
+@pytest.mark.parametrize(
+    ("text", "pattern"),
+    [
+        ("cases:\n  - {name: a, prompt: 5, max_tokens: 5}\n", "'a'.*prompt"),
+        ("cases:\n  - {name: 5, prompt: p, max_tokens: 5}\n", "name"),
+        (
+            "cases:\n  - {name: a, prompt: p, max_tokens: true}\n",
+            "'a'.*max_tokens",
+        ),
+        (
+            "cases:\n  - {name: a, prompt: p, max_tokens: 0}\n",
+            "'a'.*max_tokens",
+        ),
+    ],
+)
+def test_a_bad_field_is_named_with_its_case(
+    tmp_path: Path, text: str, pattern: str
+) -> None:
+    """
+    A mistyped field says which field it is and, when the name is known,
+    which case.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :param str text: The YAML to try, from the parametrize table.
+    :param str pattern: What the message must match, from the table.
+    :returns: Nothing. Passes when ConfigError matches the pattern.
+    :rtype: None
+    """
+    with pytest.raises(ConfigError, match=pattern):
+        load_bench_cases(write(tmp_path, text))
+
+
+def test_a_file_that_is_not_utf8_is_a_config_error(tmp_path: Path) -> None:
+    """
+    Undecodable bytes are reported with the file name, not a raw error.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when ConfigError names the file.
+    :rtype: None
+    """
+    path = tmp_path / "prompts.yaml"
+    path.write_bytes(b"cases:\n  - {name: a, prompt: \xff\xfe}\n")
+    with pytest.raises(ConfigError, match=r"prompts\.yaml"):
+        load_bench_cases(path)
+
+
 def test_a_missing_file_is_a_config_error(tmp_path: Path) -> None:
     """
     A file that does not exist is reported, not a raw OSError.
