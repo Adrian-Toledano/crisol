@@ -37,8 +37,11 @@ and stop instead of improvising.
 - Check that CI is green on GitHub, not just `make check` locally, before saying work is ready or merging.
 - Work in batches (checkpoints). Do several plan commits in a row, each test-first with its own
   commit, and stop only at the checkpoint. Phase 1 checkpoints: commits 16-17, 19-20, 21-25, 26-27
-  (18 runs at the first checkpoint that has a real server). The user reviews the tests and the
-  decisions; style is enforced by tools and by the conventions below.
+  (18 runs at the first checkpoint that has a real server). The user reviews the decisions and the
+  report; style is enforced by tools and by the conventions below. Since 2026-12-13 the user no
+  longer reads the tests closely. Test quality is therefore checked by `crisol-reviewer` and
+  `mutation-checker` at every checkpoint: the report lists the surviving mutants and points out the
+  few tests that carry risk. The one-line-per-test list stays in the report.
 - Stop before the checkpoint only when: the plan is silent or conflicts with the request; a new
   port, dependency or ADR is needed; something needs the user's hardware or a choice (a model,
   a license); or a failure is not fixed after two tries. Ask, and wait.
@@ -75,7 +78,9 @@ Keep it short; the PR diff has the detail. In plain prose with clickable links:
 1. Open with the checkpoint (which plan commits) and the PR link. List each commit as
    `N. <hash> <title>`; say how to see a diff: `git show <hash>`.
 2. For each commit, a table `File | Lines | What it is`. Every file name is a clickable link and
-   `Lines` gives `+N/-M` (a new file is `+N`).
+   `Lines` gives `+N/-M` (a new file is `+N`). Links are relative workspace paths
+   (`[file.py](src/file.py#L10-L25)`) so they open in VS Code. Never link to the GitHub page
+   (only the PR link is a URL). Line numbers refer to the current head of the branch.
    Under the table, for every file in table order, list the modified line ranges as clickable
    links (`[file.py](src/file.py#L10-L25)`) and say in one line what was done in each fragment
    (for a modified file only the changed ranges; for a new file its main blocks).
