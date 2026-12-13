@@ -6,7 +6,7 @@ user until end of input or an exit word, keeping the conversation.
 The file is ordered constants, classes, then functions.
 """
 
-from typing import Annotated
+from typing import Annotated, NoReturn
 
 import typer
 from rich.console import Console
@@ -209,13 +209,13 @@ def timing_parts(timings: Timings | None) -> list[str]:
     return parts
 
 
-def fail(error: Exception) -> None:
+def fail(error: Exception) -> NoReturn:
     """
     Print a short message on standard error and exit with code 1.
 
     :param Exception error: The domain error to report.
-    :returns: Nothing.
-    :rtype: None
+    :returns: Never.
+    :rtype: NoReturn
     :raises typer.Exit: Always, with code 1.
     """
     message = str(error)

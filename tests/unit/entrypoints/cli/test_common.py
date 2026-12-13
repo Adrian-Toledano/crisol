@@ -1,0 +1,62 @@
+"""Tests for the pieces the CLI commands share.
+
+The file is ordered constants, then tests.
+"""
+
+import pytest
+import typer
+
+from crisol.config.settings import Settings
+from crisol.entrypoints.cli.common import (
+    ProviderChoice,
+    apply_provider,
+    exit_with_error,
+)
+
+
+def test_no_override_returns_the_same_settings() -> None:
+    """
+    Without a provider choice the settings object is returned untouched.
+
+    :returns: Nothing. Passes when the result is the very same object, so a
+        configured provider is kept.
+    :rtype: None
+    """
+    settings = Settings(provider="openai_compat")
+    assert apply_provider(settings, None) is settings
+
+
+@pytest.mark.parametrize("choice", list(ProviderChoice))
+def test_override_replaces_only_the_provider(choice: ProviderChoice) -> None:
+    """
+    A provider choice changes the provider and nothing else.
+
+    :param ProviderChoice choice: One value, from the parametrize table.
+    :returns: Nothing. Passes when the copy has the choice, the original is
+        unchanged and another field is kept.
+    :rtype: None
+    """
+    settings = Settings(provider="fake", default_model="my-alias")
+    result = apply_provider(settings, choice)
+    assert result.provider == choice.value
+    assert result.default_model == "my-alias"
+    assert settings.provider == "fake"
+
+
+def test_exit_with_error_prints_on_stderr_and_exits_1(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    The message goes to standard error with an "error: " prefix.
+
+    :param pytest.CaptureFixture[str] capsys: The pytest fixture.
+    :returns: Nothing. Passes when Exit has code 1, stderr has the prefixed
+        message and stdout is empty.
+    :rtype: None
+    """
+    with pytest.raises(typer.Exit) as caught:
+        exit_with_error("it broke")
+    captured = capsys.readouterr()
+    assert caught.value.exit_code == 1
+    assert captured.err == "error: it broke\n"
+    assert captured.out == ""

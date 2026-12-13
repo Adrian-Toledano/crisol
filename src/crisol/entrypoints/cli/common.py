@@ -4,6 +4,7 @@ The file is ordered classes, then functions.
 """
 
 from enum import StrEnum
+from typing import NoReturn
 
 import typer
 
@@ -35,13 +36,13 @@ def apply_provider(
     return settings.model_copy(update={"provider": provider.value})
 
 
-def exit_with_error(message: str) -> None:
+def exit_with_error(message: str) -> NoReturn:
     """
     Print a short message on standard error and exit with code 1.
 
     :param str message: The text to print, without the "error:" prefix.
-    :returns: Nothing.
-    :rtype: None
+    :returns: Never.
+    :rtype: NoReturn
     :raises typer.Exit: Always, with code 1.
     """
     typer.echo(f"error: {message}", err=True)
