@@ -8,12 +8,18 @@ The file is ordered constants, functions, then tests.
 
 from collections.abc import Callable
 from dataclasses import FrozenInstanceError
+from datetime import timedelta
 
 import pytest
 
 import crisol.domain
 from crisol.domain.errors import NoModelForRole
-from crisol.domain.models import ModelRole, ModelSpec
+from crisol.domain.models import (
+    ConfiguredModel,
+    ModelRole,
+    ModelSpec,
+    RunningModel,
+)
 
 CHAT_ONLY = frozenset({ModelRole.CHAT})
 
@@ -141,3 +147,114 @@ def test_model_entities_are_exported_from_the_domain_package() -> None:
     for name in exported_names:
         assert name in crisol.domain.__all__
         assert hasattr(crisol.domain, name)
+
+
+def test_running_model_keeps_its_fields() -> None:
+    """
+    A running model exposes the id, state and ttl it got.
+
+    :returns: Nothing. Passes when every attribute matches the inputs.
+    :rtype: None
+    """
+    ttl = timedelta(seconds=300)
+    model = RunningModel(id="chat-dense", state="ready", ttl=ttl)
+    assert (model.id, model.state, model.ttl) == ("chat-dense", "ready", ttl)
+
+
+def test_running_model_ttl_may_be_none() -> None:
+    """
+    None means the engine never unloads the model.
+
+    :returns: Nothing. Passes when None is accepted and kept.
+    :rtype: None
+    """
+    assert RunningModel("chat-dense", "ready", None).ttl is None
+
+
+@pytest.mark.parametrize(
+    ("model_id", "ttl", "field"),
+    [("  ", None, "id"), ("chat-dense", timedelta(seconds=-1), "ttl")],
+)
+def test_running_model_rejects_invalid_values(
+    model_id: str, ttl: timedelta | None, field: str
+) -> None:
+    """
+    A blank id or a negative ttl is refused, naming the field.
+
+    :param str model_id: The id to try, from the parametrize table.
+    :param timedelta | None ttl: The ttl to try, from the table.
+    :param str field: The field the message must name, from the table.
+    :returns: Nothing. Passes when ValueError names the field.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=field):
+        RunningModel(model_id, "ready", ttl)
+
+
+@pytest.mark.parametrize("ttl", [None, timedelta(0), timedelta(seconds=900)])
+def test_configured_model_keeps_its_id_and_ttl(ttl: timedelta | None) -> None:
+    """
+    A configured model stores the id and the effective ttl as given.
+
+    :param timedelta | None ttl: The ttl to try, from the parametrize table.
+    :returns: Nothing. Passes when both fields are kept.
+    :rtype: None
+    """
+    model = ConfiguredModel(id="chat-dense", ttl=ttl)
+    assert (model.id, model.ttl) == ("chat-dense", ttl)
+
+
+@pytest.mark.parametrize(
+    ("model_id", "ttl", "field"),
+    [("  ", None, "id"), ("chat-dense", timedelta(seconds=-1), "ttl")],
+)
+def test_configured_model_rejects_invalid_values(
+    model_id: str, ttl: timedelta | None, field: str
+) -> None:
+    """
+    A blank id or a negative ttl is refused, naming the field.
+
+    :param str model_id: The id to try, from the parametrize table.
+    :param timedelta | None ttl: The ttl to try, from the table.
+    :param str field: The field the message must name, from the table.
+    :returns: Nothing. Passes when ValueError names the field.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=field):
+        ConfiguredModel(model_id, ttl)
+
+
+def test_configured_model_cmd_defaults_to_none_and_is_kept() -> None:
+    """
+    The launch command is optional and stored as given.
+
+    :returns: Nothing. Passes when the default is None and a value is kept.
+    :rtype: None
+    """
+    assert ConfiguredModel("a", None).cmd is None
+    assert ConfiguredModel("a", None, "llama-server -m x").cmd == (
+        "llama-server -m x"
+    )
+
+
+def test_configured_model_rejects_a_blank_cmd() -> None:
+    """
+    A blank launch command is refused, naming the field.
+
+    :returns: Nothing. Passes when ValueError names `cmd`.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="cmd"):
+        ConfiguredModel("a", None, "  \n")
+
+
+def test_configured_model_cannot_be_modified() -> None:
+    """
+    A configured model is frozen.
+
+    :returns: Nothing. Passes when assigning a field raises.
+    :rtype: None
+    """
+    model = ConfiguredModel("chat-dense", None)
+    with pytest.raises(FrozenInstanceError):
+        model.id = "other"  # type: ignore[misc]

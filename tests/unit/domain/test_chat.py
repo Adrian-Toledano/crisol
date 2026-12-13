@@ -81,6 +81,7 @@ def test_generation_options_default_to_no_overrides() -> None:
     assert options.max_tokens is None
     assert options.seed is None
     assert options.stop == ()
+    assert options.think is None
 
 
 @pytest.mark.parametrize(
@@ -264,6 +265,18 @@ def test_timings_may_be_entirely_unknown() -> None:
     assert timings.ttft is None
 
 
+def test_ttft_seconds_converts_the_duration_and_keeps_unknown() -> None:
+    """
+    The time to first token is also given as float seconds, or None.
+
+    :returns: Nothing. Passes when 250 ms is 0.25 and unknown is None.
+    :rtype: None
+    """
+    known = Timings(None, None, timedelta(milliseconds=250))
+    assert known.ttft_seconds == 0.25
+    assert Timings(None, None, None).ttft_seconds is None
+
+
 @pytest.mark.parametrize(
     ("build_timings", "field_name"),
     [
@@ -315,6 +328,19 @@ def test_intermediate_chunk_carries_only_text() -> None:
     assert chunk.done is False
     assert chunk.usage is None
     assert chunk.timings is None
+
+
+def test_chunk_carries_reasoning_apart_from_the_reply_text() -> None:
+    """
+    A chunk has no reasoning by default, and may carry some before the end.
+
+    :returns: Nothing. Passes when the default is "" and a non-final chunk
+        keeps reasoning next to an empty delta.
+    :rtype: None
+    """
+    assert ChatChunk(delta="hi", done=False).reasoning == ""
+    thinking = ChatChunk(delta="", done=False, reasoning="hmm")
+    assert (thinking.delta, thinking.reasoning) == ("", "hmm")
 
 
 def test_final_chunk_may_carry_usage_timings_and_an_empty_delta() -> None:
@@ -379,6 +405,21 @@ def test_chat_result_keeps_its_fields() -> None:
     assert result.usage == SOME_USAGE
     assert result.timings == SOME_TIMINGS
     assert result.finish_reason == "stop"
+
+
+def test_chat_result_keeps_reasoning_apart_from_the_message() -> None:
+    """
+    A result has no reasoning by default, and holds it outside the message.
+
+    :returns: Nothing. Passes when the default is "" and given reasoning does
+        not change the message.
+    :rtype: None
+    """
+    plain = ChatResult(ASSISTANT_HI, "m", None, None, None)
+    thinking = ChatResult(ASSISTANT_HI, "m", None, None, None, "hmm")
+    assert plain.reasoning == ""
+    assert thinking.reasoning == "hmm"
+    assert thinking.message == ASSISTANT_HI
 
 
 def test_chat_result_allows_missing_usage_timings_and_finish_reason() -> None:

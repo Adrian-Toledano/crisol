@@ -1,0 +1,195 @@
+# Runtime: idle policy and tuning
+
+How Crisol keeps the GPU free when idle, how to tune the launch flags for
+your card, and how `crisol doctor` checks both. The decisions behind it are
+ADR-0003 (llama.cpp + llama-swap) and ADR-0005 (finite ttl, one resident
+model).
+
+Status: the commands below (`doctor`, `bench`) exist and are tested against
+fakes and recorded responses. They have not yet been run against a real
+llama-swap server with a real model; the first real run may adjust this
+page.
+
+## Docker setup
+
+Crisol's server runs in Docker with the NVIDIA GPU. The NVIDIA driver must
+already work (`nvidia-smi`); the script does not install it. For Ubuntu and
+derivatives such as Linux Mint 22, `deploy/runtime/install-prereqs.sh`
+installs Docker Engine, the Compose plugin and the NVIDIA container
+toolkit. Review it first, then run it:
+
+```bash
+deploy/runtime/install-prereqs.sh --dry-run   # prints, changes nothing
+deploy/runtime/install-prereqs.sh --yes       # or `make docker-setup ARGS=--yes`
+```
+
+First install: `make docker-setup ARGS=--yes`. Update later:
+`make docker-setup ARGS="--upgrade --yes"` (upgrades only the installed
+Docker and toolkit packages, restarts docker if something changed, never
+touches the driver). Python dependencies: `make setup`.
+
+It uses Ubuntu's codename (`UBUNTU_CODENAME` in `/etc/os-release`, so
+"noble" on Mint 22, not "wilma"). If `docker.io`, `containerd`, `runc` or
+similar packages are installed, it lists them and removes them only after
+you agree (`--yes` or a prompt), as the official guide says. Each step is
+skipped when already done. The commands it wraps:
+
+```bash
+# Docker: https://docs.docker.com/engine/install/ubuntu/
+sudo apt-get remove docker.io docker-compose docker-compose-v2 docker-doc podman-docker containerd runc
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+# add the repo with the Ubuntu codename, then:
+sudo apt-get update
+sudo apt-get install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+# NVIDIA: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html
+sudo apt-get install nvidia-container-toolkit
+sudo nvidia-ctk runtime configure --runtime=docker
+sudo systemctl restart docker
+sudo usermod -aG docker "$USER"
+```
+
+Group membership needs a new session: log out and back in (or run
+`newgrp docker`). Then verify:
+
+```bash
+docker compose version
+docker run --rm --gpus all ubuntu nvidia-smi
+```
+
+`--verify` runs both checks with `sudo docker` at the end of the script.
+
+## Models
+
+`chat-dense` uses `Qwen3-8B-Q4_K_M.gguf`, mounted as
+`/models/Qwen3-8B-Q4_K_M.gguf`.
+
+- Source: https://huggingface.co/Qwen/Qwen3-8B-GGUF (Apache-2.0 per the
+  model card metadata), 5.03 GB.
+- sha256: `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785`
+
+```bash
+mkdir -p ~/models
+curl -L -C - -o ~/models/Qwen3-8B-Q4_K_M.gguf https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf
+sha256sum ~/models/Qwen3-8B-Q4_K_M.gguf
+```
+
+The printed hash must match the one above. Set `MODELS_DIR=~/models` (as an
+absolute path) in `deploy/runtime/.env`. The context is 16384 tokens: the
+model supports 40960, but that does not fit in 8 GB. `code-moe` still has
+the `<moe-30b-a3b>` placeholder.
+
+## Idle policy
+
+- Inference runs in `llama-server`, started and stopped by llama-swap.
+- Every model in `deploy/runtime/llama-swap.yaml` has a `ttl`: the seconds
+  without requests after which llama-swap terminates the `llama-server`
+  process. The process is gone, so it holds no VRAM. The default is 900.
+- One model is resident at a time. Do not add llama-swap groups: concurrent
+  models hold VRAM together and block GPU idle.
+- The domain has no per-request residency field. A model with no `ttl`, or
+  `ttl: 0`, never unloads.
+- Batch jobs release the GPU themselves: `crisol bench` calls
+  `ModelRuntime.unload_all()` when it finishes (`loop eval` will do the same
+  once it exists).
+
+How to verify: run `crisol doctor --provider openai_compat` with the
+settings `runtime: llamaswap` and `hardware: nvidia-smi` (the defaults are
+fake, and the fake runtime and detector check nothing real), wait longer
+than the ttl, then check `nvidia-smi`. No `llama-server` compute process
+should be listed.
+
+## How `doctor` relates
+
+`crisol doctor` checks the policy above. The checks that exist today:
+
+| Check | Looks at | Result |
+|---|---|---|
+| Server reachable | the server's model list | FAIL if it does not answer |
+| Default model configured | the registry and the server | FAIL if the alias is unknown or not served |
+| TTL policy | the llama-swap YAML | WARN if a model has no ttl or `ttl: 0` |
+| Multiple models running | running models | WARN if more than one |
+| Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs |
+
+Checks that depend on a running server are reported as skipped when the
+server is down. `doctor` exits with 1 when a check is a FAIL.
+Planned checks from the plan (model files present, VRAM headroom, image
+pinned) are not implemented yet, so check those by hand when you tune.
+
+## Thinking models (Qwen3)
+
+Qwen3 thinks before it answers. llama-server (v280) sends that text as
+`reasoning_content`, apart from `content`, and it counts as completion
+tokens: a short question took 268 tokens with thinking and 4 without.
+`think: false` in the settings (or `CRISOL_THINK=false`, or
+`crisol chat --no-think`) sends `chat_template_kwargs: {enable_thinking:
+false}`. `crisol bench` uses the same setting, so measure with the setting
+you will use. `think: true` and `crisol chat --think` send nothing: the
+server default (thinking on) applies, and `--think` just cancels
+`think: false` from the settings. See ADR-0021.
+
+## Tuning procedure with `crisol bench`
+
+`crisol bench` sends the fixed prompts of `config/bench/prompts.yaml` (one
+short, one long) through a model and prints generation speed, prompt speed,
+time to first token and VRAM in use. It appends one row per prompt to a CSV
+file.
+
+1. Real runs need the settings `runtime: llamaswap` and
+   `hardware: nvidia-smi` (the defaults are `fake`) as well as the provider.
+   With the fake runtime, `bench` prints a warning on standard error: the
+   fingerprint is `unknown`, the VRAM is made up and nothing is unloaded.
+   Run the bench for the MoE model at several `--n-cpu-moe` values. For each
+   value, edit `deploy/runtime/llama-swap.yaml`, restart the server, and
+   run the bench again:
+
+   ```bash
+   docker compose -f deploy/runtime/compose.yaml restart
+   uv run crisol bench --model code-moe --provider openai_compat
+   ```
+
+   `--n-cpu-moe 28` in the file is only a starting point. Replace the
+   `<moe-30b-a3b>` placeholder with your GGUF file name first.
+2. Pick the fastest setting that leaves about 0.8-1 GB of VRAM headroom at
+   your target context. Running at the limit causes instability. Look at the
+   `peak_vram_mb` column (one reading of GPU 0 after each case, so the real
+   peak may be a little higher) and compare it with the card's total memory.
+3. Each row stores a fingerprint of the model's launch command with the
+   macros expanded, so results stay comparable after you change flags or
+   hardware. Rows with the same fingerprint used the same flags.
+4. After a GPU upgrade, repeat the procedure. The likely outcome is fewer
+   CPU-offloaded experts and a larger context. The tuning file changes, the
+   code does not.
+
+Keep comments outside the `cmd` blocks of the YAML: text inside a block
+scalar is passed to `llama-server` verbatim.
+
+### The CSV
+
+The default path is `~/.local/share/crisol/bench.csv` (setting
+`bench_csv`). The header is written once; runs accumulate in the same file.
+
+| Column | Meaning |
+|---|---|
+| `at` | When the row was measured. |
+| `model` | The llama-swap model id. |
+| `case` | The prompt case (`short` or `long`). |
+| `prompt_tps` | Prompt processing speed, tokens per second. |
+| `gen_tps` | Generation speed, tokens per second. |
+| `ttft_s` | Seconds to the first token. |
+| `peak_vram_mb` | VRAM in use on GPU 0 right after the case, in MiB. One reading, not a true peak, and other GPUs are not read. The name comes from the plan. |
+| `flags_fingerprint` | Short hash of the launch command. |
+
+The prompts must stay stable: rows are only comparable while the prompts do
+not change.
+
+## Known gap: Open WebUI background requests
+
+Open WebUI sends background requests (title and tag generation) after a
+chat. They reset the model's ttl and can load a model by themselves, so the
+GPU may not go idle when you expect it to. Point Open WebUI's task model at
+`chat-dense`, or disable those features in its settings.
+
+Open WebUI is not part of the runnable stack yet (it arrives with Phase 3),
+so this has not been observed here. It is a documented behavior of the
+plan, not a measured one.

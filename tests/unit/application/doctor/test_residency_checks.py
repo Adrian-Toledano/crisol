@@ -1,0 +1,291 @@
+"""Tests for the doctor residency checks (plan section 7).
+
+They run on the fakes, so no server, GPU or config file is needed.
+
+The file is ordered constants, classes, functions, then tests.
+"""
+
+from datetime import timedelta
+
+import pytest
+
+from crisol.application.doctor.check import Status
+from crisol.application.doctor.residency_checks import (
+    MultipleRunningCheck,
+    OrphanedGpuProcessCheck,
+    TtlPolicyCheck,
+)
+from crisol.domain.errors import ProviderUnavailable
+from crisol.domain.hardware import GpuInfo, HardwareProfile
+from crisol.domain.models import ConfiguredModel, RunningModel
+from crisol.infrastructure.fakes import (
+    FakeHardware,
+    FakeModelConfigSource,
+    FakeRuntime,
+)
+
+FINITE = timedelta(seconds=900)
+RESTART_HINT = "docker compose -f deploy/runtime/compose.yaml restart"
+IDS = ("a", "b", "c")
+
+
+class FlakyRuntime(FakeRuntime):
+    """
+    A runtime that answers `is_reachable()` True but fails on `running()`.
+    """
+
+    def running(self) -> list[RunningModel]:
+        """
+        Fail like an engine that went down between the two calls.
+
+        :returns: Never.
+        :rtype: list[RunningModel]
+        :raises ProviderUnavailable: Always.
+        """
+        raise ProviderUnavailable("went down")
+
+
+def runtime_with(count: int, reachable: bool = True) -> FakeRuntime:
+    """
+    Build a runtime with `count` models running.
+
+    :param int count: How many of `IDS` are running.
+    :param bool reachable: False plays an engine that is down.
+    :returns: The runtime.
+    :rtype: FakeRuntime
+    """
+    running = [RunningModel(name, "ready", FINITE) for name in IDS[:count]]
+    return FakeRuntime(IDS, running, reachable)
+
+
+def hardware_with(*processes: str) -> FakeHardware:
+    """
+    Build a detector with one GPU holding the given compute processes.
+
+    :param str processes: The compute process strings.
+    :returns: The detector.
+    :rtype: FakeHardware
+    """
+    gpu = GpuInfo(0, "GPU", 8192, 100, None, tuple(processes))
+    return FakeHardware(HardwareProfile((gpu,), 1000))
+
+
+def test_ttl_policy_passes_when_every_model_has_a_finite_ttl() -> None:
+    """
+    Finite ttls are a PASS.
+
+    :returns: None. A pass means PASS and no hint.
+    :rtype: None
+    """
+    source = FakeModelConfigSource([ConfiguredModel("a", FINITE)])
+
+    result = TtlPolicyCheck(source).run()
+
+    assert result.status is Status.PASS
+    assert result.fix_hint is None
+
+
+def test_ttl_policy_warns_and_names_the_models_that_never_unload() -> None:
+    """
+    Models with no effective ttl are named in a WARN with the ADR hint.
+
+    :returns: None. A pass means WARN naming only the offending ids.
+    :rtype: None
+    """
+    source = FakeModelConfigSource(
+        [
+            ConfiguredModel("good", FINITE),
+            ConfiguredModel("bad-one", None),
+            ConfiguredModel("bad-two", None),
+        ]
+    )
+
+    result = TtlPolicyCheck(source).run()
+
+    assert result.status is Status.WARN
+    assert "bad-one" in result.message
+    assert "bad-two" in result.message
+    assert "good" not in result.message
+    assert result.fix_hint == "Model never unloads; set ttl (ADR-0005)"
+
+
+def test_ttl_policy_warns_when_the_config_is_unreadable() -> None:
+    """
+    A missing or invalid config is a WARN pointing at the setting.
+
+    :returns: None. A pass means WARN with the error text and the hint.
+    :rtype: None
+    """
+    source = FakeModelConfigSource(readable=False)
+
+    result = TtlPolicyCheck(source).run()
+
+    assert result.status is Status.WARN
+    assert "the fake model config is missing" in result.message
+    assert result.fix_hint is not None
+    assert "llama_swap_config" in result.fix_hint
+
+
+def test_multiple_running_passes_with_none_or_one_model() -> None:
+    """
+    Zero and one running models are both fine (the boundary is 2).
+
+    :returns: None. A pass means PASS for 0 and for 1.
+    :rtype: None
+    """
+    for count in (0, 1):
+        result = MultipleRunningCheck(runtime_with(count)).run()
+        assert result.status is Status.PASS
+
+
+@pytest.mark.parametrize("count", [2, 3])
+def test_multiple_running_warns_from_two_models(count: int) -> None:
+    """
+    Two or more running models are a WARN naming them with the hint.
+
+    :param int count: How many models run, from the parametrize table.
+    :returns: None. A pass means WARN, ids listed, matrix hint given.
+    :rtype: None
+    """
+    result = MultipleRunningCheck(runtime_with(count)).run()
+
+    assert result.status is Status.WARN
+    assert all(name in result.message for name in IDS[:count])
+    assert result.fix_hint == (
+        "Remove llama-swap groups or matrix entries; "
+        "concurrent models block GPU idle"
+    )
+
+
+def test_multiple_running_is_skipped_when_the_server_is_down() -> None:
+    """
+    An unreachable server gives a "skipped" WARN, not a FAIL.
+
+    :returns: None. A pass means WARN with "skipped".
+    :rtype: None
+    """
+    result = MultipleRunningCheck(runtime_with(2, reachable=False)).run()
+
+    assert result.status is Status.WARN
+    assert result.message == "skipped: server not reachable"
+
+
+def test_multiple_running_is_skipped_when_listing_fails() -> None:
+    """
+    A server that goes down while listing is also skipped.
+
+    :returns: None. A pass means WARN with "skipped".
+    :rtype: None
+    """
+    result = MultipleRunningCheck(FlakyRuntime(IDS)).run()
+
+    assert result.status is Status.WARN
+    assert result.message.startswith("skipped")
+
+
+def test_orphaned_process_warns_when_nothing_runs() -> None:
+    """
+    A GPU process with no running model is a WARN listing the process.
+
+    :returns: None. A pass means WARN with the process and restart hint.
+    :rtype: None
+    """
+    check = OrphanedGpuProcessCheck(
+        runtime_with(0), hardware_with("42:llama-server", "7:other")
+    )
+
+    result = check.run()
+
+    assert result.status is Status.WARN
+    assert "42:llama-server" in result.message
+    assert "7:other" in result.message
+    assert result.fix_hint == RESTART_HINT
+
+
+def test_orphaned_process_passes_when_a_model_is_running() -> None:
+    """
+    GPU processes are expected while a model runs, so no warning.
+
+    :returns: None. A pass means PASS.
+    :rtype: None
+    """
+    check = OrphanedGpuProcessCheck(
+        runtime_with(1), hardware_with("42:llama-server")
+    )
+
+    assert check.run().status is Status.PASS
+
+
+def test_orphaned_process_passes_when_the_gpu_is_idle() -> None:
+    """
+    No model and no GPU process is a PASS.
+
+    :returns: None. A pass means PASS.
+    :rtype: None
+    """
+    check = OrphanedGpuProcessCheck(runtime_with(0), hardware_with())
+
+    assert check.run().status is Status.PASS
+
+
+def test_orphaned_process_only_looks_at_the_first_gpu() -> None:
+    """
+    Crisol supports one GPU, so a process on another index is ignored.
+
+    :returns: None. A pass means PASS.
+    :rtype: None
+    """
+    first = GpuInfo(0, "GPU", 8192, 0, None, ())
+    second = GpuInfo(1, "GPU", 8192, 0, None, ("9:other",))
+    hardware = FakeHardware(HardwareProfile((first, second), 0))
+
+    result = OrphanedGpuProcessCheck(runtime_with(0), hardware).run()
+
+    assert result.status is Status.PASS
+
+
+def test_orphaned_process_is_skipped_without_a_gpu() -> None:
+    """
+    No GPU detected gives a "skipped" WARN.
+
+    :returns: None. A pass means WARN "skipped: no GPU detected".
+    :rtype: None
+    """
+    hardware = FakeHardware(HardwareProfile((), 1000))
+
+    result = OrphanedGpuProcessCheck(runtime_with(0), hardware).run()
+
+    assert result.status is Status.WARN
+    assert result.message == "skipped: no GPU detected"
+
+
+def test_orphaned_process_is_skipped_when_the_server_is_down() -> None:
+    """
+    An unreachable server gives a "skipped" WARN, even with GPU processes.
+
+    :returns: None. A pass means WARN "skipped: server not reachable".
+    :rtype: None
+    """
+    check = OrphanedGpuProcessCheck(
+        runtime_with(0, reachable=False), hardware_with("42:x")
+    )
+
+    result = check.run()
+
+    assert result.status is Status.WARN
+    assert result.message == "skipped: server not reachable"
+
+
+def test_orphaned_process_is_skipped_when_listing_fails() -> None:
+    """
+    A server that goes down while listing is also skipped.
+
+    :returns: None. A pass means WARN with "skipped".
+    :rtype: None
+    """
+    check = OrphanedGpuProcessCheck(FlakyRuntime(IDS), hardware_with("42:x"))
+
+    result = check.run()
+
+    assert result.status is Status.WARN
+    assert result.message.startswith("skipped")

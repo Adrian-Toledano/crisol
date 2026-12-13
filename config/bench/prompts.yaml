@@ -1,0 +1,116 @@
+# Fixed prompts for `crisol bench`. Keep them stable: bench rows are only
+# comparable while the prompts do not change.
+# - short: a few tokens in, measures generation speed.
+# - long: about 2000 tokens in, measures prompt processing speed.
+cases:
+  - name: short
+    prompt: Explain in two sentences why the sky is blue.
+    max_tokens: 128
+  - name: long
+    prompt: |
+      Summarize the following text in three sentences.
+
+      Local inference on a consumer GPU is a balance between three limits: the
+      memory of the card, the bandwidth of the system memory, and the time a
+      person is willing to wait. A dense model that fits entirely in video
+      memory answers quickly, but its size is capped by the card. A mixture-of-
+      experts model keeps only a few experts active for each token, so most of
+      its weights can live in system memory, and the card only holds the
+      attention layers and the cache. That trade makes larger models usable, at
+      the cost of a slower start and a speed that depends on how fast the
+      processor can read the experts that stayed behind. Local inference on a
+      consumer GPU is a balance between three limits: the memory of the card,
+      the bandwidth of the system memory, and the time a person is willing to
+      wait. A dense model that fits entirely in video memory answers quickly,
+      but its size is capped by the card. A mixture-of-experts model keeps only
+      a few experts active for each token, so most of its weights can live in
+      system memory, and the card only holds the attention layers and the cache.
+      That trade makes larger models usable, at the cost of a slower start and a
+      speed that depends on how fast the processor can read the experts that
+      stayed behind. Local inference on a consumer GPU is a balance between
+      three limits: the memory of the card, the bandwidth of the system memory,
+      and the time a person is willing to wait. A dense model that fits entirely
+      in video memory answers quickly, but its size is capped by the card. A
+      mixture-of-experts model keeps only a few experts active for each token,
+      so most of its weights can live in system memory, and the card only holds
+      the attention layers and the cache. That trade makes larger models usable,
+      at the cost of a slower start and a speed that depends on how fast the
+      processor can read the experts that stayed behind. Local inference on a
+      consumer GPU is a balance between three limits: the memory of the card,
+      the bandwidth of the system memory, and the time a person is willing to
+      wait. A dense model that fits entirely in video memory answers quickly,
+      but its size is capped by the card. A mixture-of-experts model keeps only
+      a few experts active for each token, so most of its weights can live in
+      system memory, and the card only holds the attention layers and the cache.
+      That trade makes larger models usable, at the cost of a slower start and a
+      speed that depends on how fast the processor can read the experts that
+      stayed behind. Local inference on a consumer GPU is a balance between
+      three limits: the memory of the card, the bandwidth of the system memory,
+      and the time a person is willing to wait. A dense model that fits entirely
+      in video memory answers quickly, but its size is capped by the card. A
+      mixture-of-experts model keeps only a few experts active for each token,
+      so most of its weights can live in system memory, and the card only holds
+      the attention layers and the cache. That trade makes larger models usable,
+      at the cost of a slower start and a speed that depends on how fast the
+      processor can read the experts that stayed behind. Local inference on a
+      consumer GPU is a balance between three limits: the memory of the card,
+      the bandwidth of the system memory, and the time a person is willing to
+      wait. A dense model that fits entirely in video memory answers quickly,
+      but its size is capped by the card. A mixture-of-experts model keeps only
+      a few experts active for each token, so most of its weights can live in
+      system memory, and the card only holds the attention layers and the cache.
+      That trade makes larger models usable, at the cost of a slower start and a
+      speed that depends on how fast the processor can read the experts that
+      stayed behind. Local inference on a consumer GPU is a balance between
+      three limits: the memory of the card, the bandwidth of the system memory,
+      and the time a person is willing to wait. A dense model that fits entirely
+      in video memory answers quickly, but its size is capped by the card. A
+      mixture-of-experts model keeps only a few experts active for each token,
+      so most of its weights can live in system memory, and the card only holds
+      the attention layers and the cache. That trade makes larger models usable,
+      at the cost of a slower start and a speed that depends on how fast the
+      processor can read the experts that stayed behind. Local inference on a
+      consumer GPU is a balance between three limits: the memory of the card,
+      the bandwidth of the system memory, and the time a person is willing to
+      wait. A dense model that fits entirely in video memory answers quickly,
+      but its size is capped by the card. A mixture-of-experts model keeps only
+      a few experts active for each token, so most of its weights can live in
+      system memory, and the card only holds the attention layers and the cache.
+      That trade makes larger models usable, at the cost of a slower start and a
+      speed that depends on how fast the processor can read the experts that
+      stayed behind. Local inference on a consumer GPU is a balance between
+      three limits: the memory of the card, the bandwidth of the system memory,
+      and the time a person is willing to wait. A dense model that fits entirely
+      in video memory answers quickly, but its size is capped by the card. A
+      mixture-of-experts model keeps only a few experts active for each token,
+      so most of its weights can live in system memory, and the card only holds
+      the attention layers and the cache. That trade makes larger models usable,
+      at the cost of a slower start and a speed that depends on how fast the
+      processor can read the experts that stayed behind. Local inference on a
+      consumer GPU is a balance between three limits: the memory of the card,
+      the bandwidth of the system memory, and the time a person is willing to
+      wait. A dense model that fits entirely in video memory answers quickly,
+      but its size is capped by the card. A mixture-of-experts model keeps only
+      a few experts active for each token, so most of its weights can live in
+      system memory, and the card only holds the attention layers and the cache.
+      That trade makes larger models usable, at the cost of a slower start and a
+      speed that depends on how fast the processor can read the experts that
+      stayed behind. Local inference on a consumer GPU is a balance between
+      three limits: the memory of the card, the bandwidth of the system memory,
+      and the time a person is willing to wait. A dense model that fits entirely
+      in video memory answers quickly, but its size is capped by the card. A
+      mixture-of-experts model keeps only a few experts active for each token,
+      so most of its weights can live in system memory, and the card only holds
+      the attention layers and the cache. That trade makes larger models usable,
+      at the cost of a slower start and a speed that depends on how fast the
+      processor can read the experts that stayed behind. Local inference on a
+      consumer GPU is a balance between three limits: the memory of the card,
+      the bandwidth of the system memory, and the time a person is willing to
+      wait. A dense model that fits entirely in video memory answers quickly,
+      but its size is capped by the card. A mixture-of-experts model keeps only
+      a few experts active for each token, so most of its weights can live in
+      system memory, and the card only holds the attention layers and the cache.
+      That trade makes larger models usable, at the cost of a slower start and a
+      speed that depends on how fast the processor can read the experts that
+      stayed behind.
+    max_tokens: 128

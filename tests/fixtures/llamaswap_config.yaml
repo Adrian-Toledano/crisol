@@ -1,0 +1,14 @@
+# Built by hand from the llama-swap v280 docs (docs/config.example.yaml),
+# not copied from a real deployment.
+globalTTL: 600
+macros:
+  "flags": --threads 6
+models:
+  "explicit":
+    cmd: llama-server --port ${PORT} --model /models/a.gguf
+    ttl: 900
+  "inherits":
+    cmd: llama-server --port ${PORT} ${flags} --model /models/b.gguf
+  "never":
+    cmd: llama-server --port ${PORT} --model /models/c.gguf
+    ttl: 0

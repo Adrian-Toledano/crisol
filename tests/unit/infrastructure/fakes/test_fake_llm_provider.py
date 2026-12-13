@@ -184,3 +184,25 @@ def test_fake_is_exported_from_the_fakes_package() -> None:
     """
     assert "FakeLLMProvider" in crisol.infrastructure.fakes.__all__
     assert crisol.infrastructure.fakes.FakeLLMProvider is FakeLLMProvider
+
+
+def test_fake_can_think_before_it_answers() -> None:
+    """
+    With a reasoning script, chat() and stream_chat() carry it apart from the
+    reply, and the thinking chunks come first.
+
+    :returns: Nothing. Passes when the result and the chunks keep reasoning
+        and text apart.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(
+        default_reply="answer", reasoning="pondering", chunk_size=4
+    )
+    result = provider.chat(ask("hi"))
+    chunks = list(provider.stream_chat(ask("hi")))
+    assert result.reasoning == "pondering"
+    assert result.message.content == "answer"
+    assert "".join(c.reasoning for c in chunks) == "pondering"
+    assert "".join(c.delta for c in chunks) == "answer"
+    first_text = next(i for i, c in enumerate(chunks) if c.delta)
+    assert all(c.reasoning for c in chunks[:first_text])

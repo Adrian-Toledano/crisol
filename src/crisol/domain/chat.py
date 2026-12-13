@@ -43,6 +43,9 @@ class GenerationOptions:
     :ivar int | None max_tokens: Longest reply allowed, at least 1.
     :ivar int | None seed: Seed for reproducible sampling. Any integer.
     :ivar tuple[str, ...] stop: Strings that end generation. None may be empty.
+    :ivar bool | None think: False asks a reasoning model not to think, None
+        leaves the server default. True asks it to think; the CLI never sets
+        True, and the wire layer sends the switch for True like for False.
     """
 
     temperature: float | None = None
@@ -50,6 +53,7 @@ class GenerationOptions:
     max_tokens: int | None = None
     seed: int | None = None
     stop: tuple[str, ...] = ()
+    think: bool | None = None
 
     def __post_init__(self) -> None:
         """
@@ -161,6 +165,16 @@ class Timings:
         if self.ttft is not None and self.ttft < timedelta(0):
             raise ValueError("ttft must not be negative")
 
+    @property
+    def ttft_seconds(self) -> float | None:
+        """
+        Give the time to first token in seconds.
+
+        :returns: The seconds, or None when the server omitted it.
+        :rtype: float | None
+        """
+        return None if self.ttft is None else self.ttft.total_seconds()
+
 
 @dataclass(frozen=True, slots=True)
 class ChatChunk:
@@ -171,12 +185,15 @@ class ChatChunk:
     :ivar bool done: True only for the last chunk.
     :ivar Usage | None usage: Token counts. Only the last chunk may have them.
     :ivar Timings | None timings: Speeds. Only the last chunk may have them.
+    :ivar str reasoning: New thinking text, apart from the reply. It may be
+        empty and it is never part of `delta`.
     """
 
     delta: str
     done: bool
     usage: Usage | None = None
     timings: Timings | None = None
+    reasoning: str = ""
 
     def __post_init__(self) -> None:
         """
@@ -201,6 +218,8 @@ class ChatResult:
     :ivar Usage | None usage: Token counts, if the server reported them.
     :ivar Timings | None timings: Speeds, if the server reported them.
     :ivar str | None finish_reason: Why generation ended, for example "stop".
+    :ivar str reasoning: The model's thinking text, apart from the reply.
+        Empty when the model did not think. It is never part of `message`.
     """
 
     message: Message
@@ -208,6 +227,7 @@ class ChatResult:
     usage: Usage | None
     timings: Timings | None
     finish_reason: str | None
+    reasoning: str = ""
 
     def __post_init__(self) -> None:
         """

@@ -11,6 +11,7 @@ import pytest
 import crisol.domain
 from crisol.domain.errors import (
     InvalidRequest,
+    ModelConfigError,
     ModelNotFound,
     ProviderError,
     ProviderUnavailable,
@@ -90,3 +91,16 @@ def test_errors_are_exported_from_the_domain_package() -> None:
     for name in names:
         assert name in crisol.domain.__all__
         assert hasattr(crisol.domain, name)
+
+
+def test_model_config_error_is_not_a_provider_error() -> None:
+    """
+    A bad config file is not a provider failure, so handlers stay apart.
+
+    :returns: Nothing. Passes when it is raised with its message and is
+        not a ProviderError.
+    :rtype: None
+    """
+    with pytest.raises(ModelConfigError, match="bad file"):
+        raise ModelConfigError("bad file")
+    assert not issubclass(ModelConfigError, ProviderError)

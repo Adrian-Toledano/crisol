@@ -1,0 +1,441 @@
+"""Tests for `crisol doctor`.
+
+They run the command through Typer's `CliRunner`, on the all-fake defaults
+or on a container that the tests put in place of `build_container`.
+
+The file is ordered constants, classes, functions, then tests.
+"""
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from crisol.bootstrap import Container
+from crisol.config.settings import Settings
+from crisol.domain.hardware import HardwareProfile
+from crisol.domain.models import ModelRole, ModelSpec, RunningModel
+from crisol.entrypoints.cli import doctor as doctor_module
+from crisol.entrypoints.cli.main import app
+from crisol.infrastructure.fakes import (
+    FakeHardware,
+    FakeLLMProvider,
+    FakeModelConfigSource,
+    FakeRuntime,
+    InMemoryRegistry,
+)
+
+RUNNER = CliRunner()
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
+CHECK_NAMES = [
+    "Server reachable",
+    "Default model configured",
+    "TTL policy",
+    "Multiple models running",
+    "Orphaned GPU process",
+]
+JSON_KEYS = {"name", "status", "message", "fix_hint"}
+FAKE_DEFAULT_REPORT = [
+    ("Server reachable", "pass", "the server answers"),
+    ("Default model configured", "pass", "'fake-model' is served"),
+    ("TTL policy", "pass", "every model has a ttl"),
+    ("Multiple models running", "pass", "at most one model is running"),
+    ("Orphaned GPU process", "warn", "skipped: no GPU detected"),
+]
+LONG_ALIAS = "x" * 120
+
+
+def plain(text: str) -> str:
+    """
+    Remove colour codes from terminal output.
+
+    :param str text: Output that may hold escape codes.
+    :returns: The text without them.
+    :rtype: str
+    """
+    return ANSI_ESCAPE.sub("", text)
+
+
+def make_container(
+    runtime: FakeRuntime, alias: str = "chat-dense"
+) -> Container:
+    """
+    Build a container whose registry holds one model, `alias`.
+
+    :param FakeRuntime runtime: The runtime to wire in.
+    :param str alias: The registered alias.
+    :returns: The container.
+    :rtype: Container
+    """
+    spec = ModelSpec(alias, "id-a", frozenset(ModelRole), None)
+    return Container(
+        provider=FakeLLMProvider(known_models=["id-a"]),
+        registry=InMemoryRegistry([spec]),
+        runtime=runtime,
+        hardware=FakeHardware(HardwareProfile((), 0)),
+        model_config=FakeModelConfigSource(),
+    )
+
+
+def install(
+    monkeypatch: pytest.MonkeyPatch, container: Container
+) -> list[Settings]:
+    """
+    Make the command use `container`, recording the settings it got.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Container container: The container to hand over.
+    :returns: A list that receives each Settings object.
+    :rtype: list[Settings]
+    """
+    seen: list[Settings] = []
+
+    def build(settings: Settings) -> Container:
+        seen.append(settings)
+        return container
+
+    monkeypatch.setattr(doctor_module, "build_container", build)
+    return seen
+
+
+def failing() -> Container:
+    """
+    Build a container whose server is down (FAIL), with a WARN as well.
+
+    :returns: The container.
+    :rtype: Container
+    """
+    return make_container(FakeRuntime(available=["id-a"], reachable=False))
+
+
+def warning_only() -> Container:
+    """
+    Build a container with a WARN and no FAIL (two models running).
+
+    :returns: The container.
+    :rtype: Container
+    """
+    running = [
+        RunningModel("id-a", "ready", None),
+        RunningModel("id-b", "ready", None),
+    ]
+    runtime = FakeRuntime(available=["id-a", "id-b"], running=running)
+    return make_container(runtime)
+
+
+def _boom() -> list[RunningModel]:
+    """
+    Raise an unexpected error.
+
+    :returns: Nothing.
+    :rtype: list[RunningModel]
+    :raises RuntimeError: Always.
+    """
+    raise RuntimeError("boom")
+
+
+@pytest.fixture(autouse=True)
+def clean_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """
+    Keep the user's own config and CRISOL_* variables out of the tests.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory used as the config home.
+    :returns: Nothing.
+    :rtype: None
+    """
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    for name in (
+        "CRISOL_CONFIG",
+        "CRISOL_PROVIDER",
+        "CRISOL_RUNTIME",
+        "CRISOL_BASE_URL",
+        "CRISOL_DEFAULT_MODEL",
+        "CRISOL_HARDWARE",
+        "CRISOL_LLAMA_SWAP_CONFIG",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_fake_defaults_run_without_a_server() -> None:
+    """
+    The all-fake setup gives a clean report and exit 0.
+
+    :returns: Nothing. Passes when exit is 0 and no check is a FAIL.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["doctor"])
+    assert result.exit_code == 0
+    assert "FAIL" not in result.stdout
+
+
+def test_human_output_lists_checks_in_order() -> None:
+    """
+    Each check has one line, in the order the doctor runs them.
+
+    :returns: Nothing. Passes when the names appear in order.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["doctor"])
+    positions = [result.stdout.index(name) for name in CHECK_NAMES]
+    assert positions == sorted(positions)
+
+
+def test_human_output_has_no_colour_when_not_a_terminal() -> None:
+    """
+    Piped output carries no escape codes.
+
+    :returns: Nothing. Passes when stdout has no escape character.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["doctor"])
+    assert "\x1b" not in result.stdout
+
+
+def test_fail_exits_1_and_shows_marker_and_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A FAIL exits 1 and prints its marker and its fix hint.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit is 1 and FAIL and the hint show.
+    :rtype: None
+    """
+    install(monkeypatch, failing())
+    result = RUNNER.invoke(app, ["doctor"])
+    assert result.exit_code == 1
+    assert "FAIL" in result.stdout
+    assert "Fix: docker compose" in result.stdout
+
+
+def test_warn_only_exits_0(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    A WARN without a FAIL still exits 0 and prints the marker.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit is 0, WARN shows and FAIL does not.
+    :rtype: None
+    """
+    install(monkeypatch, warning_only())
+    result = RUNNER.invoke(app, ["doctor"])
+    assert result.exit_code == 0
+    assert "WARN" in result.stdout
+    assert "FAIL" not in result.stdout
+
+
+def test_hint_only_for_results_that_have_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Fix lines appear once per result with a hint and never for a PASS.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the fix lines equal the hinted results.
+    :rtype: None
+    """
+    install(monkeypatch, warning_only())
+    result = RUNNER.invoke(app, ["doctor", "--json"])
+    hinted = [c for c in json.loads(result.stdout)["checks"] if c["fix_hint"]]
+    human = RUNNER.invoke(app, ["doctor"])
+    assert human.stdout.count("Fix: ") == len(hinted) == 1
+
+
+def test_summary_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    The last line counts passes, warnings and failures.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the counts match the checks.
+    :rtype: None
+    """
+    install(monkeypatch, failing())
+    result = RUNNER.invoke(app, ["doctor"])
+    last = plain(result.stdout).strip().splitlines()[-1]
+    checks = json.loads(RUNNER.invoke(app, ["doctor", "--json"]).stdout)
+    counts = {"pass": 0, "warn": 0, "fail": 0}
+    for check in checks["checks"]:
+        counts[check["status"]] += 1
+    expected = f"{counts['pass']} pass, {counts['warn']} warn, "
+    assert last == expected + f"{counts['fail']} fail"
+
+
+def test_json_is_pure_and_has_the_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    --json prints one JSON document with the documented fields.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when stdout parses and has the keys, names
+        in order, lowercase statuses and a null hint for a PASS.
+    :rtype: None
+    """
+    install(monkeypatch, failing())
+    result = RUNNER.invoke(app, ["doctor", "--json"])
+    document = json.loads(result.stdout)
+    checks = document["checks"]
+    assert set(document) == {"ok", "checks"}
+    assert [c["name"] for c in checks] == CHECK_NAMES
+    assert all(set(c) == JSON_KEYS for c in checks)
+    assert checks[0]["status"] == "fail"
+    assert checks[0]["fix_hint"] is not None
+    assert checks[2]["status"] == "pass"
+    assert checks[2]["fix_hint"] is None
+
+
+def test_json_ok_and_exit_follow_the_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `ok` is false with exit 1 on a FAIL, and true with exit 0 on a WARN.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when both cases match.
+    :rtype: None
+    """
+    install(monkeypatch, failing())
+    bad = RUNNER.invoke(app, ["doctor", "--json"])
+    install(monkeypatch, warning_only())
+    warn = RUNNER.invoke(app, ["doctor", "--json"])
+    assert (json.loads(bad.stdout)["ok"], bad.exit_code) == (False, 1)
+    assert (json.loads(warn.stdout)["ok"], warn.exit_code) == (True, 0)
+    statuses = [c["status"] for c in json.loads(warn.stdout)["checks"]]
+    assert "warn" in statuses
+
+
+def test_provider_option_reaches_the_container(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    --provider overrides the setting handed to the container builder.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the builder saw the override, for the
+        long and the short flag.
+    :rtype: None
+    """
+    seen = install(monkeypatch, make_container(FakeRuntime(["id-a"])))
+    RUNNER.invoke(app, ["doctor", "--provider", "openai_compat"])
+    RUNNER.invoke(app, ["doctor", "-p", "fake"])
+    assert [s.provider for s in seen] == ["openai_compat", "fake"]
+
+
+def test_crashing_check_is_a_fail_without_traceback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A check that raises becomes a FAIL line, not a traceback.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit is 1 and the output names the crash.
+    :rtype: None
+    """
+    runtime = FakeRuntime(available=["id-a"])
+    monkeypatch.setattr(runtime, "running", _boom)
+    install(monkeypatch, make_container(runtime))
+    result = RUNNER.invoke(app, ["doctor"])
+    assert result.exit_code == 1
+    assert "crashed" in result.stdout
+    assert "Traceback" not in result.output
+
+
+@pytest.mark.parametrize("flags", [[], ["--json"]])
+def test_config_error_goes_to_stderr(
+    monkeypatch: pytest.MonkeyPatch, flags: list[str]
+) -> None:
+    """
+    A broken setting prints a short message on stderr and exits 1.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param list[str] flags: Extra arguments.
+    :returns: Nothing. Passes when stderr names the field, stdout is empty
+        and there is no traceback.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_PROVIDER", "magic")
+    result = RUNNER.invoke(app, ["doctor", *flags])
+    assert result.exit_code == 1
+    assert "provider" in result.stderr
+    assert result.stdout == ""
+    assert "Traceback" not in result.output
+
+
+def test_help_lists_the_options() -> None:
+    """
+    `doctor --help` documents --json and --provider.
+
+    :returns: Nothing. Passes when both options show.
+    :rtype: None
+    """
+    text = plain(RUNNER.invoke(app, ["doctor", "--help"]).stdout)
+    assert "--json" in text
+    assert "--provider" in text
+
+
+def test_json_has_the_exact_message_of_each_check() -> None:
+    """
+    On the all-fake defaults each check reports a known name, status, text.
+
+    :returns: Nothing. Passes when name, status and message of every check
+        equal the expected table and no check has a hint.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["doctor", "--json"])
+    checks = json.loads(result.stdout)["checks"]
+    got = [(c["name"], c["status"], c["message"]) for c in checks]
+    assert got == FAKE_DEFAULT_REPORT
+    assert [c["fix_hint"] for c in checks] == [None] * len(checks)
+
+
+def test_json_is_indented() -> None:
+    """
+    The JSON document spans several lines, indented by two spaces.
+
+    :returns: Nothing. Passes when the output has many lines and the second
+        one starts with two spaces.
+    :rtype: None
+    """
+    lines = RUNNER.invoke(app, ["doctor", "--json"]).stdout.splitlines()
+    assert len(lines) > 5
+    assert lines[1].startswith('  "')
+
+
+def test_default_model_check_uses_the_configured_alias(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The default-model check verifies `default_model` from the settings.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the alias "other" from the environment is
+        the one found in the registry, so the check passes.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_DEFAULT_MODEL", "other")
+    runtime = FakeRuntime(available=["id-a"])
+    install(monkeypatch, make_container(runtime, alias="other"))
+    result = RUNNER.invoke(app, ["doctor", "--json"])
+    check = json.loads(result.stdout)["checks"][1]
+    assert (check["status"], check["message"]) == ("pass", "'id-a' is served")
+
+
+def test_a_long_message_is_not_wrapped_in_text_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A message wider than the terminal stays on one line.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the check's line is longer than 80
+        columns and holds the whole alias.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_DEFAULT_MODEL", LONG_ALIAS)
+    install(monkeypatch, make_container(FakeRuntime(available=["id-a"])))
+    result = RUNNER.invoke(app, ["doctor"])
+    lines = [line for line in result.stdout.splitlines() if LONG_ALIAS in line]
+    assert len(lines) == 1
+    assert len(lines[0]) > 80

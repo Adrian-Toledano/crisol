@@ -1,0 +1,233 @@
+"""The bench use case: run fixed prompts through one model and measure.
+
+The runner talks to the engine only through ports. It always releases the
+GPU at the end (plan section 7), so a bench never leaves a model loaded.
+
+The file is ordered constants, classes, then functions.
+"""
+
+import hashlib
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+
+from crisol.domain.bench import BenchCase, BenchResult
+from crisol.domain.chat import (
+    ChatChunk,
+    ChatRequest,
+    GenerationOptions,
+    Message,
+    Role,
+    Timings,
+)
+from crisol.domain.ports import (
+    HardwareDetector,
+    LLMProvider,
+    ModelConfigSource,
+    ModelRuntime,
+)
+
+UNKNOWN_FINGERPRINT = "unknown"
+
+
+class BenchRunner:
+    """
+    Runs `BenchCase`s through a model and collects `BenchResult`s.
+    """
+
+    def __init__(
+        self,
+        provider: LLMProvider,
+        runtime: ModelRuntime,
+        hardware: HardwareDetector,
+        model_config: ModelConfigSource,
+        clock: Callable[[], datetime] | None = None,
+        think: bool | None = None,
+    ) -> None:
+        """
+        Build the runner.
+
+        :param LLMProvider provider: Where the prompts are sent.
+        :param ModelRuntime runtime: Released when the run ends.
+        :param HardwareDetector hardware: Read for VRAM after each case.
+        :param ModelConfigSource model_config: Gives the launch command to
+            fingerprint.
+        :param Callable[[], datetime] | None clock: Time source, for
+            tests. None means the current UTC time.
+        :param bool | None think: The thinking switch sent with every
+            prompt. None leaves the server default.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self._provider = provider
+        self._runtime = runtime
+        self._hardware = hardware
+        self._model_config = model_config
+        self._clock = clock or utc_now
+        self._think = think
+
+    def run(
+        self,
+        model_id: str,
+        cases: Sequence[BenchCase],
+        on_result: Callable[[BenchResult], None] | None = None,
+    ) -> list[BenchResult]:
+        """
+        Run every case, then release the GPU, even when a case fails.
+
+        :param str model_id: The runtime model id to measure.
+        :param Sequence[BenchCase] cases: The prompts, run in order.
+        :param Callable[[BenchResult], None] | None on_result: Called with
+            each result as soon as it is measured, so a later failure does
+            not lose the earlier results.
+        :returns: One result per case, in order.
+        :rtype: list[BenchResult]
+        :raises ModelConfigError: If the model config cannot be read.
+        :raises ProviderError: If the provider fails on a case, or if the
+            GPU cannot be released after a good run.
+        """
+        fingerprint = self._fingerprint(model_id)
+        try:
+            results = self._run_cases(model_id, cases, fingerprint, on_result)
+        except BaseException as error:
+            self._release_after(error)
+            raise
+        self._runtime.unload_all()
+        return results
+
+    def _release_after(self, error: BaseException) -> None:
+        """
+        Release the GPU while `error` propagates, without masking it.
+
+        :param BaseException error: The error of the run. If the release
+            fails too, that failure is added to it as a note.
+        :returns: Nothing.
+        :rtype: None
+        """
+        try:
+            self._runtime.unload_all()
+        except Exception as unload_error:
+            error.add_note(f"unload_all also failed: {unload_error}")
+
+    def _run_cases(
+        self,
+        model_id: str,
+        cases: Sequence[BenchCase],
+        fingerprint: str,
+        on_result: Callable[[BenchResult], None] | None,
+    ) -> list[BenchResult]:
+        """
+        Run the cases in order, reporting each result when it is ready.
+
+        :param str model_id: The runtime model id.
+        :param Sequence[BenchCase] cases: The prompts.
+        :param str fingerprint: The launch command fingerprint.
+        :param Callable[[BenchResult], None] | None on_result: The
+            callback, or None.
+        :returns: One result per case.
+        :rtype: list[BenchResult]
+        :raises ProviderError: If the provider fails on a case.
+        """
+        results: list[BenchResult] = []
+        for case in cases:
+            result = self._run_case(model_id, case, fingerprint)
+            results.append(result)
+            if on_result is not None:
+                on_result(result)
+        return results
+
+    def _fingerprint(self, model_id: str) -> str:
+        """
+        Fingerprint the model's launch command.
+
+        :param str model_id: The runtime model id.
+        :returns: The fingerprint, or `UNKNOWN_FINGERPRINT` when the config
+            does not list the model or has no command for it.
+        :rtype: str
+        :raises ModelConfigError: If the config cannot be read.
+        """
+        for model in self._model_config.models():
+            if model.id == model_id and model.cmd is not None:
+                return fingerprint_of(model.cmd)
+        return UNKNOWN_FINGERPRINT
+
+    def _run_case(
+        self, model_id: str, case: BenchCase, fingerprint: str
+    ) -> BenchResult:
+        """
+        Send one case, then read the VRAM while the model is loaded.
+
+        :param str model_id: The runtime model id.
+        :param BenchCase case: The prompt to run.
+        :param str fingerprint: The launch command fingerprint.
+        :returns: The measurement.
+        :rtype: BenchResult
+        :raises ProviderError: If the provider fails.
+        """
+        timings = self._measure(model_id, case)
+        return BenchResult(
+            model=model_id,
+            case=case.name,
+            timings=timings,
+            peak_vram_mb=self._vram_used_mb(),
+            flags_fingerprint=fingerprint,
+            at=self._clock(),
+        )
+
+    def _measure(self, model_id: str, case: BenchCase) -> Timings:
+        """
+        Stream the reply and take the timings of its last chunk.
+
+        :param str model_id: The runtime model id.
+        :param BenchCase case: The prompt to run.
+        :returns: The reported timings, or empty ones.
+        :rtype: Timings
+        :raises ProviderError: If the provider fails.
+        """
+        request = ChatRequest(
+            model=model_id,
+            messages=(Message(Role.USER, case.prompt),),
+            options=GenerationOptions(
+                max_tokens=case.max_tokens, think=self._think
+            ),
+        )
+        final: ChatChunk | None = None
+        for chunk in self._provider.stream_chat(request):
+            final = chunk
+        if final is None or final.timings is None:
+            return Timings(None, None, None)
+        return final.timings
+
+    def _vram_used_mb(self) -> int | None:
+        """
+        Read the VRAM in use on the first GPU.
+
+        :returns: MiB in use, or None when no GPU was found.
+        :rtype: int | None
+        """
+        gpus = self._hardware.detect().gpus
+        return gpus[0].vram_used_mb if gpus else None
+
+
+def utc_now() -> datetime:
+    """
+    Return the current time in UTC.
+
+    :returns: The time, with a UTC offset.
+    :rtype: datetime
+    """
+    return datetime.now(UTC)
+
+
+def fingerprint_of(cmd: str) -> str:
+    """
+    Hash a launch command, ignoring spacing and line breaks.
+
+    :param str cmd: The expanded launch command.
+    :returns: The first 12 hex digits of the SHA-256 of the command with
+        its whitespace normalized.
+    :rtype: str
+    """
+    normalized = " ".join(cmd.split())
+    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    length = 12
+    return digest[:length]

@@ -7,8 +7,108 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Unit tests no longer depend on `CRISOL_*` variables exported in the shell.
+
+## [0.2.0] - 2026-12-13
+
+Phase 1: chat, `doctor`, `bench` and the thinking switch, run against a real
+llama-swap v280 with Qwen3-8B on an RTX 4060 (8 GB).
+
+### Changed
+- `deploy/runtime/llama-swap.yaml`: `chat-dense` uses Qwen3-8B Q4_K_M
+  (`Qwen3-8B-Q4_K_M.gguf`, context 16384). `docs/runtime.md` has a "Models"
+  section with the source, checksum and download command. `code-moe` keeps
+  its placeholder.
+
+### Fixed
+- A server that refuses the thinking switch (400/422) now gets a hint in
+  the error: set `think: true` or drop `--no-think`.
+- `crisol chat` no longer shows extra blank lines between the model's
+  thinking and a reply that starts with newlines.
+- A request for a model that llama-swap v280 does not know now raises
+  `ModelNotFound`. v280 answers 404 "no router for requested model", which
+  was reported as a generic provider error.
+
 ### Added
+- ADR-0021: reasoning text and the thinking switch.
+- `crisol chat --no-think` turns the model's thinking off. `--think` only
+  cancels `think: false` from the settings; otherwise the server default
+  applies (it sends nothing). The `think` setting (`CRISOL_THINK`, `think:` in the config,
+  default true) sets the default for `chat` and `bench`. It is sent to
+  llama-server as `chat_template_kwargs.enable_thinking`. With Qwen3-8B a
+  short question went from 268 tokens to 4.
+- `crisol chat` shows the model's thinking dimmed and in italics, then a
+  blank line, then the reply. A reply that only thinks (a small
+  `max_tokens`) is no longer blank. The thinking is never sent back to the
+  model in later turns.
+- The provider keeps the model's thinking text (`reasoning_content` from
+  llama-server) apart from the reply: `ChatChunk.reasoning` and
+  `ChatResult.reasoning`. The reply text is unchanged.
+- `uv run pytest -m slow` runs the LLMProvider and ModelRuntime contracts,
+  and a few checks of the deploy config, against a real llama-swap at
+  `CRISOL_BASE_URL` (default `http://127.0.0.1:8080/v1`). They skip when no
+  server answers, and leave every model unloaded. `make check` skips them.
+- `deploy/runtime/install-prereqs.sh`: installs Docker Engine, the Compose
+  plugin and the NVIDIA container toolkit on Ubuntu-based systems (uses the
+  Ubuntu codename, asks before removing conflicting packages). Flags
+  `--dry-run`, `--yes`, `--verify`. `make docker-setup` runs it as a dry
+  run unless `ARGS` is set. See "Docker setup" in `docs/runtime.md`.
+  `--upgrade` updates only the installed packages and restarts docker if
+  any changed (`make docker-setup ARGS="--upgrade --yes"`).
+- `make setup`: installs the Python dependencies (`uv sync`, no sudo).
+- Docs: `docs/runtime.md` (idle policy, tuning with `bench`, the Open
+  WebUI background-request gap), ADR-0003 to ADR-0008, and a README
+  quickstart with troubleshooting for `doctor`.
+- `crisol bench [--model] [--provider]`: runs the fixed prompts of
+  `config/bench/prompts.yaml` (short and long) through a model and prints
+  generation speed, prompt speed, time to first token and VRAM in use. It
+  appends one CSV row per prompt to `~/.local/share/crisol/bench.csv` and
+  unloads the models at the end. Each row has a fingerprint of the model's
+  launch command (llama-swap macros expanded), so runs stay comparable after
+  a flag change. Settings `bench_prompts` and `bench_csv`.
+- `deploy/runtime/llama-swap.yaml`: a `code-moe` model (a ~30B-A3B MoE with
+  `--n-cpu-moe 28`, a starting point to tune with `bench`). Replace the
+  `<moe-30b-a3b>` placeholder with your GGUF file name.
+- `crisol doctor`: one line per check (PASS/WARN/FAIL, with a fix hint
+  when the check has one; skipped checks and crashes have none) and a
+  summary. Exit code 1 when a check is a FAIL, 0
+  otherwise. `--json` prints only a JSON document (`ok`, and `checks` with
+  `name`, lowercase `status`, `message`, `fix_hint` or null). `--provider`
+  as in `chat`.
+- Doctor residency checks: a model that never unloads (read from the
+  llama-swap config), more than one model running, and a GPU process while
+  no model runs. Two new settings: `llama_swap_config` (the llama-swap
+  YAML to read, default `deploy/runtime/llama-swap.yaml`) and `hardware`
+  (`fake` or `nvidia-smi`, env `CRISOL_HARDWARE`).
+- `crisol chat`: streams a model's reply in the terminal, one-shot or as a
+  conversation (`--model`, `--provider`), with a footer of tokens and speed.
+  Errors print a short message and exit 1. With `provider: fake` it answers
+  with a fixed reply.
+- OpenAI-compatible provider (`provider: openai_compat`): chat and streaming over
+  HTTP, with errors translated to domain errors. Works with llama-swap.
+- Hardware detection: `NvidiaSmiDetector` reads GPUs, VRAM, driver and GPU
+  compute processes from `nvidia-smi`, and RAM from psutil. No GPU gives an
+  empty list, not an error.
+- Model runtime: `LlamaSwapRuntime` (`runtime: llamaswap`) lists, reports and
+  unloads models through llama-swap, and `FakeRuntime` does the same in memory.
+  Unloading an unknown model id raises `ModelNotFound`.
 - Shell completion for the CLI (`crisol --install-completion`).
+
+### Changed
+- `LlamaSwapRuntime` list calls (`available`, `running`) give up after 5 s
+  instead of 60 s, so a hung server no longer blocks `doctor` for a minute.
+  Unloading still waits up to 60 s.
+
+### Fixed
+- `crisol bench` writes each CSV row as soon as its prompt finishes, so a
+  failure on a later prompt (such as a timeout loading a model) no longer
+  loses the earlier results.
+- `crisol bench`: if unloading the models fails while another error is
+  being reported, the original error is kept (the unload failure is added
+  as a note).
+- `crisol bench` warns on standard error when the provider is real but
+  the runtime is `fake` (fingerprint `unknown`, made-up VRAM, no unload).
 
 ## [0.1.0] - 2026-12-08
 
@@ -32,5 +132,6 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Adrian-Toledano/crisol/releases/tag/v0.1.0

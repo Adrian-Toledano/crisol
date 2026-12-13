@@ -19,9 +19,12 @@ output is also nondeterministic, so ordinary unit tests cannot judge model quali
 - One commit is one behavior, with a conventional-commit title from the plan.
 - `make check` (ruff, ruff format, mypy --strict, lint-imports, pytest without `slow`) must pass
   before every commit, and CI runs the same target.
-- Work happens on the `dev` branch. Claude commits once the code works and `make check` passes.
-  Adrian reviews tests first, then code, and may request changes as further commits. `dev` is
-  merged into `main` only when Adrian says the work is done.
+- Nothing is committed to `main` directly. Each piece of work (a phase, a hotfix, a docs change)
+  gets its own branch created from `main`, and a draft pull request is opened from its first
+  commit. Claude commits once the code works and `make check` passes. Adrian reviews tests first,
+  then code, and may request changes as further commits on the branch. The PR is merged into
+  `main` only when Adrian says the work is done and CI is green. Tags are created on `main` after
+  the merge.
 - A phase is finished when its Definition of Done passes, not when the code runs.
 
 ## Consequences

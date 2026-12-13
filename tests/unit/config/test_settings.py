@@ -27,6 +27,11 @@ ENV_VARIABLES_TO_CLEAR = (
     "CRISOL_RUNTIME",
     "CRISOL_BASE_URL",
     "CRISOL_DEFAULT_MODEL",
+    "CRISOL_HARDWARE",
+    "CRISOL_LLAMA_SWAP_CONFIG",
+    "CRISOL_BENCH_CSV",
+    "CRISOL_BENCH_PROMPTS",
+    "CRISOL_THINK",
     "XDG_CONFIG_HOME",
 )
 
@@ -83,6 +88,62 @@ def test_defaults_select_the_fake_engine() -> None:
     settings = Settings()
     assert settings.provider == "fake"
     assert settings.runtime == "fake"
+
+
+def test_defaults_for_hardware_and_llama_swap_config() -> None:
+    """
+    Hardware is the fake and the llama-swap file is the deploy one.
+
+    :returns: Nothing. Passes when both defaults are as documented.
+    :rtype: None
+    """
+    settings = Settings()
+    assert settings.hardware == "fake"
+    assert settings.llama_swap_config == Path("deploy/runtime/llama-swap.yaml")
+
+
+def test_yaml_sets_hardware_and_llama_swap_config(tmp_path: Path) -> None:
+    """
+    Both new keys can be set in the YAML file.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the file's values are used.
+    :rtype: None
+    """
+    text = "hardware: nvidia-smi\nllama_swap_config: /etc/ls.yaml\n"
+    settings = load_settings(write_config(tmp_path, text))
+    assert settings.hardware == "nvidia-smi"
+    assert settings.llama_swap_config == Path("/etc/ls.yaml")
+
+
+def test_environment_sets_hardware_and_llama_swap_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    CRISOL_HARDWARE and CRISOL_LLAMA_SWAP_CONFIG override the defaults.
+
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture for the environment.
+    :returns: Nothing. Passes when the environment values are used.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_HARDWARE", "nvidia-smi")
+    monkeypatch.setenv("CRISOL_LLAMA_SWAP_CONFIG", "/x/ls.yaml")
+    settings = load_settings()
+    assert settings.hardware == "nvidia-smi"
+    assert settings.llama_swap_config == Path("/x/ls.yaml")
+
+
+def test_unknown_hardware_value_is_an_error(tmp_path: Path) -> None:
+    """
+    Only "fake" and "nvidia-smi" are accepted, and the error names the field.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when ConfigError names `hardware`.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "hardware: rocm\n")
+    with pytest.raises(ConfigError, match="hardware"):
+        load_settings(path)
 
 
 def test_yaml_file_overrides_defaults(tmp_path: Path) -> None:
@@ -303,6 +364,40 @@ def test_example_config_loads_and_matches_the_defaults() -> None:
     assert load_settings(EXAMPLE_CONFIG) == Settings()
 
 
+def test_bench_settings_have_defaults_under_the_home_directory(
+    tmp_path: Path,
+) -> None:
+    """
+    The bench CSV defaults to ~/.local/share/crisol/bench.csv and the
+    prompts to the repo file.
+
+    :param Path tmp_path: Pytest fixture, used as HOME by the autouse fixture.
+    :returns: Nothing. Passes when both defaults are as in the plan.
+    :rtype: None
+    """
+    settings = Settings()
+    assert settings.bench_csv == tmp_path / ".local/share/crisol/bench.csv"
+    assert settings.bench_prompts == Path("config/bench/prompts.yaml")
+
+
+def test_bench_csv_expands_a_home_prefix_from_yaml_and_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    `~` in the bench CSV path means the home directory, from the file and
+    from the environment.
+
+    :param Path tmp_path: Pytest fixture, used as HOME by the autouse fixture.
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture.
+    :returns: Nothing. Passes when both sources give an expanded path.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "bench_csv: ~/from-file.csv\n")
+    assert load_settings(path).bench_csv == tmp_path / "from-file.csv"
+    monkeypatch.setenv("CRISOL_BENCH_CSV", "~/from-env.csv")
+    assert load_settings(path).bench_csv == tmp_path / "from-env.csv"
+
+
 def test_config_package_exports_the_public_names() -> None:
     """
     The config package re-exports what other layers need.
@@ -313,3 +408,22 @@ def test_config_package_exports_the_public_names() -> None:
     for name in ("ConfigError", "Settings", "load_settings"):
         assert name in crisol.config.__all__
         assert hasattr(crisol.config, name)
+
+
+def test_thinking_is_on_by_default_and_can_be_turned_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    `think` defaults to True; the YAML file and CRISOL_THINK can turn it off,
+    and the environment wins over the file.
+
+    :param Path tmp_path: A fresh directory for the config file.
+    :param pytest.MonkeyPatch monkeypatch: Used to set the variable.
+    :returns: Nothing. Passes when each source gives the expected value.
+    :rtype: None
+    """
+    assert load_settings().think is True
+    path = write_config(tmp_path, "think: false\n")
+    assert load_settings(path).think is False
+    monkeypatch.setenv("CRISOL_THINK", "true")
+    assert load_settings(path).think is True

@@ -1,0 +1,650 @@
+"""Tests for `crisol bench`.
+
+They run the command through Typer's `CliRunner`, on the all-fake defaults
+or on a container that the tests put in place of `build_container`. Prompts
+and CSV paths point into a temporary directory.
+
+The file is ordered constants, functions, then tests.
+"""
+
+import csv
+import os
+import re
+from collections.abc import Iterator
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner, Result
+
+from crisol.bootstrap import Container
+from crisol.config.settings import Settings
+from crisol.domain.bench import BenchResult
+from crisol.domain.chat import ChatChunk, ChatRequest, Timings
+from crisol.domain.errors import ProviderUnavailable
+from crisol.domain.hardware import GpuInfo, HardwareProfile
+from crisol.domain.models import (
+    ConfiguredModel,
+    ModelRole,
+    ModelSpec,
+    RunningModel,
+)
+from crisol.entrypoints.cli import bench as bench_module
+from crisol.entrypoints.cli.bench import format_result
+from crisol.entrypoints.cli.main import app
+from crisol.infrastructure.fakes import (
+    FakeHardware,
+    FakeLLMProvider,
+    FakeModelConfigSource,
+    FakeRuntime,
+    InMemoryRegistry,
+)
+
+RUNNER = CliRunner()
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
+PROMPTS = (
+    "cases:\n"
+    "  - {name: short, prompt: Hi there., max_tokens: 8}\n"
+    "  - {name: long, prompt: Longer text here., max_tokens: 16}\n"
+)
+GPU = GpuInfo(0, "gpu", 8192, 4321, None, ())
+
+
+def plain(text: str) -> str:
+    """
+    Remove colour codes from terminal output.
+
+    :param str text: Output that may hold escape codes.
+    :returns: The text without them.
+    :rtype: str
+    """
+    return ANSI_ESCAPE.sub("", text)
+
+
+def read_csv(path: Path) -> list[dict[str, str]]:
+    """
+    Read the CSV back as dictionaries.
+
+    :param Path path: The file.
+    :returns: One dictionary per data row.
+    :rtype: list[dict[str, str]]
+    """
+    with path.open(newline="", encoding="utf-8") as handle:
+        return list(csv.DictReader(handle))
+
+
+def make_container(runtime: FakeRuntime, provider_ids: list[str]) -> Container:
+    """
+    Build a container whose registry knows only `chat-dense`.
+
+    :param FakeRuntime runtime: The runtime to wire in.
+    :param list[str] provider_ids: The model ids the provider answers for.
+    :returns: The container, with one GPU and a cmd for `code-moe`.
+    :rtype: Container
+    """
+    spec = ModelSpec("chat-dense", "id-a", frozenset(ModelRole), None)
+    models = [ConfiguredModel("code-moe", timedelta(seconds=900), "srv -x")]
+    return Container(
+        provider=FakeLLMProvider(known_models=provider_ids),
+        registry=InMemoryRegistry([spec]),
+        runtime=runtime,
+        hardware=FakeHardware(HardwareProfile((GPU,), 0)),
+        model_config=FakeModelConfigSource(models),
+    )
+
+
+class FailsOnSecondCase(FakeLLMProvider):
+    """
+    A fake provider that goes down after answering one request.
+    """
+
+    def __init__(self) -> None:
+        """
+        Build the provider, knowing `id-a`.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__(known_models=["id-a"])
+        self._calls = 0
+
+    def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
+        """
+        Stream the first request; raise ProviderUnavailable afterwards.
+
+        :param ChatRequest request: The request.
+        :returns: The chunks of the scripted reply.
+        :rtype: Iterator[ChatChunk]
+        :raises ProviderUnavailable: From the second call on.
+        """
+        self._calls += 1
+        if self._calls > 1:
+            raise ProviderUnavailable("down")
+        return super().stream_chat(request)
+
+
+class RecordingProvider(FakeLLMProvider):
+    """
+    A fake provider that keeps the requests it receives.
+
+    :ivar list[ChatRequest] requests: Every request, in order.
+    """
+
+    def __init__(self) -> None:
+        """
+        Build the provider, knowing `id-a`.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__(known_models=["id-a"])
+        self.requests: list[ChatRequest] = []
+
+    def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
+        """
+        Record the request, then stream the scripted reply.
+
+        :param ChatRequest request: The request.
+        :returns: The chunks of the scripted reply.
+        :rtype: Iterator[ChatChunk]
+        """
+        self.requests.append(request)
+        return super().stream_chat(request)
+
+
+def assert_short_failure(result: Result) -> None:
+    """
+    Check that a command failed cleanly: exit 1 by SystemExit, one
+    "error:" line on standard error, no traceback.
+
+    :param Result result: What `CliRunner.invoke` returned.
+    :returns: Nothing. Raises AssertionError when the failure is not clean.
+    :rtype: None
+    """
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
+    assert result.stderr.startswith("error: ")
+    assert len(result.stderr.strip().splitlines()) == 1
+    assert "Traceback" not in result.output
+
+
+def install(
+    monkeypatch: pytest.MonkeyPatch, container: Container
+) -> list[Settings]:
+    """
+    Make the command use `container`, recording the settings it got.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Container container: The container to hand over.
+    :returns: A list that receives each Settings object.
+    :rtype: list[Settings]
+    """
+    seen: list[Settings] = []
+
+    def build(settings: Settings) -> Container:
+        seen.append(settings)
+        return container
+
+    monkeypatch.setattr(bench_module, "build_container", build)
+    return seen
+
+
+@pytest.fixture(autouse=True)
+def bench_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """
+    Isolate settings and point bench at temporary files.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: The CSV path bench will write to.
+    :rtype: Path
+    """
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    for name in (
+        "CRISOL_CONFIG",
+        "CRISOL_PROVIDER",
+        "CRISOL_RUNTIME",
+        "CRISOL_HARDWARE",
+        "CRISOL_DEFAULT_MODEL",
+        "CRISOL_LLAMA_SWAP_CONFIG",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    prompts = tmp_path / "prompts.yaml"
+    prompts.write_text(PROMPTS)
+    csv_path = tmp_path / "out" / "bench.csv"
+    monkeypatch.setenv("CRISOL_BENCH_PROMPTS", str(prompts))
+    monkeypatch.setenv("CRISOL_BENCH_CSV", str(csv_path))
+    return csv_path
+
+
+def fixed_time() -> datetime:
+    """
+    Return a fixed time.
+
+    :returns: A UTC datetime.
+    :rtype: datetime
+    """
+    return datetime(2026, 12, 13, tzinfo=UTC)
+
+
+def test_fake_defaults_write_one_row_per_case(bench_files: Path) -> None:
+    """
+    On the all-fake setup the command succeeds and appends the rows.
+
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when exit is 0 and the CSV has both cases.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["bench"])
+    assert result.exit_code == 0
+    rows = read_csv(bench_files)
+    assert [row["case"] for row in rows] == ["short", "long"]
+    assert {row["model"] for row in rows} == {"fake-model"}
+
+
+def test_output_names_each_case_and_the_csv_path(bench_files: Path) -> None:
+    """
+    The report has a line per case and says where the rows went.
+
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when both cases and the path show.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["bench"])
+    text = plain(result.stdout)
+    assert "short" in text
+    assert "long" in text
+    assert bench_files.name in text
+    assert "2 rows" in text
+
+
+def test_a_second_run_appends(bench_files: Path) -> None:
+    """
+    Running twice keeps the earlier rows.
+
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when four rows are in the file.
+    :rtype: None
+    """
+    RUNNER.invoke(app, ["bench"])
+    RUNNER.invoke(app, ["bench"])
+    assert len(read_csv(bench_files)) == 4
+
+
+def test_a_model_the_registry_does_not_know_is_used_as_its_id(
+    monkeypatch: pytest.MonkeyPatch, bench_files: Path
+) -> None:
+    """
+    `--model code-moe` is a llama-swap id, so it need not be an alias. Its
+    cmd gives the fingerprint, and the GPU reading lands in the row.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when the row has the id, a real fingerprint
+        and the VRAM.
+    :rtype: None
+    """
+    runtime = FakeRuntime(["code-moe"])
+    install(monkeypatch, make_container(runtime, ["code-moe"]))
+    result = RUNNER.invoke(app, ["bench", "--model", "code-moe"])
+    assert result.exit_code == 0
+    row = read_csv(bench_files)[0]
+    assert row["model"] == "code-moe"
+    assert row["flags_fingerprint"] != "unknown"
+    assert row["peak_vram_mb"] == "4321"
+
+
+def test_an_alias_is_resolved_to_its_runtime_id(
+    monkeypatch: pytest.MonkeyPatch, bench_files: Path
+) -> None:
+    """
+    The default model is an alias; the row holds the runtime id.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when the row model is `id-a`.
+    :rtype: None
+    """
+    runtime = FakeRuntime(["id-a"])
+    install(monkeypatch, make_container(runtime, ["id-a"]))
+    RUNNER.invoke(app, ["bench"])
+    assert read_csv(bench_files)[0]["model"] == "id-a"
+
+
+def test_the_gpu_is_released_after_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    No model is left running when the command ends.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the runtime has nothing running.
+    :rtype: None
+    """
+    loaded = RunningModel("code-moe", "ready", None)
+    runtime = FakeRuntime(["code-moe"], [loaded])
+    install(monkeypatch, make_container(runtime, ["code-moe"]))
+    RUNNER.invoke(app, ["bench", "--model", "code-moe"])
+    assert runtime.running() == []
+
+
+def test_rows_of_finished_cases_are_kept_when_a_later_case_fails(
+    monkeypatch: pytest.MonkeyPatch, bench_files: Path
+) -> None:
+    """
+    A failure on the second prompt still leaves the first row in the CSV,
+    and the error shows with its hint.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when exit is 1, the hint shows and the CSV
+        holds only the first case.
+    :rtype: None
+    """
+    container = make_container(FakeRuntime(["id-a"]), ["id-a"])
+    flaky = Container(
+        provider=FailsOnSecondCase(),
+        registry=container.registry,
+        runtime=container.runtime,
+        hardware=container.hardware,
+        model_config=container.model_config,
+    )
+    install(monkeypatch, flaky)
+    result = RUNNER.invoke(app, ["bench"])
+    assert result.exit_code == 1
+    assert "crisol doctor" in result.stderr
+    assert [row["case"] for row in read_csv(bench_files)] == ["short"]
+
+
+def test_provider_option_reaches_the_container(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `--provider` overrides the settings.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the container saw that provider.
+    :rtype: None
+    """
+    seen = install(
+        monkeypatch, make_container(FakeRuntime(["id-a"]), ["id-a"])
+    )
+    RUNNER.invoke(app, ["bench", "--provider", "openai_compat"])
+    assert [settings.provider for settings in seen] == ["openai_compat"]
+
+
+def test_a_real_provider_with_the_fake_runtime_warns_on_stderr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The fake runtime gives a fake VRAM reading and unloads nothing, so
+    the command says so, without failing.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit is 0 and stderr has a warning that
+        names the `runtime` setting.
+    :rtype: None
+    """
+    install(monkeypatch, make_container(FakeRuntime(["id-a"]), ["id-a"]))
+    result = RUNNER.invoke(app, ["bench", "--provider", "openai_compat"])
+    assert result.exit_code == 0
+    assert result.stderr.startswith("warning:")
+    assert "runtime" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("provider", "runtime"),
+    [("fake", "fake"), ("fake", "llamaswap"), ("openai_compat", "llamaswap")],
+)
+def test_other_provider_runtime_pairs_do_not_warn(
+    monkeypatch: pytest.MonkeyPatch, provider: str, runtime: str
+) -> None:
+    """
+    Only a real provider on the fake runtime is warned about.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param str provider: The provider setting, from the table.
+    :param str runtime: The runtime setting, from the table.
+    :returns: Nothing. Passes when stderr is empty.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_RUNTIME", runtime)
+    install(monkeypatch, make_container(FakeRuntime(["id-a"]), ["id-a"]))
+    result = RUNNER.invoke(app, ["bench", "--provider", provider])
+    assert result.exit_code == 0
+    assert result.stderr == ""
+
+
+def test_an_unknown_model_exits_1_without_writing(
+    bench_files: Path,
+) -> None:
+    """
+    A model the server does not know is a short error, and no CSV.
+
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when exit is 1, stderr has the id, stdout is
+        empty, there is no traceback and no file.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["bench", "--model", "nope"])
+    assert result.exit_code == 1
+    assert "nope" in result.stderr
+    assert result.stdout == ""
+    assert "Traceback" not in result.output
+    assert not bench_files.exists()
+
+
+def test_a_missing_prompts_file_exits_1(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A prompts file that does not exist is a short error.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1 and stderr names the file.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_BENCH_PROMPTS", str(tmp_path / "gone.yaml"))
+    result = RUNNER.invoke(app, ["bench"])
+    assert result.exit_code == 1
+    assert "gone.yaml" in result.stderr
+
+
+def test_an_unreadable_model_config_exits_1(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A missing llama-swap file is a short error, not a traceback.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the command exits with code 1 through
+        SystemExit (not the raw error), with a one-line message.
+    :rtype: None
+    """
+    container = make_container(FakeRuntime(["id-a"]), ["id-a"])
+    broken = Container(
+        provider=container.provider,
+        registry=container.registry,
+        runtime=container.runtime,
+        hardware=container.hardware,
+        model_config=FakeModelConfigSource(readable=False),
+    )
+    install(monkeypatch, broken)
+    result = RUNNER.invoke(app, ["bench"])
+    assert_short_failure(result)
+
+
+def test_an_unwritable_csv_exits_1(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A CSV path that is a directory is a short error, not an OSError trace.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory, used as the CSV path.
+    :returns: Nothing. Passes when the command exits with code 1 through
+        SystemExit (not the raw error), with a one-line message.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_BENCH_CSV", str(tmp_path))
+    result = RUNNER.invoke(app, ["bench"])
+    assert_short_failure(result)
+
+
+def test_a_server_that_is_down_exits_1_with_a_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    An unavailable provider is a short error that points to the doctor.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit is 1 and the hint shows.
+    :rtype: None
+    """
+    container = make_container(FakeRuntime(["id-a"]), ["id-a"])
+    down = Container(
+        provider=FakeLLMProvider(unavailable=True),
+        registry=container.registry,
+        runtime=container.runtime,
+        hardware=container.hardware,
+        model_config=container.model_config,
+    )
+    install(monkeypatch, down)
+    result = RUNNER.invoke(app, ["bench"])
+    assert result.exit_code == 1
+    assert "crisol doctor" in result.stderr
+
+
+def test_help_lists_the_options() -> None:
+    """
+    `bench --help` documents --model and --provider.
+
+    :returns: Nothing. Passes when both options show.
+    :rtype: None
+    """
+    text = plain(RUNNER.invoke(app, ["bench", "--help"]).stdout)
+    assert "--model" in text
+    assert "--provider" in text
+
+
+def test_format_result_shows_the_known_figures() -> None:
+    """
+    A result line has the case, speeds, time to first token and VRAM.
+
+    :returns: Nothing. Passes when the line equals the expected text.
+    :rtype: None
+    """
+    timings = Timings(100.0, 20.5, timedelta(milliseconds=250))
+    result = BenchResult("m", "short", timings, 4321, "abc", fixed_time())
+    assert format_result(result) == (
+        "short: 20.5 tok/s generation, 100.0 tok/s prompt, "
+        "0.25 s to first token, 4321 MiB VRAM"
+    )
+
+
+def test_format_result_marks_unknown_figures() -> None:
+    """
+    Missing figures print as "n/a", never as "None".
+
+    :returns: Nothing. Passes when the line equals the expected text.
+    :rtype: None
+    """
+    empty = Timings(None, None, None)
+    line = format_result(
+        BenchResult("m", "c", empty, None, "abc", fixed_time())
+    )
+    assert line == (
+        "c: n/a tok/s generation, n/a tok/s prompt, "
+        "n/a s to first token, n/a MiB VRAM"
+    )
+
+
+def test_a_case_name_in_brackets_is_printed_verbatim(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Rich markup is off, so `[x]` is not swallowed as a style tag.
+
+    :param Path tmp_path: An empty directory for the prompts file.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the output line starts with `[x]:`.
+    :rtype: None
+    """
+    prompts = tmp_path / "bracket.yaml"
+    prompts.write_text(
+        "cases:\n  - {name: '[x]', prompt: Hi., max_tokens: 4}\n"
+    )
+    monkeypatch.setenv("CRISOL_BENCH_PROMPTS", str(prompts))
+    result = RUNNER.invoke(app, ["bench"])
+    assert result.exit_code == 0
+    assert plain(result.stdout).startswith("[x]: ")
+
+
+def test_a_long_csv_path_is_printed_on_one_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The summary line is not wrapped at the terminal width, so the path
+    can be copied.
+
+    :param Path tmp_path: An empty directory.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the whole path is on the last line.
+    :rtype: None
+    """
+    long_csv = tmp_path / ("d" * 100) / "bench.csv"
+    monkeypatch.setenv("CRISOL_BENCH_CSV", str(long_csv))
+    result = RUNNER.invoke(app, ["bench"])
+    last_line = plain(result.stdout).strip().splitlines()[-1]
+    assert last_line == f"2 rows appended to {long_csv}"
+
+
+def sent_think(
+    monkeypatch: pytest.MonkeyPatch, config: str = ""
+) -> set[bool | None]:
+    """
+    Run `crisol bench` and collect the `think` option of every request.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param str config: Text of the config file, empty for none.
+    :returns: The set of `think` values the provider received.
+    :rtype: set[bool | None]
+    """
+    if config:
+        path = Path(os.environ["XDG_CONFIG_HOME"]) / "crisol" / "config.yaml"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(config)
+    provider = RecordingProvider()
+    container = make_container(FakeRuntime(["id-a"]), ["id-a"])
+    install(monkeypatch, replace(container, provider=provider))
+    assert RUNNER.invoke(app, ["bench"]).exit_code == 0
+    assert provider.requests
+    return {request.options.think for request in provider.requests}
+
+
+def test_the_think_setting_reaches_every_bench_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `think: false` in the config turns thinking off for each prompt.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when every request has `think` False.
+    :rtype: None
+    """
+    assert sent_think(monkeypatch, "think: false\n") == {False}
+
+
+def test_bench_leaves_thinking_to_the_server_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Without the setting, no request touches thinking.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when every request has `think` None.
+    :rtype: None
+    """
+    assert sent_think(monkeypatch) == {None}

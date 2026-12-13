@@ -1,20 +1,41 @@
 """Tests for the composition root, the only place that builds adapters.
 
-In Phase 0 only the fake engines exist, so asking for a real one must fail
-with a clear message instead of a crash deeper in the program.
+The settings choose between fake and real adapters; nothing here touches
+the network (the real adapters connect lazily).
 
 The file is ordered functions, then tests.
 """
 
 import dataclasses
+import re
+from pathlib import Path
 
 import pytest
 
 from crisol.bootstrap import Container, build_container
-from crisol.config.settings import ConfigError, Settings
+from crisol.config.settings import Settings
 from crisol.domain.chat import ChatRequest, ChatResult, Message, Role
+from crisol.domain.errors import ModelConfigError
+from crisol.domain.hardware import HardwareProfile
 from crisol.domain.models import ModelRole
-from crisol.domain.ports import LLMProvider, ModelRegistry
+from crisol.domain.ports import (
+    HardwareDetector,
+    LLMProvider,
+    ModelConfigSource,
+    ModelRegistry,
+    ModelRuntime,
+)
+from crisol.infrastructure.fakes import (
+    FakeHardware,
+    FakeModelConfigSource,
+    FakeRuntime,
+)
+from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
+from crisol.infrastructure.llamaswap.config_reader import (
+    LlamaSwapConfigReader,
+)
+from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
+from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 
 
 def build_default_container() -> Container:
@@ -82,26 +103,83 @@ def test_provider_answers_for_the_registry_default_model() -> None:
     assert isinstance(container.provider.chat(request), ChatResult)
 
 
-def test_real_provider_is_refused_until_it_exists() -> None:
+def test_openai_compat_setting_builds_the_http_provider() -> None:
     """
-    `openai_compat` is a valid setting, but its adapter arrives in Phase 1.
+    `provider: openai_compat` wires the provider that talks HTTP.
 
-    :returns: Nothing. Passes when ConfigError names the unavailable value.
+    Building it opens no connection, so no server is needed.
+
+    :returns: Nothing. Passes when the container holds an
+        `OpenAICompatProvider`.
     :rtype: None
     """
-    with pytest.raises(ConfigError, match="openai_compat"):
-        build_container(Settings(provider="openai_compat"))
+    container = build_container(Settings(provider="openai_compat"))
+    assert isinstance(container.provider, OpenAICompatProvider)
 
 
-def test_real_runtime_is_refused_until_it_exists() -> None:
+def test_real_server_registry_uses_the_alias_as_the_server_model_name() -> (
+    None
+):
     """
-    `llamaswap` is a valid setting, but its adapter arrives in Phase 1.
+    llama-swap names its models by the same string as their alias.
 
-    :returns: Nothing. Passes when ConfigError names the unavailable value.
+    With a real server the registry must not hand out the fake model id,
+    which the server does not know.
+
+    :returns: Nothing. Passes when the default model's runtime id equals the
+        configured alias.
     :rtype: None
     """
-    with pytest.raises(ConfigError, match="llamaswap"):
-        build_container(Settings(runtime="llamaswap"))
+    settings = Settings(provider="openai_compat", default_model="my-alias")
+    spec = build_container(settings).registry.get("my-alias")
+    assert spec.runtime_id == "my-alias"
+
+
+def test_default_container_has_a_fake_runtime() -> None:
+    """
+    With the default settings the runtime is the fake, and it is a port.
+
+    :returns: Nothing. Passes when the runtime is a FakeRuntime ModelRuntime.
+    :rtype: None
+    """
+    runtime = build_default_container().runtime
+    assert isinstance(runtime, ModelRuntime)
+    assert isinstance(runtime, FakeRuntime)
+
+
+def test_llamaswap_runtime_setting_builds_the_llamaswap_adapter() -> None:
+    """
+    `runtime: llamaswap` wires LlamaSwapRuntime, without any network call.
+
+    :returns: Nothing. Passes when the runtime is a LlamaSwapRuntime.
+    :rtype: None
+    """
+    container = build_container(Settings(runtime="llamaswap"))
+    assert isinstance(container.runtime, LlamaSwapRuntime)
+
+
+def test_fake_runtime_setting_serves_the_fake_model() -> None:
+    """
+    `runtime: fake` wires a FakeRuntime that offers the fake model id.
+
+    :returns: Nothing. Passes when available() is ["fake-model"].
+    :rtype: None
+    """
+    runtime = build_container(Settings(runtime="fake")).runtime
+    assert runtime.available() == ["fake-model"]
+
+
+def test_llamaswap_runtime_uses_the_configured_base_url() -> None:
+    """
+    The llama-swap runtime is built from `settings.base_url`.
+
+    :returns: Nothing. Passes when its URL root is the configured host.
+    :rtype: None
+    """
+    settings = Settings(runtime="llamaswap", base_url="http://h:9/v1")
+    runtime = build_container(settings).runtime
+    assert isinstance(runtime, LlamaSwapRuntime)
+    assert runtime._root == "http://h:9"
 
 
 def test_container_cannot_be_modified_after_creation() -> None:
@@ -114,3 +192,64 @@ def test_container_cannot_be_modified_after_creation() -> None:
     container = build_default_container()
     with pytest.raises(dataclasses.FrozenInstanceError):
         container.provider = container.provider  # type: ignore[misc]
+
+
+def test_default_container_has_a_fake_detector_without_gpus() -> None:
+    """
+    With the default settings no GPU tool is called.
+
+    :returns: Nothing. Passes when it is a FakeHardware that reports no GPU
+        and no RAM.
+    :rtype: None
+    """
+    hardware = build_default_container().hardware
+    assert isinstance(hardware, HardwareDetector)
+    assert isinstance(hardware, FakeHardware)
+    assert hardware.detect() == HardwareProfile((), 0)
+
+
+def test_nvidia_smi_setting_builds_the_nvidia_smi_detector() -> None:
+    """
+    `hardware: nvidia-smi` wires NvidiaSmiDetector (nothing runs yet).
+
+    :returns: Nothing. Passes when the detector is a NvidiaSmiDetector.
+    :rtype: None
+    """
+    container = build_container(Settings(hardware="nvidia-smi"))
+    assert isinstance(container.hardware, NvidiaSmiDetector)
+
+
+def test_default_container_has_a_fake_model_config_with_a_finite_ttl() -> None:
+    """
+    With the fake runtime the config source is a fake that names its model.
+
+    :returns: Nothing. Passes when the fake lists the fake model, finite.
+    :rtype: None
+    """
+    source = build_default_container().model_config
+    assert isinstance(source, ModelConfigSource)
+    assert isinstance(source, FakeModelConfigSource)
+    models = source.models()
+    assert [model.id for model in models] == ["fake-model"]
+    assert models[0].ttl is not None
+
+
+def test_llamaswap_runtime_builds_the_reader_with_the_configured_path(
+    tmp_path: Path,
+) -> None:
+    """
+    `runtime: llamaswap` reads the file named by `llama_swap_config`.
+
+    The file does not exist: building must not fail, reading would.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the reader is a LlamaSwapConfigReader and
+        reading it fails naming that path.
+    :rtype: None
+    """
+    path = tmp_path / "ls.yaml"
+    settings = Settings(runtime="llamaswap", llama_swap_config=path)
+    source = build_container(settings).model_config
+    assert isinstance(source, LlamaSwapConfigReader)
+    with pytest.raises(ModelConfigError, match=re.escape(str(path))):
+        source.models()

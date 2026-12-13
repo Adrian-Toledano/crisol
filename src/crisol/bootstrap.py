@@ -7,11 +7,31 @@ The file is ordered classes, then functions.
 """
 
 from dataclasses import dataclass
+from datetime import timedelta
 
-from crisol.config.settings import ConfigError, Settings
-from crisol.domain.models import ModelRole, ModelSpec
-from crisol.domain.ports import LLMProvider, ModelRegistry
-from crisol.infrastructure.fakes import FakeLLMProvider, InMemoryRegistry
+from crisol.config.settings import Settings
+from crisol.domain.hardware import HardwareProfile
+from crisol.domain.models import ConfiguredModel, ModelRole, ModelSpec
+from crisol.domain.ports import (
+    HardwareDetector,
+    LLMProvider,
+    ModelConfigSource,
+    ModelRegistry,
+    ModelRuntime,
+)
+from crisol.infrastructure.fakes import (
+    FakeHardware,
+    FakeLLMProvider,
+    FakeModelConfigSource,
+    FakeRuntime,
+    InMemoryRegistry,
+)
+from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
+from crisol.infrastructure.llamaswap.config_reader import (
+    LlamaSwapConfigReader,
+)
+from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
+from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 
 FAKE_RUNTIME_MODEL_ID = "fake-model"
 
@@ -23,43 +43,17 @@ class Container:
 
     :ivar LLMProvider provider: The engine that answers chat requests.
     :ivar ModelRegistry registry: The catalog of models and their roles.
+    :ivar ModelRuntime runtime: Which models the engine has and keeps loaded.
+    :ivar HardwareDetector hardware: Reports the GPUs and RAM of the machine.
+    :ivar ModelConfigSource model_config: Reads which models the engine is
+        configured to serve, and their ttl.
     """
 
     provider: LLMProvider
     registry: ModelRegistry
-
-
-def refuse_engine_not_built_yet(setting: str, value: str) -> ConfigError:
-    """
-    Make the error for a setting whose adapter does not exist yet.
-
-    :param str setting: The setting name, for example "provider".
-    :param str value: The unavailable value, for example "openai_compat".
-    :returns: A ConfigError naming the setting and the value.
-    :rtype: ConfigError
-    """
-    return ConfigError(
-        f"{setting}: '{value}' is not available yet. "
-        f"Use '{setting}: fake' until its adapter is built (Phase 1)."
-    )
-
-
-def build_fake_registry(settings: Settings) -> ModelRegistry:
-    """
-    Build a registry with one model that covers every role.
-
-    :param Settings settings: Supplies the alias of the model.
-    :returns: A registry whose only entry has `settings.default_model` as
-        its alias, so the configured default always resolves.
-    :rtype: ModelRegistry
-    """
-    spec = ModelSpec(
-        alias=settings.default_model,
-        runtime_id=FAKE_RUNTIME_MODEL_ID,
-        roles=frozenset(ModelRole),
-        context_length=None,
-    )
-    return InMemoryRegistry([spec])
+    runtime: ModelRuntime
+    hardware: HardwareDetector
+    model_config: ModelConfigSource
 
 
 def build_container(settings: Settings) -> Container:
@@ -67,14 +61,97 @@ def build_container(settings: Settings) -> Container:
     Create the adapters the settings ask for and wire them together.
 
     :param Settings settings: The validated user settings.
-    :returns: The container with the provider and the registry.
+    :returns: The container with every port wired.
     :rtype: Container
-    :raises ConfigError: If `provider` or `runtime` names an engine whose
-        adapter does not exist yet.
     """
-    if settings.provider != "fake":
-        raise refuse_engine_not_built_yet("provider", settings.provider)
-    if settings.runtime != "fake":
-        raise refuse_engine_not_built_yet("runtime", settings.runtime)
-    provider = FakeLLMProvider(known_models=[FAKE_RUNTIME_MODEL_ID])
-    return Container(provider=provider, registry=build_fake_registry(settings))
+    return Container(
+        provider=build_provider(settings),
+        registry=build_registry(settings),
+        runtime=build_runtime(settings),
+        hardware=build_hardware(settings),
+        model_config=build_model_config_source(settings),
+    )
+
+
+def build_provider(settings: Settings) -> LLMProvider:
+    """
+    Create the `LLMProvider` the settings ask for.
+
+    :param Settings settings: Supplies `provider` and `base_url`.
+    :returns: The HTTP provider for "openai_compat", else the fake.
+    :rtype: LLMProvider
+    """
+    if settings.provider == "openai_compat":
+        return OpenAICompatProvider(base_url=settings.base_url)
+    return FakeLLMProvider(known_models=[FAKE_RUNTIME_MODEL_ID])
+
+
+def build_registry(settings: Settings) -> ModelRegistry:
+    """
+    Build a registry with one model that covers every role.
+
+    The model's alias is `settings.default_model`, so the configured default
+    always resolves. Its runtime id is the fake id, unless a real server is
+    used: llama-swap names a model by its alias, so the alias is the id.
+
+    :param Settings settings: Supplies the alias and the provider choice.
+    :returns: A registry with that single model.
+    :rtype: ModelRegistry
+    """
+    uses_real_server = settings.provider == "openai_compat"
+    runtime_id = (
+        settings.default_model if uses_real_server else FAKE_RUNTIME_MODEL_ID
+    )
+    spec = ModelSpec(
+        alias=settings.default_model,
+        runtime_id=runtime_id,
+        roles=frozenset(ModelRole),
+        context_length=None,
+    )
+    return InMemoryRegistry([spec])
+
+
+def build_runtime(settings: Settings) -> ModelRuntime:
+    """
+    Create the `ModelRuntime` the settings ask for.
+
+    :param Settings settings: Supplies `runtime` and `base_url`.
+    :returns: The llama-swap adapter for "llamaswap", else the fake.
+    :rtype: ModelRuntime
+    """
+    if settings.runtime == "llamaswap":
+        return LlamaSwapRuntime(base_url=settings.base_url)
+    return FakeRuntime(available=[FAKE_RUNTIME_MODEL_ID])
+
+
+def build_hardware(settings: Settings) -> HardwareDetector:
+    """
+    Create the `HardwareDetector` the settings ask for.
+
+    :param Settings settings: Supplies `hardware`.
+    :returns: The nvidia-smi detector for "nvidia-smi", else a fake that
+        sees no GPU.
+    :rtype: HardwareDetector
+    """
+    if settings.hardware == "nvidia-smi":
+        return NvidiaSmiDetector()
+    return FakeHardware(HardwareProfile((), 0))
+
+
+def build_model_config_source(settings: Settings) -> ModelConfigSource:
+    """
+    Create the `ModelConfigSource` the settings ask for.
+
+    The reader is built even when the file does not exist: the error
+    surfaces when `models()` is called, so `doctor` can report it.
+
+    :param Settings settings: Supplies `runtime` and `llama_swap_config`.
+    :returns: The llama-swap file reader for "llamaswap", else a fake that
+        holds the fake model with a finite ttl.
+    :rtype: ModelConfigSource
+    """
+    if settings.runtime == "llamaswap":
+        return LlamaSwapConfigReader(settings.llama_swap_config)
+    fake_ttl = timedelta(seconds=900)
+    fake_model = ConfiguredModel(FAKE_RUNTIME_MODEL_ID, fake_ttl)
+    return FakeModelConfigSource([fake_model])

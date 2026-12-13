@@ -12,17 +12,12 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import ValidationError
+from pydantic import Field, ValidationError, field_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
 )
-
-ENV_PREFIX = "CRISOL_"
-CONFIG_PATH_VARIABLE = "CRISOL_CONFIG"
-CONFIG_DIRECTORY_NAME = "crisol"
-CONFIG_FILE_NAME = "config.yaml"
 
 
 class ConfigError(Exception):
@@ -41,20 +36,51 @@ class Settings(BaseSettings):
         "openai_compat".
     :ivar str runtime: Which `ModelRuntime` bootstrap builds: "fake" or
         "llamaswap".
+    :ivar str hardware: Which `HardwareDetector` bootstrap builds: "fake"
+        (sees no GPU) or "nvidia-smi".
+    :ivar Path llama_swap_config: The llama-swap YAML file that `doctor`
+        reads for the ttl policy. Relative paths are relative to where
+        crisol runs.
+    :ivar Path bench_prompts: The YAML file with the fixed prompts that
+        `bench` runs. Relative paths are relative to where crisol runs.
+    :ivar Path bench_csv: The CSV file `bench` appends its results to. A
+        leading `~` means the home directory.
     :ivar str base_url: Root URL of the OpenAI-compatible server (llama-swap).
     :ivar str default_model: Registry alias used when none is requested.
+    :ivar bool think: False turns the model's thinking off for `chat` and
+        `bench`. True leaves it to the server (a model that thinks, thinks).
     """
 
     model_config = SettingsConfigDict(
-        env_prefix=ENV_PREFIX,
+        env_prefix="CRISOL_",
         extra="forbid",
         frozen=True,
     )
 
     provider: Literal["fake", "openai_compat"] = "fake"
     runtime: Literal["fake", "llamaswap"] = "fake"
+    hardware: Literal["fake", "nvidia-smi"] = "fake"
+    llama_swap_config: Path = Path("deploy/runtime/llama-swap.yaml")
+    bench_prompts: Path = Path("config/bench/prompts.yaml")
+    bench_csv: Path = Field(
+        default=Path("~/.local/share/crisol/bench.csv"),
+        validate_default=True,
+    )
     base_url: str = "http://127.0.0.1:8080/v1"
     default_model: str = "chat-dense"
+    think: bool = True
+
+    @field_validator("bench_csv")
+    @classmethod
+    def expand_home(cls, value: Path) -> Path:
+        """
+        Replace a leading `~` with the home directory.
+
+        :param Path value: The path as given.
+        :returns: The path with the home directory expanded.
+        :rtype: Path
+        """
+        return value.expanduser()
 
     @classmethod
     def settings_customise_sources(
@@ -84,6 +110,33 @@ class Settings(BaseSettings):
         return (env_settings, init_settings)
 
 
+def load_settings(path: Path | None = None) -> Settings:
+    """
+    Build Settings from the YAML file and the environment.
+
+    The file is chosen in this order: the `path` argument, the
+    `CRISOL_CONFIG` variable, then `default_config_path()`. A file the user
+    named must exist; the default file is optional.
+
+    :param Path | None path: Config file to read, or None to look it up.
+    :returns: The validated settings.
+    :rtype: Settings
+    :raises ConfigError: If a named file is missing, the YAML is broken, or a
+        key or value is invalid.
+    """
+    named = path or os.environ.get("CRISOL_CONFIG")
+    chosen = Path(named) if named else default_config_path()
+    if named and not chosen.is_file():
+        raise ConfigError(f"{chosen}: config file not found")
+    values = read_yaml_mapping(chosen) if chosen.is_file() else {}
+    try:
+        return Settings(**values)
+    except ValidationError as error:
+        raise ConfigError(
+            f"invalid settings ({chosen}):\n{describe_validation_error(error)}"
+        ) from error
+
+
 def default_config_path() -> Path:
     """
     Return where the user's config file lives when no path is given.
@@ -94,7 +147,7 @@ def default_config_path() -> Path:
     """
     xdg_home = os.environ.get("XDG_CONFIG_HOME")
     base = Path(xdg_home) if xdg_home else Path.home() / ".config"
-    return base / CONFIG_DIRECTORY_NAME / CONFIG_FILE_NAME
+    return base / "crisol" / "config.yaml"
 
 
 def read_yaml_mapping(path: Path) -> dict[str, Any]:
@@ -130,30 +183,3 @@ def describe_validation_error(error: ValidationError) -> str:
         field = ".".join(str(part) for part in problem["loc"])
         lines.append(f"{field}: {problem['msg']}")
     return "\n".join(lines)
-
-
-def load_settings(path: Path | None = None) -> Settings:
-    """
-    Build Settings from the YAML file and the environment.
-
-    The file is chosen in this order: the `path` argument, the
-    `CRISOL_CONFIG` variable, then `default_config_path()`. A file the user
-    named must exist; the default file is optional.
-
-    :param Path | None path: Config file to read, or None to look it up.
-    :returns: The validated settings.
-    :rtype: Settings
-    :raises ConfigError: If a named file is missing, the YAML is broken, or a
-        key or value is invalid.
-    """
-    named = path or os.environ.get(CONFIG_PATH_VARIABLE)
-    chosen = Path(named) if named else default_config_path()
-    if named and not chosen.is_file():
-        raise ConfigError(f"{chosen}: config file not found")
-    values = read_yaml_mapping(chosen) if chosen.is_file() else {}
-    try:
-        return Settings(**values)
-    except ValidationError as error:
-        raise ConfigError(
-            f"invalid settings ({chosen}):\n{describe_validation_error(error)}"
-        ) from error

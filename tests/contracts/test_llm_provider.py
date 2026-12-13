@@ -44,15 +44,19 @@ def test_chat_returns_a_reply_from_the_assistant(
     harness: ProviderHarness,
 ) -> None:
     """
-    chat() answers a known model with a non-empty assistant message.
+    chat() answers a known model with an assistant message and a reason.
+
+    The text is not checked: a reasoning model may spend a small token budget
+    on thinking, which the provider does not return as text.
 
     :param ProviderHarness harness: The implementation under test.
-    :returns: Nothing. Passes when the reply has the assistant role and text.
+    :returns: Nothing. Passes when the reply has the assistant role and says
+        why generation ended.
     :rtype: None
     """
     result = harness.provider.chat(build_request(harness.model))
     assert result.message.role is Role.ASSISTANT
-    assert result.message.content != ""
+    assert result.finish_reason is not None
 
 
 def test_streamed_text_equals_the_chat_text(
@@ -70,6 +74,32 @@ def test_streamed_text_equals_the_chat_text(
     chat_text = harness.provider.chat(request).message.content
     chunks = list(harness.provider.stream_chat(request))
     assert "".join(chunk.delta for chunk in chunks) == chat_text
+
+
+def test_reasoning_never_leaks_into_the_reply_text(
+    harness: ProviderHarness,
+) -> None:
+    """
+    The model's thinking, when there is any, is not part of the reply text.
+
+    Whether the model thinks is not asserted (a real one may or may not), so
+    the checks run only on the reasoning that is actually present.
+
+    :param ProviderHarness harness: The implementation under test.
+    :returns: Nothing. Passes when no reasoning text appears inside the text
+        of chat() or of the streamed deltas, and the streamed reasoning
+        equals the reasoning of chat().
+    :rtype: None
+    """
+    request = build_request(harness.model)
+    result = harness.provider.chat(request)
+    chunks = list(harness.provider.stream_chat(request))
+    streamed_text = "".join(chunk.delta for chunk in chunks)
+    streamed_reasoning = "".join(chunk.reasoning for chunk in chunks)
+    assert streamed_reasoning == result.reasoning
+    if result.reasoning:
+        assert result.reasoning not in result.message.content
+        assert result.reasoning not in streamed_text
 
 
 def test_stream_chat_yields_at_least_one_chunk(

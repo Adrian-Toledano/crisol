@@ -21,20 +21,42 @@ and stop instead of improvising.
 - Ports get a contract test (`tests/contracts/`) parametrized over every implementation.
 - Never assert on model-generated content in unit tests. Model quality is measured by the eval harness.
 - Tests that need a GPU, llama-swap or Docker are marked `@pytest.mark.slow`.
-- Work on the `dev` branch. Never commit to `main` directly.
+- Never work on `main` directly, not even for docs or hotfixes. For every piece of work:
+  1. update `main` and create a branch from it (`phase-N`, `hotfix/<topic>`, `docs/<topic>`);
+  2. commit all the changes on that branch;
+  3. open a draft pull request into `main` from the first commit and keep its summary current;
+  4. merge the PR (merge commit) only when the user says the work is done and CI is green.
+  Create tags only on `main`, after the merge, and only when the user asks.
 - Run `make check` before every commit. Do not commit if it fails.
-- Once the code works and `make check` passes, commit it on `dev`, then tell the user so they can review.
+- Once the code works and `make check` passes, commit it on the work branch, then tell the user so they can review.
   Present, in this order:
   1. the tests, with one plain-language line per test stating the behavior it specifies;
   2. the implementation;
   3. the `make check` output.
-- The user reviews and may ask for changes; apply them as further commits on `dev`.
-- Merge `dev` into `main` only when the user says the work is done.
-- Stop after each commit and wait for the user's review before starting the next.
+- The user reviews and may ask for changes; apply them as further commits on the same branch.
+- Check that CI is green on GitHub, not just `make check` locally, before saying work is ready or merging.
+- Work in batches (checkpoints). Do several plan commits in a row, each test-first with its own
+  commit, and stop only at the checkpoint. Phase 1 checkpoints: commits 16-17, 19-20, 21-25, 26-27
+  (18 runs at the first checkpoint that has a real server). The user reviews the decisions and the
+  report; style is enforced by tools and by the conventions below. Since 2026-12-13 the user no
+  longer reads the tests closely. Test quality is therefore checked by `crisol-reviewer` and
+  `mutation-checker` at every checkpoint: the report lists the surviving mutants and points out the
+  few tests that carry risk. The one-line-per-test list stays in the report.
+- Stop before the checkpoint only when: the plan is silent or conflicts with the request; a new
+  port, dependency or ADR is needed; something needs the user's hardware or a choice (a model,
+  a license); or a failure is not fixed after two tries. Ask, and wait.
+- At each checkpoint: verify CI is green on GitHub, run the code-review skill on the batch, and
+  add a walkthrough to `docs/walkthrough/` (layers touched, reading order, key decisions). The
+  user will explore the code from it and then be quizzed on it.
 
 ## Conventions
 - Python 3.12, uv, ruff (line length 79), mypy --strict.
 - Python files are ordered: constants, classes, functions, then tests (tests last).
+- Stepdown rule: within functions, the high-level function comes first and the helpers it calls
+  follow it, in the order it calls them. Keep functions small: split a function when it does
+  more than one step.
+- Group related values in one tuple (or a typed object) when they are used together, instead of
+  repeating several variables.
 - Readability: name any literal collection used in a loop or comparison, and split dense
   comprehensions one clause per line. A cheap constant used in only one place is defined next
   to that use (a local variable); module-level constants are for values shared by several
@@ -50,21 +72,23 @@ and stop instead of improvising.
 - Significant decisions get an ADR in `docs/adr/` (template: `0000-template.md`).
 - Update `CHANGELOG.md` (Keep a Changelog) for user-visible changes.
 
-## Commit report format (mandatory, use after every commit)
-Report each commit in this shape, in plain prose with clickable links:
+## Checkpoint report format (mandatory, use at every checkpoint)
+Keep it short; the PR diff has the detail. In plain prose with clickable links:
 
-1. Open with: `Commit N is <hash>. To see the raw diff yourself, run git show <hash>.`
-   Say whether files are new or modified.
-2. A table of files: `File | Lines | What it is` (mark generated files as such). Every file name
-   in the table is a clickable link, e.g. `[pyproject.toml](pyproject.toml)`. The `Lines`
-   column gives lines added and removed (`+N/−M`; a new file is `+N`).
-3. Divide the description of code fragments by file: one heading per file, in the table's
-   order (the table order and the text order must be identical), with that file's own clickable line-range links, e.g.
-   `[pyproject.toml](pyproject.toml#L1-L17)`, one line per section or function saying what
-   it does. Never mix fragments of different files in one list. For modified files,
-   list only the changed ranges and why. Each file heading states its added and removed
-   line counts, e.g. `pyproject.toml (+17/−0)`.
-4. Tests (one plain-language line per test), then implementation, then `make check` output,
-   as the workflow above requires.
-5. Close with "What's different from the plan" (a short list, including anything
-   added that the plan does not contain) and the one thing most worth checking.
+1. Open with the checkpoint (which plan commits) and the PR link. List each commit as
+   `N. <hash> <title>`; say how to see a diff: `git show <hash>`.
+2. For each commit, a table `File | Lines | What it is`. Every file name is a clickable link and
+   `Lines` gives `+N/-M` (a new file is `+N`). Links are relative workspace paths
+   (`[file.py](src/file.py#L10-L25)`) so they open in VS Code. Never link to the GitHub page
+   (only the PR link is a URL). Line numbers refer to the current head of the branch.
+   Under the table, for every file in table order, list the modified line ranges as clickable
+   links (`[file.py](src/file.py#L10-L25)`) and say in one line what was done in each fragment
+   (for a modified file only the changed ranges; for a new file its main blocks).
+3. The tests as one plain-language line per test (grouped by commit).
+4. `make check` output summary and whether CI is green on GitHub; whether deliberate bugs were
+   caught by the tests (mutation check).
+5. Close with "What's different from the plan" (anything added that the plan does not contain)
+   and the one thing most worth checking.
+
+The detailed per-file, per-line-range format (one heading per file with line-range links and
+`+N/-M` counts, table order equal to text order) is used when the user asks for it.

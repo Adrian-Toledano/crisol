@@ -1,0 +1,198 @@
+"""`crisol doctor`: check that the engine and the machine are healthy.
+
+It prints one line per check, or a JSON document with `--json`, and exits
+with 1 when a check is a FAIL.
+
+The file is ordered constants, classes, then functions.
+"""
+
+import json
+from collections.abc import Sequence
+from typing import Annotated
+
+import typer
+from rich.console import Console
+from rich.text import Text
+
+from crisol.application.doctor.check import (
+    Check,
+    CheckResult,
+    Status,
+    exit_code,
+    run_checks,
+)
+from crisol.application.doctor.residency_checks import (
+    MultipleRunningCheck,
+    OrphanedGpuProcessCheck,
+    TtlPolicyCheck,
+)
+from crisol.application.doctor.server_checks import (
+    DefaultModelCheck,
+    ServerReachableCheck,
+)
+from crisol.bootstrap import Container, build_container
+from crisol.config.settings import ConfigError, load_settings
+from crisol.entrypoints.cli.common import (
+    ProviderChoice,
+    apply_provider,
+    exit_with_error,
+)
+
+DOCTOR_HELP = "Check the server, the default model and the GPU."
+
+Report = tuple[tuple[str, CheckResult], ...]
+
+
+def doctor_command(
+    provider: Annotated[
+        ProviderChoice | None,
+        typer.Option(
+            "--provider",
+            "-p",
+            help="Provider for this run, instead of the settings.",
+        ),
+    ] = None,
+    as_json: Annotated[
+        bool,
+        typer.Option(
+            "--json",
+            help="Print only a JSON document: ok and a list of checks "
+            "(name, status in lowercase, message, fix_hint or null).",
+        ),
+    ] = False,
+) -> None:
+    """
+    Run the doctor, print the report and exit with its code.
+
+    :param ProviderChoice | None provider: Provider override, or None.
+    :param bool as_json: Print JSON instead of text.
+    :returns: Nothing. Writes the report to standard output; on an
+        invalid setting writes a message to standard error and exits with
+        code 1.
+    :rtype: None
+    :raises typer.Exit: With code 1 on a FAIL or an invalid setting.
+    """
+    try:
+        report = run_report(provider)
+    except ConfigError as error:
+        exit_with_error(str(error))
+    if as_json:
+        typer.echo(json.dumps(report_to_dict(report), indent=2))
+    else:
+        print_report(Console(), report)
+    code = exit_code([result for _, result in report])
+    if code != 0:
+        raise typer.Exit(code=code)
+
+
+def run_report(provider: ProviderChoice | None) -> Report:
+    """
+    Load the settings, wire the checks and run them.
+
+    :param ProviderChoice | None provider: Provider override, or None.
+    :returns: The name and result of each check, in order.
+    :rtype: Report
+    :raises ConfigError: If the settings are invalid.
+    """
+    settings = apply_provider(load_settings(), provider)
+    container = build_container(settings)
+    checks = build_checks(container, settings.default_model)
+    results = run_checks(checks)
+    return tuple(
+        (check.name, result)
+        for check, result in zip(checks, results, strict=True)
+    )
+
+
+def build_checks(container: Container, default_alias: str) -> list[Check]:
+    """
+    Make the checks, each with only the ports it needs.
+
+    :param Container container: The wired ports.
+    :param str default_alias: The configured default model alias.
+    :returns: The checks, in the order they are shown.
+    :rtype: list[Check]
+    """
+    runtime = container.runtime
+    return [
+        ServerReachableCheck(runtime),
+        DefaultModelCheck(runtime, container.registry, default_alias),
+        TtlPolicyCheck(container.model_config),
+        MultipleRunningCheck(runtime),
+        OrphanedGpuProcessCheck(runtime, container.hardware),
+    ]
+
+
+def report_to_dict(report: Report) -> dict[str, object]:
+    """
+    Describe the report for `--json`.
+
+    :param Report report: The name and result of each check.
+    :returns: `ok` (no FAIL) and the `checks`, each with `name`, `status`
+        (lowercase), `message` and `fix_hint` (None when absent).
+    :rtype: dict[str, object]
+    """
+    checks = [
+        {
+            "name": name,
+            "status": result.status.value,
+            "message": result.message,
+            "fix_hint": result.fix_hint,
+        }
+        for name, result in report
+    ]
+    return {"ok": exit_code([r for _, r in report]) == 0, "checks": checks}
+
+
+def print_report(console: Console, report: Report) -> None:
+    """
+    Print one line per check, then the summary.
+
+    :param Console console: Where output goes.
+    :param Report report: The name and result of each check.
+    :returns: Nothing.
+    :rtype: None
+    """
+    for name, result in report:
+        print_result(console, name, result)
+    summary = summarize([result for _, result in report])
+    console.print(summary, markup=False, highlight=False, soft_wrap=True)
+
+
+def print_result(console: Console, name: str, result: CheckResult) -> None:
+    """
+    Print a check's line, and its fix hint on the next line if it has one.
+
+    :param Console console: Where output goes.
+    :param str name: The check's label.
+    :param CheckResult result: What it found.
+    :returns: Nothing.
+    :rtype: None
+    """
+    styles = {
+        Status.PASS: "green",
+        Status.WARN: "yellow",
+        Status.FAIL: "bold red",
+    }
+    style = styles[result.status]
+    marker = Text(result.status.name, style=style)
+    line = Text.assemble(marker, f"  {name}: {result.message}")
+    console.print(line, soft_wrap=True)
+    if result.fix_hint is not None:
+        hint = Text(f"    Fix: {result.fix_hint}", style="dim")
+        console.print(hint, soft_wrap=True)
+
+
+def summarize(results: Sequence[CheckResult]) -> str:
+    """
+    Count the results by status.
+
+    :param Sequence[CheckResult] results: The results of a run.
+    :returns: Text such as "3 pass, 1 warn, 1 fail".
+    :rtype: str
+    """
+    counts = [
+        f"{sum(r.status is status for r in results)} {status.value}"
+        for status in Status
+    ]
+    return ", ".join(counts)

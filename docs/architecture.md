@@ -1,6 +1,6 @@
-# Architecture (v0, Phase 0)
+# Architecture (Phase 1)
 
-This describes what exists in v0.1.0. The target design is in `docs/plan.md`;
+This describes what exists today (Phase 1, v0.2.0). The target design is in `docs/plan.md`;
 the rules are ADR-0002. Parts that arrive in later phases are marked.
 
 ## Layers
@@ -8,18 +8,21 @@ the rules are ADR-0002. Parts that arrive in later phases are marked.
 ```mermaid
 flowchart TD
     entrypoints["entrypoints (CLI)"] --> bootstrap
+    entrypoints --> application
+    entrypoints --> domain
+    entrypoints --> config
     bootstrap --> config
     bootstrap --> infrastructure
-    bootstrap --> application
+    bootstrap --> domain
     application --> domain
     infrastructure --> domain
-    config --> domain
 ```
 
 - `domain`: standard library only. Frozen, slotted dataclasses and `Protocol`
   ports.
-- `application`: use cases. Depends only on `domain`. Empty until Phase 1.
-- `infrastructure`: adapters that implement ports (today only the fakes).
+- `application`: use cases. Depends only on `domain`: `ChatSession`, the
+  doctor checks and the bench runner.
+- `infrastructure`: adapters that implement ports (`openai_compat`, `llamaswap`, `hardware`) and the fakes.
 - `entrypoints`: the CLI. Reaches adapters only through `bootstrap`.
 - `config`: reads the user's settings (`Settings`, `load_settings`).
 - `bootstrap.py`: the one module that instantiates adapters.
@@ -27,21 +30,32 @@ flowchart TD
 `import-linter` enforces this in CI (`make check`). A forbidden import fails
 the build; it is not left to discipline.
 
-## What exists in v0.1.0
+## What exists today
 
 | Piece | Where |
 |---|---|
 | Chat entities (`Message`, `ChatRequest`, `ChatResult`, ...) | `src/crisol/domain/chat.py` |
 | `ModelSpec`, `ModelRole` | `src/crisol/domain/models.py` |
-| Ports `LLMProvider`, `ModelRegistry` | `src/crisol/domain/ports.py` |
+| `HardwareProfile` and GPU entities | `src/crisol/domain/hardware.py` |
+| Ports `LLMProvider`, `ModelRegistry`, `ModelRuntime`, `HardwareDetector`, `ModelConfigSource` | `src/crisol/domain/ports.py` |
 | Errors | `src/crisol/domain/errors.py` |
-| `FakeLLMProvider`, `InMemoryRegistry` | `src/crisol/infrastructure/fakes/` |
+| `ChatSession` | `src/crisol/application/chat_session.py` |
+| Doctor checks (`ServerReachableCheck`, `DefaultModelCheck`, `TtlPolicyCheck`, `MultipleRunningCheck`, `OrphanedGpuProcessCheck`) | `src/crisol/application/doctor/` |
+| `OpenAICompatProvider` | `src/crisol/infrastructure/openai_compat/` |
+| `LlamaSwapRuntime`, `LlamaSwapConfigReader` | `src/crisol/infrastructure/llamaswap/` |
+| `NvidiaSmiDetector` | `src/crisol/infrastructure/hardware/` |
+| Fakes for every port | `src/crisol/infrastructure/fakes/` |
 | `Settings` | `src/crisol/config/settings.py` |
 | `Container`, `build_container` | `src/crisol/bootstrap.py` |
 | CLI root and `version` | `src/crisol/entrypoints/cli/main.py` |
+| `crisol chat` | `src/crisol/entrypoints/cli/chat.py` |
+| `crisol doctor` | `src/crisol/entrypoints/cli/doctor.py` |
+| `crisol bench` | `src/crisol/entrypoints/cli/bench.py` |
+| Bench runner (prompts, CSV rows, launch-command fingerprint) | `src/crisol/application/bench/` |
+| Reasoning text and the `think` switch: `ChatChunk.reasoning`, `ChatResult.reasoning`, `GenerationOptions.think`, sent as `chat_template_kwargs.enable_thinking` ([ADR-0021](adr/0021-reasoning-text-and-thinking-switch.md)) | `src/crisol/domain/chat.py`, `src/crisol/infrastructure/openai_compat/` |
 
-Not built yet: real providers, `ModelRuntime`, `HardwareDetector`, the use
-cases, the reflection loop, the HTTP server. See the phases in the plan.
+Not built yet: the reflection loop, the SQLite run store, the
+HTTP server. See the phases in the plan.
 
 ## How to add a new X
 

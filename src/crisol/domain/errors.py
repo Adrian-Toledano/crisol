@@ -63,3 +63,11 @@ class NoModelForRole(Exception):
         """
         super().__init__(f"no model for role: {role.value}")
         self.role = role
+
+
+class ModelConfigError(Exception):
+    """
+    The engine's model configuration is missing or invalid.
+
+    The message names the file, and the model when one is at fault.
+    """
