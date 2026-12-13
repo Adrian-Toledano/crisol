@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from crisol.bootstrap import Container
 from crisol.config.settings import Settings
@@ -120,6 +120,22 @@ class FailsOnSecondCase(FakeLLMProvider):
         if self._calls > 1:
             raise ProviderUnavailable("down")
         return super().stream_chat(request)
+
+
+def assert_short_failure(result: Result) -> None:
+    """
+    Check that a command failed cleanly: exit 1 by SystemExit, one
+    "error:" line on standard error, no traceback.
+
+    :param Result result: What `CliRunner.invoke` returned.
+    :returns: Nothing. Raises AssertionError when the failure is not clean.
+    :rtype: None
+    """
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
+    assert result.stderr.startswith("error: ")
+    assert len(result.stderr.strip().splitlines()) == 1
+    assert "Traceback" not in result.output
 
 
 def install(
@@ -412,7 +428,8 @@ def test_an_unreadable_model_config_exits_1(
     A missing llama-swap file is a short error, not a traceback.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: Nothing. Passes when exit is 1 and there is no traceback.
+    :returns: Nothing. Passes when the command exits with code 1 through
+        SystemExit (not the raw error), with a one-line message.
     :rtype: None
     """
     container = make_container(FakeRuntime(["id-a"]), ["id-a"])
@@ -425,8 +442,7 @@ def test_an_unreadable_model_config_exits_1(
     )
     install(monkeypatch, broken)
     result = RUNNER.invoke(app, ["bench"])
-    assert result.exit_code == 1
-    assert "Traceback" not in result.output
+    assert_short_failure(result)
 
 
 def test_an_unwritable_csv_exits_1(
@@ -437,13 +453,13 @@ def test_an_unwritable_csv_exits_1(
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :param Path tmp_path: An empty directory, used as the CSV path.
-    :returns: Nothing. Passes when exit is 1 and there is no traceback.
+    :returns: Nothing. Passes when the command exits with code 1 through
+        SystemExit (not the raw error), with a one-line message.
     :rtype: None
     """
     monkeypatch.setenv("CRISOL_BENCH_CSV", str(tmp_path))
     result = RUNNER.invoke(app, ["bench"])
-    assert result.exit_code == 1
-    assert "Traceback" not in result.output
+    assert_short_failure(result)
 
 
 def test_a_server_that_is_down_exits_1_with_a_hint(
@@ -486,26 +502,69 @@ def test_format_result_shows_the_known_figures() -> None:
     """
     A result line has the case, speeds, time to first token and VRAM.
 
-    :returns: Nothing. Passes when each figure is in the line.
+    :returns: Nothing. Passes when the line equals the expected text.
     :rtype: None
     """
     timings = Timings(100.0, 20.5, timedelta(milliseconds=250))
     result = BenchResult("m", "short", timings, 4321, "abc", fixed_time())
-    line = format_result(result)
-    for part in ("short", "20.5 tok/s", "100.0 tok/s", "0.25 s", "4321 MiB"):
-        assert part in line
+    assert format_result(result) == (
+        "short: 20.5 tok/s generation, 100.0 tok/s prompt, "
+        "0.25 s to first token, 4321 MiB VRAM"
+    )
 
 
 def test_format_result_marks_unknown_figures() -> None:
     """
     Missing figures print as "n/a", never as "None".
 
-    :returns: Nothing. Passes when the line has n/a and no None.
+    :returns: Nothing. Passes when the line equals the expected text.
     :rtype: None
     """
     empty = Timings(None, None, None)
     line = format_result(
         BenchResult("m", "c", empty, None, "abc", fixed_time())
     )
-    assert "n/a" in line
-    assert "None" not in line
+    assert line == (
+        "c: n/a tok/s generation, n/a tok/s prompt, "
+        "n/a s to first token, n/a MiB VRAM"
+    )
+
+
+def test_a_case_name_in_brackets_is_printed_verbatim(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Rich markup is off, so `[x]` is not swallowed as a style tag.
+
+    :param Path tmp_path: An empty directory for the prompts file.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the output line starts with `[x]:`.
+    :rtype: None
+    """
+    prompts = tmp_path / "bracket.yaml"
+    prompts.write_text(
+        "cases:\n  - {name: '[x]', prompt: Hi., max_tokens: 4}\n"
+    )
+    monkeypatch.setenv("CRISOL_BENCH_PROMPTS", str(prompts))
+    result = RUNNER.invoke(app, ["bench"])
+    assert result.exit_code == 0
+    assert plain(result.stdout).startswith("[x]: ")
+
+
+def test_a_long_csv_path_is_printed_on_one_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The summary line is not wrapped at the terminal width, so the path
+    can be copied.
+
+    :param Path tmp_path: An empty directory.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the whole path is on the last line.
+    :rtype: None
+    """
+    long_csv = tmp_path / ("d" * 100) / "bench.csv"
+    monkeypatch.setenv("CRISOL_BENCH_CSV", str(long_csv))
+    result = RUNNER.invoke(app, ["bench"])
+    last_line = plain(result.stdout).strip().splitlines()[-1]
+    assert last_line == f"2 rows appended to {long_csv}"
