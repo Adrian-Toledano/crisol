@@ -9,7 +9,7 @@ from typing import Protocol, runtime_checkable
 
 from crisol.domain.chat import ChatChunk, ChatRequest, ChatResult
 from crisol.domain.hardware import HardwareProfile
-from crisol.domain.models import ModelRole, ModelSpec
+from crisol.domain.models import ModelRole, ModelSpec, RunningModel
 
 
 @runtime_checkable
@@ -125,5 +125,83 @@ class HardwareDetector(Protocol):
 
         :returns: The GPUs found (possibly none) and the total RAM.
         :rtype: HardwareProfile
+        """
+        ...
+
+
+@runtime_checkable
+class ModelRuntime(Protocol):
+    """
+    Which models the inference engine has and which it keeps loaded.
+
+    The only engine-specific port. Since: 0.2.
+
+    Invariants:
+
+    - `is_reachable()` never raises.
+    - Every other method raises `ProviderUnavailable` when the engine cannot
+      be reached. Raw library errors never escape.
+    - `running()` is a subset of `available()`.
+    - `unload(id)` and `unload_all()` are idempotent: unloading a model that
+      is not running, or unloading with nothing running, succeeds. After
+      `unload_all()`, `running() == []`.
+    - `unload(id)` of an id the engine does not know raises `ModelNotFound`,
+      as `LLMProvider` does. Idempotence covers known models only, so a typo
+      is reported instead of silently ignored.
+    """
+
+    def is_reachable(self) -> bool:
+        """
+        Tell whether the engine answers.
+
+        :returns: True when it answers within a short time (2 seconds), False
+            for any failure. It never raises.
+        :rtype: bool
+        """
+        ...
+
+    def available(self) -> list[str]:
+        """
+        List the models the engine can serve.
+
+        :returns: Their ids.
+        :rtype: list[str]
+        :raises ProviderUnavailable: If the engine cannot be reached.
+        :raises ProviderError: For any other failure.
+        """
+        ...
+
+    def running(self) -> list[RunningModel]:
+        """
+        List the models that are loaded now.
+
+        :returns: The loaded models, empty when none is.
+        :rtype: list[RunningModel]
+        :raises ProviderUnavailable: If the engine cannot be reached.
+        :raises ProviderError: For any other failure.
+        """
+        ...
+
+    def unload(self, model_id: str) -> None:
+        """
+        Unload one model, freeing its memory.
+
+        :param str model_id: The id of a model the engine knows.
+        :returns: Nothing.
+        :rtype: None
+        :raises ModelNotFound: If the engine does not know the id.
+        :raises ProviderUnavailable: If the engine cannot be reached.
+        :raises ProviderError: For any other failure.
+        """
+        ...
+
+    def unload_all(self) -> None:
+        """
+        Unload every model.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ProviderUnavailable: If the engine cannot be reached.
+        :raises ProviderError: For any other failure.
         """
         ...

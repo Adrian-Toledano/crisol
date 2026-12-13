@@ -1,7 +1,7 @@
 """Tests for the composition root, the only place that builds adapters.
 
-In Phase 0 only the fake engines exist, so asking for a real one must fail
-with a clear message instead of a crash deeper in the program.
+The settings choose between fake and real adapters; nothing here touches
+the network (the real adapters connect lazily).
 
 The file is ordered functions, then tests.
 """
@@ -11,10 +11,12 @@ import dataclasses
 import pytest
 
 from crisol.bootstrap import Container, build_container
-from crisol.config.settings import ConfigError, Settings
+from crisol.config.settings import Settings
 from crisol.domain.chat import ChatRequest, ChatResult, Message, Role
 from crisol.domain.models import ModelRole
-from crisol.domain.ports import LLMProvider, ModelRegistry
+from crisol.domain.ports import LLMProvider, ModelRegistry, ModelRuntime
+from crisol.infrastructure.fakes import FakeRuntime
+from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 
 
@@ -115,15 +117,27 @@ def test_real_server_registry_uses_the_alias_as_the_server_model_name() -> (
     assert spec.runtime_id == "my-alias"
 
 
-def test_real_runtime_is_refused_until_it_exists() -> None:
+def test_default_container_has_a_fake_runtime() -> None:
     """
-    `llamaswap` is a valid setting, but its adapter arrives in Phase 1.
+    With the default settings the runtime is the fake, and it is a port.
 
-    :returns: Nothing. Passes when ConfigError names the unavailable value.
+    :returns: Nothing. Passes when the runtime is a FakeRuntime ModelRuntime.
     :rtype: None
     """
-    with pytest.raises(ConfigError, match="llamaswap"):
-        build_container(Settings(runtime="llamaswap"))
+    runtime = build_default_container().runtime
+    assert isinstance(runtime, ModelRuntime)
+    assert isinstance(runtime, FakeRuntime)
+
+
+def test_llamaswap_runtime_setting_builds_the_llamaswap_adapter() -> None:
+    """
+    `runtime: llamaswap` wires LlamaSwapRuntime, without any network call.
+
+    :returns: Nothing. Passes when the runtime is a LlamaSwapRuntime.
+    :rtype: None
+    """
+    container = build_container(Settings(runtime="llamaswap"))
+    assert isinstance(container.runtime, LlamaSwapRuntime)
 
 
 def test_container_cannot_be_modified_after_creation() -> None:

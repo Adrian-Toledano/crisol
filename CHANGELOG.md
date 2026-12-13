@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hardware detection: `NvidiaSmiDetector` reads GPUs, VRAM, driver and GPU
   compute processes from `nvidia-smi`, and RAM from psutil. No GPU gives an
   empty list, not an error.
+- Model runtime: `LlamaSwapRuntime` (`runtime: llamaswap`) lists, reports and
+  unloads models through llama-swap, and `FakeRuntime` does the same in memory.
+  Unloading an unknown model id raises `ModelNotFound`.
 - Shell completion for the CLI (`crisol --install-completion`).
 
 ## [0.1.0] - 2026-12-08

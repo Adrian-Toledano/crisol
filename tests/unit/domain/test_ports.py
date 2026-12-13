@@ -15,7 +15,7 @@ import pytest
 import crisol.domain
 from crisol.domain.chat import ChatChunk, ChatRequest, ChatResult
 from crisol.domain.models import ModelRole, ModelSpec
-from crisol.domain.ports import LLMProvider, ModelRegistry
+from crisol.domain.ports import LLMProvider, ModelRegistry, ModelRuntime
 
 
 class CompleteProvider:
@@ -148,7 +148,7 @@ def test_class_missing_stream_chat_is_not_an_llm_provider() -> None:
     assert not isinstance(ChatOnlyProvider(), LLMProvider)
 
 
-@pytest.mark.parametrize("port", [LLMProvider, ModelRegistry])
+@pytest.mark.parametrize("port", [LLMProvider, ModelRegistry, ModelRuntime])
 @pytest.mark.parametrize("required_text", ["Invariants", "Since:"])
 def test_port_documents_its_invariants_and_version(
     port: Any,

@@ -1,0 +1,1 @@
+{"running":[{"model":"chat-dense","state":"ready","cmd":"/app/llama-server --port 5800 -m /models/chat-dense.gguf","proxy":"http://127.0.0.1:5800","ttl":300,"name":"Chat dense","description":""}]}

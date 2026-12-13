@@ -8,10 +8,15 @@ The file is ordered classes, then functions.
 
 from dataclasses import dataclass
 
-from crisol.config.settings import ConfigError, Settings
+from crisol.config.settings import Settings
 from crisol.domain.models import ModelRole, ModelSpec
-from crisol.domain.ports import LLMProvider, ModelRegistry
-from crisol.infrastructure.fakes import FakeLLMProvider, InMemoryRegistry
+from crisol.domain.ports import LLMProvider, ModelRegistry, ModelRuntime
+from crisol.infrastructure.fakes import (
+    FakeLLMProvider,
+    FakeRuntime,
+    InMemoryRegistry,
+)
+from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 
 FAKE_RUNTIME_MODEL_ID = "fake-model"
@@ -24,10 +29,12 @@ class Container:
 
     :ivar LLMProvider provider: The engine that answers chat requests.
     :ivar ModelRegistry registry: The catalog of models and their roles.
+    :ivar ModelRuntime runtime: Which models the engine has and keeps loaded.
     """
 
     provider: LLMProvider
     registry: ModelRegistry
+    runtime: ModelRuntime
 
 
 def build_container(settings: Settings) -> Container:
@@ -35,31 +42,13 @@ def build_container(settings: Settings) -> Container:
     Create the adapters the settings ask for and wire them together.
 
     :param Settings settings: The validated user settings.
-    :returns: The container with the provider and the registry.
+    :returns: The container with the provider, registry and runtime.
     :rtype: Container
-    :raises ConfigError: If `runtime` names an engine whose adapter does not
-        exist yet.
     """
-    if settings.runtime != "fake":
-        raise refuse_engine_not_built_yet("runtime", settings.runtime)
     return Container(
         provider=build_provider(settings),
         registry=build_registry(settings),
-    )
-
-
-def refuse_engine_not_built_yet(setting: str, value: str) -> ConfigError:
-    """
-    Make the error for a setting whose adapter does not exist yet.
-
-    :param str setting: The setting name, for example "runtime".
-    :param str value: The unavailable value, for example "llamaswap".
-    :returns: A ConfigError naming the setting and the value.
-    :rtype: ConfigError
-    """
-    return ConfigError(
-        f"{setting}: '{value}' is not available yet. "
-        f"Use '{setting}: fake' until its adapter is built (Phase 1)."
+        runtime=build_runtime(settings),
     )
 
 
@@ -99,3 +88,16 @@ def build_registry(settings: Settings) -> ModelRegistry:
         context_length=None,
     )
     return InMemoryRegistry([spec])
+
+
+def build_runtime(settings: Settings) -> ModelRuntime:
+    """
+    Create the `ModelRuntime` the settings ask for.
+
+    :param Settings settings: Supplies `runtime` and `base_url`.
+    :returns: The llama-swap adapter for "llamaswap", else the fake.
+    :rtype: ModelRuntime
+    """
+    if settings.runtime == "llamaswap":
+        return LlamaSwapRuntime(base_url=settings.base_url)
+    return FakeRuntime(available=[FAKE_RUNTIME_MODEL_ID])
