@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was reported as a generic provider error.
 
 ### Added
+- `crisol chat` shows the model's thinking dimmed and in italics, then a
+  blank line, then the reply. A reply that only thinks (a small
+  `max_tokens`) is no longer blank. The thinking is never sent back to the
+  model in later turns.
 - The provider keeps the model's thinking text (`reasoning_content` from
   llama-server) apart from the reply: `ChatChunk.reasoning` and
   `ChatResult.reasoning`. The reply text is unchanged.

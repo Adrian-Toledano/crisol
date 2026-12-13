@@ -7,14 +7,17 @@ The file is ordered constants, classes, functions, then tests.
 """
 
 import errno
+import io
 import re
 from collections.abc import Callable, Iterator
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from rich.console import Console
 from typer.testing import CliRunner
 
+from crisol.application.chat_session import ChatSession
 from crisol.bootstrap import Container
 from crisol.domain.chat import (
     ChatChunk,
@@ -27,10 +30,11 @@ from crisol.domain.errors import ModelNotFound, ProviderUnavailable
 from crisol.domain.hardware import HardwareProfile
 from crisol.domain.models import ModelRole, ModelSpec
 from crisol.entrypoints.cli import chat as chat_module
-from crisol.entrypoints.cli.chat import format_footer
+from crisol.entrypoints.cli.chat import format_footer, show_reply
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes import (
     FakeHardware,
+    FakeLLMProvider,
     FakeModelConfigSource,
     FakeRuntime,
     InMemoryRegistry,
@@ -92,6 +96,27 @@ def reply_with(
     def script() -> Iterator[ChatChunk]:
         yield ChatChunk(delta="ok", done=False)
         yield ChatChunk("", True, usage=usage, timings=timings)
+
+    return script
+
+
+def thinking_then_reply(thought: str, reply: str) -> ChunkScript:
+    """
+    Make a script that thinks in two pieces, answers, and ends.
+
+    :param str thought: The thinking text, cut into two chunks.
+    :param str reply: The reply text, one chunk. Empty means no reply chunk.
+    :returns: The script.
+    :rtype: ChunkScript
+    """
+    middle = len(thought) // 2
+
+    def script() -> Iterator[ChatChunk]:
+        yield ChatChunk("", False, reasoning=thought[:middle])
+        yield ChatChunk("", False, reasoning=thought[middle:])
+        if reply:
+            yield ChatChunk(reply, False)
+        yield ChatChunk("", True, usage=FINAL_USAGE)
 
     return script
 
@@ -762,3 +787,70 @@ def test_a_broken_pipe_ends_the_command_without_traceback(
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit)
     assert result.stderr == ""
+
+
+def test_reasoning_is_printed_before_the_reply_with_a_blank_line_between(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The thinking comes first, then an empty line, then the reply and footer.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the lines are thought, blank, reply,
+        footer.
+    :rtype: None
+    """
+    provider = RecordingProvider(thinking_then_reply("pondering", "ok"))
+    install_provider(monkeypatch, provider)
+    result = RUNNER.invoke(app, ["chat", "hi"])
+    assert plain(result.stdout).splitlines() == [
+        "pondering",
+        "",
+        "ok",
+        "7 prompt + 3 completion tokens",
+    ]
+
+
+def test_a_reply_that_only_thinks_is_not_empty_and_has_its_footer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    When the token budget ends inside the thinking, the thinking is shown.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the thought and the footer are printed
+        on their own lines with no blank reply between them.
+    :rtype: None
+    """
+    provider = RecordingProvider(thinking_then_reply("pondering", ""))
+    install_provider(monkeypatch, provider)
+    result = RUNNER.invoke(app, ["chat", "hi"])
+    assert plain(result.stdout).splitlines() == [
+        "pondering",
+        "7 prompt + 3 completion tokens",
+    ]
+
+
+def test_reasoning_is_dim_italic_and_the_reply_is_not() -> None:
+    """
+    On a colour terminal the thinking carries the dim and italic style, and
+    the reply and the brackets of the thinking are printed as plain text.
+
+    :returns: Nothing. Passes when the thinking is wrapped in the dim italic
+        escape codes, the reply is outside them, and brackets are verbatim.
+    :rtype: None
+    """
+    out = io.StringIO()
+    console = Console(file=out, force_terminal=True, color_system="standard")
+    provider = FakeLLMProvider(
+        known_models=("id-dense",),
+        default_reply="answer",
+        reasoning="[b]hmm",
+        chunk_size=100,
+    )
+    session = ChatSession(provider, InMemoryRegistry((DEFAULT_SPEC,)))
+    show_reply(session, console, "hi", None)
+    dim_italic = "\x1b[2;3m"
+    assert f"{dim_italic}[b]hmm\x1b[0m" in out.getvalue()
+    assert "\nanswer" in out.getvalue()
+    assert f"{dim_italic}answer" not in out.getvalue()

@@ -6,6 +6,7 @@ user until end of input or an exit word, keeping the conversation.
 The file is ordered constants, classes, then functions.
 """
 
+from dataclasses import dataclass
 from typing import Annotated, NoReturn
 
 import typer
@@ -27,6 +28,70 @@ from crisol.entrypoints.cli.common import (
 )
 
 CHAT_HELP = "Chat with a model. Without a prompt, start a conversation."
+THOUGHT_STYLE = "dim italic"
+
+
+@dataclass(slots=True)
+class ReplyWriter:
+    """
+    Prints the chunks of one reply: thinking dimmed, then the reply.
+
+    :ivar Console console: Where output goes.
+    :ivar bool thought: True once some thinking has been printed.
+    :ivar bool replied: True once some reply text has been printed.
+    """
+
+    console: Console
+    thought: bool = False
+    replied: bool = False
+
+    def write(self, chunk: ChatChunk) -> None:
+        """
+        Print what the chunk carries.
+
+        :param ChatChunk chunk: The next chunk of the reply.
+        :returns: Nothing.
+        :rtype: None
+        """
+        if chunk.reasoning:
+            self._write_thought(chunk.reasoning)
+        if chunk.delta:
+            self._write_reply(chunk.delta)
+
+    def finish(self) -> None:
+        """
+        End the last line.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.console.print()
+
+    def _write_thought(self, text: str) -> None:
+        """
+        Print thinking text dim and italic.
+
+        :param str text: The new thinking text.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.console.print(
+            text, end="", style=THOUGHT_STYLE, markup=False, highlight=False
+        )
+        self.thought = True
+
+    def _write_reply(self, text: str) -> None:
+        """
+        Print reply text, after a blank line if the model thought first.
+
+        :param str text: The new reply text.
+        :returns: Nothing.
+        :rtype: None
+        """
+        if self.thought and not self.replied:
+            self.console.print("\n")
+        self.console.print(text, end="", markup=False, highlight=False)
+        self.replied = True
 
 
 def chat_command(
@@ -125,7 +190,8 @@ def show_reply(
     session: ChatSession, console: Console, text: str, alias: str | None
 ) -> None:
     """
-    Stream one reply to the console, then its footer.
+    Stream one reply to the console (thinking dimmed first), then its
+    footer.
 
     :param ChatSession session: The conversation.
     :param Console console: Where output goes.
@@ -136,11 +202,12 @@ def show_reply(
     :raises ProviderError: If the provider fails.
     :raises NoModelForRole: If there is no default chat model.
     """
+    writer = ReplyWriter(console)
     final: ChatChunk | None = None
     for chunk in session.stream(text, alias):
-        console.print(chunk.delta, end="", markup=False, highlight=False)
+        writer.write(chunk)
         final = chunk
-    console.print()
+    writer.finish()
     if final is not None:
         show_footer(console, final)
 

@@ -146,16 +146,20 @@ class UnfinishedStreamProvider:
         )
 
 
-def make_spy(unavailable: bool = False) -> SpyProvider:
+def make_spy(unavailable: bool = False, reasoning: str = "") -> SpyProvider:
     """
     Build a spy over a fake that knows the runtime ids.
 
     :param bool unavailable: Whether the fake is down.
+    :param str reasoning: Thinking text the fake sends before each reply.
     :returns: The spy.
     :rtype: SpyProvider
     """
     fake = FakeLLMProvider(
-        known_models=RUNTIME_IDS, replies=REPLIES, unavailable=unavailable
+        known_models=RUNTIME_IDS,
+        replies=REPLIES,
+        unavailable=unavailable,
+        reasoning=reasoning,
     )
     return SpyProvider(fake)
 
@@ -509,3 +513,38 @@ def test_user_text_is_sent_and_kept_verbatim(text: str) -> None:
 
     assert spy.requests[0].messages[-1] == Message(Role.USER, text)
     assert session.messages[0] == Message(Role.USER, text)
+
+
+def test_send_keeps_the_reasoning_out_of_the_history() -> None:
+    """
+    The thinking of a reply is returned but never stored or sent back.
+
+    :returns: Nothing. Passes when the result has the reasoning, the history
+        holds only the reply, and the next request carries no reasoning.
+    :rtype: None
+    """
+    spy = make_spy(reasoning="secret thought")
+    session = make_session(spy)
+    result = session.send("one")
+    session.send("two")
+    assert result.reasoning == "secret thought"
+    assert session.messages[1] == Message(Role.ASSISTANT, "reply one")
+    sent = [m.content for m in spy.requests[1].messages]
+    assert not any("secret thought" in text for text in sent)
+
+
+def test_stream_keeps_the_reasoning_out_of_the_history() -> None:
+    """
+    Streamed thinking chunks are yielded but not joined into the reply.
+
+    :returns: Nothing. Passes when the chunks carry the reasoning and the
+        history holds only the reply text.
+    :rtype: None
+    """
+    session = make_session(make_spy(reasoning="secret thought"))
+    chunks = list(session.stream("one"))
+    assert "".join(c.reasoning for c in chunks) == "secret thought"
+    assert session.messages == (
+        Message(Role.USER, "one"),
+        Message(Role.ASSISTANT, "reply one"),
+    )
