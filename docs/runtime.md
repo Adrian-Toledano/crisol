@@ -71,7 +71,8 @@ file.
    `<moe-30b-a3b>` placeholder with your GGUF file name first.
 2. Pick the fastest setting that leaves about 0.8-1 GB of VRAM headroom at
    your target context. Running at the limit causes instability. Look at the
-   `peak_vram_mb` column and compare it with the card's total memory.
+   `peak_vram_mb` column (one reading of GPU 0 after each case, so the real
+   peak may be a little higher) and compare it with the card's total memory.
 3. Each row stores a fingerprint of the model's launch command with the
    macros expanded, so results stay comparable after you change flags or
    hardware. Rows with the same fingerprint used the same flags.
@@ -95,7 +96,7 @@ The default path is `~/.local/share/crisol/bench.csv` (setting
 | `prompt_tps` | Prompt processing speed, tokens per second. |
 | `gen_tps` | Generation speed, tokens per second. |
 | `ttft_s` | Seconds to the first token. |
-| `peak_vram_mb` | VRAM in use during the run, in MiB. |
+| `peak_vram_mb` | VRAM in use on GPU 0 right after the case, in MiB. One reading, not a true peak, and other GPUs are not read. The name comes from the plan. |
 | `flags_fingerprint` | Short hash of the launch command. |
 
 The prompts must stay stable: rows are only comparable while the prompts do

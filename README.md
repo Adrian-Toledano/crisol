@@ -14,7 +14,8 @@ Today:
 
 - `crisol chat` streams a reply from any OpenAI-compatible server.
 - `crisol doctor` checks the server and the GPU idle policy.
-- `crisol bench` measures speed and VRAM per model and flag set.
+- `crisol bench` measures speed and VRAM (one reading of GPU 0 per prompt,
+  not a true peak) per model and flag set.
 
 Deliberately not:
 
