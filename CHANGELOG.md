@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   section with the source, checksum and download command. `code-moe` keeps
   its placeholder.
 
+### Fixed
+- A request for a model that llama-swap v280 does not know now raises
+  `ModelNotFound`. v280 answers 404 "no router for requested model", which
+  was reported as a generic provider error.
+
 ### Added
 - `deploy/runtime/install-prereqs.sh`: installs Docker Engine, the Compose
   plugin and the NVIDIA container toolkit on Ubuntu-based systems (uses the

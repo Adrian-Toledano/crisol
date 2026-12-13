@@ -1,8 +1,9 @@
 """Turns an HTTP error reply into the domain's provider errors.
 
 Servers word their errors differently: OpenAI sends a 404 with a
-`model_not_found` code, llama-swap sends a 400 with a plain message. This
-module is where those differences end; callers only see domain errors.
+`model_not_found` code, llama-swap v280 sends a 404 with the message "no
+router for requested model" (older versions sent a 400). This module is
+where those differences end; callers only see domain errors.
 
 The file is ordered constants, then functions (callers before helpers).
 """
@@ -108,9 +109,10 @@ def says_model_is_unknown(code: str | None, message: str) -> bool:
 
     Matches the code `model_not_found`, or a message that says the model
     itself is missing, such as "The model `x` does not exist" (OpenAI) or
-    "could not find real modelID for x" (llama-swap). A message that merely
-    mentions a model, such as "unknown parameter for model x", does not
-    match.
+    "could not find real modelID for x" or "no router for requested model"
+    (llama-swap; the second is what v280 answers, with a 404). A message
+    that merely mentions a model, such as "unknown parameter for model x",
+    does not match.
 
     :param str | None code: The error code, if the server sent one.
     :param str message: The error message.
@@ -125,7 +127,13 @@ def says_model_is_unknown(code: str | None, message: str) -> bool:
     )
     unnamed_model_missing = r"model\s+(is\s+)?not found"
     llama_swap_wording = r"could not find real modelid"
+    llama_swap_v280_wording = r"no router for requested model"
     pattern = "|".join(
-        (named_model_missing, unnamed_model_missing, llama_swap_wording)
+        (
+            named_model_missing,
+            unnamed_model_missing,
+            llama_swap_wording,
+            llama_swap_v280_wording,
+        )
     )
     return re.search(pattern, message.lower()) is not None

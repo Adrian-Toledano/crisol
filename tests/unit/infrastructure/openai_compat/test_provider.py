@@ -240,8 +240,20 @@ def test_chat_returns_the_parsed_reply() -> None:
         httpx.Response(
             400, json={"error": "could not find real modelID for m"}
         ),
+        httpx.Response(
+            404,
+            json={
+                "src": "llama-swap",
+                "error": {
+                    "message": "no router for requested model",
+                    "type": "invalid_request_error",
+                    "param": None,
+                    "code": "not_found",
+                },
+            },
+        ),
     ],
-    ids=["code", "openai-message", "llama-swap-message"],
+    ids=["code", "openai-message", "llama-swap-message", "llama-swap-v280"],
 )
 def test_unknown_model_replies_become_model_not_found(
     response: httpx.Response,
