@@ -145,10 +145,12 @@ def test_default_model_fails_cleanly_when_listing_goes_down() -> None:
     """
     The server answers the ping but fails the listing: a FAIL, no raise.
 
-    :returns: None. A pass means FAIL with a message and no exception.
+    :returns: None. A pass means FAIL with a message, the start command
+        as hint and no exception.
     :rtype: None
     """
     result = make_check(FlakyRuntime([RUNTIME_ID])).run()
 
     assert result.status is Status.FAIL
     assert result.message
+    assert result.fix_hint == START_HINT

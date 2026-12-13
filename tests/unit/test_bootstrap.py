@@ -7,6 +7,7 @@ The file is ordered functions, then tests.
 """
 
 import dataclasses
+import re
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,8 @@ import pytest
 from crisol.bootstrap import Container, build_container
 from crisol.config.settings import Settings
 from crisol.domain.chat import ChatRequest, ChatResult, Message, Role
+from crisol.domain.errors import ModelConfigError
+from crisol.domain.hardware import HardwareProfile
 from crisol.domain.models import ModelRole
 from crisol.domain.ports import (
     HardwareDetector,
@@ -195,13 +198,14 @@ def test_default_container_has_a_fake_detector_without_gpus() -> None:
     """
     With the default settings no GPU tool is called.
 
-    :returns: Nothing. Passes when it is a FakeHardware that sees no GPU.
+    :returns: Nothing. Passes when it is a FakeHardware that reports no GPU
+        and no RAM.
     :rtype: None
     """
     hardware = build_default_container().hardware
     assert isinstance(hardware, HardwareDetector)
     assert isinstance(hardware, FakeHardware)
-    assert hardware.detect().gpus == ()
+    assert hardware.detect() == HardwareProfile((), 0)
 
 
 def test_nvidia_smi_setting_builds_the_nvidia_smi_detector() -> None:
@@ -239,11 +243,13 @@ def test_llamaswap_runtime_builds_the_reader_with_the_configured_path(
     The file does not exist: building must not fail, reading would.
 
     :param Path tmp_path: Pytest fixture, an empty directory.
-    :returns: Nothing. Passes when the reader is built over that path.
+    :returns: Nothing. Passes when the reader is a LlamaSwapConfigReader and
+        reading it fails naming that path.
     :rtype: None
     """
     path = tmp_path / "ls.yaml"
     settings = Settings(runtime="llamaswap", llama_swap_config=path)
     source = build_container(settings).model_config
     assert isinstance(source, LlamaSwapConfigReader)
-    assert source._path == path
+    with pytest.raises(ModelConfigError, match=re.escape(str(path))):
+        source.models()
