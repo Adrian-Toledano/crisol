@@ -21,7 +21,6 @@ from crisol.infrastructure.openai_compat._wire import (
     parse_chat_response,
 )
 
-CONNECT_TIMEOUT_SECONDS = 5.0
 READ_TIMEOUT_SECONDS = 300.0
 
 
@@ -53,10 +52,11 @@ class OpenAICompatProvider:
         :returns: Nothing.
         :rtype: None
         """
+        connect_timeout_seconds = 5.0
         self._url = f"{base_url.rstrip('/')}/chat/completions"
         self._client = client or httpx.Client(
             timeout=httpx.Timeout(
-                read_timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS
+                read_timeout_seconds, connect=connect_timeout_seconds
             ),
             trust_env=False,
         )

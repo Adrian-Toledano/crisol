@@ -19,11 +19,6 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
-ENV_PREFIX = "CRISOL_"
-CONFIG_PATH_VARIABLE = "CRISOL_CONFIG"
-CONFIG_DIRECTORY_NAME = "crisol"
-CONFIG_FILE_NAME = "config.yaml"
-
 
 class ConfigError(Exception):
     """
@@ -55,7 +50,7 @@ class Settings(BaseSettings):
     """
 
     model_config = SettingsConfigDict(
-        env_prefix=ENV_PREFIX,
+        env_prefix="CRISOL_",
         extra="forbid",
         frozen=True,
     )
@@ -126,7 +121,7 @@ def load_settings(path: Path | None = None) -> Settings:
     :raises ConfigError: If a named file is missing, the YAML is broken, or a
         key or value is invalid.
     """
-    named = path or os.environ.get(CONFIG_PATH_VARIABLE)
+    named = path or os.environ.get("CRISOL_CONFIG")
     chosen = Path(named) if named else default_config_path()
     if named and not chosen.is_file():
         raise ConfigError(f"{chosen}: config file not found")
@@ -149,7 +144,7 @@ def default_config_path() -> Path:
     """
     xdg_home = os.environ.get("XDG_CONFIG_HOME")
     base = Path(xdg_home) if xdg_home else Path.home() / ".config"
-    return base / CONFIG_DIRECTORY_NAME / CONFIG_FILE_NAME
+    return base / "crisol" / "config.yaml"
 
 
 def read_yaml_mapping(path: Path) -> dict[str, Any]:

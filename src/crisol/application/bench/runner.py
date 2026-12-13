@@ -27,7 +27,6 @@ from crisol.domain.ports import (
 )
 
 UNKNOWN_FINGERPRINT = "unknown"
-FINGERPRINT_LENGTH = 12
 
 
 class BenchRunner:
@@ -224,4 +223,5 @@ def fingerprint_of(cmd: str) -> str:
     """
     normalized = " ".join(cmd.split())
     digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
-    return digest[:FINGERPRINT_LENGTH]
+    length = 12
+    return digest[:length]

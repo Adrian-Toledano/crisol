@@ -32,13 +32,6 @@ from crisol.entrypoints.cli.common import (
 )
 
 BENCH_HELP = "Measure a model's speed and VRAM with fixed prompts."
-NOT_AVAILABLE = "n/a"
-FAKE_RUNTIME_WARNING = (
-    "warning: the provider is real but the runtime is fake, so the "
-    "fingerprint is 'unknown', VRAM is not measured and models are not "
-    "unloaded. Set `runtime: llamaswap` and `hardware: nvidia-smi` for a "
-    "real run."
-)
 
 
 def bench_command(
@@ -125,7 +118,13 @@ def warn_if_runtime_is_fake(settings: Settings) -> None:
     :rtype: None
     """
     if settings.provider == "openai_compat" and settings.runtime == "fake":
-        typer.echo(FAKE_RUNTIME_WARNING, err=True)
+        warning = (
+            "warning: the provider is real but the runtime is fake, so the "
+            "fingerprint is 'unknown', VRAM is not measured and models are "
+            "not unloaded. Set `runtime: llamaswap` and `hardware: "
+            "nvidia-smi` for a real run."
+        )
+        typer.echo(warning, err=True)
 
 
 def make_runner(container: Container) -> BenchRunner:
@@ -223,7 +222,7 @@ def show(value: float | int | None, spec: str) -> str:
     :returns: The text.
     :rtype: str
     """
-    return NOT_AVAILABLE if value is None else format(value, spec)
+    return "n/a" if value is None else format(value, spec)
 
 
 def fail(error: Exception) -> NoReturn:

@@ -34,7 +34,6 @@ from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 
 FAKE_RUNTIME_MODEL_ID = "fake-model"
-FAKE_MODEL_TTL = timedelta(seconds=900)
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,5 +152,6 @@ def build_model_config_source(settings: Settings) -> ModelConfigSource:
     """
     if settings.runtime == "llamaswap":
         return LlamaSwapConfigReader(settings.llama_swap_config)
-    fake_model = ConfiguredModel(FAKE_RUNTIME_MODEL_ID, FAKE_MODEL_TTL)
+    fake_ttl = timedelta(seconds=900)
+    fake_model = ConfiguredModel(FAKE_RUNTIME_MODEL_ID, fake_ttl)
     return FakeModelConfigSource([fake_model])
