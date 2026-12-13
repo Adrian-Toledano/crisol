@@ -1,6 +1,6 @@
 [project]
 name = "crisol-ai"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local LLM platform: chat, reflection loop, OpenAI-compatible surface over llama.cpp."
 readme = "README.md"
 requires-python = ">=3.12"

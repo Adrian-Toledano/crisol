@@ -1,6 +1,6 @@
 # Architecture (Phase 1)
 
-This describes what exists today (Phase 1 in progress). The target design is in `docs/plan.md`;
+This describes what exists today (Phase 1, v0.2.0). The target design is in `docs/plan.md`;
 the rules are ADR-0002. Parts that arrive in later phases are marked.
 
 ## Layers
@@ -20,8 +20,8 @@ flowchart TD
 
 - `domain`: standard library only. Frozen, slotted dataclasses and `Protocol`
   ports.
-- `application`: use cases. Depends only on `domain`: `ChatSession` and the
-  doctor checks.
+- `application`: use cases. Depends only on `domain`: `ChatSession`, the
+  doctor checks and the bench runner.
 - `infrastructure`: adapters that implement ports (`openai_compat`, `llamaswap`, `hardware`) and the fakes.
 - `entrypoints`: the CLI. Reaches adapters only through `bootstrap`.
 - `config`: reads the user's settings (`Settings`, `load_settings`).
@@ -50,6 +50,9 @@ the build; it is not left to discipline.
 | CLI root and `version` | `src/crisol/entrypoints/cli/main.py` |
 | `crisol chat` | `src/crisol/entrypoints/cli/chat.py` |
 | `crisol doctor` | `src/crisol/entrypoints/cli/doctor.py` |
+| `crisol bench` | `src/crisol/entrypoints/cli/bench.py` |
+| Bench runner (prompts, CSV rows, launch-command fingerprint) | `src/crisol/application/bench/` |
+| Reasoning text and the `think` switch: `ChatChunk.reasoning`, `ChatResult.reasoning`, `GenerationOptions.think`, sent as `chat_template_kwargs.enable_thinking` ([ADR-0021](adr/0021-reasoning-text-and-thinking-switch.md)) | `src/crisol/domain/chat.py`, `src/crisol/infrastructure/openai_compat/` |
 
 Not built yet: the reflection loop, the SQLite run store, the
 HTTP server. See the phases in the plan.

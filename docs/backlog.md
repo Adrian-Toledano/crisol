@@ -38,3 +38,15 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   reviewer and not verified in the source.
 - **Per-call timeouts.** List calls 5 s and unload 60 s (decided now); revisit
   with the timing data.
+- **Bench CSV column for the think switch.** `bench` honors `think` but the
+  CSV does not record it, so runs with and without thinking look alike.
+- **Real model for `code-moe`.** `llama-swap.yaml` keeps the
+  `<moe-30b-a3b>` placeholder; pick a GGUF (needs a model and license
+  choice) and tune it with `bench`.
+- **Reasoning text in history.** The thinking is never sent back in later
+  turns (ADR-0021); revisit if a model needs it for quality.
+- **Live check of `ttl: 0` and "/" in model ids.** Neither was verified
+  against a real llama-swap v280.
+- **Plan section 3 update.** `docs/plan.md` section 3 does not yet list the
+  `reasoning` and `think` fields (`ChatChunk`, `ChatResult`,
+  `GenerationOptions`); update it with the next plan revision.

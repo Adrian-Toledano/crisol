@@ -3,11 +3,13 @@
 A local AI platform (chat, reflection loop, Open WebUI integration) that runs
 on llama.cpp and llama-swap.
 
-Status: Phase 1 (chat, `doctor`, `bench`). The reflection loop, the HTTP
-server and the Open WebUI integration are future work. The real-server path
-below has not been run end to end yet: Docker and the NVIDIA toolkit are
-installed on the author's machine, but the model download and the server
-start have not been run, so the times are the plan's estimates, not
+Status: Phase 1 is done (v0.2.0): chat, `doctor`, `bench` and the thinking
+switch. It has been run against a real llama-swap v280 with Qwen3-8B on an
+RTX 4060 (8 GB). The reflection loop, the HTTP server and the Open WebUI
+integration are future work. Not done yet: `code-moe` still has a
+placeholder model, `ttl: 0` and model ids containing "/" have not been
+checked against a live server, there is no demo GIF, and there is no
+license. The step times in the quickstart are the plan's estimates, not
 measurements.
 
 ## What it does, and what it does not
@@ -259,11 +261,11 @@ flowchart LR
     subgraph driving["Driving side"]
         chatcli["crisol chat"]
         doctorcli["crisol doctor"]
-        benchcli["crisol bench (Phase 1)"]
+        benchcli["crisol bench"]
         http["HTTP server for Open WebUI (Phase 3)"]
     end
 
-    application["application: ChatSession, doctor checks"]
+    application["application: ChatSession, doctor checks, bench runner"]
     ports["domain ports: LLMProvider, ModelRegistry, ModelRuntime, HardwareDetector, ModelConfigSource"]
 
     subgraph adapters["infrastructure adapters"]
@@ -284,7 +286,7 @@ flowchart LR
 
     chatcli --> application
     doctorcli --> application
-    benchcli -.-> application
+    benchcli --> application
     http -.-> application
     application --> ports
     provider --> ports
