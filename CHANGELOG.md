@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `deploy/runtime/llama-swap.yaml`: `chat-dense` uses Qwen3-8B Q4_K_M
+  (`Qwen3-8B-Q4_K_M.gguf`, context 16384). `docs/runtime.md` has a "Models"
+  section with the source, checksum and download command. `code-moe` keeps
+  its placeholder.
+
 ### Added
 - `deploy/runtime/install-prereqs.sh`: installs Docker Engine, the Compose
   plugin and the NVIDIA container toolkit on Ubuntu-based systems (uses the

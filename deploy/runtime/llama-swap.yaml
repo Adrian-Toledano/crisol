@@ -5,8 +5,9 @@
 # - Never put a comment inside a `cmd` block or a macro: text in a YAML block
 #   scalar is passed to llama-server verbatim.
 # - Do not add `groups`: they let models run side by side on the GPU.
-# - Replace <dense-8b> and <moe-30b-a3b> with the file names of the GGUFs
-#   you downloaded into MODELS_DIR.
+# - `chat-dense` uses Qwen3-8B-Q4_K_M.gguf (see "Models" in docs/runtime.md).
+#   Replace <moe-30b-a3b> with the file name of the MoE GGUF you downloaded
+#   into MODELS_DIR.
 # - `--n-cpu-moe 28` is only a starting point: tune it with `crisol bench`
 #   (edit, restart the container, bench again). Keep about 1 GB of VRAM free.
 # - `--threads 6` is the number of physical cores, not hyperthreads.
@@ -20,11 +21,13 @@ macros:
     --threads 6
 models:
   # Dense ~8B, fully in VRAM at Q4: the fastest interactive option.
+  # --ctx-size 16384 fits 8 GB: weights ~4.7 GiB + q8_0 KV cache ~1.2 GiB
+  # + buffers. The model's maximum is 40960, which does not fit.
   # ttl is seconds idle before llama-swap stops the process and frees VRAM.
   "chat-dense":
     cmd: |
       ${base}
-      --model /models/<dense-8b>-Q4_K_M.gguf
+      --model /models/Qwen3-8B-Q4_K_M.gguf
       --ctx-size 16384
     ttl: 900
   # ~30B-A3B MoE: higher quality, with part of the experts in system RAM.

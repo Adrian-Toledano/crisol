@@ -33,8 +33,8 @@ Deliberately not:
 - Linux, Python 3.12 and [uv](https://docs.astral.sh/uv/).
 - For the real server: an NVIDIA GPU and driver, Docker with the
   nvidia-container-toolkit, and the GGUF files named in
-  `deploy/runtime/llama-swap.yaml` (the `chat-dense` and `code-moe` entries
-  hold placeholders for the file names). The MoE model also needs enough
+  `deploy/runtime/llama-swap.yaml` (`chat-dense` is Qwen3-8B Q4_K_M; the
+  `code-moe` entry holds a placeholder for the file name). The MoE model also needs enough
   system RAM for its offloaded experts.
 - No GPU needed for the fake provider (see "No GPU?").
 
@@ -112,10 +112,10 @@ Step times are the plan's estimates.
 
    Then set `provider: openai_compat`, `runtime: llamaswap` and
    `hardware: nvidia-smi` in that file.
-4. Download the default GGUF into a folder, set `MODELS_DIR` in
-   `deploy/runtime/.env` (start from `.env.example`), put the file name in
-   `deploy/runtime/llama-swap.yaml`, and start the server (about 5 min,
-   network-bound):
+4. Download the default GGUF (Qwen3-8B Q4_K_M, see "Models" in
+   [docs/runtime.md](docs/runtime.md#models)) into a folder, set
+   `MODELS_DIR` in `deploy/runtime/.env` (start from `.env.example`), and
+   start the server (about 5 min, network-bound):
 
    ```bash
    docker compose -f deploy/runtime/compose.yaml up -d

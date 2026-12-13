@@ -59,6 +59,26 @@ docker run --rm --gpus all ubuntu nvidia-smi
 
 `--verify` runs both checks with `sudo docker` at the end of the script.
 
+## Models
+
+`chat-dense` uses `Qwen3-8B-Q4_K_M.gguf`, mounted as
+`/models/Qwen3-8B-Q4_K_M.gguf`.
+
+- Source: https://huggingface.co/Qwen/Qwen3-8B-GGUF (Apache-2.0 per the
+  model card metadata), 5.03 GB.
+- sha256: `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785`
+
+```bash
+mkdir -p ~/models
+curl -L -C - -o ~/models/Qwen3-8B-Q4_K_M.gguf https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf
+sha256sum ~/models/Qwen3-8B-Q4_K_M.gguf
+```
+
+The printed hash must match the one above. Set `MODELS_DIR=~/models` (as an
+absolute path) in `deploy/runtime/.env`. The context is 16384 tokens: the
+model supports 40960, but that does not fit in 8 GB. `code-moe` still has
+the `<moe-30b-a3b>` placeholder.
+
 ## Idle policy
 
 - Inference runs in `llama-server`, started and stopped by llama-swap.
