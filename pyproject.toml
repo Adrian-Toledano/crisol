@@ -112,6 +112,11 @@ name = "Entrypoints wire through bootstrap"
 type = "forbidden"
 source_modules = ["crisol.entrypoints"]
 forbidden_modules = ["crisol.infrastructure"]
+# Entrypoints import bootstrap, which builds the adapters. Ignoring only
+# bootstrap's own imports leaves every other path to infrastructure,
+# direct or indirect, forbidden (plan 6 deviation, user-approved).
+ignore_imports = ["crisol.bootstrap -> crisol.infrastructure.**"]
+unmatched_ignore_imports_alerting = "none"
 
 [[tool.importlinter.contracts]]
 name = "No ML training stacks in crisol"

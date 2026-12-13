@@ -6,12 +6,15 @@ The file is ordered constants, then functions.
 import typer
 
 import crisol
+from crisol.entrypoints.cli.chat import CHAT_HELP, chat_command
 
 app = typer.Typer(
     name="crisol",
     help="Crisol: a local LLM platform over llama.cpp.",
     no_args_is_help=True,
 )
+
+app.command(name="chat", help=CHAT_HELP)(chat_command)
 
 
 @app.callback()

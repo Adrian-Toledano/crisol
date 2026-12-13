@@ -79,6 +79,27 @@ def write_project_with_one_import(
     offender.write_text(import_statement + "\n")
 
 
+def write_extra_modules(project_dir: Path, modules: dict[str, str]) -> None:
+    """
+    Add modules to a project made by `write_project_with_one_import`.
+
+    :param Path project_dir: The throwaway project directory.
+    :param dict[str, str] modules: Maps a path relative to the `crisol`
+        package (for example "infrastructure/adapter.py") to its source.
+        Parent directories are created with an empty `__init__.py`.
+    :returns: Nothing. The files are written under `project_dir`.
+    :rtype: None
+    """
+    package_dir = project_dir / "crisol"
+    for relative_path, source in modules.items():
+        target = package_dir / relative_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        init_file = target.parent / "__init__.py"
+        if not init_file.exists():
+            init_file.write_text("")
+        target.write_text(source)
+
+
 def read_linter_section_of_real_pyproject() -> str:
     """
     Return the text of `pyproject.toml` from `[tool.importlinter]` to the end.
@@ -191,3 +212,60 @@ def test_allowed_import_keeps_every_contract(tmp_path: Path) -> None:
     )
     outcome = run_linter_in(tmp_path)
     assert outcome.contracts_hold, outcome.report
+
+
+ENTRYPOINT_VIA_BOOTSTRAP = {
+    "infrastructure/adapter.py": "",
+    "bootstrap.py": "import crisol.infrastructure.adapter\n",
+}
+ENTRYPOINT_VIA_CONFIG = {
+    "infrastructure/adapter.py": "",
+    "config/loader.py": "import crisol.infrastructure.adapter\n",
+}
+
+
+def test_entrypoint_reaches_infrastructure_only_through_bootstrap(
+    tmp_path: Path,
+) -> None:
+    """
+    An entrypoint may import bootstrap, which wires infrastructure.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the linter keeps every contract for the
+        path entrypoints -> bootstrap -> infrastructure.
+    :rtype: None
+    """
+    write_project_with_one_import(
+        tmp_path, "entrypoints", "import crisol.bootstrap"
+    )
+    write_extra_modules(tmp_path, ENTRYPOINT_VIA_BOOTSTRAP)
+    outcome = run_linter_in(tmp_path)
+    assert outcome.contracts_hold, outcome.report
+
+
+@pytest.mark.parametrize(
+    ("offender_import", "extra_modules"),
+    [
+        (
+            "import crisol.infrastructure.adapter",
+            {"infrastructure/adapter.py": ""},
+        ),
+        ("import crisol.config.loader", ENTRYPOINT_VIA_CONFIG),
+    ],
+)
+def test_entrypoint_path_to_infrastructure_outside_bootstrap_breaks(
+    tmp_path: Path, offender_import: str, extra_modules: dict[str, str]
+) -> None:
+    """
+    Direct or indirect entrypoint -> infrastructure imports still fail.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :param str offender_import: Import placed in the entrypoint module.
+    :param dict[str, str] extra_modules: Extra modules forming the path.
+    :returns: Nothing. Passes when the linter reports a broken contract.
+    :rtype: None
+    """
+    write_project_with_one_import(tmp_path, "entrypoints", offender_import)
+    write_extra_modules(tmp_path, extra_modules)
+    outcome = run_linter_in(tmp_path)
+    assert not outcome.contracts_hold, outcome.report
