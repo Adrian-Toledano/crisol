@@ -6,7 +6,6 @@ user until end of input or an exit word, keeping the conversation.
 The file is ordered constants, classes, then functions.
 """
 
-from enum import StrEnum
 from typing import Annotated
 
 import typer
@@ -14,27 +13,23 @@ from rich.console import Console
 
 from crisol.application.chat_session import ChatSession
 from crisol.bootstrap import build_container
-from crisol.config.settings import ConfigError, Settings, load_settings
+from crisol.config.settings import ConfigError, load_settings
 from crisol.domain.chat import ChatChunk, Timings, Usage
 from crisol.domain.errors import (
     NoModelForRole,
     ProviderError,
     ProviderUnavailable,
 )
+from crisol.entrypoints.cli.common import (
+    ProviderChoice,
+    apply_provider,
+    exit_with_error,
+)
 
 EXIT_WORDS = frozenset({"exit", "quit", ":q"})
 PROMPT_MARK = "> "
 DOCTOR_HINT = "Hint: run `crisol doctor` to check the server."
 CHAT_HELP = "Chat with a model. Without a prompt, start a conversation."
-
-
-class ProviderChoice(StrEnum):
-    """
-    The values `--provider` accepts, as in `Settings.provider`.
-    """
-
-    FAKE = "fake"
-    OPENAI_COMPAT = "openai_compat"
 
 
 def chat_command(
@@ -81,22 +76,6 @@ def open_session(provider: ProviderChoice | None) -> ChatSession:
     settings = apply_provider(load_settings(), provider)
     container = build_container(settings)
     return ChatSession(container.provider, container.registry)
-
-
-def apply_provider(
-    settings: Settings, provider: ProviderChoice | None
-) -> Settings:
-    """
-    Return the settings with the provider replaced, if one was given.
-
-    :param Settings settings: The loaded settings (frozen).
-    :param ProviderChoice | None provider: Provider override, or None.
-    :returns: A copy with that provider, or the same settings.
-    :rtype: Settings
-    """
-    if provider is None:
-        return settings
-    return settings.model_copy(update={"provider": provider.value})
 
 
 def converse(
@@ -239,8 +218,7 @@ def fail(error: Exception) -> None:
     :rtype: None
     :raises typer.Exit: Always, with code 1.
     """
-    message = f"error: {error}"
+    message = str(error)
     if isinstance(error, ProviderUnavailable):
         message = f"{message}\n{DOCTOR_HINT}"
-    typer.echo(message, err=True)
-    raise typer.Exit(code=1)
+    exit_with_error(message)

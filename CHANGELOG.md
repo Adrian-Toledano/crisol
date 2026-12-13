@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `crisol doctor`: one line per check (PASS/WARN/FAIL, with a fix hint
+  for WARN and FAIL) and a summary. Exit code 1 when a check is a FAIL, 0
+  otherwise. `--json` prints only a JSON document (`ok`, and `checks` with
+  `name`, lowercase `status`, `message`, `fix_hint` or null). `--provider`
+  as in `chat`.
 - Doctor residency checks: a model that never unloads (read from the
   llama-swap config), more than one model running, and a GPU process while
   no model runs. Two new settings: `llama_swap_config` (the llama-swap
