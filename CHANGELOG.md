@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Unit tests no longer depend on `CRISOL_*` variables exported in the shell.
+
 ## [0.2.0] - 2026-12-13
 
 Phase 1: chat, `doctor`, `bench` and the thinking switch, run against a real
