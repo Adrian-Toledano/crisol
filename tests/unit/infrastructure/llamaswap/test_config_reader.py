@@ -298,6 +298,59 @@ def test_a_macro_may_use_an_earlier_macro(tmp_path: Path) -> None:
     assert cmds(read(tmp_path, text)) == {"a": "A B C"}
 
 
+def test_a_block_scalar_macro_in_the_middle_of_a_cmd(tmp_path: Path) -> None:
+    """
+    A multi-line macro is stripped of its trailing newline, so the text
+    after it follows on the same line.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the cmd is exactly the expected text.
+    :rtype: None
+    """
+    text = (
+        "macros:\n"
+        "  m: |\n"
+        "    --a 1\n"
+        "    --b 2\n"
+        "models:\n"
+        "  a:\n"
+        "    cmd: server ${m} --end\n"
+    )
+    assert cmds(read(tmp_path, text)) == {"a": "server --a 1\n--b 2 --end"}
+
+
+def test_a_macro_with_a_number_as_its_key_is_expanded(tmp_path: Path) -> None:
+    """
+    YAML reads `1:` as an int key; `${1}` still names it.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when `${1}` is replaced.
+    :rtype: None
+    """
+    text = "macros:\n  1: x\nmodels:\n  a:\n    cmd: run ${1}\n"
+    assert cmds(read(tmp_path, text)) == {"a": "run x"}
+
+
+def test_every_use_of_a_macro_is_expanded(tmp_path: Path) -> None:
+    """
+    The same `${m}` twice in a cmd, and twice inside a later macro, are
+    all replaced.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when no placeholder is left.
+    :rtype: None
+    """
+    text = (
+        "macros:\n"
+        "  m: A\n"
+        '  n: "${m}-${m}"\n'
+        "models:\n"
+        "  a:\n"
+        "    cmd: ${m} ${m} ${n}\n"
+    )
+    assert cmds(read(tmp_path, text)) == {"a": "A A A-A"}
+
+
 def test_changing_a_macro_changes_the_cmd(tmp_path: Path) -> None:
     """
     The cmd reflects the macro value, so a flag change is visible.
