@@ -15,3 +15,26 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **`doctor` check for `#` in compose `cmd` blocks.** A comment inside a YAML
   block scalar leaks into the `llama-server` launch arguments.
 - **Choose a license.** Deferred by the owner; there is no LICENSE file yet.
+- **Multi-GPU support.** Crisol supports one GPU today (user decision).
+  `HardwareProfile.gpus` is already a tuple; adding it means device selection
+  in `doctor` and `bench`, per-GPU headroom and orphan-process checks,
+  uniqueness and range validation of `GpuInfo` (index unique, used <= total;
+  not enforced today), and llama-server `--device`/`--tensor-split` flags in
+  `llama-swap.yaml`.
+- **Execution-time measurement.** Time the calls of the runtime, the hardware
+  detector, the provider and the `doctor` checks to find bottlenecks later;
+  `bench` measures inference only.
+- **Recovery for degraded hardware detection.** If
+  `nvidia-smi --query-compute-apps` fails, the whole detection returns
+  `gpus=()` today. Improve it: retry, keep the GPUs and mark compute processes
+  as unknown (not empty) so the orphaned-process check cannot report a false
+  "GPU idle", and add a recovery routine (for example
+  `crisol runtime unload-all` or a container restart hint) when a leak is
+  suspected.
+- **Hidden (unlisted) llama-swap models.** A model hidden from `/v1/models`
+  but running would break `running() ⊆ available()`. Do not use them in
+  `llama-swap.yaml`; document it in `docs/runtime.md` (commit 27) and consider
+  a `doctor` check. The existence of that setting in v280 was named by the
+  reviewer and not verified in the source.
+- **Per-call timeouts.** List calls 5 s and unload 60 s (decided now); revisit
+  with the timing data.
