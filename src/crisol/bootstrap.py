@@ -11,7 +11,11 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
-from crisol.application.doctor.ui_checks import TagSource, UrlProbe
+from crisol.application.doctor.ui_checks import (
+    ENV_FILE,
+    TagSource,
+    UrlProbe,
+)
 from crisol.application.ui import UI_HOST, UI_PORT, UiController
 from crisol.config.settings import Settings
 from crisol.domain.hardware import HardwareProfile
@@ -41,8 +45,6 @@ from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 
 FAKE_RUNTIME_MODEL_ID = "fake-model"
-# Relative to the working directory, like the Compose file of `crisol ui`.
-RUNTIME_ENV_FILE = Path("deploy/runtime/.env")
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,5 +234,5 @@ def build_image_tags(settings: Settings) -> TagSource | None:
     :rtype: TagSource | None
     """
     if settings.runtime == "llamaswap":
-        return lambda: read_env_file(RUNTIME_ENV_FILE)
+        return lambda: read_env_file(ENV_FILE)
     return None

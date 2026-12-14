@@ -8,6 +8,7 @@ The file is ordered constants, classes, then functions.
 """
 
 from collections.abc import Callable, Mapping
+from pathlib import Path
 
 from crisol.application.doctor.check import CheckResult, Status
 from crisol.application.ui import UI_URL
@@ -26,9 +27,13 @@ UP_HINT = (
 )
 FAKE_SKIPPED = CheckResult(Status.WARN, "skipped: fake runtime", None)
 PIN_HINT = "Pin a versioned tag in deploy/runtime/.env (ADR-0015)"
+# Relative to the working directory, like the Compose file of `crisol ui`.
+ENV_FILE = Path("deploy/runtime/.env")
 ENV_HINT = (
-    "Copy deploy/runtime/.env.example to deploy/runtime/.env, from the "
-    "root of the checkout"
+    "If the file is not found relative to the current directory, run from "
+    "the checkout root. If it does not exist, copy "
+    "deploy/runtime/.env.example to deploy/runtime/.env; otherwise check "
+    "that it is readable UTF-8"
 )
 
 
@@ -87,17 +92,22 @@ class ImagePinnedCheck:
 
     name = "Image pinned"
 
-    def __init__(self, tags: TagSource | None) -> None:
+    def __init__(
+        self, tags: TagSource | None, env_file: Path = ENV_FILE
+    ) -> None:
         """
         Build the check.
 
         :param TagSource | None tags: Returns the values of the Compose
             `.env`, or None when the file cannot be read. A None source
             means nothing is wired (the fake runtime).
+        :param Path env_file: The file the tags come from, relative to the
+            working directory. It is only named in messages.
         :returns: Nothing.
         :rtype: None
         """
         self._tags = tags
+        self._env_file = env_file
 
     def run(self) -> CheckResult:
         """
@@ -112,7 +122,7 @@ class ImagePinnedCheck:
             return FAKE_SKIPPED
         values = self._tags()
         if values is None:
-            message = "cannot read deploy/runtime/.env"
+            message = f"cannot read {self._env_file.absolute()}"
             return CheckResult(Status.WARN, message, ENV_HINT)
         floating = [
             name

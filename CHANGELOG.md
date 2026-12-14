@@ -21,7 +21,8 @@ was not timed.
   `OPEN_WEBUI_TAG` in `deploy/runtime/.env` is missing, empty or floating).
   Both appear in `--json`; WARNs keep exit code 0. With the fake runtime
   nothing is probed or read, so both WARN "skipped: fake runtime" instead of
-  a false PASS.
+  a false PASS. When the `.env` cannot be read the WARN names the absolute
+  path tried and says to run from the checkout root.
 - `crisol ui up|down|open`: `up` starts llama-swap and Open WebUI through
   `deploy/runtime/compose.yaml`, `down` removes only the Open WebUI
   container (llama-swap and the chat volume stay), `open` opens

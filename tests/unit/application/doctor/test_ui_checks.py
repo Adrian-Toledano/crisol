@@ -5,6 +5,8 @@ They run on injected functions, so no network and no files are touched.
 The file is ordered constants, functions, then tests.
 """
 
+from pathlib import Path
+
 import pytest
 
 from crisol.application.doctor.check import Status
@@ -191,3 +193,26 @@ def test_pinned_is_skipped_when_there_is_no_tag_source() -> None:
     assert result.status is Status.WARN
     assert result.message == "skipped: fake runtime"
     assert result.fix_hint is None
+
+
+def test_unreadable_env_file_names_the_absolute_path_tried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The WARN says which absolute path was tried and to run from the root.
+
+    :param Path tmp_path: A scratch directory used as the working one.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the message holds the absolute path under
+        the working directory and the hint says the file was not found
+        relative to it and to run from the checkout root.
+    :rtype: None
+    """
+    monkeypatch.chdir(tmp_path)
+    check = ImagePinnedCheck(lambda: None, Path("deploy/runtime/.env"))
+    result = check.run()
+    tried = tmp_path / "deploy" / "runtime" / ".env"
+    assert str(tried) in result.message
+    assert result.fix_hint is not None
+    assert "relative to the current directory" in result.fix_hint
+    assert "checkout root" in result.fix_hint
