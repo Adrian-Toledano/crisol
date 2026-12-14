@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 import yaml
 
+from crisol.application.ui import UI_HOST, UI_PORT
 from crisol.config.settings import Settings
 
 RUNTIME_DIR = Path(__file__).resolve().parents[3] / "deploy" / "runtime"
@@ -381,3 +382,16 @@ def test_runtime_yaml_files_parse(name: str) -> None:
     :rtype: None
     """
     assert isinstance(read_yaml(name), dict)
+
+
+def test_open_webui_host_and_port_match_the_ui_command() -> None:
+    """
+    The address `crisol ui` prints and probes is the one Compose binds.
+
+    :returns: Nothing. Passes when `HOST` equals `UI_HOST` and `PORT`
+        equals `str(UI_PORT)`.
+    :rtype: None
+    """
+    environment = open_webui_service()["environment"]
+    assert environment["HOST"] == UI_HOST
+    assert environment["PORT"] == str(UI_PORT)
