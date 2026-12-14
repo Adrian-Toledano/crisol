@@ -5,7 +5,8 @@ on llama.cpp and llama-swap.
 
 Status: Phase 1 is done (v0.2.0): chat, `doctor`, `bench` and the thinking
 switch. It has been run against a real llama-swap v280 with Qwen3-8B on an
-RTX 4060 (8 GB). Open WebUI on llama-swap is planned for v0.3.0. The
+RTX 4060 (8 GB). Open WebUI on llama-swap is planned for v0.3.0 (the Compose service
+exists; see [docs/runtime.md](docs/runtime.md)). The
 reflection loop and `crisol server` are deferred (ADR-0022). Not done yet:
 `code-moe` still has a
 placeholder model, `ttl: 0` and model ids containing "/" have not been

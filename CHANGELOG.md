@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   roles in a file. Select it with the settings `registry: yaml` (default
   `fake`) and `models_file`. A bad file is a `ConfigError` naming the file
   and the entry.
+- Open WebUI in `deploy/runtime/compose.yaml`: pinned image
+  (`OPEN_WEBUI_TAG` in `.env.example`), loopback only on port 3000,
+  connected to llama-swap only, Ollama and telemetry off, background
+  title/tag generation off, data in a named volume.
 
 ### Changed
 - Docs: Phase 2 deferred, `serve` renamed `server` in the plan (ADR-0022).

@@ -19,6 +19,15 @@ from crisol.config.settings import Settings
 
 RUNTIME_DIR = Path(__file__).resolve().parents[3] / "deploy" / "runtime"
 PINNED_TAG = re.compile(r"v\d+-cuda-b\d+")
+WEBUI_TAG = re.compile(r"v\d+\.\d+\.\d+")
+TASK_SWITCHES = (
+    "ENABLE_TITLE_GENERATION",
+    "ENABLE_TAGS_GENERATION",
+    "ENABLE_FOLLOW_UP_GENERATION",
+    "ENABLE_SEARCH_QUERY_GENERATION",
+    "ENABLE_RETRIEVAL_QUERY_GENERATION",
+    "ENABLE_AUTOCOMPLETE_GENERATION",
+)
 MODEL_FILE = re.compile(r"--model /models/\S+\.gguf")
 
 
@@ -46,6 +55,18 @@ def llama_swap_service() -> dict[str, Any]:
     :rtype: dict[str, Any]
     """
     service = read_yaml("compose.yaml")["services"]["llama-swap"]
+    assert isinstance(service, dict)
+    return service
+
+
+def open_webui_service() -> dict[str, Any]:
+    """
+    Return the `open-webui` service of the Compose file.
+
+    :returns: The service mapping.
+    :rtype: dict[str, Any]
+    """
+    service = read_yaml("compose.yaml")["services"]["open-webui"]
     assert isinstance(service, dict)
     return service
 
@@ -248,6 +269,94 @@ def test_default_model_from_settings_exists_in_the_runtime_config() -> None:
     :rtype: None
     """
     assert Settings().default_model in model_commands()
+
+
+def test_open_webui_image_is_pinned_from_env() -> None:
+    """
+    The Open WebUI tag is a variable and `.env.example` pins a release.
+
+    A floating tag (`main`, `latest`, `cuda`) would change what runs
+    without any commit (ADR-0015).
+
+    :returns: Nothing. Passes when the image uses `${OPEN_WEBUI_TAG}` and
+        the example value looks like `v<major>.<minor>.<patch>`.
+    :rtype: None
+    """
+    image = open_webui_service()["image"]
+    assert image == "ghcr.io/open-webui/open-webui:${OPEN_WEBUI_TAG}"
+    tag = read_env_example()["OPEN_WEBUI_TAG"]
+    assert WEBUI_TAG.fullmatch(tag), tag
+
+
+def test_open_webui_listens_on_loopback_only() -> None:
+    """
+    The UI is not reachable from other machines.
+
+    :returns: Nothing. Passes when the service uses host networking, binds
+        `HOST=127.0.0.1` and publishes no ports.
+    :rtype: None
+    """
+    service = open_webui_service()
+    assert service["network_mode"] == "host"
+    assert service["environment"]["HOST"] == "127.0.0.1"
+    assert "ports" not in service
+
+
+def test_open_webui_talks_only_to_llama_swap() -> None:
+    """
+    The only connection is llama-swap's OpenAI endpoint; Ollama is off.
+
+    :returns: Nothing. Passes when the base URL is the llama-swap loopback
+        address and the Ollama API is disabled.
+    :rtype: None
+    """
+    environment = open_webui_service()["environment"]
+    assert environment["OPENAI_API_BASE_URL"] == "http://127.0.0.1:8080/v1"
+    assert str(environment["ENABLE_OLLAMA_API"]).lower() == "false"
+
+
+def test_open_webui_telemetry_is_off() -> None:
+    """
+    Analytics and telemetry switches are all set off.
+
+    :returns: Nothing. Passes when the two opt-out variables are "true" and
+        `ANONYMIZED_TELEMETRY` is "false".
+    :rtype: None
+    """
+    environment = open_webui_service()["environment"]
+    assert str(environment["SCARF_NO_ANALYTICS"]).lower() == "true"
+    assert str(environment["DO_NOT_TRACK"]).lower() == "true"
+    assert str(environment["ANONYMIZED_TELEMETRY"]).lower() == "false"
+
+
+def test_open_webui_background_tasks_are_disabled() -> None:
+    """
+    Title, tag and query generation are off, so idle models stay unloaded.
+
+    :returns: Nothing. Passes when every task switch is "false".
+    :rtype: None
+    """
+    environment = open_webui_service()["environment"]
+    for name in TASK_SWITCHES:
+        assert str(environment[name]).lower() == "false", name
+
+
+def test_open_webui_keeps_auth_and_its_data() -> None:
+    """
+    Login stays on, and chats persist in a named volume across restarts.
+
+    :returns: Nothing. Passes when `WEBUI_AUTH` is not false, the restart
+        policy is `unless-stopped` and `/app/backend/data` is a named volume
+        declared at the top level.
+    :rtype: None
+    """
+    compose = read_yaml("compose.yaml")
+    service = open_webui_service()
+    assert str(service["environment"]["WEBUI_AUTH"]).lower() == "true"
+    assert service["restart"] == "unless-stopped"
+    volume = "open-webui-data:/app/backend/data"
+    assert volume in service["volumes"]
+    assert "open-webui-data" in compose["volumes"]
 
 
 @pytest.mark.parametrize("name", ["compose.yaml", "llama-swap.yaml"])

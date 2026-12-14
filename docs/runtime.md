@@ -194,13 +194,48 @@ The default path is `~/.local/share/crisol/bench.csv` (setting
 The prompts must stay stable: rows are only comparable while the prompts do
 not change.
 
+## Open WebUI
+
+`deploy/runtime/compose.yaml` also defines `open-webui`, the chat UI. It is
+connected to llama-swap only (ADR-0004, ADR-0015):
+
+- Image `ghcr.io/open-webui/open-webui:${OPEN_WEBUI_TAG}`, a pinned release
+  from `.env` (`.env.example` has the tested one). Bump it on purpose.
+- Host networking, with `HOST=127.0.0.1` and `PORT=3000`: the UI is at
+  `http://127.0.0.1:3000` and is not reachable from other machines. Host
+  networking is needed because llama-swap listens on 127.0.0.1 only.
+- The only connection is `http://127.0.0.1:8080/v1` (llama-swap), so the
+  model list is llama-swap's list. The Ollama connection is off, and so are
+  telemetry and analytics.
+- Auth: `WEBUI_AUTH=true`. The first account you create is the admin; keep
+  login on even though the UI is local. Disabling it cannot be undone once
+  accounts exist.
+- Chats and settings live in the named volume `open-webui-data`. It survives
+  `docker compose down`; `down -v` deletes it.
+- Port 3000 must be free. Stop any other Open WebUI first.
+
+Open WebUI stores most settings in its database after the first start, so
+the variables in the Compose file only set the first-run values. Change
+them later in the Admin Settings screen, or delete the volume.
+
+Start and stop it (the `crisol ui` commands arrive with the next commit):
+
+```bash
+docker compose -f deploy/runtime/compose.yaml up -d open-webui
+docker compose -f deploy/runtime/compose.yaml stop open-webui
+```
+
 ## Known gap: Open WebUI background requests
 
 Open WebUI sends background requests (title and tag generation) after a
 chat. They reset the model's ttl and can load a model by themselves, so the
-GPU may not go idle when you expect it to. Point Open WebUI's task model at
-`chat-dense`, or disable those features in its settings.
+GPU may not go idle when you expect it to. The Compose file turns these
+off with `ENABLE_TITLE_GENERATION`, `ENABLE_TAGS_GENERATION`,
+`ENABLE_FOLLOW_UP_GENERATION`, `ENABLE_SEARCH_QUERY_GENERATION`,
+`ENABLE_RETRIEVAL_QUERY_GENERATION` and `ENABLE_AUTOCOMPLETE_GENERATION`.
+If you turn any of them back on in the settings, point the task model at
+`chat-dense`.
 
-Open WebUI is not part of the runnable stack yet (it arrives with Phase 3),
-so this has not been observed here. It is a documented behavior of the
-plan, not a measured one.
+The variable names were checked in the Open WebUI source, but the effect
+has not been measured here: confirm with `nvidia-smi` after a chat that no
+`llama-server` process remains once the ttl has passed.
