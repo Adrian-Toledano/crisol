@@ -216,3 +216,19 @@ def test_unreadable_env_file_names_the_absolute_path_tried(
     assert result.fix_hint is not None
     assert "relative to the current directory" in result.fix_hint
     assert "checkout root" in result.fix_hint
+
+
+def test_empty_env_file_means_floating_not_unreadable() -> None:
+    """
+    A file read with no tags names both variables, not "cannot read".
+
+    :returns: Nothing. Passes when WARN names both variables as floating or
+        missing and the hint is the pin hint.
+    :rtype: None
+    """
+    result = ImagePinnedCheck(lambda: {}).run()
+    assert result.status is Status.WARN
+    assert "cannot read" not in result.message
+    assert "LLAMA_SWAP_TAG, OPEN_WEBUI_TAG" in result.message
+    assert result.fix_hint is not None
+    assert "Pin a versioned tag" in result.fix_hint

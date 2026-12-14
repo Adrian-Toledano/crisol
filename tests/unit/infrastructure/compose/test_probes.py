@@ -8,6 +8,7 @@ The file is ordered functions, then tests.
 from pathlib import Path
 
 import httpx
+import pytest
 
 from crisol.infrastructure.compose.probes import http_status, read_env_file
 
@@ -23,16 +24,62 @@ def client_for(handler: httpx.MockTransport) -> httpx.Client:
     return httpx.Client(transport=handler)
 
 
-def test_status_is_returned_for_any_answer() -> None:
+@pytest.mark.parametrize("code", [200, 503])
+def test_status_is_returned_for_any_answer(code: int) -> None:
     """
     The probe returns the status code, also for a 5xx.
 
-    :returns: Nothing. Passes when 200 and 503 come back as given.
+    :param int code: The status the fake server answers.
+    :returns: Nothing. Passes when the code comes back as given.
     :rtype: None
     """
-    for code in (200, 503):
-        transport = httpx.MockTransport(lambda _r, c=code: httpx.Response(c))
-        assert http_status("http://x", client_for(transport)) == code
+    transport = httpx.MockTransport(lambda _r: httpx.Response(code))
+    assert http_status("http://x", client_for(transport)) == code
+
+
+def test_redirects_are_followed() -> None:
+    """
+    A 302 to another address gives the final status.
+
+    :returns: Nothing. Passes when 302 then 200 returns 200.
+    :rtype: None
+    """
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/start":
+            return httpx.Response(302, headers={"location": "/end"})
+        return httpx.Response(200)
+
+    client = client_for(httpx.MockTransport(handler))
+    assert http_status("http://x/start", client) == 200
+
+
+def test_default_client_has_a_short_timeout_and_ignores_the_proxy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    With no client given, the one it builds has timeout 2.0 and no env.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the recorded client arguments are
+        `timeout=2.0` and `trust_env=False`.
+    :rtype: None
+    """
+    made: list[dict[str, object]] = []
+
+    class Recorder:
+        def __init__(self, **kwargs: object) -> None:
+            made.append(kwargs)
+
+        def get(self, _url: str, **_kwargs: object) -> httpx.Response:
+            return httpx.Response(204)
+
+        def close(self) -> None:
+            return None
+
+    monkeypatch.setattr(httpx, "Client", Recorder)
+    assert http_status("http://x") == 204
+    assert made == [{"timeout": 2.0, "trust_env": False}]
 
 
 def test_connection_error_and_timeout_are_none() -> None:
@@ -79,3 +126,70 @@ def test_missing_or_unreadable_env_file_is_none(tmp_path: Path) -> None:
     """
     assert read_env_file(tmp_path / ".env") is None
     assert read_env_file(tmp_path) is None
+
+
+def test_non_utf8_env_file_is_none(tmp_path: Path) -> None:
+    """
+    Bytes that are not UTF-8 give None, not an exception.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when the result is None.
+    :rtype: None
+    """
+    path = tmp_path / ".env"
+    path.write_bytes(b"A=\xff\xfe\n")
+    assert read_env_file(path) is None
+
+
+def test_non_ascii_value_round_trips(tmp_path: Path) -> None:
+    """
+    A UTF-8 value with non-ASCII characters is read back intact.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when the value equals what was written.
+    :rtype: None
+    """
+    path = tmp_path / ".env"
+    path.write_bytes("A=cañón\n".encode())
+    assert read_env_file(path) == {"A": "cañón"}
+
+
+@pytest.mark.parametrize("line", ["# X=1", "   # X=1", "#X=1"])
+def test_comment_lines_produce_no_keys(tmp_path: Path, line: str) -> None:
+    """
+    A comment is skipped whatever its spacing.
+
+    :param Path tmp_path: A scratch directory.
+    :param str line: The comment line.
+    :returns: Nothing. Passes when the result is exactly empty.
+    :rtype: None
+    """
+    path = tmp_path / ".env"
+    path.write_text(f"{line}\n")
+    assert read_env_file(path) == {}
+
+
+def test_value_keeps_later_equals_signs(tmp_path: Path) -> None:
+    """
+    Only the first `=` splits the line.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when `A=b=c` gives "b=c".
+    :rtype: None
+    """
+    path = tmp_path / ".env"
+    path.write_text("A=b=c\n")
+    assert read_env_file(path) == {"A": "b=c"}
+
+
+def test_crlf_lines_leave_no_carriage_return(tmp_path: Path) -> None:
+    """
+    Windows line endings do not end up in the values.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when the value has no trailing "\\r".
+    :rtype: None
+    """
+    path = tmp_path / ".env"
+    path.write_bytes(b"A=1\r\nB=2\r\n")
+    assert read_env_file(path) == {"A": "1", "B": "2"}
