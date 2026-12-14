@@ -47,6 +47,12 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   turns (ADR-0021); revisit if a model needs it for quality.
 - **Live check of `ttl: 0` and "/" in model ids.** Neither was verified
   against a real llama-swap v280.
+- **Cold-start onboarding timing.** The README has warm-cache numbers only.
+  Time a run from a fresh machine (Docker install, 5 GB model, 7 GB Open WebUI
+  image) to close the 15-minute DoD item.
+- **Open WebUI follow-ups.** Check `crisol ui down` in detail, and measure
+  whether the background-task switches let the ttl expire (`nvidia-smi`
+  after a chat). Record a demo GIF for the README.
 - **Reflection loop and `crisol server` (deferred).** Plan Phase 2 (commits
   28-40) and the server (42-46) wait: self-critique without verifier feedback
   may not help an 8B model, Qwen3 already thinks, and Open WebUI works with

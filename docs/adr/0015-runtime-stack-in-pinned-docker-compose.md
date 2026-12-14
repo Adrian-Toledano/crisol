@@ -34,4 +34,7 @@ plugin and, for llama-swap, the nvidia-container-toolkit. Host networking
 is required because llama-swap listens on loopback, so the two services
 share the host's ports and port 3000 must be free. Open WebUI may still
 download its embedding models from Hugging Face on first use. The pinned
-Open WebUI tag has not been run live yet.
+Open WebUI tag was run live once on 2026-12-13 (login, `chat-dense` in the
+picker, a reply from the model, started with `crisol ui up`). Not verified:
+`crisol ui down` in detail, and the effect of the background-task switches
+on the ttl.

@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Docs: Phase 2 deferred, `serve` renamed `server` in the plan (ADR-0022).
+- Docs: README status, quickstart (warm-cache timings only; the cold-start
+  15-minute run is not measured), architecture diagram with
+  `YamlModelRegistry`, Open WebUI and `crisol ui`, and a placeholder for the
+  demo GIF. Open WebUI v0.14.0 was run live once; notes updated.
 
 ### Fixed
 - Unit tests no longer depend on `CRISOL_*` variables exported in the shell.

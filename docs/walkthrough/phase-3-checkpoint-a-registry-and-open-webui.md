@@ -4,9 +4,10 @@ Plan commits 41, 47 and 48, plus fix and test commits that followed review
 (ADR-0015, `31ad9a5`, `614ee36`, `93de7a2`, `646ce72`, `0229727`, and the
 test commits `7b4405c`, `34d5636`, `1d716db`, `b5ada1e`, `1014916`). After
 this, models can come from `config/models.yaml`, and `crisol ui up|down|open`
-runs Open WebUI next to llama-swap. Open WebUI v0.14.0 is pinned but has
-**never been run live**: everything about its behavior is unverified against
-a real container.
+runs Open WebUI next to llama-swap. Open WebUI v0.14.0 is pinned. When this was
+written it had never been run; afterwards the user ran it live once (login,
+`chat-dense` in the picker, a reply, via `crisol ui up`). Other behavior is
+still unverified, see "Not verified".
 
 ## The big picture
 
@@ -99,8 +100,9 @@ Then the tests: `tests/contracts/test_model_registry.py` (with
   a model nobody asked for. Telemetry and the version check are off too; the
   README only softly claims "no outbound", since Open WebUI may still fetch
   embedding models from Hugging Face on first use.
-- **Pinned, never run.** `OPEN_WEBUI_TAG=v0.14.0`, tested to be non-floating.
-  Env var names and defaults come from reading docs, not from a run.
+- **Pinned (first live run came later).** `OPEN_WEBUI_TAG=v0.14.0`, tested to be non-floating.
+  Env var names and defaults come from reading docs; the first live run
+  worked, but no env var effect was measured.
 - **`DOCKER_MISSING` and exit codes.** `FileNotFoundError` from the runner
   becomes a short `UiError`; any non-zero compose code is reported with the
   code. The CLI turns `UiError` into exit 1 with no traceback.
@@ -126,8 +128,9 @@ Then the tests: `tests/contracts/test_model_registry.py` (with
 
 ## Not verified
 
-- Open WebUI v0.14.0 starting, accepting these env vars, or reaching
-  llama-swap: never run.
+- Open WebUI v0.14.0 starting and reaching llama-swap: later confirmed
+  live once. Still open: each env var's effect, and `crisol ui down` (run
+  by the user, result not reported in detail).
 - Whether Open WebUI makes any other background request than the six
   switched off.
 - `webbrowser.open` and `docker compose rm -s -f` behavior on a real

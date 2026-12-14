@@ -205,8 +205,9 @@ not change.
 connected to llama-swap only (ADR-0004, ADR-0015):
 
 - Image `ghcr.io/open-webui/open-webui:${OPEN_WEBUI_TAG}`, a pinned release
-  from `.env` (`.env.example` has the pinned one, v0.14.0, which has not been run live
-  here yet). Bump it on purpose.
+  from `.env` (`.env.example` has the pinned one, v0.14.0). Bump it on purpose. It has been run live once
+  (2026-12-13): login, `chat-dense` in the model picker and a reply from
+  the model, started with `crisol ui up`.
 - Host networking, with `HOST=127.0.0.1` and `PORT=3000`: the UI is at
   `http://127.0.0.1:3000` and is not reachable from other machines. Host
   networking is needed because llama-swap listens on 127.0.0.1 only.
@@ -263,5 +264,6 @@ If you turn any of them back on in the settings, point the task model at
 `chat-dense`.
 
 The variable names were checked in the Open WebUI source, but the effect
-has not been measured here: confirm with `nvidia-smi` after a chat that no
+on the ttl has not been measured (and `crisol ui down` was run once, but
+its result was not reported in detail): confirm with `nvidia-smi` after a chat that no
 `llama-server` process remains once the ttl has passed.
