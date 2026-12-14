@@ -160,6 +160,24 @@ def test_gpu_is_reserved_for_the_container() -> None:
     )
 
 
+def test_llama_swap_uses_host_networking_and_all_gpus() -> None:
+    """
+    The server shares the host network and reserves every GPU.
+
+    :returns: Nothing. Passes when `network_mode` is `host` and the nvidia
+        reservation has count "all" and capabilities exactly ["gpu"].
+    :rtype: None
+    """
+    service = llama_swap_service()
+    assert service["network_mode"] == "host"
+    resources = service["deploy"]["resources"]
+    devices = resources["reservations"]["devices"]
+    nvidia = [device for device in devices if device["driver"] == "nvidia"]
+    assert len(nvidia) == 1
+    assert str(nvidia[0]["count"]) == "all"
+    assert nvidia[0]["capabilities"] == ["gpu"]
+
+
 def test_models_and_config_are_mounted_read_only() -> None:
     """
     The container can read the model files and config but not change them.
