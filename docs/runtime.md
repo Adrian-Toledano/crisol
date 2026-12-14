@@ -99,6 +99,17 @@ fake, and the fake runtime and detector check nothing real), wait longer
 than the ttl, then check `nvidia-smi`. No `llama-server` compute process
 should be listed.
 
+## The models file
+
+`config/models.yaml` lists the models Crisol knows: an `alias` (what you type,
+`crisol chat --model code-moe`), the `id` llama-swap serves it under, its
+`roles` (`chat`, `code`, `critic`) and an optional `context_length`. The first
+model with a role is that role's default. Each `id` must be a key of `models`
+in `deploy/runtime/llama-swap.yaml`; a unit test checks it. Set
+`registry: yaml` in the settings to use it (`models_file` changes the path).
+The default `registry: fake` ignores the file. A missing or invalid file stops
+the command with an error that names the file and the entry.
+
 ## How `doctor` relates
 
 `crisol doctor` checks the policy above. The checks that exist today:

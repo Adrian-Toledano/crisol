@@ -10,6 +10,7 @@ The file is ordered constants, functions, then tests.
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 import crisol.config
 from crisol.config.settings import (
@@ -427,3 +428,45 @@ def test_thinking_is_on_by_default_and_can_be_turned_off(
     assert load_settings(path).think is False
     monkeypatch.setenv("CRISOL_THINK", "true")
     assert load_settings(path).think is True
+
+
+def test_registry_settings_default_to_the_fake_and_the_repo_file() -> None:
+    """
+    The registry is the fake until the user asks for the yaml one, and the
+    models file is `config/models.yaml`.
+
+    :returns: Nothing. Passes when both defaults are as documented.
+    :rtype: None
+    """
+    settings = Settings()
+    assert settings.registry == "fake"
+    assert settings.models_file == Path("config/models.yaml")
+
+
+def test_registry_rejects_an_unknown_value() -> None:
+    """
+    Only "fake" and "yaml" are registry choices, and the field is named.
+
+    :returns: Nothing. Passes when ValidationError names `registry`.
+    :rtype: None
+    """
+    with pytest.raises(ValidationError, match="registry"):
+        Settings(registry="sql")  # type: ignore[arg-type]
+
+
+def test_models_file_expands_a_home_prefix_from_yaml_and_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    `~` in the models file path means the home directory, from the file and
+    from the environment.
+
+    :param Path tmp_path: Pytest fixture, used as HOME by the autouse fixture.
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture.
+    :returns: Nothing. Passes when both sources give an expanded path.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "models_file: ~/from-file.yaml\n")
+    assert load_settings(path).models_file == tmp_path / "from-file.yaml"
+    monkeypatch.setenv("CRISOL_MODELS_FILE", "~/from-env.yaml")
+    assert load_settings(path).models_file == tmp_path / "from-env.yaml"

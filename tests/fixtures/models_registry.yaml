@@ -1,0 +1,8 @@
+models:
+  - alias: chat-dense
+    id: qwen3-8b
+    roles: [chat]
+    context_length: 16384
+  - alias: code-moe
+    id: qwen3-30b
+    roles: [code, chat]

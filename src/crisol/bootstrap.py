@@ -32,6 +32,7 @@ from crisol.infrastructure.llamaswap.config_reader import (
 )
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
+from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 
 FAKE_RUNTIME_MODEL_ID = "fake-model"
 
@@ -87,6 +88,23 @@ def build_provider(settings: Settings) -> LLMProvider:
 
 
 def build_registry(settings: Settings) -> ModelRegistry:
+    """
+    Create the `ModelRegistry` the settings ask for.
+
+    :param Settings settings: Supplies `registry`, `models_file` and what
+        `build_fake_registry` needs.
+    :returns: The registry read from `models_file` for "yaml", else the
+        single-model fake one.
+    :rtype: ModelRegistry
+    :raises ConfigError: If `registry` is "yaml" and the file is missing or
+        invalid.
+    """
+    if settings.registry == "yaml":
+        return YamlModelRegistry(settings.models_file)
+    return build_fake_registry(settings)
+
+
+def build_fake_registry(settings: Settings) -> ModelRegistry:
     """
     Build a registry with one model that covers every role.
 

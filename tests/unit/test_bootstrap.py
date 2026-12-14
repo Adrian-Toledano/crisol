@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from crisol.bootstrap import Container, build_container
-from crisol.config.settings import Settings
+from crisol.config.settings import ConfigError, Settings
 from crisol.domain.chat import ChatRequest, ChatResult, Message, Role
 from crisol.domain.errors import ModelConfigError
 from crisol.domain.hardware import HardwareProfile
@@ -36,6 +36,7 @@ from crisol.infrastructure.llamaswap.config_reader import (
 )
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
+from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 
 
 def build_default_container() -> Container:
@@ -253,3 +254,48 @@ def test_llamaswap_runtime_builds_the_reader_with_the_configured_path(
     assert isinstance(source, LlamaSwapConfigReader)
     with pytest.raises(ModelConfigError, match=re.escape(str(path))):
         source.models()
+
+
+def test_yaml_registry_setting_reads_the_models_file(tmp_path: Path) -> None:
+    """
+    `registry: yaml` builds the registry from `models_file`.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the container's registry is a
+        `YamlModelRegistry` that holds the file's alias.
+    :rtype: None
+    """
+    models = tmp_path / "models.yaml"
+    models.write_text("models:\n  - {alias: z, id: id-z, roles: [chat]}\n")
+    container = build_container(Settings(registry="yaml", models_file=models))
+    assert isinstance(container.registry, YamlModelRegistry)
+    assert container.registry.get("z").runtime_id == "id-z"
+
+
+def test_yaml_registry_with_a_missing_file_raises_config_error(
+    tmp_path: Path,
+) -> None:
+    """
+    A models file that does not exist stops the build with the file named.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when ConfigError names the file.
+    :rtype: None
+    """
+    settings = Settings(registry="yaml", models_file=tmp_path / "gone.yaml")
+    with pytest.raises(ConfigError, match=r"gone.yaml"):
+        build_container(settings)
+
+
+def test_the_default_registry_is_not_read_from_a_file() -> None:
+    """
+    With the default `registry: fake`, no file is read, so a missing
+    `models_file` does no harm.
+
+    :returns: Nothing. Passes when the build succeeds.
+    :rtype: None
+    """
+    settings = Settings(models_file=Path("/nonexistent/models.yaml"))
+    assert not isinstance(
+        build_container(settings).registry, YamlModelRegistry
+    )

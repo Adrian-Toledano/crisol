@@ -43,6 +43,7 @@ the build; it is not left to discipline.
 | Doctor checks (`ServerReachableCheck`, `DefaultModelCheck`, `TtlPolicyCheck`, `MultipleRunningCheck`, `OrphanedGpuProcessCheck`) | `src/crisol/application/doctor/` |
 | `OpenAICompatProvider` | `src/crisol/infrastructure/openai_compat/` |
 | `LlamaSwapRuntime`, `LlamaSwapConfigReader` | `src/crisol/infrastructure/llamaswap/` |
+| `YamlModelRegistry` (`config/models.yaml`) | `src/crisol/infrastructure/registry/` |
 | `NvidiaSmiDetector` | `src/crisol/infrastructure/hardware/` |
 | Fakes for every port | `src/crisol/infrastructure/fakes/` |
 | `Settings` | `src/crisol/config/settings.py` |

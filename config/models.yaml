@@ -1,0 +1,17 @@
+# The models Crisol knows, in priority order: the first model with a role is
+# that role's default. Read when `registry: yaml` is set.
+#
+# alias:          the short name you use (`crisol chat --model code-moe`)
+# id:             the model name llama-swap serves; it must be a key of
+#                 `models` in deploy/runtime/llama-swap.yaml
+# roles:          what the model is for: chat, code or critic
+# context_length: optional, tokens (the --ctx-size in llama-swap.yaml)
+models:
+  - alias: chat-dense
+    id: chat-dense
+    roles: [chat]
+    context_length: 16384
+  - alias: code-moe
+    id: code-moe
+    roles: [code]
+    context_length: 32768

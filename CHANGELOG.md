@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `YamlModelRegistry` and `config/models.yaml`: aliases, llama-swap ids and
+  roles in a file. Select it with the settings `registry: yaml` (default
+  `fake`) and `models_file`. A bad file is a `ConfigError` naming the file
+  and the entry.
+
 ### Changed
 - Docs: Phase 2 deferred, `serve` renamed `server` in the plan (ADR-0022).
 

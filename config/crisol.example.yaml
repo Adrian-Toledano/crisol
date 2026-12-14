@@ -13,6 +13,13 @@ runtime: fake
 # Which hardware detector `doctor` uses: "fake" (sees no GPU) or "nvidia-smi".
 hardware: fake
 
+# Where the models come from: "fake" (one model, named by default_model, that
+# covers every role) or "yaml" (the models listed in models_file).
+registry: fake
+
+# The models file that `registry: yaml` reads (aliases, ids, roles).
+models_file: config/models.yaml
+
 # The llama-swap config file that `doctor` reads for the ttl policy.
 llama_swap_config: deploy/runtime/llama-swap.yaml
 

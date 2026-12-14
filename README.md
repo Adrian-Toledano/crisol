@@ -113,8 +113,11 @@ Step times are the plan's estimates.
    cp config/crisol.example.yaml ~/.config/crisol/config.yaml
    ```
 
-   Then set `provider: openai_compat`, `runtime: llamaswap` and
-   `hardware: nvidia-smi` in that file.
+   Then set `provider: openai_compat`, `runtime: llamaswap`,
+   `hardware: nvidia-smi` and `registry: yaml` in that file. The last one
+   makes Crisol read its models (alias, llama-swap id, role) from
+   `config/models.yaml` instead of the one-model fake registry; edit that
+   file to add a model.
 4. Download the default GGUF (Qwen3-8B Q4_K_M, see "Models" in
    [docs/runtime.md](docs/runtime.md#models)) into a folder, set
    `MODELS_DIR` in `deploy/runtime/.env` (start from `.env.example`), and
@@ -309,7 +312,9 @@ means "implements". The `llama-swap.yaml` file is read by llama-swap and also
 by `LlamaSwapConfigReader` (the `ModelConfigSource` adapter), so `crisol
 doctor` can check each model's ttl. `bootstrap` builds `NvidiaSmiDetector`
 when the `hardware` setting is "nvidia-smi" (default "fake"), and
-`LlamaSwapConfigReader` when `runtime` is "llamaswap".
+`LlamaSwapConfigReader` when `runtime` is "llamaswap". It builds
+`YamlModelRegistry`, which reads `config/models.yaml`, when `registry` is
+"yaml" (default "fake").
 
 ### One `crisol chat` call
 
