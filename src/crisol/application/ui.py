@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 UI_HOST = "127.0.0.1"
-UI_PORT = 3000
+UI_PORT = 3001
 UI_URL = f"http://{UI_HOST}:{UI_PORT}"
 UI_SERVICE = "open-webui"
 # `up` also names llama-swap so one command gives a working chat. Compose
@@ -44,7 +44,7 @@ class UiController:
     :ivar CommandRunner run: Runs an argv and returns its exit code; raises
         `FileNotFoundError` when the program is not installed.
     :ivar UrlOpener open_url: Opens a URL in a browser; False if it failed.
-    :ivar PortProbe port_busy: True when something listens on port 3000.
+    :ivar PortProbe port_busy: True when something listens on port 3001.
     :ivar Path compose_file: The Compose file, as the user gave it.
     :ivar FileCheck file_exists: True when a path is a file.
     """
@@ -114,7 +114,7 @@ class UiController:
 
 def busy_message() -> str:
     """
-    Say that port 3000 is taken and what to do about it.
+    Say that port 3001 is taken and what to do about it.
 
     :returns: The error text.
     :rtype: str

@@ -27,14 +27,14 @@ services:
     # Pinned, versioned tag from .env (ADR-0015). Never main, latest or cuda.
     image: ghcr.io/open-webui/open-webui:${OPEN_WEBUI_TAG}
     # Host networking so it can reach llama-swap on 127.0.0.1:8080. HOST
-    # keeps the UI on loopback too: http://127.0.0.1:3000.
+    # keeps the UI on loopback too: http://127.0.0.1:3001.
     network_mode: host
     restart: unless-stopped
     volumes:
       - open-webui-data:/app/backend/data
     environment:
       HOST: "127.0.0.1"
-      PORT: "3000"
+      PORT: "3001"
       # The only connection: llama-swap. The key is required but unused.
       OPENAI_API_BASE_URL: "http://127.0.0.1:8080/v1"
       OPENAI_API_KEY: "unused"

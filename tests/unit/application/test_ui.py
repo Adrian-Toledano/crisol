@@ -76,7 +76,7 @@ def test_open_opens_the_url_and_returns_it() -> None:
     """
     opener = RecordingOpener()
     url = make_controller(RecordingRunner(), opener).open()
-    assert url == UI_URL == "http://127.0.0.1:3000"
+    assert url == UI_URL == "http://127.0.0.1:3001"
     assert opener.urls == [UI_URL]
 
 
@@ -122,14 +122,14 @@ def test_compose_failure_shows_the_exit_code(action: str, code: int) -> None:
 
 def test_up_with_port_busy_does_not_call_docker() -> None:
     """
-    A busy port 3000 stops `up` before compose runs.
+    A busy port 3001 stops `up` before compose runs.
 
     :returns: Nothing. Passes when the error names the port and docker was
         not called.
     :rtype: None
     """
     runner = RecordingRunner()
-    with pytest.raises(UiError, match="3000") as caught:
+    with pytest.raises(UiError, match="3001") as caught:
         make_controller(runner, port_busy=True).up()
     assert "crisol ui open" in str(caught.value)
     assert runner.calls == []

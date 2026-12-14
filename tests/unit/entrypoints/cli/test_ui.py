@@ -20,7 +20,7 @@ from crisol.infrastructure.fakes import RecordingOpener, RecordingRunner
 RUNNER = CliRunner()
 REPO_ROOT = Path(__file__).resolve().parents[4]
 EXPECTED_COMPOSE = Path("deploy/runtime/compose.yaml")
-URL = "http://127.0.0.1:3000"
+URL = "http://127.0.0.1:3001"
 
 
 def install(
@@ -169,7 +169,7 @@ def test_errors_are_short_and_have_no_traceback(
 
 def test_up_with_port_busy_exits_1(monkeypatch: pytest.MonkeyPatch) -> None:
     """
-    A busy port 3000 makes `ui up` exit with 1 and name the port.
+    A busy port 3001 makes `ui up` exit with 1 and name the port.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :returns: Nothing. Passes when exit code is 1 and the port is named.
@@ -178,7 +178,7 @@ def test_up_with_port_busy_exits_1(monkeypatch: pytest.MonkeyPatch) -> None:
     install(monkeypatch, RecordingRunner(), RecordingOpener(), True)
     result = RUNNER.invoke(app, ["ui", "up"])
     assert result.exit_code == 1
-    assert "3000" in result.output
+    assert "3001" in result.output
 
 
 def test_commands_use_the_repository_compose_file(

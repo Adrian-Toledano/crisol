@@ -208,7 +208,7 @@ the command with an error that names the file and the entry.
 | TTL policy | the llama-swap YAML | WARN if a model has no ttl or `ttl: 0` |
 | Multiple models running | running models | WARN if more than one |
 | Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs |
-| Open WebUI reachable | `GET http://127.0.0.1:3000` (2 s) | WARN if it does not answer 2xx (the UI is optional) |
+| Open WebUI reachable | `GET http://127.0.0.1:3001` (2 s) | WARN if it does not answer 2xx (the UI is optional) |
 | Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) |
 
 Checks that depend on a running server are reported as skipped when the
@@ -295,8 +295,8 @@ connected to llama-swap only (ADR-0004, ADR-0015):
   from `.env` (`.env.example` has the pinned one, v0.14.0). Bump it on purpose. It has been run live once
   (2026-12-13): login, `qwen3-8b-q4_k_m` in the model picker and a reply from
   the model, started with `crisol ui up`.
-- Host networking, with `HOST=127.0.0.1` and `PORT=3000`: the UI is at
-  `http://127.0.0.1:3000` and is not reachable from other machines. Host
+- Host networking, with `HOST=127.0.0.1` and `PORT=3001`: the UI is at
+  `http://127.0.0.1:3001` and is not reachable from other machines. Host
   networking is needed because llama-swap listens on 127.0.0.1 only.
 - The only connection is `http://127.0.0.1:8080/v1` (llama-swap), so the
   model list is llama-swap's list. The Ollama connection is off, and so are
@@ -310,7 +310,7 @@ connected to llama-swap only (ADR-0004, ADR-0015):
   accounts exist.
 - Chats and settings live in the named volume `open-webui-data`. It survives
   `docker compose down`; `down -v` deletes it.
-- Port 3000 must be free. Stop any other Open WebUI first.
+- Port 3001 must be free. Stop any other Open WebUI first.
 
 Open WebUI stores most settings in its database after the first start, so
 the variables in the Compose file only set the first-run values. Change
@@ -322,7 +322,7 @@ Compose file path is relative to the current directory; Compose reads
 
 ```bash
 crisol ui up      # docker compose -f deploy/runtime/compose.yaml up -d llama-swap open-webui
-crisol ui open    # opens http://127.0.0.1:3000 and prints it
+crisol ui open    # opens http://127.0.0.1:3001 and prints it
 crisol ui down    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-webui
 ```
 
@@ -330,14 +330,14 @@ crisol ui down    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-
   leaves a running, unchanged llama-swap alone.
 - `down` touches `open-webui` only. It never removes llama-swap or the
   `open-webui-data` volume (`rm` does not delete named volumes).
-- `up` refuses to run when port 3000 is already in use. That is also the
+- `up` refuses to run when port 3001 is already in use. That is also the
   case when Crisol's Open WebUI already runs; use `crisol ui open` then.
 - Errors are one line: docker not installed, the Compose file not found,
   or compose failing (with its exit code).
 - If you ran Open WebUI by hand before (for example a standalone
-  `open-webui` container on port 3000), stop it yourself first
+  `open-webui` container on port 3001), stop it yourself first
   (`docker stop open-webui`). `crisol ui` does not touch containers it
-  did not create, and both want port 3000.
+  did not create, and both want port 3001.
 
 ## Known gap: Open WebUI background requests
 

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Open WebUI now listens on `http://127.0.0.1:3001` instead of port 3000,
+  which other local projects often use. If an Open WebUI is already
+  running, run `crisol ui down` and then `crisol ui up` to move it. The
+  Open WebUI data volume and your account are kept.
+
 ## [0.3.0] - 2026-12-14
 
 Phase 3: a model registry in `config/models.yaml` and Open WebUI on
