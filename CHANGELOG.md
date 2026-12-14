@@ -16,6 +16,11 @@ is not met on a slow connection: the 5 GB model download alone took about 40
 minutes (2380 s) here; the rest was not timed.
 
 ### Added
+- A small first-run model: `qwen3-1.7b-q8_0`, the official
+  `Qwen/Qwen3-1.7B-GGUF` file `Qwen3-1.7B-Q8_0.gguf` (1,834,426,016 bytes,
+  Apache-2.0), in `deploy/runtime/llama-swap.yaml` and `config/models.yaml`
+  (same context 16384 and ttl 900 as the 8B). It is the default chat model;
+  the 8B is the documented opt-in upgrade.
 - Doctor checks for Open WebUI: "Open WebUI reachable" (GET on port 3000
   within 2 s; a WARN, never a FAIL, with `crisol ui up` and a note to wait on
   the first start) and "Image pinned" (WARN when `LLAMA_SWAP_TAG` or
@@ -43,6 +48,17 @@ minutes (2380 s) here; the rest was not timed.
   title/tag generation off, data in a named volume.
 
 ### Changed
+- BREAKING: the alias and llama-swap id `chat-dense` is now
+  `qwen3-8b-q4_k_m` (ids are `<family>-<size>-<quant>`, lowercase), and the
+  default chat model is `qwen3-1.7b-q8_0`. Migration: replace `chat-dense`
+  in `CRISOL_DEFAULT_MODEL`, `default_model` in
+  `~/.config/crisol/config.yaml`, `--model` flags and your own
+  `config/models.yaml` entries; to keep the 8B as the default, set
+  `default_model: qwen3-8b-q4_k_m`. Older sections of this file and the ADRs
+  keep the old name as history.
+- The onboarding goal changed (user decision, 2026-12-14): instead of
+  "under 15 minutes", the setup excluding downloads is timed and the
+  downloads are reported, not capped (ADR-0023).
 - Docs: Phase 2 deferred, `serve` renamed `server` in the plan (ADR-0022).
 - Docs: README status, quickstart (warm-cache timings plus the measured
   model download, about 40 minutes; the rest of the cold start is not timed), architecture diagram with

@@ -44,12 +44,12 @@ def test_model_spec_keeps_its_fields() -> None:
     :rtype: None
     """
     spec = ModelSpec(
-        alias="chat-dense",
+        alias="qwen3-8b-q4_k_m",
         runtime_id="qwen3-8b-q4",
         roles=CHAT_ONLY,
         context_length=16384,
     )
-    assert spec.alias == "chat-dense"
+    assert spec.alias == "qwen3-8b-q4_k_m"
     assert spec.runtime_id == "qwen3-8b-q4"
     assert spec.roles == CHAT_ONLY
     assert spec.context_length == 16384
@@ -62,7 +62,9 @@ def test_model_spec_context_length_may_be_unknown() -> None:
     :returns: Nothing. Passes when None is accepted and kept.
     :rtype: None
     """
-    spec = ModelSpec("chat-dense", "qwen3", CHAT_ONLY, context_length=None)
+    spec = ModelSpec(
+        "qwen3-8b-q4_k_m", "qwen3", CHAT_ONLY, context_length=None
+    )
     assert spec.context_length is None
 
 
@@ -73,7 +75,7 @@ def test_model_spec_cannot_be_modified_after_creation() -> None:
     :returns: Nothing. Passes when the assignment raises FrozenInstanceError.
     :rtype: None
     """
-    spec = ModelSpec("chat-dense", "qwen3", CHAT_ONLY, None)
+    spec = ModelSpec("qwen3-8b-q4_k_m", "qwen3", CHAT_ONLY, None)
     with pytest.raises(FrozenInstanceError):
         spec.alias = "other"  # type: ignore[misc]
 
@@ -157,8 +159,12 @@ def test_running_model_keeps_its_fields() -> None:
     :rtype: None
     """
     ttl = timedelta(seconds=300)
-    model = RunningModel(id="chat-dense", state="ready", ttl=ttl)
-    assert (model.id, model.state, model.ttl) == ("chat-dense", "ready", ttl)
+    model = RunningModel(id="qwen3-8b-q4_k_m", state="ready", ttl=ttl)
+    assert (model.id, model.state, model.ttl) == (
+        "qwen3-8b-q4_k_m",
+        "ready",
+        ttl,
+    )
 
 
 def test_running_model_ttl_may_be_none() -> None:
@@ -168,12 +174,12 @@ def test_running_model_ttl_may_be_none() -> None:
     :returns: Nothing. Passes when None is accepted and kept.
     :rtype: None
     """
-    assert RunningModel("chat-dense", "ready", None).ttl is None
+    assert RunningModel("qwen3-8b-q4_k_m", "ready", None).ttl is None
 
 
 @pytest.mark.parametrize(
     ("model_id", "ttl", "field"),
-    [("  ", None, "id"), ("chat-dense", timedelta(seconds=-1), "ttl")],
+    [("  ", None, "id"), ("qwen3-8b-q4_k_m", timedelta(seconds=-1), "ttl")],
 )
 def test_running_model_rejects_invalid_values(
     model_id: str, ttl: timedelta | None, field: str
@@ -200,13 +206,13 @@ def test_configured_model_keeps_its_id_and_ttl(ttl: timedelta | None) -> None:
     :returns: Nothing. Passes when both fields are kept.
     :rtype: None
     """
-    model = ConfiguredModel(id="chat-dense", ttl=ttl)
-    assert (model.id, model.ttl) == ("chat-dense", ttl)
+    model = ConfiguredModel(id="qwen3-8b-q4_k_m", ttl=ttl)
+    assert (model.id, model.ttl) == ("qwen3-8b-q4_k_m", ttl)
 
 
 @pytest.mark.parametrize(
     ("model_id", "ttl", "field"),
-    [("  ", None, "id"), ("chat-dense", timedelta(seconds=-1), "ttl")],
+    [("  ", None, "id"), ("qwen3-8b-q4_k_m", timedelta(seconds=-1), "ttl")],
 )
 def test_configured_model_rejects_invalid_values(
     model_id: str, ttl: timedelta | None, field: str
@@ -255,6 +261,6 @@ def test_configured_model_cannot_be_modified() -> None:
     :returns: Nothing. Passes when assigning a field raises.
     :rtype: None
     """
-    model = ConfiguredModel("chat-dense", None)
+    model = ConfiguredModel("qwen3-8b-q4_k_m", None)
     with pytest.raises(FrozenInstanceError):
         model.id = "other"  # type: ignore[misc]

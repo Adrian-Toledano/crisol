@@ -6,7 +6,7 @@ Re-record them on a machine with an NVIDIA GPU when one is available.
 
 `llamaswap_models.json`, `llamaswap_running.json`,
 `llamaswap_running_empty.json` and `llamaswap_stream.sse` were RECORDED from
-a real llama-swap v280 (llama.cpp b13119) serving `chat-dense` (Qwen3-8B
+a real llama-swap v280 (llama.cpp b13119) serving `qwen3-8b-q4_k_m` (Qwen3-8B
 Q4_K_M), on 2026-12-13. Changes after recording: the `created` timestamps
 of `llamaswap_models.json` are set to a constant, and `llamaswap_stream.sse`
 is a request for 8 tokens (`max_tokens: 8`, `include_usage: true`). The

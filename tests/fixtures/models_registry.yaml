@@ -1,5 +1,5 @@
 models:
-  - alias: chat-dense
+  - alias: qwen3-8b-q4_k_m
     id: qwen3-8b
     roles: [chat]
     context_length: 16384

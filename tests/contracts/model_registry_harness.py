@@ -60,7 +60,7 @@ def build_in_memory_harness() -> RegistryHarness:
     :rtype: RegistryHarness
     """
     dense = ModelSpec(
-        "chat-dense", "qwen3-8b", frozenset({ModelRole.CHAT}), 16384
+        "qwen3-8b-q4_k_m", "qwen3-8b", frozenset({ModelRole.CHAT}), 16384
     )
     moe = ModelSpec(
         "code-moe",

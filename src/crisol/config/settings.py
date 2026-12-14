@@ -75,7 +75,7 @@ class Settings(BaseSettings):
         validate_default=True,
     )
     base_url: str = "http://127.0.0.1:8080/v1"
-    default_model: str = "chat-dense"
+    default_model: str = "qwen3-1.7b-q8_0"
     think: bool = True
 
     @field_validator("bench_csv", "models_file")

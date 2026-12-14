@@ -1,7 +1,7 @@
 """Tests for the CLI commands over `registry: yaml`.
 
 Provider, runtime and hardware stay fake. The models file maps the alias
-`chat-dense` to the fake server's only model, so the commands can run end
+`qwen3-1.7b-q8_0` to the fake server's only model, so the commands can run end
 to end without a server.
 
 The file is ordered constants, functions, then tests.
@@ -18,7 +18,7 @@ from crisol.entrypoints.cli.main import app
 RUNNER = CliRunner()
 MODELS = (
     "models:\n"
-    "  - {alias: chat-dense, id: fake-model, roles: [chat]}\n"
+    "  - {alias: qwen3-1.7b-q8_0, id: fake-model, roles: [chat]}\n"
     "  - {alias: code-moe, id: other-id, roles: [code]}\n"
 )
 PROMPTS = "cases:\n  - {name: short, prompt: Hi there., max_tokens: 8}\n"

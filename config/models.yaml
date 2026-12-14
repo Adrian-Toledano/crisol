@@ -1,5 +1,6 @@
 # The models Crisol knows, in priority order: the first model with a role is
-# that role's default. Read when `registry: yaml` is set.
+# that role's default, so the small 1.7B is the first-run chat model and the
+# 8B is the opt-in upgrade (`--model qwen3-8b-q4_k_m`). Read when `registry: yaml` is set.
 #
 # alias:          the short name you use (`crisol chat --model code-moe`)
 # id:             the model name llama-swap serves; it must be a key of
@@ -7,8 +8,12 @@
 # roles:          what the model is for: chat, code or critic
 # context_length: optional, tokens (the --ctx-size in llama-swap.yaml)
 models:
-  - alias: chat-dense
-    id: chat-dense
+  - alias: qwen3-1.7b-q8_0
+    id: qwen3-1.7b-q8_0
+    roles: [chat]
+    context_length: 16384
+  - alias: qwen3-8b-q4_k_m
+    id: qwen3-8b-q4_k_m
     roles: [chat]
     context_length: 16384
   - alias: code-moe

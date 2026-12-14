@@ -67,7 +67,7 @@ def plain(text: str) -> str:
 
 def make_container(
     runtime: FakeRuntime,
-    alias: str = "chat-dense",
+    alias: str = "qwen3-1.7b-q8_0",
     ui_probe: RecordingProbe | None = None,
     image_tags: TagSource = fake_pinned_tags,
 ) -> Container:

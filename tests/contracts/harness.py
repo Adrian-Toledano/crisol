@@ -158,7 +158,7 @@ def build_live_harness() -> ProviderHarness:
     """
     Describe OpenAICompatProvider talking to a real llama-swap.
 
-    :returns: A harness for the real server's `chat-dense` model. Its
+    :returns: A harness for the real server's `qwen3-8b-q4_k_m` model. Its
         unreachable variant points at a port nobody listens on.
     :rtype: ProviderHarness
     :raises pytest.skip.Exception: If no llama-swap answers.

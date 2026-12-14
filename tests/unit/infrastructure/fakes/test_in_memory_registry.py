@@ -13,7 +13,9 @@ from crisol.domain.errors import NoModelForRole
 from crisol.domain.models import ModelRole, ModelSpec
 from crisol.infrastructure.fakes.registry import InMemoryRegistry
 
-DENSE = ModelSpec("chat-dense", "qwen3-8b", frozenset({ModelRole.CHAT}), None)
+DENSE = ModelSpec(
+    "qwen3-8b-q4_k_m", "qwen3-8b", frozenset({ModelRole.CHAT}), None
+)
 MOE = ModelSpec(
     "code-moe", "qwen3-30b", frozenset({ModelRole.CODE, ModelRole.CHAT}), None
 )
@@ -37,8 +39,10 @@ def test_registry_rejects_two_specs_with_the_same_alias() -> None:
     :returns: Nothing. Passes when ValueError names the repeated alias.
     :rtype: None
     """
-    other = ModelSpec("chat-dense", "other-id", frozenset({ModelRole.CODE}), 1)
-    with pytest.raises(ValueError, match="chat-dense"):
+    other = ModelSpec(
+        "qwen3-8b-q4_k_m", "other-id", frozenset({ModelRole.CODE}), 1
+    )
+    with pytest.raises(ValueError, match="qwen3-8b-q4_k_m"):
         InMemoryRegistry([DENSE, other])
 
 

@@ -192,8 +192,8 @@ def test_unload_posts_to_the_per_model_endpoint() -> None:
         seen.append((request.method, request.url.path))
         return httpx.Response(200, text="OK")
 
-    build_runtime(handler).unload("chat-dense")
-    assert seen == [("POST", "/api/models/unload/chat-dense")]
+    build_runtime(handler).unload("qwen3-8b-q4_k_m")
+    assert seen == [("POST", "/api/models/unload/qwen3-8b-q4_k_m")]
 
 
 @pytest.mark.parametrize(

@@ -17,6 +17,8 @@ import yaml
 
 from crisol.application.ui import UI_HOST, UI_PORT
 from crisol.config.settings import Settings
+from crisol.domain.models import ModelRole
+from crisol.infrastructure.registry.yaml_registry import load_specs
 
 RUNTIME_DIR = Path(__file__).resolve().parents[3] / "deploy" / "runtime"
 PINNED_TAG = re.compile(r"v\d+-cuda-b\d+")
@@ -270,12 +272,12 @@ def test_the_moe_model_keeps_experts_in_system_ram() -> None:
 
 def test_the_dense_model_does_not_offload_experts() -> None:
     """
-    `chat-dense` stays fully in VRAM, so it has no `--n-cpu-moe`.
+    `qwen3-8b-q4_k_m` stays fully in VRAM, so it has no `--n-cpu-moe`.
 
     :returns: Nothing. Passes when the flag is absent from its command.
     :rtype: None
     """
-    assert "--n-cpu-moe" not in model_commands()["chat-dense"]
+    assert "--n-cpu-moe" not in model_commands()["qwen3-8b-q4_k_m"]
 
 
 def test_default_model_from_settings_exists_in_the_runtime_config() -> None:
@@ -288,6 +290,29 @@ def test_default_model_from_settings_exists_in_the_runtime_config() -> None:
     :rtype: None
     """
     assert Settings().default_model in model_commands()
+
+
+def test_the_small_first_run_model_is_the_default_and_in_the_config() -> None:
+    """
+    The first-run default is the 1.7B Q8_0 file, and the 8B is opt-in.
+
+    The default alias comes first among the chat models of
+    `config/models.yaml`, and both models are served by `llama-swap.yaml`
+    from the files the README tells the user to download.
+
+    :returns: Nothing. Passes when the default, the registry order and the
+        two launch commands agree.
+    :rtype: None
+    """
+    small = "qwen3-1.7b-q8_0"
+    big = "qwen3-8b-q4_k_m"
+    commands = model_commands()
+    specs = load_specs(RUNTIME_DIR.parents[1] / "config" / "models.yaml")
+    chat = [spec.runtime_id for spec in specs if ModelRole.CHAT in spec.roles]
+    assert Settings().default_model == small
+    assert chat[:2] == [small, big]
+    assert "--model /models/Qwen3-1.7B-Q8_0.gguf" in commands[small]
+    assert "--model /models/Qwen3-8B-Q4_K_M.gguf" in commands[big]
 
 
 def test_open_webui_image_is_pinned_from_env() -> None:

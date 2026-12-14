@@ -184,13 +184,14 @@ def test_a_duplicate_alias_is_a_config_error(tmp_path: Path) -> None:
 
 def test_the_repository_models_file_loads() -> None:
     """
-    `config/models.yaml` loads, and chat-dense is the chat default.
+    `config/models.yaml` loads, and the 1.7B is the chat default.
 
     :returns: Nothing. Passes when both aliases exist with their roles.
     :rtype: None
     """
     registry = YamlModelRegistry(REPO_MODELS)
-    assert registry.default_for(ModelRole.CHAT).alias == "chat-dense"
+    assert registry.default_for(ModelRole.CHAT).alias == "qwen3-1.7b-q8_0"
+    assert registry.get("qwen3-8b-q4_k_m").roles == {ModelRole.CHAT}
     assert registry.default_for(ModelRole.CODE).alias == "code-moe"
 
 
