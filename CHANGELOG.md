@@ -11,9 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Phase 3: a model registry in `config/models.yaml` and Open WebUI on
 llama-swap (`crisol ui up`), with doctor checks. The reflection loop and
-`crisol server` are deferred (ADR-0022). The 15-minute cold-start onboarding
-is not met on a slow connection: the 5 GB model download alone took about 40
-minutes (2380 s) here; the rest was not timed.
+`crisol server` are deferred (ADR-0022). The onboarding goal now excludes
+downloads (ADR-0023). Measured downloads: the 8B model about 40 minutes
+(2380 s) and the 1.7B Q8_0 model about 15 minutes at about 2 MB/s; the Docker
+install and image pulls were not timed.
 
 ### Added
 - Documentation only: `Qwen3-1.7B-Q4_K_M.gguf` (Unsloth re-quantization,
