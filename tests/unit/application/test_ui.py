@@ -103,18 +103,20 @@ def test_missing_docker_is_a_short_error() -> None:
         make_controller(runner).up()
 
 
+@pytest.mark.parametrize("code", [1, 17, -9])
 @pytest.mark.parametrize("action", ["up", "down"])
-def test_compose_failure_shows_the_exit_code(action: str) -> None:
+def test_compose_failure_shows_the_exit_code(action: str, code: int) -> None:
     """
-    A non-zero exit from compose is reported with its code.
+    A non-zero exit from compose, even 1 or negative, is reported.
 
     :param str action: The controller method to call.
+    :param int code: The exit code the fake docker returns.
     :returns: Nothing. Passes when the message holds the exit code.
     :rtype: None
     """
-    runner = RecordingRunner(exit_code=17)
+    runner = RecordingRunner(exit_code=code)
     controller = make_controller(runner)
-    with pytest.raises(UiError, match="17"):
+    with pytest.raises(UiError, match=f"exit code {code}"):
         getattr(controller, action)()
 
 
@@ -127,8 +129,9 @@ def test_up_with_port_busy_does_not_call_docker() -> None:
     :rtype: None
     """
     runner = RecordingRunner()
-    with pytest.raises(UiError, match="3000"):
+    with pytest.raises(UiError, match="3000") as caught:
         make_controller(runner, port_busy=True).up()
+    assert "crisol ui open" in str(caught.value)
     assert runner.calls == []
 
 
@@ -148,6 +151,8 @@ def test_missing_compose_file_is_a_short_error(tmp_path: Path) -> None:
         compose_file=tmp_path / "compose.yaml",
         file_exists=Path.is_file,
     )
-    with pytest.raises(UiError, match=r"compose\.yaml"):
+    with pytest.raises(UiError) as caught:
         controller.down()
+    assert str(tmp_path / "compose.yaml") in str(caught.value)
+    assert "root of the Crisol checkout" in str(caught.value)
     assert runner.calls == []
