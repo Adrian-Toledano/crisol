@@ -8,11 +8,17 @@ The file is ordered functions, then tests.
 
 import dataclasses
 import re
+import webbrowser
 from pathlib import Path
 
 import pytest
 
-from crisol.bootstrap import Container, build_container
+from crisol import bootstrap
+from crisol.bootstrap import (
+    Container,
+    build_container,
+    build_ui_controller,
+)
 from crisol.config.settings import ConfigError, Settings
 from crisol.domain.chat import ChatRequest, ChatResult, Message, Role
 from crisol.domain.errors import ModelConfigError
@@ -25,6 +31,7 @@ from crisol.domain.ports import (
     ModelRegistry,
     ModelRuntime,
 )
+from crisol.infrastructure.compose.commands import run_command
 from crisol.infrastructure.fakes import (
     FakeHardware,
     FakeModelConfigSource,
@@ -299,3 +306,58 @@ def test_the_default_registry_is_not_read_from_a_file() -> None:
     assert not isinstance(
         build_container(settings).registry, YamlModelRegistry
     )
+
+
+def test_ui_controller_uses_the_real_docker_and_browser() -> None:
+    """
+    The controller runs commands with `run_command` and opens `webbrowser`.
+
+    :returns: Nothing. Passes when the functions and file are the ones
+        given or the real ones.
+    :rtype: None
+    """
+    compose = Path("some/compose.yaml")
+    controller = build_ui_controller(compose)
+    assert controller.run is run_command
+    assert controller.open_url is webbrowser.open
+    assert controller.compose_file == compose
+
+
+def test_ui_controller_file_check_is_a_file_check(tmp_path: Path) -> None:
+    """
+    The file check is true for a file only.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when a file is True and a directory and a
+        missing path are False.
+    :rtype: None
+    """
+    file = tmp_path / "compose.yaml"
+    file.write_text("services: {}")
+    check = build_ui_controller(file).file_exists
+    assert check(file) is True
+    assert check(tmp_path) is False
+    assert check(tmp_path / "missing.yaml") is False
+
+
+def test_ui_controller_probes_loopback_port_3000(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The port probe asks `port_in_use` about 127.0.0.1:3000.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the probe was called once with that
+        address and its answer is returned.
+    :rtype: None
+    """
+    calls: list[tuple[str, int]] = []
+
+    def record(host: str, port: int) -> bool:
+        calls.append((host, port))
+        return True
+
+    monkeypatch.setattr(bootstrap, "port_in_use", record)
+    controller = build_ui_controller(Path("compose.yaml"))
+    assert controller.port_busy() is True
+    assert calls == [("127.0.0.1", 3000)]
