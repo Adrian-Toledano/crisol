@@ -367,7 +367,8 @@ class AuditLog(Protocol):
 
 ### Phase 2: Reflection loop (DEFERRED on 2026-12-13, ADR-0022)
 Deferred, not removed: no measured value yet, so it does not block Phase 3. Commit numbers and
-titles stay as they are. It would ship as `v0.4.0` or later. See ADR-0022.
+titles stay as they are. It would ship as `v0.4.0` or later. See
+[ADR-0022](adr/0022-defer-reflection-loop-and-server.md).
 
 28. `feat(domain): loop entities, LoopStage + StopPolicy ports` (deferred)
 29. `test(contracts): LoopStage contract` (deferred)
@@ -656,6 +657,7 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
 | 0016 Docker sandbox for generated code | Verifier runs model code with `--network none`, read-only root, CPU/memory/time limits. |
 | 0017 Project name: Crisol | Brand, repo, CLI and import package `crisol`; PyPI distribution `crisol-ai` because `crisol` is taken. Rejected: LoLLA, Forja, Fragua (taken), Yunque (Tencent YunqueAgent conflict), Navaja, Taller (taken/crowded on GitHub). |
 | 0018 Development workflow | Test-first per layer (§11); Claude writes tests and code, Adrian reviews tests before code; one behavior per commit; `make check` gates every commit and CI. |
+| 0022 Defer the reflection loop and the server | Phase 2 and the server wait for a measured value; Phase 3 without them ships as v0.3.0. |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model (5b); DOM automation before pixels (5b). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)

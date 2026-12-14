@@ -47,6 +47,7 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   turns (ADR-0021); revisit if a model needs it for quality.
 - **Live check of `ttl: 0` and "/" in model ids.** Neither was verified
   against a real llama-swap v280.
-- **Plan section 3 update.** `docs/plan.md` section 3 does not yet list the
-  `reasoning` and `think` fields (`ChatChunk`, `ChatResult`,
-  `GenerationOptions`); update it with the next plan revision.
+- **Reflection loop and `crisol server` (deferred).** Plan Phase 2 (commits
+  28-40) and the server (42-46) wait: self-critique without verifier feedback
+  may not help an 8B model, Qwen3 already thinks, and Open WebUI works with
+  llama-swap directly. See ADR-0022 for what would reopen it.
