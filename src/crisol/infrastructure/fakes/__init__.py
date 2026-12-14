@@ -9,6 +9,7 @@ from crisol.infrastructure.fakes.llm_provider import FakeLLMProvider
 from crisol.infrastructure.fakes.model_config import FakeModelConfigSource
 from crisol.infrastructure.fakes.registry import InMemoryRegistry
 from crisol.infrastructure.fakes.runtime import FakeRuntime
+from crisol.infrastructure.fakes.ui import RecordingOpener, RecordingRunner
 
 __all__ = [
     "FakeHardware",
@@ -16,4 +17,6 @@ __all__ = [
     "FakeModelConfigSource",
     "FakeRuntime",
     "InMemoryRegistry",
+    "RecordingOpener",
+    "RecordingRunner",
 ]

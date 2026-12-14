@@ -153,8 +153,18 @@ the reply, and a short question can spend hundreds of tokens on it. Use
 for short, fast replies. `--think` sends nothing: it only cancels
 `think: false` from the settings, and the server default applies.
 
-`crisol ui up` (plan step 7) does not exist yet. `crisol server` is deferred
-(ADR-0022).
+8. Open the chat UI (2 min). This starts llama-swap (if it is not running)
+   and Open WebUI, which listens on `http://127.0.0.1:3000`:
+
+   ```bash
+   uv run crisol ui up
+   uv run crisol ui open
+   ```
+
+   Run `crisol ui` from the root of the checkout. Port 3000 must be free:
+   stop any other Open WebUI container first. The first account you create
+   is the admin. `uv run crisol ui down` stops Open WebUI and keeps your
+   chats. `crisol server` is deferred (ADR-0022).
 
 ## No GPU? Try it anyway
 
@@ -173,9 +183,11 @@ uv run crisol doctor --provider fake
 | `crisol chat TEXT [--model ALIAS] [--provider P] [--think/--no-think]` | Streams a reply. A model that thinks shows it dimmed first; `--no-think` (or `think: false` in the config) turns it off; `--think` cancels that setting and sends nothing. |
 | `crisol doctor [--json] [--provider P]` | Checks the setup; exit 1 on a FAIL. |
 | `crisol bench [--model M] [--provider P]` | Runs the fixed prompts, appends rows to `~/.local/share/crisol/bench.csv`. |
+| `crisol ui up` | Starts llama-swap and Open WebUI (`docker compose up -d`); prints the URL. |
+| `crisol ui down` | Stops and removes only the Open WebUI container; llama-swap and the chat volume stay. |
+| `crisol ui open` | Opens `http://127.0.0.1:3000` in the browser and prints it. |
 
-Future (not available yet): `crisol ui up`. Deferred (ADR-0022):
-`crisol server`, `crisol loop run`, `crisol loop eval`.
+Deferred (ADR-0022): `crisol server`, `crisol loop run`, `crisol loop eval`.
 
 ## GPU idle policy
 

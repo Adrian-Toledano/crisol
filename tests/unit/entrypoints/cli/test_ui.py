@@ -1,0 +1,140 @@
+"""Tests for `crisol ui up|down|open`.
+
+They put a controller over fakes in place of `build_ui_controller`.
+
+The file is ordered constants, functions, then tests.
+"""
+
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from crisol.application.ui import UiController
+from crisol.entrypoints.cli import ui as ui_module
+from crisol.entrypoints.cli.main import app
+from crisol.infrastructure.fakes import RecordingOpener, RecordingRunner
+
+RUNNER = CliRunner()
+URL = "http://127.0.0.1:3000"
+
+
+def install(
+    monkeypatch: pytest.MonkeyPatch,
+    runner: RecordingRunner,
+    opener: RecordingOpener,
+    port_busy: bool = False,
+) -> None:
+    """
+    Make the command use a controller over the fakes.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param RecordingRunner runner: Stands in for docker.
+    :param RecordingOpener opener: Stands in for the browser.
+    :param bool port_busy: What the port probe answers.
+    :returns: Nothing.
+    :rtype: None
+    """
+
+    def build(compose_file: Path) -> UiController:
+        return UiController(
+            run=runner,
+            open_url=opener,
+            port_busy=lambda: port_busy,
+            compose_file=compose_file,
+            file_exists=lambda _path: True,
+        )
+
+    monkeypatch.setattr(ui_module, "build_ui_controller", build)
+
+
+def test_ui_help_lists_the_three_commands() -> None:
+    """
+    `crisol ui --help` lists up, down and open.
+
+    :returns: Nothing. Passes when exit code is 0 and all three appear.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["ui", "--help"])
+    assert result.exit_code == 0
+    for name in ("up", "down", "open"):
+        assert name in result.output
+
+
+def test_up_runs_compose_and_prints_the_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `ui up` runs compose once and prints where the UI is.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit code is 0, one call was made and
+        the URL is printed.
+    :rtype: None
+    """
+    runner = RecordingRunner()
+    install(monkeypatch, runner, RecordingOpener())
+    result = RUNNER.invoke(app, ["ui", "up"])
+    assert result.exit_code == 0
+    assert len(runner.calls) == 1
+    assert URL in result.output
+
+
+def test_open_opens_the_browser_and_prints_the_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `ui open` calls the opener with the URL and prints it.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the opener got the URL and it printed.
+    :rtype: None
+    """
+    opener = RecordingOpener()
+    install(monkeypatch, RecordingRunner(), opener)
+    result = RUNNER.invoke(app, ["ui", "open"])
+    assert result.exit_code == 0
+    assert opener.urls == [URL]
+    assert URL in result.output
+
+
+@pytest.mark.parametrize(
+    ("runner", "word"),
+    [
+        (RecordingRunner(docker_missing=True), "docker"),
+        (RecordingRunner(exit_code=5), "exit code 5"),
+    ],
+)
+def test_errors_are_short_and_have_no_traceback(
+    monkeypatch: pytest.MonkeyPatch, runner: RecordingRunner, word: str
+) -> None:
+    """
+    A docker problem exits with 1 and one "error:" line.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param RecordingRunner runner: The failing fake docker.
+    :param str word: Text the message must hold.
+    :returns: Nothing. Passes when exit code is 1, the message holds the
+        word and there is no traceback.
+    :rtype: None
+    """
+    install(monkeypatch, runner, RecordingOpener())
+    result = RUNNER.invoke(app, ["ui", "down"])
+    assert result.exit_code == 1
+    assert "error:" in result.output
+    assert word in result.output
+    assert "Traceback" not in result.output
+
+
+def test_up_with_port_busy_exits_1(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    A busy port 3000 makes `ui up` exit with 1 and name the port.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit code is 1 and the port is named.
+    :rtype: None
+    """
+    install(monkeypatch, RecordingRunner(), RecordingOpener(), True)
+    result = RUNNER.invoke(app, ["ui", "up"])
+    assert result.exit_code == 1
+    assert "3000" in result.output

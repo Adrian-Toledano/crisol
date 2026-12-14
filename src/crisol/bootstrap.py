@@ -6,9 +6,12 @@ nowhere else.
 The file is ordered classes, then functions.
 """
 
+import webbrowser
 from dataclasses import dataclass
 from datetime import timedelta
+from pathlib import Path
 
+from crisol.application.ui import UI_HOST, UI_PORT, UiController
 from crisol.config.settings import Settings
 from crisol.domain.hardware import HardwareProfile
 from crisol.domain.models import ConfiguredModel, ModelRole, ModelSpec
@@ -19,6 +22,7 @@ from crisol.domain.ports import (
     ModelRegistry,
     ModelRuntime,
 )
+from crisol.infrastructure.compose.commands import port_in_use, run_command
 from crisol.infrastructure.fakes import (
     FakeHardware,
     FakeLLMProvider,
@@ -173,3 +177,20 @@ def build_model_config_source(settings: Settings) -> ModelConfigSource:
     fake_ttl = timedelta(seconds=900)
     fake_model = ConfiguredModel(FAKE_RUNTIME_MODEL_ID, fake_ttl)
     return FakeModelConfigSource([fake_model])
+
+
+def build_ui_controller(compose_file: Path) -> UiController:
+    """
+    Create the `UiController` with the real docker, browser and probe.
+
+    :param Path compose_file: The Compose file to drive.
+    :returns: The controller.
+    :rtype: UiController
+    """
+    return UiController(
+        run=run_command,
+        open_url=webbrowser.open,
+        port_busy=lambda: port_in_use(UI_HOST, UI_PORT),
+        compose_file=compose_file,
+        file_exists=Path.is_file,
+    )

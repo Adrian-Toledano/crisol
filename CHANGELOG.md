@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `crisol ui up|down|open`: `up` starts llama-swap and Open WebUI through
+  `deploy/runtime/compose.yaml`, `down` removes only the Open WebUI
+  container (llama-swap and the chat volume stay), `open` opens
+  `http://127.0.0.1:3000`. Short errors for a missing docker, a failing
+  compose (with its exit code) and a busy port 3000. Run it from the
+  checkout root.
 - `YamlModelRegistry` and `config/models.yaml`: aliases, llama-swap ids and
   roles in a file. Select it with the settings `registry: yaml` (default
   `fake`) and `models_file`. A bad file is a `ConfigError` naming the file

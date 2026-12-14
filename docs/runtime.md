@@ -218,12 +218,28 @@ Open WebUI stores most settings in its database after the first start, so
 the variables in the Compose file only set the first-run values. Change
 them later in the Admin Settings screen, or delete the volume.
 
-Start and stop it (the `crisol ui` commands arrive with the next commit):
+Start and stop it with `crisol ui`, from the root of the checkout (the
+Compose file path is relative to the current directory; Compose reads
+`deploy/runtime/.env` because it sits next to the file):
 
 ```bash
-docker compose -f deploy/runtime/compose.yaml up -d open-webui
-docker compose -f deploy/runtime/compose.yaml stop open-webui
+crisol ui up      # docker compose -f deploy/runtime/compose.yaml up -d llama-swap open-webui
+crisol ui open    # opens http://127.0.0.1:3000 and prints it
+crisol ui down    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-webui
 ```
+
+- `up` names both services, so one command gives a working chat. Compose
+  leaves a running, unchanged llama-swap alone.
+- `down` touches `open-webui` only. It never removes llama-swap or the
+  `open-webui-data` volume (`rm` does not delete named volumes).
+- `up` refuses to run when port 3000 is already in use. That is also the
+  case when Crisol's Open WebUI already runs; use `crisol ui open` then.
+- Errors are one line: docker not installed, the Compose file not found,
+  or compose failing (with its exit code).
+- If you ran Open WebUI by hand before (for example a standalone
+  `open-webui` container on port 3000), stop it yourself first
+  (`docker stop open-webui`). `crisol ui` does not touch containers it
+  did not create, and both want port 3000.
 
 ## Known gap: Open WebUI background requests
 
