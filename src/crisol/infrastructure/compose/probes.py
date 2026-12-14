@@ -3,6 +3,7 @@
 The file is ordered constants, then functions.
 """
 
+import re
 from pathlib import Path
 
 import httpx
@@ -23,11 +24,25 @@ def http_status(url: str, client: httpx.Client | None = None) -> int | None:
         or any other transport error.
     :rtype: int | None
     """
-    http = client or httpx.Client(
+    if client is not None:
+        return get_status(client, url)
+    with httpx.Client(
         timeout=PROBE_TIMEOUT_SECONDS, trust_env=False
-    )
+    ) as own_client:
+        return get_status(own_client, url)
+
+
+def get_status(client: httpx.Client, url: str) -> int | None:
+    """
+    GET a URL with a client, following redirects.
+
+    :param httpx.Client client: The client to use.
+    :param str url: The address to ask.
+    :returns: The status code, or None on any transport error.
+    :rtype: int | None
+    """
     try:
-        return http.get(url, follow_redirects=True).status_code
+        return client.get(url, follow_redirects=True).status_code
     except httpx.HTTPError:
         return None
 
@@ -36,8 +51,9 @@ def read_env_file(path: Path) -> dict[str, str] | None:
     """
     Read the `NAME=value` lines of a Compose `.env` file.
 
-    Blank lines, comments and lines without `=` are skipped, and one pair
-    of quotes around a value is removed.
+    Blank lines, comments and lines without `=` are skipped. Like docker
+    compose, `export NAME=value` is accepted, one pair of quotes around a
+    value is removed, and ` # note` after an unquoted value is dropped.
 
     :param Path path: The file.
     :returns: The values, or None when the file cannot be read.
@@ -49,7 +65,38 @@ def read_env_file(path: Path) -> dict[str, str] | None:
         return None
     pairs = (line.partition("=") for line in text.splitlines())
     return {
-        name.strip(): value.strip().strip("'\"")
+        strip_export(name): clean_value(value)
         for name, separator, value in pairs
         if separator and not name.lstrip().startswith("#")
     }
+
+
+def strip_export(name: str) -> str:
+    """
+    Remove the name's whitespace and a leading `export` word.
+
+    :param str name: The text left of the `=`.
+    :returns: The variable name.
+    :rtype: str
+    """
+    words = name.split()
+    if len(words) > 1 and words[0] == "export":
+        return words[1]
+    return name.strip()
+
+
+def clean_value(raw: str) -> str:
+    """
+    Unquote a value, or cut its inline comment when it is unquoted.
+
+    :param str raw: The text right of the `=`.
+    :returns: The value.
+    :rtype: str
+    """
+    value = raw.strip()
+    quotes = ("'", '"')
+    for quote in quotes:
+        closing = value.find(quote, 1)
+        if value.startswith(quote) and closing != -1:
+            return value[1:closing]
+    return re.split(r"\s#", value, maxsplit=1)[0].strip()

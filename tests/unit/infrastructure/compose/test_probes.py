@@ -24,6 +24,32 @@ def client_for(handler: httpx.MockTransport) -> httpx.Client:
     return httpx.Client(transport=handler)
 
 
+def recorder_class(made: list[dict[str, object]], exits: list[bool]) -> type:
+    """
+    Build a stand-in for `httpx.Client` that records its use.
+
+    :param list[dict[str, object]] made: Receives the constructor kwargs.
+    :param list[bool] exits: Receives True on each exit of a with block.
+    :returns: The class, answering 204 to every GET.
+    :rtype: type
+    """
+
+    class Recorder:
+        def __init__(self, **kwargs: object) -> None:
+            made.append(kwargs)
+
+        def __enter__(self) -> "Recorder":
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            exits.append(True)
+
+        def get(self, _url: str, **_kwargs: object) -> httpx.Response:
+            return httpx.Response(204)
+
+    return Recorder
+
+
 @pytest.mark.parametrize("code", [200, 503])
 def test_status_is_returned_for_any_answer(code: int) -> None:
     """
@@ -66,20 +92,30 @@ def test_default_client_has_a_short_timeout_and_ignores_the_proxy(
     :rtype: None
     """
     made: list[dict[str, object]] = []
-
-    class Recorder:
-        def __init__(self, **kwargs: object) -> None:
-            made.append(kwargs)
-
-        def get(self, _url: str, **_kwargs: object) -> httpx.Response:
-            return httpx.Response(204)
-
-        def close(self) -> None:
-            return None
-
-    monkeypatch.setattr(httpx, "Client", Recorder)
+    monkeypatch.setattr(httpx, "Client", recorder_class(made, []))
     assert http_status("http://x") == 204
     assert made == [{"timeout": 2.0, "trust_env": False}]
+
+
+def test_own_client_is_closed_and_a_given_one_is_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The client the probe builds is closed; one passed in stays open.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the built client was exited once and
+        the given client is not closed.
+    :rtype: None
+    """
+    exits: list[bool] = []
+    monkeypatch.setattr(httpx, "Client", recorder_class([], exits))
+    http_status("http://x")
+    assert exits == [True]
+    monkeypatch.undo()
+    given = client_for(httpx.MockTransport(lambda _r: httpx.Response(200)))
+    http_status("http://x", given)
+    assert not given.is_closed
 
 
 def test_connection_error_and_timeout_are_none() -> None:
@@ -193,3 +229,38 @@ def test_crlf_lines_leave_no_carriage_return(tmp_path: Path) -> None:
     path = tmp_path / ".env"
     path.write_bytes(b"A=1\r\nB=2\r\n")
     assert read_env_file(path) == {"A": "1", "B": "2"}
+
+
+def test_inline_comment_after_an_unquoted_value_is_dropped(
+    tmp_path: Path,
+) -> None:
+    """
+    ` # note` after an unquoted value is not part of it; `#` glued to the
+    value or inside quotes is kept, like docker compose.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when the exact dict is returned.
+    :rtype: None
+    """
+    path = tmp_path / ".env"
+    path.write_text("A=1 # note\nB=1#x\nC=\"a # b\"\nD='c' # n\n")
+    assert read_env_file(path) == {
+        "A": "1",
+        "B": "1#x",
+        "C": "a # b",
+        "D": "c",
+    }
+
+
+def test_export_prefix_is_accepted(tmp_path: Path) -> None:
+    """
+    `export NAME=value` gives NAME, while a name that merely starts with
+    "export" is kept whole.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when the exact dict is returned.
+    :rtype: None
+    """
+    path = tmp_path / ".env"
+    path.write_text("export A=1\nexport   B='2'\nexporter=3\n")
+    assert read_env_file(path) == {"A": "1", "B": "2", "exporter": "3"}
