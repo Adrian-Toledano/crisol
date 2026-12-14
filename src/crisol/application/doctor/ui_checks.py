@@ -24,6 +24,7 @@ UP_HINT = (
     "crisol ui up (on the first start Open WebUI can take a minute or "
     "two to answer: wait, then run the doctor again)"
 )
+FAKE_SKIPPED = CheckResult(Status.WARN, "skipped: fake runtime", None)
 PIN_HINT = "Pin a versioned tag in deploy/runtime/.env (ADR-0015)"
 ENV_HINT = (
     "Copy deploy/runtime/.env.example to deploy/runtime/.env, from the "
@@ -42,12 +43,13 @@ class OpenWebUiReachableCheck:
 
     name = "Open WebUI reachable"
 
-    def __init__(self, probe: UrlProbe) -> None:
+    def __init__(self, probe: UrlProbe | None) -> None:
         """
         Build the check.
 
-        :param UrlProbe probe: Returns the HTTP status of a GET, or None
-            when nothing answered in time.
+        :param UrlProbe | None probe: Returns the HTTP status of a GET, or
+            None when nothing answered in time. A None probe means nothing
+            is wired (the fake runtime).
         :returns: Nothing.
         :rtype: None
         """
@@ -58,9 +60,11 @@ class OpenWebUiReachableCheck:
         Ask the UI's address.
 
         :returns: PASS on a 2xx answer. WARN with the start command on any
-            other status or on no answer.
+            other status or on no answer. A "skipped" WARN with no probe.
         :rtype: CheckResult
         """
+        if self._probe is None:
+            return FAKE_SKIPPED
         status = self._probe(UI_URL)
         if status is None:
             message = f"Open WebUI does not answer at {UI_URL}"
@@ -83,12 +87,13 @@ class ImagePinnedCheck:
 
     name = "Image pinned"
 
-    def __init__(self, tags: TagSource) -> None:
+    def __init__(self, tags: TagSource | None) -> None:
         """
         Build the check.
 
-        :param TagSource tags: Returns the values of the Compose `.env`, or
-            None when the file cannot be read.
+        :param TagSource | None tags: Returns the values of the Compose
+            `.env`, or None when the file cannot be read. A None source
+            means nothing is wired (the fake runtime).
         :returns: Nothing.
         :rtype: None
         """
@@ -99,9 +104,12 @@ class ImagePinnedCheck:
         Look for floating tags.
 
         :returns: PASS when both tags are versioned. WARN naming the
-            floating variables, or WARN when the file cannot be read.
+            floating variables, or WARN when the file cannot be read. A
+            "skipped" WARN with no tag source.
         :rtype: CheckResult
         """
+        if self._tags is None:
+            return FAKE_SKIPPED
         values = self._tags()
         if values is None:
             message = "cannot read deploy/runtime/.env"

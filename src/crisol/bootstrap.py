@@ -7,7 +7,7 @@ The file is ordered classes, then functions.
 """
 
 import webbrowser
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
@@ -31,8 +31,6 @@ from crisol.infrastructure.fakes import (
     FakeModelConfigSource,
     FakeRuntime,
     InMemoryRegistry,
-    RecordingProbe,
-    fake_pinned_tags,
 )
 from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 from crisol.infrastructure.llamaswap.config_reader import (
@@ -58,10 +56,11 @@ class Container:
     :ivar HardwareDetector hardware: Reports the GPUs and RAM of the machine.
     :ivar ModelConfigSource model_config: Reads which models the engine is
         configured to serve, and their ttl.
-    :ivar UrlProbe ui_probe: Asks a URL for its HTTP status (the doctor's
-        Open WebUI check). The default answers 200 and makes no request.
-    :ivar TagSource image_tags: Reads the Compose `.env` values (the
-        doctor's image-pinned check). The default gives pinned fake tags.
+    :ivar UrlProbe | None ui_probe: Asks a URL for its HTTP status (the
+        doctor's Open WebUI check). None (the default) means not wired: the
+        check is skipped, never a healthy PASS.
+    :ivar TagSource | None image_tags: Reads the Compose `.env` values
+        (the doctor's image-pinned check). None (the default) means not wired.
     """
 
     provider: LLMProvider
@@ -69,8 +68,8 @@ class Container:
     runtime: ModelRuntime
     hardware: HardwareDetector
     model_config: ModelConfigSource
-    ui_probe: UrlProbe = field(default_factory=RecordingProbe)
-    image_tags: TagSource = fake_pinned_tags
+    ui_probe: UrlProbe | None = None
+    image_tags: TagSource | None = None
 
 
 def build_container(settings: Settings) -> Container:
@@ -210,28 +209,28 @@ def build_ui_controller(compose_file: Path) -> UiController:
     )
 
 
-def build_ui_probe(settings: Settings) -> UrlProbe:
+def build_ui_probe(settings: Settings) -> UrlProbe | None:
     """
     Create the URL probe the settings ask for.
 
     :param Settings settings: Supplies `runtime`.
-    :returns: The HTTP probe for "llamaswap", else a fake that answers 200.
-    :rtype: UrlProbe
+    :returns: The HTTP probe for "llamaswap", else None (not wired).
+    :rtype: UrlProbe | None
     """
     if settings.runtime == "llamaswap":
         return http_status
-    return RecordingProbe()
+    return None
 
 
-def build_image_tags(settings: Settings) -> TagSource:
+def build_image_tags(settings: Settings) -> TagSource | None:
     """
     Create the reader of the Compose image tags the settings ask for.
 
     :param Settings settings: Supplies `runtime`.
-    :returns: A reader of `deploy/runtime/.env` for "llamaswap", else a
-        fake that gives pinned tags.
-    :rtype: TagSource
+    :returns: A reader of `deploy/runtime/.env` for "llamaswap", else None
+        (not wired).
+    :rtype: TagSource | None
     """
     if settings.runtime == "llamaswap":
         return lambda: read_env_file(RUNTIME_ENV_FILE)
-    return fake_pinned_tags
+    return None

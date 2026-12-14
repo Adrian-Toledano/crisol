@@ -364,20 +364,36 @@ def test_ui_controller_probes_loopback_port_3000(
     assert calls == [("127.0.0.1", 3000)]
 
 
-def test_default_container_has_fake_ui_checks_inputs() -> None:
+def test_default_container_has_no_ui_checks_inputs() -> None:
     """
-    With the fake runtime the UI probe and image tags are fakes too.
+    With the fake runtime the UI probe and tag source are not wired.
 
-    :returns: Nothing. Passes when the probe answers 200 and no network is
-        touched, and both tags are present.
+    :returns: Nothing. Passes when both are None, so the doctor cannot
+        report a healthy UI that nothing probed.
     :rtype: None
     """
     container = build_default_container()
-    assert container.ui_probe("http://unused") == 200
-    assert set(container.image_tags() or {}) == {
-        "LLAMA_SWAP_TAG",
-        "OPEN_WEBUI_TAG",
-    }
+    assert container.ui_probe is None
+    assert container.image_tags is None
+
+
+def test_container_defaults_for_ui_checks_are_not_wired() -> None:
+    """
+    A container built without the UI inputs does not look healthy.
+
+    :returns: Nothing. Passes when both fields default to None.
+    :rtype: None
+    """
+    base = build_default_container()
+    bare = Container(
+        provider=base.provider,
+        registry=base.registry,
+        runtime=base.runtime,
+        hardware=base.hardware,
+        model_config=base.model_config,
+    )
+    assert bare.ui_probe is None
+    assert bare.image_tags is None
 
 
 def test_llamaswap_runtime_wires_the_real_probe_and_env_reader(
@@ -398,4 +414,5 @@ def test_llamaswap_runtime_wires_the_real_probe_and_env_reader(
     monkeypatch.chdir(tmp_path)
     container = build_container(Settings(runtime="llamaswap"))
     assert container.ui_probe is http_status
+    assert container.image_tags is not None
     assert container.image_tags() == {"OPEN_WEBUI_TAG": "v9.9.9"}

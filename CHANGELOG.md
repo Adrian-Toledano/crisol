@@ -19,7 +19,9 @@ was not timed.
   within 2 s; a WARN, never a FAIL, with `crisol ui up` and a note to wait on
   the first start) and "Image pinned" (WARN when `LLAMA_SWAP_TAG` or
   `OPEN_WEBUI_TAG` in `deploy/runtime/.env` is missing, empty or floating).
-  Both appear in `--json`; WARNs keep exit code 0.
+  Both appear in `--json`; WARNs keep exit code 0. With the fake runtime
+  nothing is probed or read, so both WARN "skipped: fake runtime" instead of
+  a false PASS.
 - `crisol ui up|down|open`: `up` starts llama-swap and Open WebUI through
   `deploy/runtime/compose.yaml`, `down` removes only the Open WebUI
   container (llama-swap and the chat volume stay), `open` opens

@@ -163,3 +163,31 @@ def test_unreadable_env_file_is_a_warn_with_a_copy_hint() -> None:
     assert result.status is Status.WARN
     assert result.fix_hint is not None
     assert ".env.example" in result.fix_hint
+
+
+def test_reachable_is_skipped_when_there_is_no_probe() -> None:
+    """
+    With no probe wired (the fake runtime) the check is a skipped WARN.
+
+    :returns: Nothing. Passes when WARN with "skipped: fake runtime" and
+        no hint.
+    :rtype: None
+    """
+    result = OpenWebUiReachableCheck(None).run()
+    assert result.status is Status.WARN
+    assert result.message == "skipped: fake runtime"
+    assert result.fix_hint is None
+
+
+def test_pinned_is_skipped_when_there_is_no_tag_source() -> None:
+    """
+    With no tag source wired (the fake runtime) the check is a skipped WARN.
+
+    :returns: Nothing. Passes when WARN with "skipped: fake runtime" and
+        no hint.
+    :rtype: None
+    """
+    result = ImagePinnedCheck(None).run()
+    assert result.status is Status.WARN
+    assert result.message == "skipped: fake runtime"
+    assert result.fix_hint is None

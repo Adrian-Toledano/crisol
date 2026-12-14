@@ -193,7 +193,9 @@ for short, fast replies. `--think` sends nothing: it only cancels
 ## No GPU? Try it anyway
 
 The default settings use fake adapters, so this needs no server and no GPU.
-The reply is canned text, not a model answer:
+The reply is canned text, not a model answer. With the fake runtime the
+doctor WARNs "skipped: fake runtime" for the two Open WebUI checks (nothing
+is probed or read) and "skipped: no GPU detected" for the GPU one:
 
 ```bash
 uv run crisol chat "hello" --provider fake

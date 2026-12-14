@@ -48,8 +48,8 @@ FAKE_DEFAULT_REPORT = [
     ("TTL policy", "pass", "every model has a ttl"),
     ("Multiple models running", "pass", "at most one model is running"),
     ("Orphaned GPU process", "warn", "skipped: no GPU detected"),
-    ("Open WebUI reachable", "pass", "http://127.0.0.1:3000 answers"),
-    ("Image pinned", "pass", "both images use a pinned tag"),
+    ("Open WebUI reachable", "warn", "skipped: fake runtime"),
+    ("Image pinned", "warn", "skipped: fake runtime"),
 ]
 LONG_ALIAS = "x" * 120
 
