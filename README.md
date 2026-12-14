@@ -321,6 +321,7 @@ flowchart LR
         smi["NvidiaSmiDetector"]
         reader["LlamaSwapConfigReader"]
         registry["YamlModelRegistry"]
+        composefns["infrastructure/compose: probes.py (http_status, read_env_file), commands.py (run_command, port_in_use)"]
         fakes["fakes: FakeLLMProvider, InMemoryRegistry, FakeRuntime, FakeHardware, FakeModelConfigSource"]
         sqlite["SQLite run store (deferred)"]
     end
@@ -354,8 +355,8 @@ flowchart LR
     smi --> nvidia
     reader --> yaml
     registry --> models
-    application -->|"ui up, down"| compose
-    application -->|"doctor GET"| webui
+    composefns -->|"ui up, down"| compose
+    composefns -->|"doctor GET"| webui
     compose --> swap
     compose --> webui
     webui -->|"only model backend"| swap
@@ -363,9 +364,12 @@ flowchart LR
 ```
 
 Legend: solid arrow = exists today, dashed = deferred. The `compose` and
-`webui` arrows from `application` are simplified: `bootstrap` injects the
-real docker, browser and HTTP functions into `UiController` and the doctor
-checks (no port, see [docs/architecture.md](docs/architecture.md)). An arrow into `ports`
+`webui` arrows start at the `infrastructure/compose` functions, not at
+`application`: there is no port for them, and `bootstrap` injects them as
+plain functions (docker, port check, HTTP probe, `.env` reader) into
+`UiController` and the doctor checks, so `application` never imports them
+(see [docs/architecture.md](docs/architecture.md)). The browser opener is
+`webbrowser.open` from the standard library. An arrow into `ports`
 means "implements". The `llama-swap.yaml` file is read by llama-swap and also
 by `LlamaSwapConfigReader` (the `ModelConfigSource` adapter), so `crisol
 doctor` can check each model's ttl. `bootstrap` builds `NvidiaSmiDetector`
