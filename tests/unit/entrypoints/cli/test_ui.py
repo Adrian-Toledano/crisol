@@ -18,6 +18,8 @@ from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes import RecordingOpener, RecordingRunner
 
 RUNNER = CliRunner()
+REPO_ROOT = Path(__file__).resolve().parents[4]
+EXPECTED_COMPOSE = Path("deploy/runtime/compose.yaml")
 URL = "http://127.0.0.1:3000"
 
 
@@ -26,6 +28,7 @@ def install(
     runner: RecordingRunner,
     opener: RecordingOpener,
     port_busy: bool = False,
+    compose_files: list[Path] | None = None,
 ) -> None:
     """
     Make the command use a controller over the fakes.
@@ -34,11 +37,15 @@ def install(
     :param RecordingRunner runner: Stands in for docker.
     :param RecordingOpener opener: Stands in for the browser.
     :param bool port_busy: What the port probe answers.
+    :param list[Path] | None compose_files: Receives the Compose file
+        each build was asked for.
     :returns: Nothing.
     :rtype: None
     """
 
     def build(compose_file: Path) -> UiController:
+        if compose_files is not None:
+            compose_files.append(compose_file)
         return UiController(
             run=runner,
             open_url=opener,
@@ -172,3 +179,59 @@ def test_up_with_port_busy_exits_1(monkeypatch: pytest.MonkeyPatch) -> None:
     result = RUNNER.invoke(app, ["ui", "up"])
     assert result.exit_code == 1
     assert "3000" in result.output
+
+
+def test_commands_use_the_repository_compose_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Every action asks for `deploy/runtime/compose.yaml`, which exists.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when each build got that relative path and
+        the file exists under the repository root.
+    :rtype: None
+    """
+    asked: list[Path] = []
+    install(
+        monkeypatch,
+        RecordingRunner(),
+        RecordingOpener(),
+        compose_files=asked,
+    )
+    for action in ("up", "down", "open"):
+        RUNNER.invoke(app, ["ui", action])
+    assert asked == [EXPECTED_COMPOSE] * 3
+    assert (REPO_ROOT / EXPECTED_COMPOSE).is_file()
+
+
+def test_down_says_llama_swap_and_chats_are_kept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `ui down` tells the user what it did not stop.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit code is 0 and the output says
+        Open WebUI stopped and llama-swap and chats are kept.
+    :rtype: None
+    """
+    install(monkeypatch, RecordingRunner(), RecordingOpener())
+    result = RUNNER.invoke(app, ["ui", "down"])
+    assert result.exit_code == 0
+    expected = "Open WebUI stopped. llama-swap and your chats are kept."
+    assert expected in result.output
+
+
+def test_ui_without_arguments_prints_the_help() -> None:
+    """
+    `crisol ui` alone shows the help instead of doing something.
+
+    :returns: Nothing. Passes when the output is a usage text that lists
+        up, down and open.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["ui"])
+    for name in ("up", "down", "open"):
+        assert name in result.output
+    assert "Usage" in result.output
