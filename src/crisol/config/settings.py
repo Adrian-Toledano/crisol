@@ -38,6 +38,12 @@ class Settings(BaseSettings):
         "llamaswap".
     :ivar str hardware: Which `HardwareDetector` bootstrap builds: "fake"
         (sees no GPU) or "nvidia-smi".
+    :ivar str registry: Which `ModelRegistry` bootstrap builds: "fake" (one
+        model that covers every role, named by `default_model`) or "yaml"
+        (the models in `models_file`).
+    :ivar Path models_file: The YAML file `registry: yaml` reads. A leading
+        `~` means the home directory. Relative paths are relative to where
+        crisol runs.
     :ivar Path llama_swap_config: The llama-swap YAML file that `doctor`
         reads for the ttl policy. Relative paths are relative to where
         crisol runs.
@@ -60,6 +66,8 @@ class Settings(BaseSettings):
     provider: Literal["fake", "openai_compat"] = "fake"
     runtime: Literal["fake", "llamaswap"] = "fake"
     hardware: Literal["fake", "nvidia-smi"] = "fake"
+    registry: Literal["fake", "yaml"] = "fake"
+    models_file: Path = Path("config/models.yaml")
     llama_swap_config: Path = Path("deploy/runtime/llama-swap.yaml")
     bench_prompts: Path = Path("config/bench/prompts.yaml")
     bench_csv: Path = Field(
@@ -67,10 +75,10 @@ class Settings(BaseSettings):
         validate_default=True,
     )
     base_url: str = "http://127.0.0.1:8080/v1"
-    default_model: str = "chat-dense"
+    default_model: str = "qwen3-1.7b-q8_0"
     think: bool = True
 
-    @field_validator("bench_csv")
+    @field_validator("bench_csv", "models_file")
     @classmethod
     def expand_home(cls, value: Path) -> Path:
         """

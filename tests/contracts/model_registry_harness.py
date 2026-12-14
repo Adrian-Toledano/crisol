@@ -8,10 +8,14 @@ The file is ordered classes, functions, then constants.
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from crisol.domain.models import ModelRole, ModelSpec
 from crisol.domain.ports import ModelRegistry
 from crisol.infrastructure.fakes import InMemoryRegistry
+from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
+
+FIXTURES = Path(__file__).parent.parent / "fixtures"
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,7 +60,7 @@ def build_in_memory_harness() -> RegistryHarness:
     :rtype: RegistryHarness
     """
     dense = ModelSpec(
-        "chat-dense", "qwen3-8b", frozenset({ModelRole.CHAT}), 16384
+        "qwen3-8b-q4_k_m", "qwen3-8b", frozenset({ModelRole.CHAT}), 16384
     )
     moe = ModelSpec(
         "code-moe",
@@ -71,6 +75,22 @@ def build_in_memory_harness() -> RegistryHarness:
     )
 
 
+def build_yaml_harness() -> RegistryHarness:
+    """
+    Describe YamlModelRegistry for the contract tests.
+
+    :returns: A harness over a fixture file with the same two models as the
+        in-memory one, leaving the critic role uncovered.
+    :rtype: RegistryHarness
+    """
+    return RegistryHarness(
+        registry=YamlModelRegistry(FIXTURES / "models_registry.yaml"),
+        unknown_alias="not-an-alias",
+        uncovered_role=ModelRole.CRITIC,
+    )
+
+
 REGISTRY_FACTORIES: list[RegistryFactory] = [
     RegistryFactory(name="in-memory", build=build_in_memory_harness),
+    RegistryFactory(name="yaml", build=build_yaml_harness),
 ]

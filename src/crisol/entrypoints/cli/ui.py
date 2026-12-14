@@ -1,0 +1,80 @@
+"""`crisol ui up|down|open`: manage Open WebUI through Docker Compose.
+
+The Compose file is `deploy/runtime/compose.yaml`, relative to the current
+directory, like every other command in the docs: run these from the root of
+the checkout. Compose reads `deploy/runtime/.env` because it sits next to
+the file.
+
+The file is ordered constants, then functions.
+"""
+
+from collections.abc import Callable
+from pathlib import Path
+
+import typer
+
+from crisol.application.ui import UI_URL, UiController, UiError
+from crisol.bootstrap import build_ui_controller
+from crisol.entrypoints.cli.common import exit_with_error
+
+UI_HELP = "Start, stop and open Open WebUI (on llama-swap)."
+COMPOSE_FILE = Path("deploy/runtime/compose.yaml")
+
+ui_app = typer.Typer(no_args_is_help=True, help=UI_HELP)
+
+
+@ui_app.command(name="up")
+def up_command() -> None:
+    """
+    Start llama-swap and Open WebUI (`docker compose up -d`).
+
+    :returns: Nothing. Prints the URL; on a problem writes a message to
+        standard error and exits with code 1.
+    :rtype: None
+    :raises typer.Exit: With code 1 on a `UiError`.
+    """
+    guarded(lambda controller: controller.up())
+    typer.echo(f"Open WebUI is starting at {UI_URL}")
+
+
+@ui_app.command(name="down")
+def down_command() -> None:
+    """
+    Stop and remove the Open WebUI container only.
+
+    llama-swap and the chat data volume are kept.
+
+    :returns: Nothing. On a problem writes a message to standard error and
+        exits with code 1.
+    :rtype: None
+    :raises typer.Exit: With code 1 on a `UiError`.
+    """
+    guarded(lambda controller: controller.down())
+    typer.echo("Open WebUI stopped. llama-swap and your chats are kept.")
+
+
+@ui_app.command(name="open")
+def open_command() -> None:
+    """
+    Open Open WebUI in the browser and print its URL.
+
+    :returns: Nothing. Writes the URL to standard output.
+    :rtype: None
+    """
+    url = build_ui_controller(COMPOSE_FILE).open()
+    typer.echo(url)
+
+
+def guarded(action: Callable[[UiController], None]) -> None:
+    """
+    Run an action on the controller, turning a `UiError` into an exit.
+
+    :param Callable[[UiController], None] action: What to run.
+    :returns: Nothing.
+    :rtype: None
+    :raises typer.Exit: With code 1 on a `UiError`.
+    """
+    try:
+        action(build_ui_controller(COMPOSE_FILE))
+    except UiError as error:
+        exit_with_error(str(error))

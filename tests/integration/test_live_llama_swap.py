@@ -2,7 +2,7 @@
 
 Every test is `slow`: `make check` and CI skip them. Run them with
 `uv run pytest -m slow`. They skip when no server answers (see
-`tests/contracts/live_server.py`). They load `chat-dense` with one-token
+`tests/contracts/live_server.py`). They load `qwen3-8b-q4_k_m` with one-token
 requests and leave the server unloaded.
 
 The file is ordered constants, fixtures, then tests.

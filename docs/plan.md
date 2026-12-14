@@ -97,21 +97,21 @@ crisol/
 ├── Makefile                            [P0] `make check`: the single gate shared by local runs and CI (§11)
 ├── .pre-commit-config.yaml             [P0] ruff only
 ├── uv.lock                             [P0] pinned, reproducible env
-├── README.md                           [P0] 15-minute onboarding path (outline in §8)
+├── README.md                           [P0] onboarding path (outline in §8)
 ├── CHANGELOG.md                        [P0] Keep a Changelog
 ├── .github/workflows/ci.yml            [P0] lint, type-check, import-linter, unit + contract tests
 ├── config/
 │   ├── crisol.example.yaml            [P0] user settings template (copied to ~/.config/crisol/config.yaml)
-│   ├── prompts/generate.yaml           [P2] prompt template as data
-│   ├── prompts/critique.yaml           [P2] critique template + required JSON verdict schema
-│   ├── prompts/refine.yaml             [P2] refine template
+│   ├── prompts/generate.yaml           [P2, deferred] prompt template as data
+│   ├── prompts/critique.yaml           [P2, deferred] critique template + required JSON verdict schema
+│   ├── prompts/refine.yaml             [P2, deferred] refine template
 │   ├── bench/prompts.yaml              [P1] fixed benchmark prompts (short/long context)
 │   └── models.yaml                     [P3] alias → llama-swap model id, role
 ├── deploy/
 │   ├── runtime/compose.yaml            [P1] pinned llama-swap (CUDA) service; Open WebUI added in P3
 │   ├── runtime/llama-swap.yaml         [P1] per-model launch flags + ttl (the hardware-tuning file)
 │   ├── runtime/.env.example            [P1] MODELS_DIR, image tags
-│   └── linux/crisol-serve.service     [P3] systemd --user unit for the OpenAI-compat wrapper
+│   └── linux/crisol-server.service    [P3, deferred] systemd --user unit for the OpenAI-compat server
 ├── docs/
 │   ├── architecture.md                 [P0] diagram + "how to add a new X"
 │   ├── runtime.md                      [P1] idle policy, why, how to verify
@@ -126,14 +126,14 @@ crisol/
 │   ├── bootstrap.py                    [P0] composition root: the only module that instantiates adapters
 │   ├── domain/                         (stdlib only; imports nothing from crisol outside domain)
 │   │   ├── __init__.py                 [P0] public API: re-exports entities + ports (__all__ = stability surface)
-│   │   ├── chat.py                     [P0] Role, Message, GenerationOptions, ChatRequest, ChatChunk, ChatResult, Usage
-│   │   ├── models.py                   [P0] ModelSpec, ModelRole, RunningModel
+│   │   ├── chat.py                     [P0] Role, Message, GenerationOptions, ChatRequest, ChatChunk, ChatResult, Usage, Timings
+│   │   ├── models.py                   [P0] ModelSpec, ModelRole, RunningModel, ConfiguredModel (as shipped in v0.2.0)
 │   │   ├── hardware.py                 [P1] GpuInfo, HardwareProfile
 │   │   ├── bench.py                    [P1] BenchCase, BenchResult
 │   │   ├── loop.py                     [P2] LoopState, Iteration, Verdict, Run
 │   │   ├── sandbox.py                  [P2] SandboxJob, SandboxResult
 │   │   ├── tools.py                    [P5b] ToolSpec, ToolCall, ToolResult, AuditEvent
-│   │   ├── errors.py                   [P0] ProviderUnavailable, ModelNotFound, ProviderError, InvalidRequest
+│   │   ├── errors.py                   [P0] ProviderUnavailable, ModelNotFound, ProviderError, InvalidRequest, NoModelForRole, ModelConfigError (as shipped in v0.2.0)
 │   │   └── ports.py                    [P0+] all Protocols, added per phase
 │   ├── application/
 │   │   ├── chat_session.py             [P1] multi-turn chat use case (history, system prompt, alias resolution)
@@ -142,7 +142,7 @@ crisol/
 │   │   ├── doctor/server_checks.py     [P1] llama-swap reachability, models listed
 │   │   ├── doctor/residency_checks.py  [P1] ttl disabled, >1 running, GPU process while nothing running
 │   │   ├── doctor/hardware_checks.py   [P1] GPU visible, VRAM vs largest configured model
-│   │   ├── doctor/ui_checks.py         [P3] wrapper + Open WebUI reachable
+│   │   ├── doctor/ui_checks.py         [P3] Open WebUI reachable (the server check waits for the server)
 │   │   └── loop/
 │   │       ├── engine.py               [P2] LoopEngine: runs stages until StopPolicy says stop
 │   │       ├── stop_policy.py          [P2] MaxIterations, VerdictAccepted, composite
@@ -167,9 +167,9 @@ crisol/
 │       ├── cli/doctor.py               [P1] `crisol doctor` (non-zero exit on FAIL)
 │       ├── cli/bench.py                [P1] `crisol bench` (appends to ~/.local/share/crisol/bench.csv)
 │       ├── cli/loop.py                 [P2] `crisol loop run|eval`
-│       ├── cli/serve.py                [P3] `crisol serve` (uvicorn)
+│       ├── cli/server.py               [P3, deferred] `crisol server` (uvicorn)
 │       ├── cli/ui.py                   [P3] `crisol ui up|down|open`
-│       └── http/app.py, openai_schemas.py  [P3] /v1/models, /v1/chat/completions (SSE)
+│       └── http/app.py, openai_schemas.py  [P3, deferred] /v1/models, /v1/chat/completions (SSE)
 └── tests/
     ├── contracts/                      one module per port, parametrized over all implementations
     ├── unit/{domain,application,infrastructure,entrypoints}/
@@ -191,29 +191,35 @@ class Role(StrEnum): SYSTEM, USER, ASSISTANT
 Message(role: Role, content: str)
 GenerationOptions(temperature: float | None = None, top_p: float | None = None,
                   max_tokens: int | None = None, seed: int | None = None,
-                  stop: tuple[str, ...] = ())
+                  stop: tuple[str, ...] = (),
+                  think: bool | None = None)
+                  # think: False asks a reasoning model not to think; None = server default (v0.2.0)
 ChatRequest(model: str,                     # concrete runtime model id; aliases resolved in application layer
             messages: tuple[Message, ...],  # invariant: non-empty
             options: GenerationOptions = GenerationOptions())
             # No keep_alive: residency is runtime policy (ADR-0005), not a request field.
 Usage(prompt_tokens: int, completion_tokens: int)
 Timings(prompt_tps: float | None, gen_tps: float | None, ttft: timedelta | None)  # None when server omits
-ChatChunk(delta: str, done: bool, usage: Usage | None = None, timings: Timings | None = None)  # last chunk only
+ChatChunk(delta: str, done: bool, usage: Usage | None = None, timings: Timings | None = None,
+          reasoning: str = "")  # usage/timings on the last chunk only; reasoning never in delta (v0.2.0)
 ChatResult(message: Message, model: str, usage: Usage | None, timings: Timings | None,
-           finish_reason: str | None)
+           finish_reason: str | None, reasoning: str = "")  # reasoning never in message (v0.2.0)
 
 ModelRole(StrEnum): CHAT, CODE, CRITIC
 ModelSpec(alias: str, runtime_id: str, roles: frozenset[ModelRole], context_length: int | None)
 RunningModel(id: str, state: str, ttl: timedelta | None)
           # ttl None or 0 = never unloads -> doctor WARN (ADR-0005)
+ConfiguredModel(id: str, ttl: timedelta | None, cmd: str | None = None)   # as shipped in v0.2.0
+          # ttl is the EFFECTIVE value (engine global default applied); cmd has macros expanded (ADR-0020)
 
 GpuInfo(index: int, name: str, vram_total_mb: int, vram_used_mb: int, driver: str | None,
         compute_processes: tuple[str, ...])
 HardwareProfile(gpus: tuple[GpuInfo, ...], ram_total_mb: int)  # gpus may be empty; that is not an error
 
-BenchCase(name: str, prompt: str, max_tokens: int)
+BenchCase(name: str, prompt: str, max_tokens: int)          # as shipped in v0.2.0
 BenchResult(model: str, case: str, timings: Timings, peak_vram_mb: int | None,
-            flags_fingerprint: str, at: datetime)   # fingerprint = hash of the model's launch cmd
+            flags_fingerprint: str, at: datetime)   # as shipped in v0.2.0
+            # peak_vram_mb: VRAM in use on the first GPU, None when no GPU; fingerprint = short hash of the model's launch cmd
 
 SandboxJob(code: str, tests: str, timeout: timedelta)
 SandboxResult(passed: int, failed: int, errored: bool, output: str)  # output truncated to N KB
@@ -261,6 +267,14 @@ class ModelRuntime(Protocol):
     def unload_all(self) -> None: ...
     # Phase 4: download(source) -> Iterator[Progress], remove(id)
 
+class ModelConfigSource(Protocol):
+    """Which models the engine is configured to serve. Since 0.2 (added in v0.2.0).
+    Invariants: model ids unique; ttl is the effective value (engine default applied; None = never
+    unloads); cmd has macros expanded, or None when unknown, and is the same for the same config;
+    read-only; a missing or invalid source raises ModelConfigError, never raw library/file errors."""
+    def models(self) -> list[ConfiguredModel]: ...
+    # ModelConfigError(Exception): the engine's model configuration is missing or invalid (domain/errors.py).
+
 class CodeSandbox(Protocol):
     """Runs untrusted model-generated code against tests. Since 0.3.
     Invariants: no network; timeout always enforced; test failures are results, never exceptions;
@@ -275,6 +289,8 @@ class ModelRegistry(Protocol):
     def get(self, alias: str) -> ModelSpec: ...
     def list(self) -> list[ModelSpec]: ...
     def default_for(self, role: ModelRole) -> ModelSpec: ...
+    # As shipped in v0.2.0: list() returns tuple[ModelSpec, ...]; default_for() returns the first
+    # listed spec with the role, else raises NoModelForRole.
 
 class HardwareDetector(Protocol):
     """Since 0.2. Invariants: never raises on missing tools/drivers. It returns gpus=() instead.
@@ -349,36 +365,44 @@ class AuditLog(Protocol):
 26. `feat(app,cli): 'bench' runner + CSV output; add MoE model with --n-cpu-moe to llama-swap.yaml`
 27. `docs: runtime.md (idle policy, tuning procedure with bench), ADR-0003..0008, README quickstart; release v0.2.0`
 
-### Phase 2: Reflection loop → `v0.3.0`
-28. `feat(domain): loop entities, LoopStage + StopPolicy ports`
-29. `test(contracts): LoopStage contract`
-30. `feat(app): LoopEngine + stop policies` (tested with trivial fake stages)
-31. `feat(app): prompt templates loaded from config/prompts/*.yaml`
-32. `feat(loop): Generate + Refine stages`
-33. `feat(loop): Critique stage with JSON verdict + tolerant parsing/fallback`
-34. `feat(domain,infra): CodeSandbox port + DockerSandbox + fake` + contract (sandbox tests marked slow)
-35. `feat(loop): Verify stage (runs task tests in CodeSandbox, feeds failures to Critique)`
-36. `feat(domain,infra): RunStore + SqliteRunStore + InMemoryRunStore` + contract
-37. `feat(cli): 'loop run' showing per-iteration verdicts`
-38. `feat(evals): ~20 coding tasks with hidden tests in evals/tasks.yaml`
-39. `feat(cli): 'loop eval' single-shot vs loop pass rate; unload_all() at end`
-40. `docs: how to add a loop stage; ADR-0011, ADR-0016; demo results in README; release v0.3.0`
+### Phase 2: Reflection loop (DEFERRED on 2026-12-13, ADR-0022)
+Deferred, not removed: no measured value yet, so it does not block Phase 3. Commit numbers and
+titles stay as they are. It would ship as `v0.4.0` or later. See
+[ADR-0022](adr/0022-defer-reflection-loop-and-server.md).
 
-### Phase 3: UI via integration → `v1.0.0`
+28. `feat(domain): loop entities, LoopStage + StopPolicy ports` (deferred)
+29. `test(contracts): LoopStage contract` (deferred)
+30. `feat(app): LoopEngine + stop policies` (tested with trivial fake stages) (deferred)
+31. `feat(app): prompt templates loaded from config/prompts/*.yaml` (deferred)
+32. `feat(loop): Generate + Refine stages` (deferred)
+33. `feat(loop): Critique stage with JSON verdict + tolerant parsing/fallback` (deferred)
+34. `feat(domain,infra): CodeSandbox port + DockerSandbox + fake` + contract (sandbox tests marked slow) (deferred)
+35. `feat(loop): Verify stage (runs task tests in CodeSandbox, feeds failures to Critique)` (deferred)
+36. `feat(domain,infra): RunStore + SqliteRunStore + InMemoryRunStore` + contract (deferred)
+37. `feat(cli): 'loop run' showing per-iteration verdicts` (deferred)
+38. `feat(evals): ~20 coding tasks with hidden tests in evals/tasks.yaml` (deferred)
+39. `feat(cli): 'loop eval' single-shot vs loop pass rate; unload_all() at end` (deferred)
+40. `docs: how to add a loop stage; ADR-0011, ADR-0016; demo results in README; release (was v0.3.0)` (deferred)
+
+### Phase 3: Open WebUI on llama-swap → `v0.3.0`
+Scope since 2026-12-13 (ADR-0022): Phase 3 ships without the reflection loop and without the
+server. Open WebUI connects to llama-swap directly. Commits 42-46 are deferred with Phase 2 and
+keep their numbers (no renumbering).
+
 41. `feat(infra): YamlModelRegistry + config/models.yaml` (registry contract reused)
-42. `feat(http): /v1/models listing virtual 'reflect/<alias>' models`
-43. `feat(http): /v1/chat/completions non-stream + SSE stream; reflect/* runs LoopEngine`
-44. `test(http): compatibility test using the official openai client against TestClient`
-45. `feat(cli): 'serve'`
-46. `ops: systemd --user unit for serve`
-47. `ops: add Open WebUI to deploy/runtime/compose.yaml (connections: llama-swap + serve)`
+42. `feat(http): /v1/models listing virtual 'reflect/<alias>' models` (deferred)
+43. `feat(http): /v1/chat/completions non-stream + SSE stream; reflect/* runs LoopEngine` (deferred)
+44. `test(http): compatibility test using the official openai client against TestClient` (deferred)
+45. `feat(cli): 'server'` (deferred)
+46. `ops: systemd --user unit for server` (deferred)
+47. `ops: add Open WebUI to deploy/runtime/compose.yaml (connected to llama-swap only)`
 48. `feat(cli): 'ui up|down|open' wrapping compose`
-49. `feat(doctor): wrapper + Open WebUI checks`
-50. `polish: README onboarding timed run, demo GIF, architecture diagram final, CHANGELOG; release v1.0.0`
+49. `feat(doctor): Open WebUI checks` (the server check waits for the server)
+50. `polish: README onboarding timed run, demo GIF if possible, architecture diagram final, CHANGELOG; release v0.3.0`
 
-**STOP AND POLISH.** Phase 3 is done only when the DoD (§8) passes and the onboarding test has been timed under 15 minutes by someone (or a fresh VM) other than your working checkout.
+**STOP AND POLISH.** Phase 3 (v0.3.0) is done only when the DoD (§8) passes and the onboarding path has been timed on a clean machine (someone else's, or a fresh VM, not your working checkout): every step works from the README, the measured total is recorded in the README, and the setup excluding downloads takes under 2 minutes; downloads are reported, not capped. *User decision, 2026-12-14 (ADR-0023); it replaces the arbitrary "under 15 minutes".*
 
-Reflection loop in the UI: Open WebUI connects to llama-swap directly (plain chat, model switching for free, because llama-swap lists its configured models on `/v1/models`) **and** to `crisol serve` as an OpenAI connection, where `reflect/qwen3` etc. appear as selectable models. Intermediate critiques stream inside a collapsible `<details>` block in the response, so no UI code is needed.
+Open WebUI connects to llama-swap directly (plain chat, model switching for free, because llama-swap lists its configured models on `/v1/models`). When the server is built (deferred, ADR-0022), Open WebUI will also connect to `crisol server` as a second OpenAI connection, where `reflect/qwen3` etc. appear as selectable models. Intermediate critiques stream inside a collapsible `<details>` block in the response, so no UI code is needed.
 
 ---
 
@@ -397,7 +421,7 @@ Reflection loop in the UI: Open WebUI connects to llama-swap directly (plain cha
 | 9 | `test_residency_checks.py`: model with ttl 0/missing → WARN, two running → WARN, GPU compute process while nothing running → WARN, server down → FAIL with fix hint. | Encodes the idle policy as executable spec. |
 | 10 | `test_loop_engine.py`: stops at max iterations; stops early when verdict acceptable; returns final draft; records all iterations. | Loop correctness without any LLM. |
 
-`CodeSandbox` contract (Phase 2) asserts no network (job tries a socket → fails), timeout enforced, failures returned not raised. MCPClient's contract test is written in 5b with the port (P4). The first Phase 3 test is the OpenAI-client compatibility test (#41).
+`CodeSandbox` contract (Phase 2) asserts no network (job tries a socket → fails), timeout enforced, failures returned not raised. MCPClient's contract test is written in 5b with the port (P4). The first test of the server is the OpenAI-client compatibility test (#44, deferred with the server; ADR-0022).
 
 ---
 
@@ -420,7 +444,7 @@ dependencies = [
   "pydantic-settings>=2.3",
   "pyyaml>=6.0",
   "psutil>=5.9",
-  "fastapi>=0.111",   # Phase 3; kept in core to avoid extras complexity
+  "fastapi>=0.111",   # server (deferred, ADR-0022); kept in core to avoid extras complexity
   "uvicorn>=0.30",
 ]
 
@@ -525,7 +549,7 @@ Two independent layers:
 services:
   llama-swap:
     image: ghcr.io/mostlygeek/llama-swap:${LLAMA_SWAP_TAG}  # pinned versioned CUDA tag; never a floating tag
-    network_mode: host               # listens on 127.0.0.1 only; Open WebUI and `serve` reach it on loopback
+    network_mode: host               # listens on 127.0.0.1 only; Open WebUI and `crisol server` (deferred) reach it on loopback
     restart: unless-stopped
     volumes:
       - ${MODELS_DIR}:/models:ro
@@ -549,10 +573,16 @@ macros:
     --parallel 1 --jinja
     --threads 6
 models:
-  "chat-dense":                     # dense ~8B, fully in VRAM at Q4: fastest interactive option
+  "qwen3-1.7b-q8_0":                # small first-run model: 1.8 GB download, the default
     cmd: |
       ${base}
-      --model /models/<dense-8b>-Q4_K_M.gguf
+      --model /models/Qwen3-1.7B-Q8_0.gguf
+      --ctx-size 16384
+    ttl: 900
+  "qwen3-8b-q4_k_m":                # dense ~8B, fully in VRAM at Q4: the opt-in upgrade
+    cmd: |
+      ${base}
+      --model /models/Qwen3-8B-Q4_K_M.gguf
       --ctx-size 16384
     ttl: 900
   "code-moe":                       # ~30B-A3B MoE: higher quality, experts partly in system RAM
@@ -563,7 +593,7 @@ models:
       --n-cpu-moe 28
     ttl: 900
 ```
-Notes: `--threads 6` = the i7-8700's physical cores (not its 12 hyperthreads). `--n-cpu-moe 28` is only a starting point; set it from `crisol bench`. Comments must stay outside `cmd` blocks, because text inside a YAML block scalar is passed to `llama-server` verbatim.
+Model ids are `<family>-<size>-<quant>` in lowercase (user decision, 2026-12-14); the first chat model in `config/models.yaml` is the default. Notes: `--threads 6` = the i7-8700's physical cores (not its 12 hyperthreads). `--n-cpu-moe 28` is only a starting point; set it from `crisol bench`. Comments must stay outside `cmd` blocks, because text inside a YAML block scalar is passed to `llama-server` verbatim.
 
 Specific models are deliberately left open. Pick two candidates per slot and let `bench` + `loop eval` decide. The MoE slot needs enough **system RAM** for the offloaded experts: 64 GB is sufficient (§10).
 
@@ -575,22 +605,22 @@ Specific models are deliberately left open. Pick two candidates per slot and let
 
 ### Batch and idle behavior
 - `bench` and `loop eval` call `ModelRuntime.unload_all()` when they finish, so the GPU is released immediately.
-- Known gap: Open WebUI sends background requests (title/tag generation) that reset the model's TTL and can load a model by themselves. Point its task model at `chat-dense` or disable those features. Documented in `runtime.md`.
+- Known gap: Open WebUI sends background requests (title/tag generation) that reset the model's TTL and can load a model by themselves. Point its task model at `qwen3-8b-q4_k_m` or disable those features. Documented in `runtime.md`.
 
-### `deploy/linux/crisol-serve.service` (Phase 3, systemd user unit)
+### `deploy/linux/crisol-server.service` (deferred with the server, ADR-0022; systemd user unit)
 ```ini
 [Unit]
-Description=crisol OpenAI-compatible wrapper (reflection loop)
+Description=crisol OpenAI-compatible server (reflection loop)
 After=network-online.target docker.service
 
 [Service]
-ExecStart=%h/.local/bin/crisol serve --host 127.0.0.1 --port 8090
+ExecStart=%h/.local/bin/crisol server --host 127.0.0.1 --port 8090
 Restart=on-failure
 
 [Install]
 WantedBy=default.target
 ```
-Install: `uv tool install .`, then `systemctl --user enable --now crisol-serve`, plus `loginctl enable-linger $USER` so it starts without a login session. It uses no GPU: it only calls llama-swap.
+Install: `uv tool install .`, then `systemctl --user enable --now crisol-server`, plus `loginctl enable-linger $USER` so it starts without a login session. It uses no GPU: it only calls llama-swap.
 
 ### `doctor` checks (decision table)
 | Check | Source | Condition | Status | Fix hint |
@@ -620,12 +650,12 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
 | 0003 llama.cpp + llama-swap as inference runtime | Max performance on 8 GB (expert offload, KV quant); TTL process termination for true GPU idle. Ollama/router mode rejected (see top of doc). |
 | 0004 Integrate Open WebUI | No custom UI; all UX via OpenAI-compatible endpoints. |
 | 0005 Finite TTL, one resident model | Every model has `ttl` (default 900 s), no llama-swap groups; no request-level residency field in the domain. |
-| 0006 OS-native autostart | Docker (systemd-enabled) with `restart: unless-stopped` for the runtime; systemd user unit for `serve`; no custom daemon. |
+| 0006 OS-native autostart | Docker (systemd-enabled) with `restart: unless-stopped` for the runtime; systemd user unit for `server` (deferred); no custom daemon. |
 | 0007 Synchronous core | Sync everywhere; async only inside adapters that need it (MCP). |
 | 0008 Stdlib dataclasses in domain | Pydantic only at edges (config, HTTP). |
 | 0009 Protocols, no plugin framework | Add a loader only after a second real implementation of a port exists. |
 | 0010 Config and prompts as data | YAML + Pydantic Settings; no magic constants in code. |
-| 0011 Reflection loop as virtual models | Expose `reflect/<alias>` through the OpenAI-compat wrapper. |
+| 0011 Reflection loop as virtual models | Expose `reflect/<alias>` through the OpenAI-compat server (deferred, ADR-0022). |
 | 0012 One OpenAI-compatible client over httpx | Engine-agnostic inference adapter; `openai` SDK only as a dev dependency for compatibility tests. |
 | 0013 SQLite via stdlib for runs | No ORM; schema version table + forward-only migrations. |
 | 0014 uv + committed lockfile | Reproducible environments. |
@@ -633,6 +663,8 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
 | 0016 Docker sandbox for generated code | Verifier runs model code with `--network none`, read-only root, CPU/memory/time limits. |
 | 0017 Project name: Crisol | Brand, repo, CLI and import package `crisol`; PyPI distribution `crisol-ai` because `crisol` is taken. Rejected: LoLLA, Forja, Fragua (taken), Yunque (Tencent YunqueAgent conflict), Navaja, Taller (taken/crowded on GitHub). |
 | 0018 Development workflow | Test-first per layer (§11); Claude writes tests and code, Adrian reviews tests before code; one behavior per commit; `make check` gates every commit and CI. |
+| 0022 Defer the reflection loop and the server | Phase 2 and the server wait for a measured value; Phase 3 without them ships as v0.3.0. |
+| 0023 Onboarding goal: setup time excluding downloads | The arbitrary 15 minutes depended on network speed; downloads are reported, not capped (user decision, 2026-12-14). |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model (5b); DOM automation before pixels (5b). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)
@@ -647,12 +679,12 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
 - [ ] docs/architecture.md updated (diagram + "how to add X" if a new extension point)
 - [ ] CHANGELOG updated; version bumped; tag pushed
 - [ ] Deferred ideas recorded in docs/backlog.md with one-line rationale
-- [ ] Onboarding path re-run from a fresh clone; time: ___ min (must be < 15)
+- [ ] Onboarding timed on a clean machine from the README alone; setup excluding downloads: ___ min (must be < 2); downloads reported, not capped; total recorded in the README (ADR-0023)
 - [ ] No TODOs without a backlog link
 ```
 
-### README outline (15-minute onboarding)
-1. **One-line description + demo GIF** (chat → reflect model in Open WebUI)
+### README outline (onboarding; goal in ADR-0023)
+1. **One-line description + demo GIF** (chat in Open WebUI on llama-swap)
 2. **What it does / what it deliberately doesn't** (3 bullets each; links to ADR-0004/0005)
 3. **Requirements:** Linux, NVIDIA GPU + driver, Docker + nvidia-container-toolkit, uv, RAM/disk per model table
 4. **Quickstart (timed steps):**
@@ -662,9 +694,9 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
    4. Download the default GGUF into `MODELS_DIR`, `docker compose -f deploy/runtime/compose.yaml up -d` — ~5 min (network-bound)
    5. **`uv run crisol doctor`** → expected green output shown verbatim — 1 min
    6. `uv run crisol chat` — 1 min
-   7. `uv run crisol serve` + `uv run crisol ui up` → open browser — 2 min
+   7. `uv run crisol ui up` → open browser (Open WebUI on llama-swap; `crisol server` is deferred) — 2 min
 5. **No GPU? Try it anyway:** `--provider fake`
-6. **Usage:** chat, loop run/eval, serve, ui
+6. **Usage:** chat, ui (loop run/eval and server are deferred, ADR-0022)
 7. **GPU idle policy:** short explanation + link to `docs/runtime.md`
 8. **Architecture:** diagram + link; **Extending:** links to each "how to add X"
 9. **Development:** `uv run pytest`, `-m slow`, CI, commit conventions

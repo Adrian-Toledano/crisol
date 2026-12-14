@@ -7,6 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
+Phase 3: a model registry in `config/models.yaml` and Open WebUI on
+llama-swap (`crisol ui up`), with doctor checks. The reflection loop and
+`crisol server` are deferred (ADR-0022). The onboarding goal now excludes
+downloads (ADR-0023). Measured downloads: the 8B model about 40 minutes
+(2380 s) and the 1.7B Q8_0 model about 15 minutes at about 2 MB/s; the Docker
+install and image pulls were not timed.
+
+### Added
+- Documentation only: `Qwen3-1.7B-Q4_K_M.gguf` (Unsloth re-quantization,
+  1.11 GB, Apache-2.0) is described in `docs/runtime.md` as an alternative
+  first-run model. It is not configured.
+- A small first-run model: `qwen3-1.7b-q8_0`, the official
+  `Qwen/Qwen3-1.7B-GGUF` file `Qwen3-1.7B-Q8_0.gguf` (1,834,426,016 bytes,
+  Apache-2.0), in `deploy/runtime/llama-swap.yaml` and `config/models.yaml`
+  (same context 16384 and ttl 900 as the 8B). It is the default chat model;
+  the 8B is the documented opt-in upgrade.
+- Doctor checks for Open WebUI: "Open WebUI reachable" (GET on port 3000
+  within 2 s; a WARN, never a FAIL, with `crisol ui up` and a note to wait on
+  the first start) and "Image pinned" (WARN when `LLAMA_SWAP_TAG` or
+  `OPEN_WEBUI_TAG` in `deploy/runtime/.env` is missing, empty or floating).
+  Both appear in `--json`; WARNs keep exit code 0. With the fake runtime
+  nothing is probed or read, so both WARN "skipped: fake runtime" instead of
+  a false PASS. When the `.env` cannot be read the WARN names the absolute
+  path tried and says to run from the checkout root. The `.env` reader
+  accepts `export NAME=value` and drops an inline ` # note` after an
+  unquoted value, like docker compose.
+- `crisol ui up|down|open`: `up` starts llama-swap and Open WebUI through
+  `deploy/runtime/compose.yaml`, `down` removes only the Open WebUI
+  container (llama-swap and the chat volume stay), `open` opens
+  `http://127.0.0.1:3000`. Short errors for a missing docker, a failing
+  compose (with its exit code) and a busy port 3000. Run it from the
+  checkout root.
+- `YamlModelRegistry` and `config/models.yaml`: aliases, llama-swap ids and
+  roles in a file. Select it with the settings `registry: yaml` (default
+  `fake`) and `models_file`. A bad file is a `ConfigError` naming the file
+  and the entry.
+- Open WebUI in `deploy/runtime/compose.yaml`: pinned image
+  (`OPEN_WEBUI_TAG` in `.env.example`), loopback only on port 3000,
+  no model backend other than llama-swap (it may still download embedding
+  models on first use), Ollama, telemetry and update check off, background
+  title/tag generation off, data in a named volume.
+
+### Changed
+- BREAKING: the alias and llama-swap id `chat-dense` is now
+  `qwen3-8b-q4_k_m` (ids are `<family>-<size>-<quant>`, lowercase), and the
+  default chat model is `qwen3-1.7b-q8_0`. Migration: replace `chat-dense`
+  in `CRISOL_DEFAULT_MODEL`, `default_model` in
+  `~/.config/crisol/config.yaml`, `--model` flags and your own
+  `config/models.yaml` entries; to keep the 8B as the default, set
+  `default_model: qwen3-8b-q4_k_m`. Older sections of this file and the ADRs
+  keep the old name as history.
+- The onboarding goal changed (user decision, 2026-12-14): instead of
+  "under 15 minutes", the setup excluding downloads is timed and the
+  downloads are reported, not capped (ADR-0023).
+- Docs: Phase 2 deferred, `serve` renamed `server` in the plan (ADR-0022).
+- Docs: README status, quickstart (warm-cache timings plus the measured
+  model download, about 40 minutes; the rest of the cold start is not timed), architecture diagram with
+  `YamlModelRegistry`, Open WebUI and `crisol ui`, and a deferred-GIF note. Open WebUI v0.14.0 was run live once; notes updated.
+
 ### Fixed
 - Unit tests no longer depend on `CRISOL_*` variables exported in the shell.
 
@@ -132,6 +193,7 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Adrian-Toledano/crisol/releases/tag/v0.1.0

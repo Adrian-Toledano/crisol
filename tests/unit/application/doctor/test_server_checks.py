@@ -16,7 +16,7 @@ from crisol.infrastructure.fakes.registry import InMemoryRegistry
 from crisol.infrastructure.fakes.runtime import FakeRuntime
 
 START_HINT = "docker compose -f deploy/runtime/compose.yaml up -d"
-ALIAS = "chat-dense"
+ALIAS = "qwen3-8b-q4_k_m"
 RUNTIME_ID = "qwen-dense"
 SPEC = ModelSpec(ALIAS, RUNTIME_ID, frozenset({ModelRole.CHAT}), None)
 

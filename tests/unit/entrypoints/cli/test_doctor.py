@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from crisol.application.doctor.ui_checks import TagSource
 from crisol.bootstrap import Container
 from crisol.config.settings import Settings
 from crisol.domain.hardware import HardwareProfile
@@ -25,6 +26,8 @@ from crisol.infrastructure.fakes import (
     FakeModelConfigSource,
     FakeRuntime,
     InMemoryRegistry,
+    RecordingProbe,
+    fake_pinned_tags,
 )
 
 RUNNER = CliRunner()
@@ -35,6 +38,8 @@ CHECK_NAMES = [
     "TTL policy",
     "Multiple models running",
     "Orphaned GPU process",
+    "Open WebUI reachable",
+    "Image pinned",
 ]
 JSON_KEYS = {"name", "status", "message", "fix_hint"}
 FAKE_DEFAULT_REPORT = [
@@ -43,6 +48,8 @@ FAKE_DEFAULT_REPORT = [
     ("TTL policy", "pass", "every model has a ttl"),
     ("Multiple models running", "pass", "at most one model is running"),
     ("Orphaned GPU process", "warn", "skipped: no GPU detected"),
+    ("Open WebUI reachable", "warn", "skipped: fake runtime"),
+    ("Image pinned", "warn", "skipped: fake runtime"),
 ]
 LONG_ALIAS = "x" * 120
 
@@ -59,13 +66,18 @@ def plain(text: str) -> str:
 
 
 def make_container(
-    runtime: FakeRuntime, alias: str = "chat-dense"
+    runtime: FakeRuntime,
+    alias: str = "qwen3-1.7b-q8_0",
+    ui_probe: RecordingProbe | None = None,
+    image_tags: TagSource = fake_pinned_tags,
 ) -> Container:
     """
     Build a container whose registry holds one model, `alias`.
 
     :param FakeRuntime runtime: The runtime to wire in.
     :param str alias: The registered alias.
+    :param RecordingProbe | None ui_probe: The UI probe; None answers 200.
+    :param TagSource image_tags: Where the image tags come from.
     :returns: The container.
     :rtype: Container
     """
@@ -76,6 +88,8 @@ def make_container(
         runtime=runtime,
         hardware=FakeHardware(HardwareProfile((), 0)),
         model_config=FakeModelConfigSource(),
+        ui_probe=ui_probe or RecordingProbe(),
+        image_tags=image_tags,
     )
 
 
@@ -439,3 +453,47 @@ def test_a_long_message_is_not_wrapped_in_text_mode(
     lines = [line for line in result.stdout.splitlines() if LONG_ALIAS in line]
     assert len(lines) == 1
     assert len(lines[0]) > 80
+
+
+def test_ui_warns_do_not_change_the_exit_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    An unreachable UI and a floating tag are WARNs with hints, exit 0.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit is 0, both checks are warn with a
+        hint, and `ok` is true in the JSON.
+    :rtype: None
+    """
+    container = make_container(
+        FakeRuntime(available=["id-a"]),
+        ui_probe=RecordingProbe(None),
+        image_tags=lambda: {"LLAMA_SWAP_TAG": "latest"},
+    )
+    install(monkeypatch, container)
+    result = RUNNER.invoke(app, ["doctor", "--json"])
+    document = json.loads(result.stdout)
+    last_two = document["checks"][-2:]
+    assert result.exit_code == 0
+    assert document["ok"] is True
+    assert [c["status"] for c in last_two] == ["warn", "warn"]
+    assert all(c["fix_hint"] for c in last_two)
+
+
+def test_ui_hint_is_printed_in_text_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The text report shows the UI check's fix line.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the `crisol ui up` hint shows.
+    :rtype: None
+    """
+    container = make_container(
+        FakeRuntime(available=["id-a"]), ui_probe=RecordingProbe(503)
+    )
+    install(monkeypatch, container)
+    result = RUNNER.invoke(app, ["doctor"])
+    assert "Fix: crisol ui up" in result.stdout

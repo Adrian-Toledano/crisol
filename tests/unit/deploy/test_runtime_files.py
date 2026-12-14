@@ -15,10 +15,22 @@ from typing import Any
 import pytest
 import yaml
 
+from crisol.application.ui import UI_HOST, UI_PORT
 from crisol.config.settings import Settings
+from crisol.domain.models import ModelRole
+from crisol.infrastructure.registry.yaml_registry import load_specs
 
 RUNTIME_DIR = Path(__file__).resolve().parents[3] / "deploy" / "runtime"
 PINNED_TAG = re.compile(r"v\d+-cuda-b\d+")
+WEBUI_TAG = re.compile(r"v\d+\.\d+\.\d+")
+TASK_SWITCHES = (
+    "ENABLE_TITLE_GENERATION",
+    "ENABLE_TAGS_GENERATION",
+    "ENABLE_FOLLOW_UP_GENERATION",
+    "ENABLE_SEARCH_QUERY_GENERATION",
+    "ENABLE_RETRIEVAL_QUERY_GENERATION",
+    "ENABLE_AUTOCOMPLETE_GENERATION",
+)
 MODEL_FILE = re.compile(r"--model /models/\S+\.gguf")
 
 
@@ -46,6 +58,18 @@ def llama_swap_service() -> dict[str, Any]:
     :rtype: dict[str, Any]
     """
     service = read_yaml("compose.yaml")["services"]["llama-swap"]
+    assert isinstance(service, dict)
+    return service
+
+
+def open_webui_service() -> dict[str, Any]:
+    """
+    Return the `open-webui` service of the Compose file.
+
+    :returns: The service mapping.
+    :rtype: dict[str, Any]
+    """
+    service = read_yaml("compose.yaml")["services"]["open-webui"]
     assert isinstance(service, dict)
     return service
 
@@ -136,6 +160,24 @@ def test_gpu_is_reserved_for_the_container() -> None:
         device["driver"] == "nvidia" and "gpu" in device["capabilities"]
         for device in devices
     )
+
+
+def test_llama_swap_uses_host_networking_and_all_gpus() -> None:
+    """
+    The server shares the host network and reserves every GPU.
+
+    :returns: Nothing. Passes when `network_mode` is `host` and the nvidia
+        reservation has count "all" and capabilities exactly ["gpu"].
+    :rtype: None
+    """
+    service = llama_swap_service()
+    assert service["network_mode"] == "host"
+    resources = service["deploy"]["resources"]
+    devices = resources["reservations"]["devices"]
+    nvidia = [device for device in devices if device["driver"] == "nvidia"]
+    assert len(nvidia) == 1
+    assert str(nvidia[0]["count"]) == "all"
+    assert nvidia[0]["capabilities"] == ["gpu"]
 
 
 def test_models_and_config_are_mounted_read_only() -> None:
@@ -230,12 +272,12 @@ def test_the_moe_model_keeps_experts_in_system_ram() -> None:
 
 def test_the_dense_model_does_not_offload_experts() -> None:
     """
-    `chat-dense` stays fully in VRAM, so it has no `--n-cpu-moe`.
+    `qwen3-8b-q4_k_m` stays fully in VRAM, so it has no `--n-cpu-moe`.
 
     :returns: Nothing. Passes when the flag is absent from its command.
     :rtype: None
     """
-    assert "--n-cpu-moe" not in model_commands()["chat-dense"]
+    assert "--n-cpu-moe" not in model_commands()["qwen3-8b-q4_k_m"]
 
 
 def test_default_model_from_settings_exists_in_the_runtime_config() -> None:
@@ -250,6 +292,129 @@ def test_default_model_from_settings_exists_in_the_runtime_config() -> None:
     assert Settings().default_model in model_commands()
 
 
+def test_the_small_first_run_model_is_the_default_and_in_the_config() -> None:
+    """
+    The first-run default is the 1.7B Q8_0 file, and the 8B is opt-in.
+
+    The default alias comes first among the chat models of
+    `config/models.yaml`, and both models are served by `llama-swap.yaml`
+    from the files the README tells the user to download.
+
+    :returns: Nothing. Passes when the default, the registry order and the
+        two launch commands agree.
+    :rtype: None
+    """
+    small = "qwen3-1.7b-q8_0"
+    big = "qwen3-8b-q4_k_m"
+    commands = model_commands()
+    specs = load_specs(RUNTIME_DIR.parents[1] / "config" / "models.yaml")
+    chat = [spec.runtime_id for spec in specs if ModelRole.CHAT in spec.roles]
+    assert Settings().default_model == small
+    assert chat[:2] == [small, big]
+    assert "--model /models/Qwen3-1.7B-Q8_0.gguf" in commands[small]
+    assert "--model /models/Qwen3-8B-Q4_K_M.gguf" in commands[big]
+
+
+def test_open_webui_image_is_pinned_from_env() -> None:
+    """
+    The Open WebUI tag is a variable and `.env.example` pins a release.
+
+    A floating tag (`main`, `latest`, `cuda`) would change what runs
+    without any commit (ADR-0015).
+
+    :returns: Nothing. Passes when the image uses `${OPEN_WEBUI_TAG}` and
+        the example value looks like `v<major>.<minor>.<patch>`.
+    :rtype: None
+    """
+    image = open_webui_service()["image"]
+    assert image == "ghcr.io/open-webui/open-webui:${OPEN_WEBUI_TAG}"
+    tag = read_env_example()["OPEN_WEBUI_TAG"]
+    assert WEBUI_TAG.fullmatch(tag), tag
+
+
+def test_open_webui_listens_on_loopback_only() -> None:
+    """
+    The UI is not reachable from other machines.
+
+    :returns: Nothing. Passes when the service uses host networking, binds
+        `HOST=127.0.0.1` and publishes no ports.
+    :rtype: None
+    """
+    service = open_webui_service()
+    assert service["network_mode"] == "host"
+    assert service["environment"]["HOST"] == "127.0.0.1"
+    assert "ports" not in service
+
+
+def test_open_webui_talks_only_to_llama_swap() -> None:
+    """
+    The only connection is llama-swap's OpenAI endpoint; Ollama is off.
+
+    :returns: Nothing. Passes when the base URL is the llama-swap loopback
+        address and the Ollama API is disabled.
+    :rtype: None
+    """
+    environment = open_webui_service()["environment"]
+    assert environment["OPENAI_API_BASE_URL"] == "http://127.0.0.1:8080/v1"
+    assert str(environment["ENABLE_OLLAMA_API"]).lower() == "false"
+
+
+def test_open_webui_telemetry_is_off() -> None:
+    """
+    Analytics and telemetry switches are all set off.
+
+    :returns: Nothing. Passes when the two opt-out variables are "true" and
+        `ANONYMIZED_TELEMETRY` is "false".
+    :rtype: None
+    """
+    environment = open_webui_service()["environment"]
+    assert str(environment["SCARF_NO_ANALYTICS"]).lower() == "true"
+    assert str(environment["DO_NOT_TRACK"]).lower() == "true"
+    assert str(environment["ANONYMIZED_TELEMETRY"]).lower() == "false"
+
+
+def test_open_webui_version_update_check_is_off() -> None:
+    """
+    Open WebUI does not call out to check for a newer version.
+
+    :returns: Nothing. Passes when `ENABLE_VERSION_UPDATE_CHECK` is "false".
+    :rtype: None
+    """
+    environment = open_webui_service()["environment"]
+    value = environment["ENABLE_VERSION_UPDATE_CHECK"]
+    assert str(value).lower() == "false"
+
+
+def test_open_webui_background_tasks_are_disabled() -> None:
+    """
+    Title, tag and query generation are off, so idle models stay unloaded.
+
+    :returns: Nothing. Passes when every task switch is "false".
+    :rtype: None
+    """
+    environment = open_webui_service()["environment"]
+    for name in TASK_SWITCHES:
+        assert str(environment[name]).lower() == "false", name
+
+
+def test_open_webui_keeps_auth_and_its_data() -> None:
+    """
+    Login stays on, and chats persist in a named volume across restarts.
+
+    :returns: Nothing. Passes when `WEBUI_AUTH` is not false, the restart
+        policy is `unless-stopped` and `/app/backend/data` is a named volume
+        declared at the top level.
+    :rtype: None
+    """
+    compose = read_yaml("compose.yaml")
+    service = open_webui_service()
+    assert str(service["environment"]["WEBUI_AUTH"]).lower() == "true"
+    assert service["restart"] == "unless-stopped"
+    volume = "open-webui-data:/app/backend/data"
+    assert volume in service["volumes"]
+    assert "open-webui-data" in compose["volumes"]
+
+
 @pytest.mark.parametrize("name", ["compose.yaml", "llama-swap.yaml"])
 def test_runtime_yaml_files_parse(name: str) -> None:
     """
@@ -260,3 +425,16 @@ def test_runtime_yaml_files_parse(name: str) -> None:
     :rtype: None
     """
     assert isinstance(read_yaml(name), dict)
+
+
+def test_open_webui_host_and_port_match_the_ui_command() -> None:
+    """
+    The address `crisol ui` prints and probes is the one Compose binds.
+
+    :returns: Nothing. Passes when `HOST` equals `UI_HOST` and `PORT`
+        equals `str(UI_PORT)`.
+    :rtype: None
+    """
+    environment = open_webui_service()["environment"]
+    assert environment["HOST"] == UI_HOST
+    assert environment["PORT"] == str(UI_PORT)

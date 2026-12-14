@@ -61,12 +61,42 @@ docker run --rm --gpus all ubuntu nvidia-smi
 
 ## Models
 
-`chat-dense` uses `Qwen3-8B-Q4_K_M.gguf`, mounted as
-`/models/Qwen3-8B-Q4_K_M.gguf`.
+Model ids are `<family>-<size>-<quant>` in lowercase. Put the files in
+`~/models` and set `MODELS_DIR=~/models` (as an absolute path) in
+`deploy/runtime/.env`. The context is 16384 tokens for both: the 8B supports
+40960, but that does not fit in 8 GB. `code-moe` still has the
+`<moe-30b-a3b>` placeholder.
+
+### `qwen3-1.7b-q8_0` (first-run default)
+
+Uses `Qwen3-1.7B-Q8_0.gguf`, mounted as `/models/Qwen3-1.7B-Q8_0.gguf`.
+
+- Source: https://huggingface.co/Qwen/Qwen3-1.7B-GGUF (Apache-2.0 per the
+  model card metadata), 1,834,426,016 bytes (1.83 GB).
+- sha256: `061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a`
+  (the LFS hash reported by the Hugging Face API).
+- Download time: measured, about 15 minutes (about 2.0 MB/s) with `curl -L` on the
+  maintainer's connection (started 12:31, finished by 12:46; not timed to
+  the second); the hash matched.
+
+```bash
+mkdir -p ~/models
+curl -L -C - -o ~/models/Qwen3-1.7B-Q8_0.gguf https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf
+sha256sum ~/models/Qwen3-1.7B-Q8_0.gguf
+```
+
+### `qwen3-8b-q4_k_m` (opt-in upgrade)
+
+Uses `Qwen3-8B-Q4_K_M.gguf`, mounted as `/models/Qwen3-8B-Q4_K_M.gguf`. Use
+it with `crisol chat --model qwen3-8b-q4_k_m` or `default_model:
+qwen3-8b-q4_k_m` in the settings.
 
 - Source: https://huggingface.co/Qwen/Qwen3-8B-GGUF (Apache-2.0 per the
   model card metadata), 5.03 GB.
 - sha256: `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785`
+- Download time, measured: 5,027,783,488 bytes in 2380.75 s (about 40
+  minutes, about 2.1 MB/s, 16.9 Mbit/s) with `curl -L` on the maintainer's
+  connection; the hash matched.
 
 ```bash
 mkdir -p ~/models
@@ -74,10 +104,67 @@ curl -L -C - -o ~/models/Qwen3-8B-Q4_K_M.gguf https://huggingface.co/Qwen/Qwen3-
 sha256sum ~/models/Qwen3-8B-Q4_K_M.gguf
 ```
 
-The printed hash must match the one above. Set `MODELS_DIR=~/models` (as an
-absolute path) in `deploy/runtime/.env`. The context is 16384 tokens: the
-model supports 40960, but that does not fit in 8 GB. `code-moe` still has
-the `<moe-30b-a3b>` placeholder.
+The printed hash must match the one above.
+
+### Alternative first-run model (not configured)
+
+`qwen3-1.7b-q4_k_m` is documented only. It is NOT in
+`deploy/runtime/llama-swap.yaml` or `config/models.yaml`, and nothing here is
+applied. It could become the first-run default later (see `docs/backlog.md`).
+
+- Source: https://huggingface.co/unsloth/Qwen3-1.7B-GGUF, file
+  `Qwen3-1.7B-Q4_K_M.gguf`, 1,107,409,472 bytes (1.11 GB), Apache-2.0 per
+  the model card metadata. It is a third-party re-quantization by Unsloth,
+  not published by Qwen.
+- sha256: `b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897`
+  (the LFS hash reported by the Hugging Face API, checked 2026-12-14; the
+  file was not downloaded).
+- Download time: not measured. At the measured 2.1 MB/s it would be about 8.8
+  minutes, against about 15 for the official Q8_0 file.
+
+```bash
+mkdir -p ~/models
+curl -L -C - -o ~/models/Qwen3-1.7B-Q4_K_M.gguf https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf
+sha256sum ~/models/Qwen3-1.7B-Q4_K_M.gguf
+```
+
+Trade-offs against `qwen3-1.7b-q8_0`:
+
+- Smaller, so a faster download and a bit faster generation.
+- Lower quality than Q8_0, which matters more on a small model.
+- Third-party source instead of the official Qwen repository.
+- Not checked: its chat template with the thinking switch
+  (`enable_thinking`).
+
+To enable it (nothing applied), add this to `models` in
+`deploy/runtime/llama-swap.yaml`:
+
+```yaml
+  "qwen3-1.7b-q4_k_m":
+    cmd: |
+      ${base}
+      --model /models/Qwen3-1.7B-Q4_K_M.gguf
+      --ctx-size 16384
+    ttl: 900
+```
+
+and this to `config/models.yaml`:
+
+```yaml
+  - alias: qwen3-1.7b-q4_k_m
+    id: qwen3-1.7b-q4_k_m
+    roles: [chat]
+    context_length: 16384
+```
+
+### Measured on the RTX 4060 (8 GB), 2026-12-14
+
+`crisol bench` with thinking off (`think: false`), context 16384, one model
+resident: `qwen3-1.7b-q8_0` 116.6 tok/s (short) and 111.0 tok/s (long
+prompt), 3432 to 3436 MiB VRAM used; `qwen3-8b-q4_k_m` 49.6 and 47.4 tok/s,
+6444 to 6452 MiB. The VRAM figure is the whole GPU, so it includes about
+500 to 650 MiB used by the desktop; after the ttl or `unload-all` it
+returned to 506 MiB. `doctor` is 7 PASS with the 1.7B as the default.
 
 ## Idle policy
 
@@ -99,6 +186,17 @@ fake, and the fake runtime and detector check nothing real), wait longer
 than the ttl, then check `nvidia-smi`. No `llama-server` compute process
 should be listed.
 
+## The models file
+
+`config/models.yaml` lists the models Crisol knows: an `alias` (what you type,
+`crisol chat --model code-moe`), the `id` llama-swap serves it under, its
+`roles` (`chat`, `code`, `critic`) and an optional `context_length`. The first
+model with a role is that role's default. Each `id` must be a key of `models`
+in `deploy/runtime/llama-swap.yaml`; a unit test checks it. Set
+`registry: yaml` in the settings to use it (`models_file` changes the path).
+The default `registry: fake` ignores the file. A missing or invalid file stops
+the command with an error that names the file and the entry.
+
 ## How `doctor` relates
 
 `crisol doctor` checks the policy above. The checks that exist today:
@@ -110,11 +208,16 @@ should be listed.
 | TTL policy | the llama-swap YAML | WARN if a model has no ttl or `ttl: 0` |
 | Multiple models running | running models | WARN if more than one |
 | Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs |
+| Open WebUI reachable | `GET http://127.0.0.1:3000` (2 s) | WARN if it does not answer 2xx (the UI is optional) |
+| Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) |
 
 Checks that depend on a running server are reported as skipped when the
 server is down. `doctor` exits with 1 when a check is a FAIL.
-Planned checks from the plan (model files present, VRAM headroom, image
-pinned) are not implemented yet, so check those by hand when you tune.
+Open WebUI is optional, so its check is never a FAIL. On the first start
+the container can take a minute or two to answer (it downloads an embedding
+model): wait, then run `crisol doctor` again. Planned checks from the plan
+(model files present, VRAM headroom) are not implemented yet, so check those
+by hand when you tune.
 
 ## Thinking models (Qwen3)
 
@@ -183,13 +286,71 @@ The default path is `~/.local/share/crisol/bench.csv` (setting
 The prompts must stay stable: rows are only comparable while the prompts do
 not change.
 
+## Open WebUI
+
+`deploy/runtime/compose.yaml` also defines `open-webui`, the chat UI. It is
+connected to llama-swap only (ADR-0004, ADR-0015):
+
+- Image `ghcr.io/open-webui/open-webui:${OPEN_WEBUI_TAG}`, a pinned release
+  from `.env` (`.env.example` has the pinned one, v0.14.0). Bump it on purpose. It has been run live once
+  (2026-12-13): login, `qwen3-8b-q4_k_m` in the model picker and a reply from
+  the model, started with `crisol ui up`.
+- Host networking, with `HOST=127.0.0.1` and `PORT=3000`: the UI is at
+  `http://127.0.0.1:3000` and is not reachable from other machines. Host
+  networking is needed because llama-swap listens on 127.0.0.1 only.
+- The only connection is `http://127.0.0.1:8080/v1` (llama-swap), so the
+  model list is llama-swap's list. The Ollama connection is off, and so are
+  telemetry, analytics and the version update check. It has no model
+  backend other than llama-swap, but it may still download embedding
+  models (and Whisper models if you use voice) from Hugging Face the first
+  time you use them. `ENABLE_VERSION_UPDATE_CHECK` was verified in the
+  Open WebUI source at tag v0.14.0; nothing was observed on the network.
+- Auth: `WEBUI_AUTH=true`. The first account you create is the admin; keep
+  login on even though the UI is local. Disabling it cannot be undone once
+  accounts exist.
+- Chats and settings live in the named volume `open-webui-data`. It survives
+  `docker compose down`; `down -v` deletes it.
+- Port 3000 must be free. Stop any other Open WebUI first.
+
+Open WebUI stores most settings in its database after the first start, so
+the variables in the Compose file only set the first-run values. Change
+them later in the Admin Settings screen, or delete the volume.
+
+Start and stop it with `crisol ui`, from the root of the checkout (the
+Compose file path is relative to the current directory; Compose reads
+`deploy/runtime/.env` because it sits next to the file):
+
+```bash
+crisol ui up      # docker compose -f deploy/runtime/compose.yaml up -d llama-swap open-webui
+crisol ui open    # opens http://127.0.0.1:3000 and prints it
+crisol ui down    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-webui
+```
+
+- `up` names both services, so one command gives a working chat. Compose
+  leaves a running, unchanged llama-swap alone.
+- `down` touches `open-webui` only. It never removes llama-swap or the
+  `open-webui-data` volume (`rm` does not delete named volumes).
+- `up` refuses to run when port 3000 is already in use. That is also the
+  case when Crisol's Open WebUI already runs; use `crisol ui open` then.
+- Errors are one line: docker not installed, the Compose file not found,
+  or compose failing (with its exit code).
+- If you ran Open WebUI by hand before (for example a standalone
+  `open-webui` container on port 3000), stop it yourself first
+  (`docker stop open-webui`). `crisol ui` does not touch containers it
+  did not create, and both want port 3000.
+
 ## Known gap: Open WebUI background requests
 
 Open WebUI sends background requests (title and tag generation) after a
 chat. They reset the model's ttl and can load a model by themselves, so the
-GPU may not go idle when you expect it to. Point Open WebUI's task model at
-`chat-dense`, or disable those features in its settings.
+GPU may not go idle when you expect it to. The Compose file turns these
+off with `ENABLE_TITLE_GENERATION`, `ENABLE_TAGS_GENERATION`,
+`ENABLE_FOLLOW_UP_GENERATION`, `ENABLE_SEARCH_QUERY_GENERATION`,
+`ENABLE_RETRIEVAL_QUERY_GENERATION` and `ENABLE_AUTOCOMPLETE_GENERATION`.
+If you turn any of them back on in the settings, point the task model at
+`qwen3-8b-q4_k_m`.
 
-Open WebUI is not part of the runnable stack yet (it arrives with Phase 3),
-so this has not been observed here. It is a documented behavior of the
-plan, not a measured one.
+The variable names were checked in the Open WebUI source, but the effect
+on the ttl has not been measured (and `crisol ui down` was run once, but
+its result was not reported in detail): confirm with `nvidia-smi` after a chat that no
+`llama-server` process remains once the ttl has passed.

@@ -1,29 +1,42 @@
 # crisol
 
-A local AI platform (chat, reflection loop, Open WebUI integration) that runs
-on llama.cpp and llama-swap.
+A local AI platform on llama.cpp and llama-swap: chat in the terminal or in
+Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
-Status: Phase 1 is done (v0.2.0): chat, `doctor`, `bench` and the thinking
-switch. It has been run against a real llama-swap v280 with Qwen3-8B on an
-RTX 4060 (8 GB). The reflection loop, the HTTP server and the Open WebUI
-integration are future work. Not done yet: `code-moe` still has a
-placeholder model, `ttl: 0` and model ids containing "/" have not been
-checked against a live server, there is no demo GIF, and there is no
-license. The step times in the quickstart are the plan's estimates, not
-measurements.
+> Demo GIF: deferred (not recorded yet; there is no image here).
+
+Status: Phase 3 is done in code (v0.3.0): chat, `doctor`, `bench`, the
+thinking switch, a model registry in `config/models.yaml`, and Open WebUI on
+llama-swap (`crisol ui up`). Verified live on an RTX 4060 (8 GB) with
+llama-swap v280 and Qwen3-1.7B and Qwen3-8B, and Open WebUI v0.14.0 once (login, the 8B
+model in the picker, a reply from the model). The reflection loop and `crisol
+server` are deferred (ADR-0022).
+
+Not verified or not done yet:
+
+- The onboarding has not been timed on a clean machine yet. The goal is the
+  setup excluding downloads (under 2 minutes), with downloads reported and
+  not capped (ADR-0023); that definition-of-done item stays open, see
+  "Quickstart".
+- `crisol ui down` was run once but its result was not checked in detail, and
+  the effect of Open WebUI's background-task switches on the ttl is unmeasured.
+- `code-moe` still has a placeholder model, and `ttl: 0` and model ids
+  containing "/" have not been checked against a live server.
+- The demo GIF is deferred, and there is no license.
 
 ## What it does, and what it does not
 
 Today:
 
 - `crisol chat` streams a reply from any OpenAI-compatible server.
-- `crisol doctor` checks the server and the GPU idle policy.
+- `crisol doctor` checks the server, the GPU idle policy, Open WebUI and
+  the pinned image tags.
 - `crisol bench` measures speed and VRAM (one reading of GPU 0 per prompt,
   not a true peak) per model and flag set.
 
 Deliberately not:
 
-- No custom UI: Open WebUI will be the UI
+- No custom UI: Open WebUI is the UI
   ([ADR-0004](docs/adr/0004-integrate-open-webui.md)).
 - No model stays loaded forever: every model has a ttl
   ([ADR-0005](docs/adr/0005-finite-ttl-one-resident-model.md)).
@@ -35,7 +48,8 @@ Deliberately not:
 - Linux, Python 3.12 and [uv](https://docs.astral.sh/uv/).
 - For the real server: an NVIDIA GPU and driver, Docker with the
   nvidia-container-toolkit, and the GGUF files named in
-  `deploy/runtime/llama-swap.yaml` (`chat-dense` is Qwen3-8B Q4_K_M; the
+  `deploy/runtime/llama-swap.yaml` (`qwen3-1.7b-q8_0` is Qwen3-1.7B Q8_0, the
+  first-run default; `qwen3-8b-q4_k_m` is Qwen3-8B Q4_K_M; the
   `code-moe` entry holds a placeholder for the file name). The MoE model also needs enough
   system RAM for its offloaded experts.
 - No GPU needed for the fake provider (see "No GPU?").
@@ -100,7 +114,21 @@ Problems:
 
 ## Quickstart
 
-Step times are the plan's estimates.
+Step times are the plan's estimates, except where a measured number is
+given. Measured (warm cache, 2026-12-13, fresh clone on the maintainer's
+machine, Docker and the model already present, llama-swap already running):
+`make setup` 0.7 s (uv cache warm), `crisol --help` 1.0 s, `crisol ui
+--help` 0.4 s, `crisol doctor` 0.6 s, `crisol chat "hello" --no-think` 1.0 s
+(model already loaded). Downloads are reported, not capped (ADR-0023); on the
+maintainer's connection (16.9 Mbit/s, about 2.1 MB/s):
+
+| Download | Size | Time |
+|---|---|---|
+| `Qwen3-1.7B-Q8_0.gguf` (first run) | 1.83 GB | about 15 min, measured (not timed to the second) |
+| `Qwen3-8B-Q4_K_M.gguf` (optional upgrade) | 5.03 GB | 2380.75 s (about 40 min), measured |
+| Docker images (llama-swap, open-webui) | 7.19 GB and 5.75 GB on disk | not timed |
+
+The clean-machine timed run of the whole path is still to do.
 
 1. Install Docker and the nvidia-container-toolkit, if missing (3 min): see
    "Install the system software" above.
@@ -112,12 +140,24 @@ Step times are the plan's estimates.
    cp config/crisol.example.yaml ~/.config/crisol/config.yaml
    ```
 
-   Then set `provider: openai_compat`, `runtime: llamaswap` and
-   `hardware: nvidia-smi` in that file.
-4. Download the default GGUF (Qwen3-8B Q4_K_M, see "Models" in
-   [docs/runtime.md](docs/runtime.md#models)) into a folder, set
-   `MODELS_DIR` in `deploy/runtime/.env` (start from `.env.example`), and
-   start the server (about 5 min, network-bound):
+   Then set `provider: openai_compat`, `runtime: llamaswap`,
+   `hardware: nvidia-smi` and `registry: yaml` in that file. The last one
+   makes Crisol read its models (alias, llama-swap id, role) from
+   `config/models.yaml` instead of the one-model fake registry; edit that
+   file to add a model.
+4. Download the default GGUF (Qwen3-1.7B Q8_0, 1,834,426,016 bytes, sha256
+   `061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a`;
+   network-bound, about 15 minutes measured at about 2 MB/s, see "Models" in
+   [docs/runtime.md](docs/runtime.md#models)):
+
+   ```bash
+   mkdir -p ~/models
+   curl -L -C - -o ~/models/Qwen3-1.7B-Q8_0.gguf https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf
+   sha256sum ~/models/Qwen3-1.7B-Q8_0.gguf
+   ```
+
+   Then set `MODELS_DIR` (an absolute path to that folder) in
+   `deploy/runtime/.env` (start from `.env.example`) and start the server:
 
    ```bash
    docker compose -f deploy/runtime/compose.yaml up -d
@@ -137,10 +177,30 @@ Step times are the plan's estimates.
    ```
 
 7. Optional: measure it with
-   `uv run crisol bench --model chat-dense --provider openai_compat`. Real
+   `uv run crisol bench --model qwen3-1.7b-q8_0 --provider openai_compat`. Real
    runs also need `runtime: llamaswap` and `hardware: nvidia-smi` in the
    settings, or `bench` warns that the numbers are not real. See
    [docs/runtime.md](docs/runtime.md).
+
+### Upgrade to the 8B
+
+`qwen3-8b-q4_k_m` (Qwen3-8B Q4_K_M, 5.03 GB, about 40 minutes measured)
+answers better and needs more VRAM. Download it next to the first file:
+
+```bash
+curl -L -C - -o ~/models/Qwen3-8B-Q4_K_M.gguf https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf
+sha256sum ~/models/Qwen3-8B-Q4_K_M.gguf
+```
+
+The hash must be `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785`.
+Then use it for one chat with `uv run crisol chat --model qwen3-8b-q4_k_m
+"hello"`, or make it the default with `default_model: qwen3-8b-q4_k_m` in
+`~/.config/crisol/config.yaml`. Coming from an older checkout: the alias
+`chat-dense` is now `qwen3-8b-q4_k_m`.
+
+A smaller alternative (Qwen3-1.7B Q4_K_M by Unsloth, 1.11 GB) is documented
+but not configured; see "Alternative first-run model" in
+[docs/runtime.md](docs/runtime.md).
 
 Qwen3 thinks before it answers. `crisol chat` shows that text dimmed, above
 the reply, and a short question can spend hundreds of tokens on it. Use
@@ -148,12 +208,31 @@ the reply, and a short question can spend hundreds of tokens on it. Use
 for short, fast replies. `--think` sends nothing: it only cancels
 `think: false` from the settings, and the server default applies.
 
-`crisol serve` and `crisol ui up` (plan step 7) do not exist yet.
+8. Open the chat UI (2 min). This starts llama-swap (if it is not running)
+   and Open WebUI, which listens on `http://127.0.0.1:3000`:
+
+   ```bash
+   uv run crisol ui up
+   uv run crisol ui open
+   ```
+
+   Run `crisol ui` from the root of the checkout. Port 3000 must be free:
+   stop any other Open WebUI container first. The first account you create
+   is the admin. `uv run crisol ui down` stops Open WebUI and keeps your
+   chats. `crisol server` is deferred (ADR-0022).
+
+   The first `crisol ui up` pulls the Open WebUI image (about 7 GB) and the
+   first start can take a minute or two before the page answers. A fresh
+   clone has no `deploy/runtime/.env` until you copy `.env.example`, so
+   `crisol doctor` WARNs "Image pinned" and, before `ui up`, "Open WebUI
+   reachable"; both clear after those steps.
 
 ## No GPU? Try it anyway
 
 The default settings use fake adapters, so this needs no server and no GPU.
-The reply is canned text, not a model answer:
+The reply is canned text, not a model answer. With the fake runtime the
+doctor WARNs "skipped: fake runtime" for the two Open WebUI checks (nothing
+is probed or read) and "skipped: no GPU detected" for the GPU one:
 
 ```bash
 uv run crisol chat "hello" --provider fake
@@ -167,9 +246,11 @@ uv run crisol doctor --provider fake
 | `crisol chat TEXT [--model ALIAS] [--provider P] [--think/--no-think]` | Streams a reply. A model that thinks shows it dimmed first; `--no-think` (or `think: false` in the config) turns it off; `--think` cancels that setting and sends nothing. |
 | `crisol doctor [--json] [--provider P]` | Checks the setup; exit 1 on a FAIL. |
 | `crisol bench [--model M] [--provider P]` | Runs the fixed prompts, appends rows to `~/.local/share/crisol/bench.csv`. |
+| `crisol ui up` | Starts llama-swap and Open WebUI (`docker compose up -d`); prints the URL. |
+| `crisol ui down` | Stops and removes only the Open WebUI container; llama-swap and the chat volume stay. |
+| `crisol ui open` | Opens `http://127.0.0.1:3000` in the browser and prints it. |
 
-Future (not available yet): `crisol serve`, `crisol ui up`,
-`crisol loop run`, `crisol loop eval`.
+Deferred (ADR-0022): `crisol server`, `crisol loop run`, `crisol loop eval`.
 
 ## GPU idle policy
 
@@ -191,6 +272,8 @@ Each current `crisol doctor` WARN or FAIL and its fix:
 | TTL policy | WARN | The llama-swap file cannot be read. | Set `llama_swap_config` to the file in use. |
 | Multiple models running | WARN | More than one model is loaded. | Remove llama-swap groups or matrix entries. |
 | Orphaned GPU process | WARN | The GPU is held while no model runs. | `docker compose -f deploy/runtime/compose.yaml restart` |
+| Open WebUI reachable | WARN | Open WebUI does not answer on port 3000 (it is optional). | `crisol ui up`; on the first start wait a minute or two. |
+| Image pinned | WARN | `LLAMA_SWAP_TAG` or `OPEN_WEBUI_TAG` is missing or floating, or `.env` cannot be read. | Pin a versioned tag in `deploy/runtime/.env` ([ADR-0015](docs/adr/0015-runtime-stack-in-pinned-docker-compose.md)); run from the checkout root. |
 | Any | WARN | "skipped: server not reachable" or "no GPU detected". | Fix the server first; set `hardware: nvidia-smi` and check the driver. |
 
 ## Extending
@@ -252,8 +335,7 @@ import each other.
 
 The driving side is whoever starts an action; the driven side is what Crisol
 calls out to. `application` talks to ports (interfaces in `domain`), and the
-adapters in `infrastructure` implement those ports. Solid boxes exist today;
-dashed boxes arrive in the phase shown. Every port also has a fake in
+adapters in `infrastructure` implement those ports. Boxes labelled "deferred" are not built (ADR-0022); the rest exist. Every port also has a fake in
 `infrastructure/fakes`, which `bootstrap` picks when the setting says "fake".
 
 ```mermaid
@@ -262,10 +344,12 @@ flowchart LR
         chatcli["crisol chat"]
         doctorcli["crisol doctor"]
         benchcli["crisol bench"]
-        http["HTTP server for Open WebUI (Phase 3)"]
+        uicli["crisol ui up, down, open"]
+        http["HTTP server (deferred, ADR-0022)"]
+        loop["reflection loop (deferred, ADR-0022)"]
     end
 
-    application["application: ChatSession, doctor checks, bench runner"]
+    application["application: ChatSession, doctor checks incl. Open WebUI reachable and Image pinned, bench runner, UiController"]
     ports["domain ports: LLMProvider, ModelRegistry, ModelRuntime, HardwareDetector, ModelConfigSource"]
 
     subgraph adapters["infrastructure adapters"]
@@ -273,41 +357,63 @@ flowchart LR
         runtime["LlamaSwapRuntime"]
         smi["NvidiaSmiDetector"]
         reader["LlamaSwapConfigReader"]
+        registry["YamlModelRegistry"]
+        composefns["infrastructure/compose: probes.py (http_status, read_env_file), commands.py (run_command, port_in_use)"]
         fakes["fakes: FakeLLMProvider, InMemoryRegistry, FakeRuntime, FakeHardware, FakeModelConfigSource"]
-        sqlite["SQLite run store (Phase 2)"]
+        sqlite["SQLite run store (deferred)"]
     end
 
     subgraph driven["Driven side"]
-        swap["llama-swap (HTTP)"]
+        swap["llama-swap (HTTP, port 8080)"]
         nvidia["nvidia-smi (subprocess)"]
         yaml["llama-swap.yaml (file)"]
-        db[("SQLite file (Phase 2)")]
+        models["config/models.yaml (file)"]
+        compose["docker compose (subprocess)"]
+        webui["Open WebUI (port 3000)"]
+        db[("SQLite file (deferred)")]
     end
 
     chatcli --> application
     doctorcli --> application
     benchcli --> application
+    uicli --> application
     http -.-> application
+    loop -.-> application
     application --> ports
     provider --> ports
     runtime --> ports
     smi --> ports
     reader --> ports
+    registry --> ports
     fakes --> ports
     sqlite -.-> ports
     provider --> swap
     runtime --> swap
     smi --> nvidia
     reader --> yaml
+    registry --> models
+    composefns -->|"ui up, down"| compose
+    composefns -->|"doctor GET"| webui
+    compose --> swap
+    compose --> webui
+    webui -->|"only model backend"| swap
     sqlite -.-> db
 ```
 
-Legend: solid arrow = exists today, dashed = planned. An arrow into `ports`
+Legend: solid arrow = exists today, dashed = deferred. The `compose` and
+`webui` arrows start at the `infrastructure/compose` functions, not at
+`application`: there is no port for them, and `bootstrap` injects them as
+plain functions (docker, port check, HTTP probe, `.env` reader) into
+`UiController` and the doctor checks, so `application` never imports them
+(see [docs/architecture.md](docs/architecture.md)). The browser opener is
+`webbrowser.open` from the standard library. An arrow into `ports`
 means "implements". The `llama-swap.yaml` file is read by llama-swap and also
 by `LlamaSwapConfigReader` (the `ModelConfigSource` adapter), so `crisol
 doctor` can check each model's ttl. `bootstrap` builds `NvidiaSmiDetector`
 when the `hardware` setting is "nvidia-smi" (default "fake"), and
-`LlamaSwapConfigReader` when `runtime` is "llamaswap".
+`LlamaSwapConfigReader` when `runtime` is "llamaswap". It builds
+`YamlModelRegistry`, which reads `config/models.yaml`, when `registry` is
+"yaml" (default "fake").
 
 ### One `crisol chat` call
 

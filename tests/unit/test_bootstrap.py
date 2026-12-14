@@ -8,12 +8,18 @@ The file is ordered functions, then tests.
 
 import dataclasses
 import re
+import webbrowser
 from pathlib import Path
 
 import pytest
 
-from crisol.bootstrap import Container, build_container
-from crisol.config.settings import Settings
+from crisol import bootstrap
+from crisol.bootstrap import (
+    Container,
+    build_container,
+    build_ui_controller,
+)
+from crisol.config.settings import ConfigError, Settings
 from crisol.domain.chat import ChatRequest, ChatResult, Message, Role
 from crisol.domain.errors import ModelConfigError
 from crisol.domain.hardware import HardwareProfile
@@ -25,6 +31,8 @@ from crisol.domain.ports import (
     ModelRegistry,
     ModelRuntime,
 )
+from crisol.infrastructure.compose.commands import run_command
+from crisol.infrastructure.compose.probes import http_status
 from crisol.infrastructure.fakes import (
     FakeHardware,
     FakeModelConfigSource,
@@ -36,6 +44,7 @@ from crisol.infrastructure.llamaswap.config_reader import (
 )
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
+from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 
 
 def build_default_container() -> Container:
@@ -253,3 +262,157 @@ def test_llamaswap_runtime_builds_the_reader_with_the_configured_path(
     assert isinstance(source, LlamaSwapConfigReader)
     with pytest.raises(ModelConfigError, match=re.escape(str(path))):
         source.models()
+
+
+def test_yaml_registry_setting_reads_the_models_file(tmp_path: Path) -> None:
+    """
+    `registry: yaml` builds the registry from `models_file`.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the container's registry is a
+        `YamlModelRegistry` that holds the file's alias.
+    :rtype: None
+    """
+    models = tmp_path / "models.yaml"
+    models.write_text("models:\n  - {alias: z, id: id-z, roles: [chat]}\n")
+    container = build_container(Settings(registry="yaml", models_file=models))
+    assert isinstance(container.registry, YamlModelRegistry)
+    assert container.registry.get("z").runtime_id == "id-z"
+
+
+def test_yaml_registry_with_a_missing_file_raises_config_error(
+    tmp_path: Path,
+) -> None:
+    """
+    A models file that does not exist stops the build with the file named.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when ConfigError names the file.
+    :rtype: None
+    """
+    settings = Settings(registry="yaml", models_file=tmp_path / "gone.yaml")
+    with pytest.raises(ConfigError, match=r"gone.yaml"):
+        build_container(settings)
+
+
+def test_the_default_registry_is_not_read_from_a_file() -> None:
+    """
+    With the default `registry: fake`, no file is read, so a missing
+    `models_file` does no harm.
+
+    :returns: Nothing. Passes when the build succeeds.
+    :rtype: None
+    """
+    settings = Settings(models_file=Path("/nonexistent/models.yaml"))
+    assert not isinstance(
+        build_container(settings).registry, YamlModelRegistry
+    )
+
+
+def test_ui_controller_uses_the_real_docker_and_browser() -> None:
+    """
+    The controller runs commands with `run_command` and opens `webbrowser`.
+
+    :returns: Nothing. Passes when the functions and file are the ones
+        given or the real ones.
+    :rtype: None
+    """
+    compose = Path("some/compose.yaml")
+    controller = build_ui_controller(compose)
+    assert controller.run is run_command
+    assert controller.open_url is webbrowser.open
+    assert controller.compose_file == compose
+
+
+def test_ui_controller_file_check_is_a_file_check(tmp_path: Path) -> None:
+    """
+    The file check is true for a file only.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when a file is True and a directory and a
+        missing path are False.
+    :rtype: None
+    """
+    file = tmp_path / "compose.yaml"
+    file.write_text("services: {}")
+    check = build_ui_controller(file).file_exists
+    assert check(file) is True
+    assert check(tmp_path) is False
+    assert check(tmp_path / "missing.yaml") is False
+
+
+def test_ui_controller_probes_loopback_port_3000(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The port probe asks `port_in_use` about 127.0.0.1:3000.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the probe was called once with that
+        address and its answer is returned.
+    :rtype: None
+    """
+    calls: list[tuple[str, int]] = []
+
+    def record(host: str, port: int) -> bool:
+        calls.append((host, port))
+        return True
+
+    monkeypatch.setattr(bootstrap, "port_in_use", record)
+    controller = build_ui_controller(Path("compose.yaml"))
+    assert controller.port_busy() is True
+    assert calls == [("127.0.0.1", 3000)]
+
+
+def test_default_container_has_no_ui_checks_inputs() -> None:
+    """
+    With the fake runtime the UI probe and tag source are not wired.
+
+    :returns: Nothing. Passes when both are None, so the doctor cannot
+        report a healthy UI that nothing probed.
+    :rtype: None
+    """
+    container = build_default_container()
+    assert container.ui_probe is None
+    assert container.image_tags is None
+
+
+def test_container_defaults_for_ui_checks_are_not_wired() -> None:
+    """
+    A container built without the UI inputs does not look healthy.
+
+    :returns: Nothing. Passes when both fields default to None.
+    :rtype: None
+    """
+    base = build_default_container()
+    bare = Container(
+        provider=base.provider,
+        registry=base.registry,
+        runtime=base.runtime,
+        hardware=base.hardware,
+        model_config=base.model_config,
+    )
+    assert bare.ui_probe is None
+    assert bare.image_tags is None
+
+
+def test_llamaswap_runtime_wires_the_real_probe_and_env_reader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    With the llama-swap runtime the container uses the real functions.
+
+    :param Path tmp_path: A scratch directory used as the working one.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the probe is `http_status` and the tag
+        source reads `deploy/runtime/.env` under the working directory.
+    :rtype: None
+    """
+    env = tmp_path / "deploy" / "runtime" / ".env"
+    env.parent.mkdir(parents=True)
+    env.write_text("OPEN_WEBUI_TAG=v9.9.9\n")
+    monkeypatch.chdir(tmp_path)
+    container = build_container(Settings(runtime="llamaswap"))
+    assert container.ui_probe is http_status
+    assert container.image_tags is not None
+    assert container.image_tags() == {"OPEN_WEBUI_TAG": "v9.9.9"}

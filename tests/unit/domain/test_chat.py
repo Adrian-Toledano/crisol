@@ -166,9 +166,9 @@ def test_chat_request_keeps_model_messages_and_options() -> None:
     """
     options = GenerationOptions(temperature=0.2)
     request = ChatRequest(
-        model="chat-dense", messages=(USER_HELLO,), options=options
+        model="qwen3-8b-q4_k_m", messages=(USER_HELLO,), options=options
     )
-    assert request.model == "chat-dense"
+    assert request.model == "qwen3-8b-q4_k_m"
     assert request.messages == (USER_HELLO,)
     assert request.options is options
 
@@ -180,7 +180,7 @@ def test_chat_request_uses_default_options_when_none_are_given() -> None:
     :returns: Nothing. Passes when the default options equal an empty set.
     :rtype: None
     """
-    request = ChatRequest(model="chat-dense", messages=(USER_HELLO,))
+    request = ChatRequest(model="qwen3-8b-q4_k_m", messages=(USER_HELLO,))
     assert request.options == GenerationOptions()
 
 
@@ -192,7 +192,7 @@ def test_chat_request_rejects_an_empty_message_list() -> None:
     :rtype: None
     """
     with pytest.raises(ValueError, match="messages"):
-        ChatRequest(model="chat-dense", messages=())
+        ChatRequest(model="qwen3-8b-q4_k_m", messages=())
 
 
 @pytest.mark.parametrize("blank_model", ["", "   "])
@@ -395,13 +395,13 @@ def test_chat_result_keeps_its_fields() -> None:
     """
     result = ChatResult(
         message=ASSISTANT_HI,
-        model="chat-dense",
+        model="qwen3-8b-q4_k_m",
         usage=SOME_USAGE,
         timings=SOME_TIMINGS,
         finish_reason="stop",
     )
     assert result.message == ASSISTANT_HI
-    assert result.model == "chat-dense"
+    assert result.model == "qwen3-8b-q4_k_m"
     assert result.usage == SOME_USAGE
     assert result.timings == SOME_TIMINGS
     assert result.finish_reason == "stop"
@@ -431,7 +431,7 @@ def test_chat_result_allows_missing_usage_timings_and_finish_reason() -> None:
     """
     result = ChatResult(
         message=ASSISTANT_HI,
-        model="chat-dense",
+        model="qwen3-8b-q4_k_m",
         usage=None,
         timings=None,
         finish_reason=None,
@@ -451,7 +451,7 @@ def test_chat_result_rejects_a_reply_that_is_not_from_the_assistant() -> None:
     with pytest.raises(ValueError, match="assistant"):
         ChatResult(
             message=USER_HELLO,
-            model="chat-dense",
+            model="qwen3-8b-q4_k_m",
             usage=None,
             timings=None,
             finish_reason=None,

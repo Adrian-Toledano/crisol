@@ -25,7 +25,7 @@ from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 DEFAULT_BASE_URL = "http://127.0.0.1:8080/v1"
 DEAD_BASE_URL = "http://127.0.0.1:9/v1"
 BASE_URL_VARIABLE = "CRISOL_BASE_URL"
-LIVE_MODEL = "chat-dense"
+LIVE_MODEL = "qwen3-8b-q4_k_m"
 LIVE_IDLE_MODEL = "code-moe"
 UNKNOWN_MODEL = "not-a-model"
 

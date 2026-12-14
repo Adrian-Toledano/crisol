@@ -31,7 +31,7 @@ from tests.contracts.live_server import (
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 STUB_BASE_URL = "http://stub.test/v1"
-LOADED_MODEL = "chat-dense"
+LOADED_MODEL = "qwen3-8b-q4_k_m"
 IDLE_MODEL = "code-moe"
 UNLOAD_PATH = "/api/models/unload"
 
@@ -201,7 +201,7 @@ def build_live_harness() -> RuntimeHarness:
     """
     Describe LlamaSwapRuntime talking to a real llama-swap.
 
-    The harness loads `chat-dense` with a one-token request, so the
+    The harness loads `qwen3-8b-q4_k_m` with a one-token request, so the
     "loaded model" part of the contract holds. The conftest leaves the
     server unloaded after each test.
 

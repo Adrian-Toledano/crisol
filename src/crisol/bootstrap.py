@@ -6,9 +6,17 @@ nowhere else.
 The file is ordered classes, then functions.
 """
 
+import webbrowser
 from dataclasses import dataclass
 from datetime import timedelta
+from pathlib import Path
 
+from crisol.application.doctor.ui_checks import (
+    ENV_FILE,
+    TagSource,
+    UrlProbe,
+)
+from crisol.application.ui import UI_HOST, UI_PORT, UiController
 from crisol.config.settings import Settings
 from crisol.domain.hardware import HardwareProfile
 from crisol.domain.models import ConfiguredModel, ModelRole, ModelSpec
@@ -19,6 +27,8 @@ from crisol.domain.ports import (
     ModelRegistry,
     ModelRuntime,
 )
+from crisol.infrastructure.compose.commands import port_in_use, run_command
+from crisol.infrastructure.compose.probes import http_status, read_env_file
 from crisol.infrastructure.fakes import (
     FakeHardware,
     FakeLLMProvider,
@@ -32,6 +42,7 @@ from crisol.infrastructure.llamaswap.config_reader import (
 )
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
+from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 
 FAKE_RUNTIME_MODEL_ID = "fake-model"
 
@@ -47,6 +58,11 @@ class Container:
     :ivar HardwareDetector hardware: Reports the GPUs and RAM of the machine.
     :ivar ModelConfigSource model_config: Reads which models the engine is
         configured to serve, and their ttl.
+    :ivar UrlProbe | None ui_probe: Asks a URL for its HTTP status (the
+        doctor's Open WebUI check). None (the default) means not wired: the
+        check is skipped, never a healthy PASS.
+    :ivar TagSource | None image_tags: Reads the Compose `.env` values
+        (the doctor's image-pinned check). None (the default) means not wired.
     """
 
     provider: LLMProvider
@@ -54,6 +70,8 @@ class Container:
     runtime: ModelRuntime
     hardware: HardwareDetector
     model_config: ModelConfigSource
+    ui_probe: UrlProbe | None = None
+    image_tags: TagSource | None = None
 
 
 def build_container(settings: Settings) -> Container:
@@ -70,6 +88,8 @@ def build_container(settings: Settings) -> Container:
         runtime=build_runtime(settings),
         hardware=build_hardware(settings),
         model_config=build_model_config_source(settings),
+        ui_probe=build_ui_probe(settings),
+        image_tags=build_image_tags(settings),
     )
 
 
@@ -87,6 +107,23 @@ def build_provider(settings: Settings) -> LLMProvider:
 
 
 def build_registry(settings: Settings) -> ModelRegistry:
+    """
+    Create the `ModelRegistry` the settings ask for.
+
+    :param Settings settings: Supplies `registry`, `models_file` and what
+        `build_fake_registry` needs.
+    :returns: The registry read from `models_file` for "yaml", else the
+        single-model fake one.
+    :rtype: ModelRegistry
+    :raises ConfigError: If `registry` is "yaml" and the file is missing or
+        invalid.
+    """
+    if settings.registry == "yaml":
+        return YamlModelRegistry(settings.models_file)
+    return build_fake_registry(settings)
+
+
+def build_fake_registry(settings: Settings) -> ModelRegistry:
     """
     Build a registry with one model that covers every role.
 
@@ -155,3 +192,47 @@ def build_model_config_source(settings: Settings) -> ModelConfigSource:
     fake_ttl = timedelta(seconds=900)
     fake_model = ConfiguredModel(FAKE_RUNTIME_MODEL_ID, fake_ttl)
     return FakeModelConfigSource([fake_model])
+
+
+def build_ui_controller(compose_file: Path) -> UiController:
+    """
+    Create the `UiController` with the real docker, browser and probe.
+
+    :param Path compose_file: The Compose file to drive.
+    :returns: The controller.
+    :rtype: UiController
+    """
+    return UiController(
+        run=run_command,
+        open_url=webbrowser.open,
+        port_busy=lambda: port_in_use(UI_HOST, UI_PORT),
+        compose_file=compose_file,
+        file_exists=Path.is_file,
+    )
+
+
+def build_ui_probe(settings: Settings) -> UrlProbe | None:
+    """
+    Create the URL probe the settings ask for.
+
+    :param Settings settings: Supplies `runtime`.
+    :returns: The HTTP probe for "llamaswap", else None (not wired).
+    :rtype: UrlProbe | None
+    """
+    if settings.runtime == "llamaswap":
+        return http_status
+    return None
+
+
+def build_image_tags(settings: Settings) -> TagSource | None:
+    """
+    Create the reader of the Compose image tags the settings ask for.
+
+    :param Settings settings: Supplies `runtime`.
+    :returns: A reader of `deploy/runtime/.env` for "llamaswap", else None
+        (not wired).
+    :rtype: TagSource | None
+    """
+    if settings.runtime == "llamaswap":
+        return lambda: read_env_file(ENV_FILE)
+    return None

@@ -49,7 +49,7 @@ RUNNER = CliRunner()
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 UNUSED_LOCAL_URL = "http://127.0.0.1:1/v1"
 ALL_ROLES = frozenset(ModelRole)
-DEFAULT_SPEC = ModelSpec("chat-dense", "id-dense", ALL_ROLES, None)
+DEFAULT_SPEC = ModelSpec("qwen3-8b-q4_k_m", "id-dense", ALL_ROLES, None)
 OTHER_SPEC = ModelSpec("other", "id-other", ALL_ROLES, None)
 FINAL_USAGE = Usage(prompt_tokens=7, completion_tokens=3)
 

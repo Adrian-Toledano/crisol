@@ -76,14 +76,14 @@ def read_csv(path: Path) -> list[dict[str, str]]:
 
 def make_container(runtime: FakeRuntime, provider_ids: list[str]) -> Container:
     """
-    Build a container whose registry knows only `chat-dense`.
+    Build a container whose registry knows only `qwen3-1.7b-q8_0`.
 
     :param FakeRuntime runtime: The runtime to wire in.
     :param list[str] provider_ids: The model ids the provider answers for.
     :returns: The container, with one GPU and a cmd for `code-moe`.
     :rtype: Container
     """
-    spec = ModelSpec("chat-dense", "id-a", frozenset(ModelRole), None)
+    spec = ModelSpec("qwen3-1.7b-q8_0", "id-a", frozenset(ModelRole), None)
     models = [ConfiguredModel("code-moe", timedelta(seconds=900), "srv -x")]
     return Container(
         provider=FakeLLMProvider(known_models=provider_ids),

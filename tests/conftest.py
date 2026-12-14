@@ -4,9 +4,11 @@ import os
 from pathlib import Path
 
 import pytest
+import typer.rich_utils
 
 ENV_PREFIX = "CRISOL_"
 LIVE_SERVER_VARIABLE = "CRISOL_BASE_URL"
+COLOUR_VARIABLES = ("FORCE_COLOR", "PY_COLORS", "GITHUB_ACTIONS")
 
 
 @pytest.fixture(autouse=True)
@@ -16,7 +18,8 @@ def isolated_environment(
     tmp_path: Path,
 ) -> None:
     """
-    Remove every `CRISOL_*` variable and point the config home away.
+    Remove every `CRISOL_*` variable, point the config home away and
+    turn terminal colours off.
 
     Slow tests keep `CRISOL_BASE_URL`: it says where the live server is.
 
@@ -31,6 +34,23 @@ def isolated_environment(
         if name.startswith(ENV_PREFIX) and name != kept:
             monkeypatch.delenv(name)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    disable_terminal_colours(monkeypatch)
+
+
+def disable_terminal_colours(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Make help and reply output plain text whatever the terminal or CI.
+
+    Typer reads the colour variables once at import, so the module
+    flag is patched as well as the environment.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing.
+    :rtype: None
+    """
+    for name in COLOUR_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(typer.rich_utils, "FORCE_TERMINAL", False)
 
 
 def is_slow(request: pytest.FixtureRequest) -> bool:

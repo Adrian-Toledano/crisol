@@ -1,6 +1,6 @@
-# Architecture (Phase 1)
+# Architecture (Phase 3)
 
-This describes what exists today (Phase 1, v0.2.0). The target design is in `docs/plan.md`;
+This describes what exists today (Phase 3, v0.3.0). The target design is in `docs/plan.md`;
 the rules are ADR-0002. Parts that arrive in later phases are marked.
 
 ## Layers
@@ -40,9 +40,10 @@ the build; it is not left to discipline.
 | Ports `LLMProvider`, `ModelRegistry`, `ModelRuntime`, `HardwareDetector`, `ModelConfigSource` | `src/crisol/domain/ports.py` |
 | Errors | `src/crisol/domain/errors.py` |
 | `ChatSession` | `src/crisol/application/chat_session.py` |
-| Doctor checks (`ServerReachableCheck`, `DefaultModelCheck`, `TtlPolicyCheck`, `MultipleRunningCheck`, `OrphanedGpuProcessCheck`) | `src/crisol/application/doctor/` |
+| Doctor checks (`ServerReachableCheck`, `DefaultModelCheck`, `TtlPolicyCheck`, `MultipleRunningCheck`, `OrphanedGpuProcessCheck`, `OpenWebUiReachableCheck`, `ImagePinnedCheck`) | `src/crisol/application/doctor/` |
 | `OpenAICompatProvider` | `src/crisol/infrastructure/openai_compat/` |
 | `LlamaSwapRuntime`, `LlamaSwapConfigReader` | `src/crisol/infrastructure/llamaswap/` |
+| `YamlModelRegistry` (`config/models.yaml`) | `src/crisol/infrastructure/registry/` |
 | `NvidiaSmiDetector` | `src/crisol/infrastructure/hardware/` |
 | Fakes for every port | `src/crisol/infrastructure/fakes/` |
 | `Settings` | `src/crisol/config/settings.py` |
@@ -51,6 +52,9 @@ the build; it is not left to discipline.
 | `crisol chat` | `src/crisol/entrypoints/cli/chat.py` |
 | `crisol doctor` | `src/crisol/entrypoints/cli/doctor.py` |
 | `crisol bench` | `src/crisol/entrypoints/cli/bench.py` |
+| `crisol ui up\|down\|open` | `src/crisol/entrypoints/cli/ui.py` |
+| `UiController` (Compose driven by injected functions, no port) | `src/crisol/application/ui.py` |
+| `run_command`, `port_in_use` | `src/crisol/infrastructure/compose/commands.py` |
 | Bench runner (prompts, CSV rows, launch-command fingerprint) | `src/crisol/application/bench/` |
 | Reasoning text and the `think` switch: `ChatChunk.reasoning`, `ChatResult.reasoning`, `GenerationOptions.think`, sent as `chat_template_kwargs.enable_thinking` ([ADR-0021](adr/0021-reasoning-text-and-thinking-switch.md)) | `src/crisol/domain/chat.py`, `src/crisol/infrastructure/openai_compat/` |
 

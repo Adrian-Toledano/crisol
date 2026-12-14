@@ -12,15 +12,15 @@ them would be one more thing to maintain.
 ## Decision
 
 The inference runtime runs in Docker (enabled in systemd) with
-`restart: unless-stopped`. The `serve` wrapper (Phase 3) runs as a systemd
-user unit, `deploy/linux/crisol-serve.service`, enabled with
-`systemctl --user enable --now crisol-serve` and
+`restart: unless-stopped`. The `server` (deferred, ADR-0022) runs as a systemd
+user unit, `deploy/linux/crisol-server.service`, enabled with
+`systemctl --user enable --now crisol-server` and
 `loginctl enable-linger $USER`. There is no custom daemon.
 
 ## Consequences
 
 - Only the Docker part exists today (`deploy/runtime/compose.yaml` has
-  `restart: unless-stopped`). The systemd unit arrives in Phase 3 with
-  `serve`.
+  `restart: unless-stopped`). The systemd unit arrives with
+  `server` (deferred, ADR-0022).
 - The deploy artifacts are Linux-only. Windows and macOS are in the backlog.
-- The `serve` unit uses no GPU: it only calls llama-swap.
+- The `server` unit uses no GPU: it only calls llama-swap.
