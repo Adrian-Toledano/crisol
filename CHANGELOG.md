@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
+Phase 3: a model registry in `config/models.yaml` and Open WebUI on
+llama-swap (`crisol ui up`), with doctor checks. The reflection loop and
+`crisol server` are deferred (ADR-0022). The 15-minute cold-start onboarding
+was not timed.
+
 ### Added
 - Doctor checks for Open WebUI: "Open WebUI reachable" (GET on port 3000
   within 2 s; a WARN, never a FAIL, with `crisol ui up` and a note to wait on
@@ -161,6 +168,7 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Adrian-Toledano/crisol/releases/tag/v0.1.0
