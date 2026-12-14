@@ -58,17 +58,13 @@ def test_down_removes_only_open_webui_and_never_the_volume() -> None:
     """
     `down` stops and removes the one service, with no `down` or `-v`.
 
-    :returns: Nothing. Passes when the argv is exactly the expected one and
-        names neither llama-swap nor a volume flag.
+    :returns: Nothing. Passes when the argv is exactly the expected one,
+        which names neither llama-swap, `down` nor a volume flag.
     :rtype: None
     """
     runner = RecordingRunner()
     make_controller(runner).down()
     assert runner.calls == [(*BASE, "rm", "-s", "-f", "open-webui")]
-    flat = " ".join(runner.calls[0])
-    assert "llama-swap" not in flat
-    assert "-v" not in runner.calls[0]
-    assert "down" not in runner.calls[0]
 
 
 def test_open_opens_the_url_and_returns_it() -> None:
