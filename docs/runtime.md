@@ -106,6 +106,57 @@ sha256sum ~/models/Qwen3-8B-Q4_K_M.gguf
 
 The printed hash must match the one above.
 
+### Alternative first-run model (not configured)
+
+`qwen3-1.7b-q4_k_m` is documented only. It is NOT in
+`deploy/runtime/llama-swap.yaml` or `config/models.yaml`, and nothing here is
+applied. It could become the first-run default later (see `docs/backlog.md`).
+
+- Source: https://huggingface.co/unsloth/Qwen3-1.7B-GGUF, file
+  `Qwen3-1.7B-Q4_K_M.gguf`, 1,107,409,472 bytes (1.11 GB), Apache-2.0 per
+  the model card metadata. It is a third-party re-quantization by Unsloth,
+  not published by Qwen.
+- sha256: `b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897`
+  (the LFS hash reported by the Hugging Face API, checked 2026-12-14; the
+  file was not downloaded).
+- Download time: not measured. At the measured 2.1 MB/s it would be about 8.8
+  minutes, against about 15 for the official Q8_0 file.
+
+```bash
+mkdir -p ~/models
+curl -L -C - -o ~/models/Qwen3-1.7B-Q4_K_M.gguf https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf
+sha256sum ~/models/Qwen3-1.7B-Q4_K_M.gguf
+```
+
+Trade-offs against `qwen3-1.7b-q8_0`:
+
+- Smaller, so a faster download and a bit faster generation.
+- Lower quality than Q8_0, which matters more on a small model.
+- Third-party source instead of the official Qwen repository.
+- Not checked: its chat template with the thinking switch
+  (`enable_thinking`).
+
+To enable it (nothing applied), add this to `models` in
+`deploy/runtime/llama-swap.yaml`:
+
+```yaml
+  "qwen3-1.7b-q4_k_m":
+    cmd: |
+      ${base}
+      --model /models/Qwen3-1.7B-Q4_K_M.gguf
+      --ctx-size 16384
+    ttl: 900
+```
+
+and this to `config/models.yaml`:
+
+```yaml
+  - alias: qwen3-1.7b-q4_k_m
+    id: qwen3-1.7b-q4_k_m
+    roles: [chat]
+    context_length: 16384
+```
+
 ### Measured on the RTX 4060 (8 GB), 2026-12-14
 
 `crisol bench` with thinking off (`think: false`), context 16384, one model

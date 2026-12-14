@@ -3,6 +3,10 @@
 Ideas that were deferred, each with one line saying why. Nothing here is
 scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 
+- **Consider `qwen3-1.7b-q4_k_m` (Unsloth) as the first-run default.** It is
+  documented in `docs/runtime.md` but not configured. Deciding needs a
+  measured comparison with the Q8_0 (tok/s, VRAM, answer quality) and a check
+  that `enable_thinking` works with its chat template.
 - **Windows/macOS deploy artifacts.** The single target machine is Linux.
 - **llama-server router mode instead of llama-swap.** Revisit when idle
   processes fully release the GPU.

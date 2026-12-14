@@ -16,6 +16,9 @@ is not met on a slow connection: the 5 GB model download alone took about 40
 minutes (2380 s) here; the rest was not timed.
 
 ### Added
+- Documentation only: `Qwen3-1.7B-Q4_K_M.gguf` (Unsloth re-quantization,
+  1.11 GB, Apache-2.0) is described in `docs/runtime.md` as an alternative
+  first-run model. It is not configured.
 - A small first-run model: `qwen3-1.7b-q8_0`, the official
   `Qwen/Qwen3-1.7B-GGUF` file `Qwen3-1.7B-Q8_0.gguf` (1,834,426,016 bytes,
   Apache-2.0), in `deploy/runtime/llama-swap.yaml` and `config/models.yaml`

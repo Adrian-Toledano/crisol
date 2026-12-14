@@ -198,6 +198,10 @@ Then use it for one chat with `uv run crisol chat --model qwen3-8b-q4_k_m
 `~/.config/crisol/config.yaml`. Coming from an older checkout: the alias
 `chat-dense` is now `qwen3-8b-q4_k_m`.
 
+A smaller alternative (Qwen3-1.7B Q4_K_M by Unsloth, 1.11 GB) is documented
+but not configured; see "Alternative first-run model" in
+[docs/runtime.md](docs/runtime.md).
+
 Qwen3 thinks before it answers. `crisol chat` shows that text dimmed, above
 the reply, and a short question can spend hundreds of tokens on it. Use
 `--no-think` (or `think: false` in the settings, which `bench` also honors)
