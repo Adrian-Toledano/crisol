@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Phase 3: a model registry in `config/models.yaml` and Open WebUI on
 llama-swap (`crisol ui up`), with doctor checks. The reflection loop and
 `crisol server` are deferred (ADR-0022). The 15-minute cold-start onboarding
-was not timed.
+is not met on a slow connection: the 5 GB model download alone took about 40
+minutes (2380 s) here; the rest was not timed.
 
 ### Added
 - Doctor checks for Open WebUI: "Open WebUI reachable" (GET on port 3000
@@ -43,10 +44,9 @@ was not timed.
 
 ### Changed
 - Docs: Phase 2 deferred, `serve` renamed `server` in the plan (ADR-0022).
-- Docs: README status, quickstart (warm-cache timings only; the cold-start
-  15-minute run is not measured), architecture diagram with
-  `YamlModelRegistry`, Open WebUI and `crisol ui`, and a placeholder for the
-  demo GIF. Open WebUI v0.14.0 was run live once; notes updated.
+- Docs: README status, quickstart (warm-cache timings plus the measured
+  model download, about 40 minutes; the rest of the cold start is not timed), architecture diagram with
+  `YamlModelRegistry`, Open WebUI and `crisol ui`, and a deferred-GIF note. Open WebUI v0.14.0 was run live once; notes updated.
 
 ### Fixed
 - Unit tests no longer depend on `CRISOL_*` variables exported in the shell.

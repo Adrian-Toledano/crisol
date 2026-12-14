@@ -67,6 +67,9 @@ docker run --rm --gpus all ubuntu nvidia-smi
 - Source: https://huggingface.co/Qwen/Qwen3-8B-GGUF (Apache-2.0 per the
   model card metadata), 5.03 GB.
 - sha256: `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785`
+- Download time, measured: 5,027,783,488 bytes in 2380.75 s (about 40
+  minutes, about 2.1 MB/s) with `curl -L` on the maintainer's connection; the
+  hash matched. Plan for this on a slow connection (see `docs/backlog.md`).
 
 ```bash
 mkdir -p ~/models

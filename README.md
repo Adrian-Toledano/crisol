@@ -3,7 +3,7 @@
 A local AI platform on llama.cpp and llama-swap: chat in the terminal or in
 Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
-> Demo GIF: to be added by the maintainer (it could not be recorded here).
+> Demo GIF: deferred (not recorded yet; there is no image here).
 
 Status: Phase 3 is done in code (v0.3.0): chat, `doctor`, `bench`, the
 thinking switch, a model registry in `config/models.yaml`, and Open WebUI on
@@ -14,15 +14,15 @@ server` are deferred (ADR-0022).
 
 Not verified or not done yet:
 
-- The 15-minute onboarding from a cold start (Docker install, the 5 GB model,
-  the 7 GB Open WebUI image) has not been timed, so that item of the
-  definition of done is still open. Only warm-cache numbers exist, see
-  "Quickstart".
+- The 15-minute onboarding does not hold on a slow connection. Downloading
+  the 5 GB model alone took about 40 minutes (2380 s, about 2.1 MB/s) on the
+  maintainer's connection; the Docker install and the image pulls were not
+  timed. The definition-of-done item stays open, see "Quickstart".
 - `crisol ui down` was run once but its result was not checked in detail, and
   the effect of Open WebUI's background-task switches on the ttl is unmeasured.
 - `code-moe` still has a placeholder model, and `ttl: 0` and model ids
   containing "/" have not been checked against a live server.
-- There is no demo GIF and no license.
+- The demo GIF is deferred, and there is no license.
 
 ## What it does, and what it does not
 
@@ -118,9 +118,12 @@ given. Measured (warm cache, 2026-12-13, fresh clone on the maintainer's
 machine, Docker and the model already present, llama-swap already running):
 `make setup` 0.7 s (uv cache warm), `crisol --help` 1.0 s, `crisol ui
 --help` 0.4 s, `crisol doctor` 0.6 s, `crisol chat "hello" --no-think` 1.0 s
-(model already loaded). These are warm numbers only. The cold-start run
-(installing Docker, downloading the 5 GB model and the 7 GB Open WebUI
-image) was not measured, so the 15-minute goal is not yet confirmed.
+(model already loaded). These are warm numbers: setup without the download
+takes under a minute. Measured separately: downloading the 5 GB model
+(`Qwen3-8B-Q4_K_M.gguf`, 5,027,783,488 bytes) with `curl -L` took 2380.75 s
+(about 40 minutes, 16.9 Mbit/s), so the 15-minute goal is not reachable on a
+connection like this for that model. The Docker install and the two image
+pulls were not timed.
 
 1. Install Docker and the nvidia-container-toolkit, if missing (3 min): see
    "Install the system software" above.

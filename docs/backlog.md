@@ -47,12 +47,18 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   turns (ADR-0021); revisit if a model needs it for quality.
 - **Live check of `ttl: 0` and "/" in model ids.** Neither was verified
   against a real llama-swap v280.
-- **Cold-start onboarding timing.** The README has warm-cache numbers only.
-  Time a run from a fresh machine (Docker install, 5 GB model, 7 GB Open WebUI
-  image) to close the 15-minute DoD item.
+- **Cold-start onboarding target.** Measured: the 5 GB model download took
+  2380.75 s (about 40 minutes, about 2.1 MB/s) on the maintainer's connection;
+  SHA-256 matched. Setup without the download is under a minute warm. The
+  Docker install and the image pulls (llama-swap 7.19 GB, open-webui 5.75 GB
+  on disk) were not timed. So the 15-minute DoD item is not met here, and
+  the cause is the network, not the code. Options for the maintainer to
+  decide (none chosen): re-define the target as "excluding the model
+  download"; offer a smaller default model for the first run; keep the target
+  and document the download as a separate, slow step.
 - **Open WebUI follow-ups.** Check `crisol ui down` in detail, and measure
   whether the background-task switches let the ttl expire (`nvidia-smi`
-  after a chat). Record a demo GIF for the README.
+  after a chat). The demo GIF for the README is deferred.
 - **Reflection loop and `crisol server` (deferred).** Plan Phase 2 (commits
   28-40) and the server (42-46) wait: self-critique without verifier feedback
   may not help an 8B model, Qwen3 already thinks, and Open WebUI works with
