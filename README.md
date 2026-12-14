@@ -8,16 +8,16 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 Status: Phase 3 is done in code (v0.3.0): chat, `doctor`, `bench`, the
 thinking switch, a model registry in `config/models.yaml`, and Open WebUI on
 llama-swap (`crisol ui up`). Verified live on an RTX 4060 (8 GB) with
-llama-swap v280 and Qwen3-8B, and Open WebUI v0.14.0 once (login, `chat-dense`
-in the picker, a reply from the model). The reflection loop and `crisol
+llama-swap v280 and Qwen3-1.7B and Qwen3-8B, and Open WebUI v0.14.0 once (login, the 8B
+model in the picker, a reply from the model). The reflection loop and `crisol
 server` are deferred (ADR-0022).
 
 Not verified or not done yet:
 
-- The 15-minute onboarding does not hold on a slow connection. Downloading
-  the 5 GB model alone took about 40 minutes (2380 s, about 2.1 MB/s) on the
-  maintainer's connection; the Docker install and the image pulls were not
-  timed. The definition-of-done item stays open, see "Quickstart".
+- The onboarding has not been timed on a clean machine yet. The goal is the
+  setup excluding downloads (under 2 minutes), with downloads reported and
+  not capped (ADR-0023); that definition-of-done item stays open, see
+  "Quickstart".
 - `crisol ui down` was run once but its result was not checked in detail, and
   the effect of Open WebUI's background-task switches on the ttl is unmeasured.
 - `code-moe` still has a placeholder model, and `ttl: 0` and model ids
@@ -48,7 +48,8 @@ Deliberately not:
 - Linux, Python 3.12 and [uv](https://docs.astral.sh/uv/).
 - For the real server: an NVIDIA GPU and driver, Docker with the
   nvidia-container-toolkit, and the GGUF files named in
-  `deploy/runtime/llama-swap.yaml` (`chat-dense` is Qwen3-8B Q4_K_M; the
+  `deploy/runtime/llama-swap.yaml` (`qwen3-1.7b-q8_0` is Qwen3-1.7B Q8_0, the
+  first-run default; `qwen3-8b-q4_k_m` is Qwen3-8B Q4_K_M; the
   `code-moe` entry holds a placeholder for the file name). The MoE model also needs enough
   system RAM for its offloaded experts.
 - No GPU needed for the fake provider (see "No GPU?").
@@ -118,12 +119,16 @@ given. Measured (warm cache, 2026-12-13, fresh clone on the maintainer's
 machine, Docker and the model already present, llama-swap already running):
 `make setup` 0.7 s (uv cache warm), `crisol --help` 1.0 s, `crisol ui
 --help` 0.4 s, `crisol doctor` 0.6 s, `crisol chat "hello" --no-think` 1.0 s
-(model already loaded). These are warm numbers: setup without the download
-takes under a minute. Measured separately: downloading the 5 GB model
-(`Qwen3-8B-Q4_K_M.gguf`, 5,027,783,488 bytes) with `curl -L` took 2380.75 s
-(about 40 minutes, 16.9 Mbit/s), so the 15-minute goal is not reachable on a
-connection like this for that model. The Docker install and the two image
-pulls were not timed.
+(model already loaded). Downloads are reported, not capped (ADR-0023); on the
+maintainer's connection (16.9 Mbit/s, about 2.1 MB/s):
+
+| Download | Size | Time |
+|---|---|---|
+| `Qwen3-1.7B-Q8_0.gguf` (first run) | 1.83 GB | about 15 min, measured (not timed to the second) |
+| `Qwen3-8B-Q4_K_M.gguf` (optional upgrade) | 5.03 GB | 2380.75 s (about 40 min), measured |
+| Docker images (llama-swap, open-webui) | 7.19 GB and 5.75 GB on disk | not timed |
+
+The clean-machine timed run of the whole path is still to do.
 
 1. Install Docker and the nvidia-container-toolkit, if missing (3 min): see
    "Install the system software" above.
@@ -140,10 +145,19 @@ pulls were not timed.
    makes Crisol read its models (alias, llama-swap id, role) from
    `config/models.yaml` instead of the one-model fake registry; edit that
    file to add a model.
-4. Download the default GGUF (Qwen3-8B Q4_K_M, see "Models" in
-   [docs/runtime.md](docs/runtime.md#models)) into a folder, set
-   `MODELS_DIR` in `deploy/runtime/.env` (start from `.env.example`), and
-   start the server (about 5 min, network-bound):
+4. Download the default GGUF (Qwen3-1.7B Q8_0, 1,834,426,016 bytes, sha256
+   `061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a`;
+   network-bound, about 15 minutes measured at about 2 MB/s, see "Models" in
+   [docs/runtime.md](docs/runtime.md#models)):
+
+   ```bash
+   mkdir -p ~/models
+   curl -L -C - -o ~/models/Qwen3-1.7B-Q8_0.gguf https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf
+   sha256sum ~/models/Qwen3-1.7B-Q8_0.gguf
+   ```
+
+   Then set `MODELS_DIR` (an absolute path to that folder) in
+   `deploy/runtime/.env` (start from `.env.example`) and start the server:
 
    ```bash
    docker compose -f deploy/runtime/compose.yaml up -d
@@ -163,10 +177,26 @@ pulls were not timed.
    ```
 
 7. Optional: measure it with
-   `uv run crisol bench --model chat-dense --provider openai_compat`. Real
+   `uv run crisol bench --model qwen3-1.7b-q8_0 --provider openai_compat`. Real
    runs also need `runtime: llamaswap` and `hardware: nvidia-smi` in the
    settings, or `bench` warns that the numbers are not real. See
    [docs/runtime.md](docs/runtime.md).
+
+### Upgrade to the 8B
+
+`qwen3-8b-q4_k_m` (Qwen3-8B Q4_K_M, 5.03 GB, about 40 minutes measured)
+answers better and needs more VRAM. Download it next to the first file:
+
+```bash
+curl -L -C - -o ~/models/Qwen3-8B-Q4_K_M.gguf https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf
+sha256sum ~/models/Qwen3-8B-Q4_K_M.gguf
+```
+
+The hash must be `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785`.
+Then use it for one chat with `uv run crisol chat --model qwen3-8b-q4_k_m
+"hello"`, or make it the default with `default_model: qwen3-8b-q4_k_m` in
+`~/.config/crisol/config.yaml`. Coming from an older checkout: the alias
+`chat-dense` is now `qwen3-8b-q4_k_m`.
 
 Qwen3 thinks before it answers. `crisol chat` shows that text dimmed, above
 the reply, and a short question can spend hundreds of tokens on it. Use

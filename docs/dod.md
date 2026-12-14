@@ -15,6 +15,6 @@ tick it there.
 - [ ] docs/architecture.md updated (diagram + "how to add X" if a new extension point)
 - [ ] CHANGELOG updated; version bumped; tag pushed
 - [ ] Deferred ideas recorded in docs/backlog.md with one-line rationale
-- [ ] Onboarding path re-run from a fresh clone; time: ___ min (must be < 15)
+- [ ] Onboarding timed on a clean machine from the README alone; setup excluding downloads: ___ min (must be < 2); downloads reported, not capped; total recorded in the README (ADR-0023)
 - [ ] No TODOs without a backlog link
 ```

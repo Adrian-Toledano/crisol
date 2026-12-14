@@ -97,7 +97,7 @@ crisol/
 ├── Makefile                            [P0] `make check`: the single gate shared by local runs and CI (§11)
 ├── .pre-commit-config.yaml             [P0] ruff only
 ├── uv.lock                             [P0] pinned, reproducible env
-├── README.md                           [P0] 15-minute onboarding path (outline in §8)
+├── README.md                           [P0] onboarding path (outline in §8)
 ├── CHANGELOG.md                        [P0] Keep a Changelog
 ├── .github/workflows/ci.yml            [P0] lint, type-check, import-linter, unit + contract tests
 ├── config/
@@ -400,7 +400,7 @@ keep their numbers (no renumbering).
 49. `feat(doctor): Open WebUI checks` (the server check waits for the server)
 50. `polish: README onboarding timed run, demo GIF if possible, architecture diagram final, CHANGELOG; release v0.3.0`
 
-**STOP AND POLISH.** Phase 3 (v0.3.0) is done only when the DoD (§8) passes and the onboarding test has been timed under 15 minutes by someone (or a fresh VM) other than your working checkout.
+**STOP AND POLISH.** Phase 3 (v0.3.0) is done only when the DoD (§8) passes and the onboarding path has been timed on a clean machine (someone else's, or a fresh VM, not your working checkout): every step works from the README, the measured total is recorded in the README, and the setup excluding downloads takes under 2 minutes; downloads are reported, not capped. *User decision, 2026-12-14 (ADR-0023); it replaces the arbitrary "under 15 minutes".*
 
 Open WebUI connects to llama-swap directly (plain chat, model switching for free, because llama-swap lists its configured models on `/v1/models`). When the server is built (deferred, ADR-0022), Open WebUI will also connect to `crisol server` as a second OpenAI connection, where `reflect/qwen3` etc. appear as selectable models. Intermediate critiques stream inside a collapsible `<details>` block in the response, so no UI code is needed.
 
@@ -573,7 +573,13 @@ macros:
     --parallel 1 --jinja
     --threads 6
 models:
-  "chat-dense":                     # dense ~8B, fully in VRAM at Q4: fastest interactive option
+  "qwen3-1.7b-q8_0":                # small first-run model: 1.8 GB download, the default
+    cmd: |
+      ${base}
+      --model /models/Qwen3-1.7B-Q8_0.gguf
+      --ctx-size 16384
+    ttl: 900
+  "qwen3-8b-q4_k_m":                # dense ~8B, fully in VRAM at Q4: the opt-in upgrade
     cmd: |
       ${base}
       --model /models/Qwen3-8B-Q4_K_M.gguf
@@ -587,7 +593,7 @@ models:
       --n-cpu-moe 28
     ttl: 900
 ```
-Notes: `--threads 6` = the i7-8700's physical cores (not its 12 hyperthreads). `--n-cpu-moe 28` is only a starting point; set it from `crisol bench`. Comments must stay outside `cmd` blocks, because text inside a YAML block scalar is passed to `llama-server` verbatim.
+Model ids are `<family>-<size>-<quant>` in lowercase (user decision, 2026-12-14); the first chat model in `config/models.yaml` is the default. Notes: `--threads 6` = the i7-8700's physical cores (not its 12 hyperthreads). `--n-cpu-moe 28` is only a starting point; set it from `crisol bench`. Comments must stay outside `cmd` blocks, because text inside a YAML block scalar is passed to `llama-server` verbatim.
 
 Specific models are deliberately left open. Pick two candidates per slot and let `bench` + `loop eval` decide. The MoE slot needs enough **system RAM** for the offloaded experts: 64 GB is sufficient (§10).
 
@@ -599,7 +605,7 @@ Specific models are deliberately left open. Pick two candidates per slot and let
 
 ### Batch and idle behavior
 - `bench` and `loop eval` call `ModelRuntime.unload_all()` when they finish, so the GPU is released immediately.
-- Known gap: Open WebUI sends background requests (title/tag generation) that reset the model's TTL and can load a model by themselves. Point its task model at `chat-dense` or disable those features. Documented in `runtime.md`.
+- Known gap: Open WebUI sends background requests (title/tag generation) that reset the model's TTL and can load a model by themselves. Point its task model at `qwen3-8b-q4_k_m` or disable those features. Documented in `runtime.md`.
 
 ### `deploy/linux/crisol-server.service` (deferred with the server, ADR-0022; systemd user unit)
 ```ini
@@ -658,6 +664,7 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
 | 0017 Project name: Crisol | Brand, repo, CLI and import package `crisol`; PyPI distribution `crisol-ai` because `crisol` is taken. Rejected: LoLLA, Forja, Fragua (taken), Yunque (Tencent YunqueAgent conflict), Navaja, Taller (taken/crowded on GitHub). |
 | 0018 Development workflow | Test-first per layer (§11); Claude writes tests and code, Adrian reviews tests before code; one behavior per commit; `make check` gates every commit and CI. |
 | 0022 Defer the reflection loop and the server | Phase 2 and the server wait for a measured value; Phase 3 without them ships as v0.3.0. |
+| 0023 Onboarding goal: setup time excluding downloads | The arbitrary 15 minutes depended on network speed; downloads are reported, not capped (user decision, 2026-12-14). |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model (5b); DOM automation before pixels (5b). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)
@@ -672,11 +679,11 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
 - [ ] docs/architecture.md updated (diagram + "how to add X" if a new extension point)
 - [ ] CHANGELOG updated; version bumped; tag pushed
 - [ ] Deferred ideas recorded in docs/backlog.md with one-line rationale
-- [ ] Onboarding path re-run from a fresh clone; time: ___ min (must be < 15)
+- [ ] Onboarding timed on a clean machine from the README alone; setup excluding downloads: ___ min (must be < 2); downloads reported, not capped; total recorded in the README (ADR-0023)
 - [ ] No TODOs without a backlog link
 ```
 
-### README outline (15-minute onboarding)
+### README outline (onboarding; goal in ADR-0023)
 1. **One-line description + demo GIF** (chat in Open WebUI on llama-swap)
 2. **What it does / what it deliberately doesn't** (3 bullets each; links to ADR-0004/0005)
 3. **Requirements:** Linux, NVIDIA GPU + driver, Docker + nvidia-container-toolkit, uv, RAM/disk per model table

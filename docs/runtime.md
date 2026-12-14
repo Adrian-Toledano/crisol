@@ -61,15 +61,42 @@ docker run --rm --gpus all ubuntu nvidia-smi
 
 ## Models
 
-`chat-dense` uses `Qwen3-8B-Q4_K_M.gguf`, mounted as
-`/models/Qwen3-8B-Q4_K_M.gguf`.
+Model ids are `<family>-<size>-<quant>` in lowercase. Put the files in
+`~/models` and set `MODELS_DIR=~/models` (as an absolute path) in
+`deploy/runtime/.env`. The context is 16384 tokens for both: the 8B supports
+40960, but that does not fit in 8 GB. `code-moe` still has the
+`<moe-30b-a3b>` placeholder.
+
+### `qwen3-1.7b-q8_0` (first-run default)
+
+Uses `Qwen3-1.7B-Q8_0.gguf`, mounted as `/models/Qwen3-1.7B-Q8_0.gguf`.
+
+- Source: https://huggingface.co/Qwen/Qwen3-1.7B-GGUF (Apache-2.0 per the
+  model card metadata), 1,834,426,016 bytes (1.83 GB).
+- sha256: `061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a`
+  (the LFS hash reported by the Hugging Face API).
+- Download time: measured, about 15 minutes (about 2.0 MB/s) with `curl -L` on the
+  maintainer's connection (started 12:31, finished by 12:46; not timed to
+  the second); the hash matched.
+
+```bash
+mkdir -p ~/models
+curl -L -C - -o ~/models/Qwen3-1.7B-Q8_0.gguf https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf
+sha256sum ~/models/Qwen3-1.7B-Q8_0.gguf
+```
+
+### `qwen3-8b-q4_k_m` (opt-in upgrade)
+
+Uses `Qwen3-8B-Q4_K_M.gguf`, mounted as `/models/Qwen3-8B-Q4_K_M.gguf`. Use
+it with `crisol chat --model qwen3-8b-q4_k_m` or `default_model:
+qwen3-8b-q4_k_m` in the settings.
 
 - Source: https://huggingface.co/Qwen/Qwen3-8B-GGUF (Apache-2.0 per the
   model card metadata), 5.03 GB.
 - sha256: `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785`
 - Download time, measured: 5,027,783,488 bytes in 2380.75 s (about 40
-  minutes, about 2.1 MB/s) with `curl -L` on the maintainer's connection; the
-  hash matched. Plan for this on a slow connection (see `docs/backlog.md`).
+  minutes, about 2.1 MB/s, 16.9 Mbit/s) with `curl -L` on the maintainer's
+  connection; the hash matched.
 
 ```bash
 mkdir -p ~/models
@@ -77,10 +104,16 @@ curl -L -C - -o ~/models/Qwen3-8B-Q4_K_M.gguf https://huggingface.co/Qwen/Qwen3-
 sha256sum ~/models/Qwen3-8B-Q4_K_M.gguf
 ```
 
-The printed hash must match the one above. Set `MODELS_DIR=~/models` (as an
-absolute path) in `deploy/runtime/.env`. The context is 16384 tokens: the
-model supports 40960, but that does not fit in 8 GB. `code-moe` still has
-the `<moe-30b-a3b>` placeholder.
+The printed hash must match the one above.
+
+### Measured on the RTX 4060 (8 GB), 2026-12-14
+
+`crisol bench` with thinking off (`think: false`), context 16384, one model
+resident: `qwen3-1.7b-q8_0` 116.6 tok/s (short) and 111.0 tok/s (long
+prompt), 3432 to 3436 MiB VRAM used; `qwen3-8b-q4_k_m` 49.6 and 47.4 tok/s,
+6444 to 6452 MiB. The VRAM figure is the whole GPU, so it includes about
+500 to 650 MiB used by the desktop; after the ttl or `unload-all` it
+returned to 506 MiB. `doctor` is 7 PASS with the 1.7B as the default.
 
 ## Idle policy
 
@@ -209,7 +242,7 @@ connected to llama-swap only (ADR-0004, ADR-0015):
 
 - Image `ghcr.io/open-webui/open-webui:${OPEN_WEBUI_TAG}`, a pinned release
   from `.env` (`.env.example` has the pinned one, v0.14.0). Bump it on purpose. It has been run live once
-  (2026-12-13): login, `chat-dense` in the model picker and a reply from
+  (2026-12-13): login, `qwen3-8b-q4_k_m` in the model picker and a reply from
   the model, started with `crisol ui up`.
 - Host networking, with `HOST=127.0.0.1` and `PORT=3000`: the UI is at
   `http://127.0.0.1:3000` and is not reachable from other machines. Host
@@ -264,7 +297,7 @@ off with `ENABLE_TITLE_GENERATION`, `ENABLE_TAGS_GENERATION`,
 `ENABLE_FOLLOW_UP_GENERATION`, `ENABLE_SEARCH_QUERY_GENERATION`,
 `ENABLE_RETRIEVAL_QUERY_GENERATION` and `ENABLE_AUTOCOMPLETE_GENERATION`.
 If you turn any of them back on in the settings, point the task model at
-`chat-dense`.
+`qwen3-8b-q4_k_m`.
 
 The variable names were checked in the Open WebUI source, but the effect
 on the ttl has not been measured (and `crisol ui down` was run once, but
