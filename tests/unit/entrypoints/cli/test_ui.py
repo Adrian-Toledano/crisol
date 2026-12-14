@@ -5,9 +5,11 @@ They put a controller over fakes in place of `build_ui_controller`.
 The file is ordered constants, functions, then tests.
 """
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import typer.main
 from typer.testing import CliRunner
 
 from crisol.application.ui import UiController
@@ -50,15 +52,21 @@ def install(
 
 def test_ui_help_lists_the_three_commands() -> None:
     """
-    `crisol ui --help` lists up, down and open.
+    `crisol ui --help` lists exactly up, down and open, each on its own line.
 
-    :returns: Nothing. Passes when exit code is 0 and all three appear.
+    :returns: Nothing. Passes when exit code is 0, the registered commands
+        are exactly those three and each is a line of the help table.
     :rtype: None
     """
     result = RUNNER.invoke(app, ["ui", "--help"])
     assert result.exit_code == 0
+    group = typer.main.get_group(ui_module.ui_app)
+    assert sorted(group.commands) == ["down", "open", "up"]
+    lines = [
+        line.strip("│ ").split()[:1] for line in result.output.splitlines()
+    ]
     for name in ("up", "down", "open"):
-        assert name in result.output
+        assert [name] in lines
 
 
 def test_up_runs_compose_and_prints_the_url(
@@ -98,28 +106,54 @@ def test_open_opens_the_browser_and_prints_the_url(
     assert URL in result.output
 
 
+def docker_missing_runner() -> RecordingRunner:
+    """
+    Build a fake docker that is not installed.
+
+    :returns: A runner that raises `FileNotFoundError`.
+    :rtype: RecordingRunner
+    """
+    return RecordingRunner(docker_missing=True)
+
+
+def failing_runner() -> RecordingRunner:
+    """
+    Build a fake docker that exits with code 5.
+
+    :returns: A runner that returns 5.
+    :rtype: RecordingRunner
+    """
+    return RecordingRunner(exit_code=5)
+
+
+@pytest.mark.parametrize("action", ["up", "down"])
 @pytest.mark.parametrize(
-    ("runner", "word"),
+    ("make_runner", "word"),
     [
-        (RecordingRunner(docker_missing=True), "docker"),
-        (RecordingRunner(exit_code=5), "exit code 5"),
+        (docker_missing_runner, "docker"),
+        (failing_runner, "exit code 5"),
     ],
 )
 def test_errors_are_short_and_have_no_traceback(
-    monkeypatch: pytest.MonkeyPatch, runner: RecordingRunner, word: str
+    monkeypatch: pytest.MonkeyPatch,
+    make_runner: Callable[[], RecordingRunner],
+    word: str,
+    action: str,
 ) -> None:
     """
-    A docker problem exits with 1 and one "error:" line.
+    A docker problem exits with 1 and one "error:" line, for up and down.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :param RecordingRunner runner: The failing fake docker.
+    :param Callable[[], RecordingRunner] make_runner: Builds the failing
+        fake docker for this run.
     :param str word: Text the message must hold.
+    :param str action: The `ui` subcommand to run.
     :returns: Nothing. Passes when exit code is 1, the message holds the
         word and there is no traceback.
     :rtype: None
     """
-    install(monkeypatch, runner, RecordingOpener())
-    result = RUNNER.invoke(app, ["ui", "down"])
+    install(monkeypatch, make_runner(), RecordingOpener())
+    result = RUNNER.invoke(app, ["ui", action])
     assert result.exit_code == 1
     assert "error:" in result.output
     assert word in result.output
