@@ -69,6 +69,22 @@ def test_a_missing_file_is_a_config_error_naming_it(tmp_path: Path) -> None:
         YamlModelRegistry(path)
 
 
+def test_a_non_utf8_file_is_a_cannot_read_config_error(
+    tmp_path: Path,
+) -> None:
+    """
+    Bytes that are not UTF-8 are reported, not leaked as a decode error.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when ConfigError says "cannot read".
+    :rtype: None
+    """
+    path = tmp_path / "models.yaml"
+    path.write_bytes(b"models: \xff\xfe\x00")
+    with pytest.raises(ConfigError, match="cannot read"):
+        YamlModelRegistry(path)
+
+
 def test_broken_yaml_is_a_config_error_naming_the_file(
     tmp_path: Path,
 ) -> None:
