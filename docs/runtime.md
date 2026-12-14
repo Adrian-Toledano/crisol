@@ -206,7 +206,11 @@ connected to llama-swap only (ADR-0004, ADR-0015):
   networking is needed because llama-swap listens on 127.0.0.1 only.
 - The only connection is `http://127.0.0.1:8080/v1` (llama-swap), so the
   model list is llama-swap's list. The Ollama connection is off, and so are
-  telemetry and analytics.
+  telemetry, analytics and the version update check. It has no model
+  backend other than llama-swap, but it may still download embedding
+  models (and Whisper models if you use voice) from Hugging Face the first
+  time you use them. `ENABLE_VERSION_UPDATE_CHECK` was verified in the
+  Open WebUI source at tag v0.14.0; nothing was observed on the network.
 - Auth: `WEBUI_AUTH=true`. The first account you create is the admin; keep
   login on even though the UI is local. Disabling it cannot be undone once
   accounts exist.

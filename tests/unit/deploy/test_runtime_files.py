@@ -329,6 +329,18 @@ def test_open_webui_telemetry_is_off() -> None:
     assert str(environment["ANONYMIZED_TELEMETRY"]).lower() == "false"
 
 
+def test_open_webui_version_update_check_is_off() -> None:
+    """
+    Open WebUI does not call out to check for a newer version.
+
+    :returns: Nothing. Passes when `ENABLE_VERSION_UPDATE_CHECK` is "false".
+    :rtype: None
+    """
+    environment = open_webui_service()["environment"]
+    value = environment["ENABLE_VERSION_UPDATE_CHECK"]
+    assert str(value).lower() == "false"
+
+
 def test_open_webui_background_tasks_are_disabled() -> None:
     """
     Title, tag and query generation are off, so idle models stay unloaded.

@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the entry.
 - Open WebUI in `deploy/runtime/compose.yaml`: pinned image
   (`OPEN_WEBUI_TAG` in `.env.example`), loopback only on port 3000,
-  connected to llama-swap only, Ollama and telemetry off, background
+  no model backend other than llama-swap (it may still download embedding
+  models on first use), Ollama, telemetry and update check off, background
   title/tag generation off, data in a named volume.
 
 ### Changed
