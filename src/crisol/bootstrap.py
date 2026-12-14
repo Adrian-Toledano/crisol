@@ -7,10 +7,11 @@ The file is ordered classes, then functions.
 """
 
 import webbrowser
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
+from crisol.application.doctor.ui_checks import TagSource, UrlProbe
 from crisol.application.ui import UI_HOST, UI_PORT, UiController
 from crisol.config.settings import Settings
 from crisol.domain.hardware import HardwareProfile
@@ -23,12 +24,15 @@ from crisol.domain.ports import (
     ModelRuntime,
 )
 from crisol.infrastructure.compose.commands import port_in_use, run_command
+from crisol.infrastructure.compose.probes import http_status, read_env_file
 from crisol.infrastructure.fakes import (
     FakeHardware,
     FakeLLMProvider,
     FakeModelConfigSource,
     FakeRuntime,
     InMemoryRegistry,
+    RecordingProbe,
+    fake_pinned_tags,
 )
 from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 from crisol.infrastructure.llamaswap.config_reader import (
@@ -39,6 +43,8 @@ from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 
 FAKE_RUNTIME_MODEL_ID = "fake-model"
+# Relative to the working directory, like the Compose file of `crisol ui`.
+RUNTIME_ENV_FILE = Path("deploy/runtime/.env")
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +58,10 @@ class Container:
     :ivar HardwareDetector hardware: Reports the GPUs and RAM of the machine.
     :ivar ModelConfigSource model_config: Reads which models the engine is
         configured to serve, and their ttl.
+    :ivar UrlProbe ui_probe: Asks a URL for its HTTP status (the doctor's
+        Open WebUI check). The default answers 200 and makes no request.
+    :ivar TagSource image_tags: Reads the Compose `.env` values (the
+        doctor's image-pinned check). The default gives pinned fake tags.
     """
 
     provider: LLMProvider
@@ -59,6 +69,8 @@ class Container:
     runtime: ModelRuntime
     hardware: HardwareDetector
     model_config: ModelConfigSource
+    ui_probe: UrlProbe = field(default_factory=RecordingProbe)
+    image_tags: TagSource = fake_pinned_tags
 
 
 def build_container(settings: Settings) -> Container:
@@ -75,6 +87,8 @@ def build_container(settings: Settings) -> Container:
         runtime=build_runtime(settings),
         hardware=build_hardware(settings),
         model_config=build_model_config_source(settings),
+        ui_probe=build_ui_probe(settings),
+        image_tags=build_image_tags(settings),
     )
 
 
@@ -194,3 +208,30 @@ def build_ui_controller(compose_file: Path) -> UiController:
         compose_file=compose_file,
         file_exists=Path.is_file,
     )
+
+
+def build_ui_probe(settings: Settings) -> UrlProbe:
+    """
+    Create the URL probe the settings ask for.
+
+    :param Settings settings: Supplies `runtime`.
+    :returns: The HTTP probe for "llamaswap", else a fake that answers 200.
+    :rtype: UrlProbe
+    """
+    if settings.runtime == "llamaswap":
+        return http_status
+    return RecordingProbe()
+
+
+def build_image_tags(settings: Settings) -> TagSource:
+    """
+    Create the reader of the Compose image tags the settings ask for.
+
+    :param Settings settings: Supplies `runtime`.
+    :returns: A reader of `deploy/runtime/.env` for "llamaswap", else a
+        fake that gives pinned tags.
+    :rtype: TagSource
+    """
+    if settings.runtime == "llamaswap":
+        return lambda: read_env_file(RUNTIME_ENV_FILE)
+    return fake_pinned_tags

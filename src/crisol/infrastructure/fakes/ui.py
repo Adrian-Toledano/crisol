@@ -1,4 +1,4 @@
-"""Recording stand-ins for docker and the browser, used by tests."""
+"""Recording stand-ins for docker, the browser and the UI probe."""
 
 from collections.abc import Sequence
 
@@ -68,3 +68,44 @@ class RecordingOpener:
         """
         self.urls.append(url)
         return self._succeeds
+
+
+class RecordingProbe:
+    """
+    A URL probe that records URLs and makes no request.
+
+    :ivar list[str] urls: Every URL it was given.
+    """
+
+    def __init__(self, status: int | None = 200) -> None:
+        """
+        Build the fake.
+
+        :param int | None status: What every call returns; None means no
+            answer.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.urls: list[str] = []
+        self._status = status
+
+    def __call__(self, url: str) -> int | None:
+        """
+        Record the URL.
+
+        :param str url: The address to ask.
+        :returns: The configured status.
+        :rtype: int | None
+        """
+        self.urls.append(url)
+        return self._status
+
+
+def fake_pinned_tags() -> dict[str, str]:
+    """
+    Give the image tags of a correctly pinned `.env`.
+
+    :returns: Versioned tags for both images.
+    :rtype: dict[str, str]
+    """
+    return {"LLAMA_SWAP_TAG": "v1-cuda-b1", "OPEN_WEBUI_TAG": "v1.0.0"}

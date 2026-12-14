@@ -40,7 +40,7 @@ the build; it is not left to discipline.
 | Ports `LLMProvider`, `ModelRegistry`, `ModelRuntime`, `HardwareDetector`, `ModelConfigSource` | `src/crisol/domain/ports.py` |
 | Errors | `src/crisol/domain/errors.py` |
 | `ChatSession` | `src/crisol/application/chat_session.py` |
-| Doctor checks (`ServerReachableCheck`, `DefaultModelCheck`, `TtlPolicyCheck`, `MultipleRunningCheck`, `OrphanedGpuProcessCheck`) | `src/crisol/application/doctor/` |
+| Doctor checks (`ServerReachableCheck`, `DefaultModelCheck`, `TtlPolicyCheck`, `MultipleRunningCheck`, `OrphanedGpuProcessCheck`, `OpenWebUiReachableCheck`, `ImagePinnedCheck`) | `src/crisol/application/doctor/` |
 | `OpenAICompatProvider` | `src/crisol/infrastructure/openai_compat/` |
 | `LlamaSwapRuntime`, `LlamaSwapConfigReader` | `src/crisol/infrastructure/llamaswap/` |
 | `YamlModelRegistry` (`config/models.yaml`) | `src/crisol/infrastructure/registry/` |

@@ -19,7 +19,8 @@ measurements.
 Today:
 
 - `crisol chat` streams a reply from any OpenAI-compatible server.
-- `crisol doctor` checks the server and the GPU idle policy.
+- `crisol doctor` checks the server, the GPU idle policy, Open WebUI and
+  the pinned image tags.
 - `crisol bench` measures speed and VRAM (one reading of GPU 0 per prompt,
   not a true peak) per model and flag set.
 
@@ -209,6 +210,8 @@ Each current `crisol doctor` WARN or FAIL and its fix:
 | TTL policy | WARN | The llama-swap file cannot be read. | Set `llama_swap_config` to the file in use. |
 | Multiple models running | WARN | More than one model is loaded. | Remove llama-swap groups or matrix entries. |
 | Orphaned GPU process | WARN | The GPU is held while no model runs. | `docker compose -f deploy/runtime/compose.yaml restart` |
+| Open WebUI reachable | WARN | Open WebUI does not answer on port 3000 (it is optional). | `crisol ui up`; on the first start wait a minute or two. |
+| Image pinned | WARN | `LLAMA_SWAP_TAG` or `OPEN_WEBUI_TAG` is missing or floating, or `.env` cannot be read. | Pin a versioned tag in `deploy/runtime/.env` ([ADR-0015](docs/adr/0015-runtime-stack-in-pinned-docker-compose.md)); run from the checkout root. |
 | Any | WARN | "skipped: server not reachable" or "no GPU detected". | Fix the server first; set `hardware: nvidia-smi` and check the driver. |
 
 ## Extending

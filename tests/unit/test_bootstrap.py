@@ -32,6 +32,7 @@ from crisol.domain.ports import (
     ModelRuntime,
 )
 from crisol.infrastructure.compose.commands import run_command
+from crisol.infrastructure.compose.probes import http_status
 from crisol.infrastructure.fakes import (
     FakeHardware,
     FakeModelConfigSource,
@@ -361,3 +362,40 @@ def test_ui_controller_probes_loopback_port_3000(
     controller = build_ui_controller(Path("compose.yaml"))
     assert controller.port_busy() is True
     assert calls == [("127.0.0.1", 3000)]
+
+
+def test_default_container_has_fake_ui_checks_inputs() -> None:
+    """
+    With the fake runtime the UI probe and image tags are fakes too.
+
+    :returns: Nothing. Passes when the probe answers 200 and no network is
+        touched, and both tags are present.
+    :rtype: None
+    """
+    container = build_default_container()
+    assert container.ui_probe("http://unused") == 200
+    assert set(container.image_tags() or {}) == {
+        "LLAMA_SWAP_TAG",
+        "OPEN_WEBUI_TAG",
+    }
+
+
+def test_llamaswap_runtime_wires_the_real_probe_and_env_reader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    With the llama-swap runtime the container uses the real functions.
+
+    :param Path tmp_path: A scratch directory used as the working one.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the probe is `http_status` and the tag
+        source reads `deploy/runtime/.env` under the working directory.
+    :rtype: None
+    """
+    env = tmp_path / "deploy" / "runtime" / ".env"
+    env.parent.mkdir(parents=True)
+    env.write_text("OPEN_WEBUI_TAG=v9.9.9\n")
+    monkeypatch.chdir(tmp_path)
+    container = build_container(Settings(runtime="llamaswap"))
+    assert container.ui_probe is http_status
+    assert container.image_tags() == {"OPEN_WEBUI_TAG": "v9.9.9"}

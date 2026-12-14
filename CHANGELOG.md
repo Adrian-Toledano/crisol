@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Doctor checks for Open WebUI: "Open WebUI reachable" (GET on port 3000
+  within 2 s; a WARN, never a FAIL, with `crisol ui up` and a note to wait on
+  the first start) and "Image pinned" (WARN when `LLAMA_SWAP_TAG` or
+  `OPEN_WEBUI_TAG` in `deploy/runtime/.env` is missing, empty or floating).
+  Both appear in `--json`; WARNs keep exit code 0.
 - `crisol ui up|down|open`: `up` starts llama-swap and Open WebUI through
   `deploy/runtime/compose.yaml`, `down` removes only the Open WebUI
   container (llama-swap and the chat volume stay), `open` opens

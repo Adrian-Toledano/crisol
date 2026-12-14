@@ -30,6 +30,10 @@ from crisol.application.doctor.server_checks import (
     DefaultModelCheck,
     ServerReachableCheck,
 )
+from crisol.application.doctor.ui_checks import (
+    ImagePinnedCheck,
+    OpenWebUiReachableCheck,
+)
 from crisol.bootstrap import Container, build_container
 from crisol.config.settings import ConfigError, load_settings
 from crisol.entrypoints.cli.common import (
@@ -38,7 +42,7 @@ from crisol.entrypoints.cli.common import (
     exit_with_error,
 )
 
-DOCTOR_HELP = "Check the server, the default model and the GPU."
+DOCTOR_HELP = "Check the server, the default model, the GPU and Open WebUI."
 
 Report = tuple[tuple[str, CheckResult], ...]
 
@@ -120,6 +124,8 @@ def build_checks(container: Container, default_alias: str) -> list[Check]:
         TtlPolicyCheck(container.model_config),
         MultipleRunningCheck(runtime),
         OrphanedGpuProcessCheck(runtime, container.hardware),
+        OpenWebUiReachableCheck(container.ui_probe),
+        ImagePinnedCheck(container.image_tags),
     ]
 
 

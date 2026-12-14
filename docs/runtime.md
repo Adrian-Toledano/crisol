@@ -121,11 +121,16 @@ the command with an error that names the file and the entry.
 | TTL policy | the llama-swap YAML | WARN if a model has no ttl or `ttl: 0` |
 | Multiple models running | running models | WARN if more than one |
 | Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs |
+| Open WebUI reachable | `GET http://127.0.0.1:3000` (2 s) | WARN if it does not answer 2xx (the UI is optional) |
+| Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) |
 
 Checks that depend on a running server are reported as skipped when the
 server is down. `doctor` exits with 1 when a check is a FAIL.
-Planned checks from the plan (model files present, VRAM headroom, image
-pinned) are not implemented yet, so check those by hand when you tune.
+Open WebUI is optional, so its check is never a FAIL. On the first start
+the container can take a minute or two to answer (it downloads an embedding
+model): wait, then run `crisol doctor` again. Planned checks from the plan
+(model files present, VRAM headroom) are not implemented yet, so check those
+by hand when you tune.
 
 ## Thinking models (Qwen3)
 
