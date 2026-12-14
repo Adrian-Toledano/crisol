@@ -200,7 +200,8 @@ not change.
 connected to llama-swap only (ADR-0004, ADR-0015):
 
 - Image `ghcr.io/open-webui/open-webui:${OPEN_WEBUI_TAG}`, a pinned release
-  from `.env` (`.env.example` has the tested one). Bump it on purpose.
+  from `.env` (`.env.example` has the pinned one, v0.14.0, which has not been run live
+  here yet). Bump it on purpose.
 - Host networking, with `HOST=127.0.0.1` and `PORT=3000`: the UI is at
   `http://127.0.0.1:3000` and is not reachable from other machines. Host
   networking is needed because llama-swap listens on 127.0.0.1 only.

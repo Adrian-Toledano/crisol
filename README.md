@@ -5,8 +5,8 @@ on llama.cpp and llama-swap.
 
 Status: Phase 1 is done (v0.2.0): chat, `doctor`, `bench` and the thinking
 switch. It has been run against a real llama-swap v280 with Qwen3-8B on an
-RTX 4060 (8 GB). Open WebUI on llama-swap is planned for v0.3.0 (the Compose service
-exists; see [docs/runtime.md](docs/runtime.md)). The
+RTX 4060 (8 GB). Open WebUI on llama-swap ships in v0.3.0 (start it with `crisol ui up`;
+not yet run live, see [docs/runtime.md](docs/runtime.md)). The
 reflection loop and `crisol server` are deferred (ADR-0022). Not done yet:
 `code-moe` still has a
 placeholder model, `ttl: 0` and model ids containing "/" have not been
@@ -25,7 +25,7 @@ Today:
 
 Deliberately not:
 
-- No custom UI: Open WebUI will be the UI
+- No custom UI: Open WebUI is the UI
   ([ADR-0004](docs/adr/0004-integrate-open-webui.md)).
 - No model stays loaded forever: every model has a ttl
   ([ADR-0005](docs/adr/0005-finite-ttl-one-resident-model.md)).
