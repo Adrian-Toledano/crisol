@@ -5,8 +5,9 @@ on llama.cpp and llama-swap.
 
 Status: Phase 1 is done (v0.2.0): chat, `doctor`, `bench` and the thinking
 switch. It has been run against a real llama-swap v280 with Qwen3-8B on an
-RTX 4060 (8 GB). The reflection loop, the HTTP server and the Open WebUI
-integration are future work. Not done yet: `code-moe` still has a
+RTX 4060 (8 GB). Open WebUI on llama-swap is planned for v0.3.0. The
+reflection loop and `crisol server` are deferred (ADR-0022). Not done yet:
+`code-moe` still has a
 placeholder model, `ttl: 0` and model ids containing "/" have not been
 checked against a live server, there is no demo GIF, and there is no
 license. The step times in the quickstart are the plan's estimates, not
@@ -148,7 +149,8 @@ the reply, and a short question can spend hundreds of tokens on it. Use
 for short, fast replies. `--think` sends nothing: it only cancels
 `think: false` from the settings, and the server default applies.
 
-`crisol serve` and `crisol ui up` (plan step 7) do not exist yet.
+`crisol ui up` (plan step 7) does not exist yet. `crisol server` is deferred
+(ADR-0022).
 
 ## No GPU? Try it anyway
 
@@ -168,8 +170,8 @@ uv run crisol doctor --provider fake
 | `crisol doctor [--json] [--provider P]` | Checks the setup; exit 1 on a FAIL. |
 | `crisol bench [--model M] [--provider P]` | Runs the fixed prompts, appends rows to `~/.local/share/crisol/bench.csv`. |
 
-Future (not available yet): `crisol serve`, `crisol ui up`,
-`crisol loop run`, `crisol loop eval`.
+Future (not available yet): `crisol ui up`. Deferred (ADR-0022):
+`crisol server`, `crisol loop run`, `crisol loop eval`.
 
 ## GPU idle policy
 
@@ -262,7 +264,7 @@ flowchart LR
         chatcli["crisol chat"]
         doctorcli["crisol doctor"]
         benchcli["crisol bench"]
-        http["HTTP server for Open WebUI (Phase 3)"]
+        http["HTTP server for Open WebUI (deferred, ADR-0022)"]
     end
 
     application["application: ChatSession, doctor checks, bench runner"]
@@ -274,14 +276,14 @@ flowchart LR
         smi["NvidiaSmiDetector"]
         reader["LlamaSwapConfigReader"]
         fakes["fakes: FakeLLMProvider, InMemoryRegistry, FakeRuntime, FakeHardware, FakeModelConfigSource"]
-        sqlite["SQLite run store (Phase 2)"]
+        sqlite["SQLite run store (Phase 2, deferred)"]
     end
 
     subgraph driven["Driven side"]
         swap["llama-swap (HTTP)"]
         nvidia["nvidia-smi (subprocess)"]
         yaml["llama-swap.yaml (file)"]
-        db[("SQLite file (Phase 2)")]
+        db[("SQLite file (Phase 2, deferred)")]
     end
 
     chatcli --> application
