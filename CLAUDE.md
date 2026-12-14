@@ -36,8 +36,9 @@ and stop instead of improvising.
 - The user reviews and may ask for changes; apply them as further commits on the same branch.
 - Check that CI is green on GitHub, not just `make check` locally, before saying work is ready or merging.
 - Work in batches (checkpoints). Do several plan commits in a row, each test-first with its own
-  commit, and stop only at the checkpoint. Phase 1 checkpoints: commits 16-17, 19-20, 21-25, 26-27
-  (18 runs at the first checkpoint that has a real server). The user reviews the decisions and the
+  commit, and stop only at the checkpoint. Phase 1 is done (v0.2.0). Phase 3 checkpoints:
+  commits 41, 47, 48 (checkpoint A), then 49, 50 (checkpoint B). Phase 2 and commits 42-46 are
+  deferred (ADR-0022). The user reviews the decisions and the
   report; style is enforced by tools and by the conventions below. Since 2026-12-13 the user no
   longer reads the tests closely. Test quality is therefore checked by `crisol-reviewer` and
   `mutation-checker` at every checkpoint: the report lists the surviving mutants and points out the
