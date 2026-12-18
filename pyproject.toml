@@ -19,6 +19,11 @@ dependencies = [
 [project.scripts]
 crisol = "crisol.entrypoints.cli.main:app"
 
+[project.optional-dependencies]
+hf = [
+    "huggingface-hub>=2.8,<3",
+]
+
 [dependency-groups]
 dev = [
   "pytest>=8.2",
@@ -30,6 +35,7 @@ dev = [
   "types-psutil",
   "import-linter>=2.0",
   "openai>=1.30",
+  "huggingface-hub>=2.8,<3",
 ]
 
 [build-system]
@@ -126,3 +132,14 @@ type = "forbidden"
 source_modules = ["crisol"]
 forbidden_modules = ["torch", "transformers", "unsloth"]
 allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "huggingface_hub only in the hub adapter"
+type = "forbidden"
+source_modules = ["crisol"]
+forbidden_modules = ["huggingface_hub"]
+# ADR-0026: the optional hub library is imported by one adapter only.
+ignore_imports = [
+  "crisol.infrastructure.modelstore.hub_store -> huggingface_hub",
+]
+unmatched_ignore_imports_alerting = "none"

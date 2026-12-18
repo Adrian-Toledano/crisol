@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `HubModelStore`: an optional downloader over `huggingface_hub`, installed
+  with `pip install 'crisol-ai[hf]'` (ADR-0026). The library is imported
+  on first use; without it the error gives the install command. Size and
+  SHA-256 come from the hub metadata, the SHA-256 is always re-checked
+  after the download, and the library's hidden `.cache/` folder is never
+  listed as a model. Not wired into the CLI yet.
+
 - `HttpModelStore`: downloads GGUF files from Hugging Face with a HEAD
   for size and SHA-256 (`x-linked-size`, `x-linked-etag`), `Range`
   resume of `<name>.part`, SHA-256 verification and an atomic rename. A

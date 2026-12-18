@@ -1,0 +1,347 @@
+"""A ModelStore that downloads GGUF files with `huggingface_hub`.
+
+This adapter is optional (ADR-0026): install it with `pip install
+'crisol-ai[hf]'`. The library is imported lazily, inside `load_hub`, so this
+module imports without it and the default install stays small. If the
+library is missing, the first use raises `ModelStoreError` with the install
+command. There is no fallback to `HttpModelStore`.
+
+`inspect` asks `HfApi.get_paths_info` for the size and LFS SHA-256 without
+downloading. `download` runs `hf_hub_download(local_dir=...)` in a thread and
+reports the size of the library's `.incomplete` file as progress, since the
+library has no progress callback. The SHA-256 is always checked here after
+the download, and the file is deleted on a mismatch. The library keeps its
+bookkeeping in `<directory>/.cache/huggingface/`; `files()` lists only plain
+`*.gguf` files, so that folder is never listed.
+
+The file is ordered constants, classes, then functions.
+"""
+
+import threading
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+from crisol.domain.errors import (
+    ModelFileNotFound,
+    ModelStoreError,
+    SourceUnavailable,
+)
+from crisol.domain.model_files import (
+    ModelFile,
+    ModelSource,
+    Progress,
+    RemoteFile,
+    is_plain_file_name,
+)
+from crisol.infrastructure.modelstore.http_store import (
+    MODEL_SUFFIX,
+    is_complete,
+    verify,
+    verify_part,
+)
+
+DEFAULT_POLL_SECONDS = 0.5
+INSTALL_HINT = "pip install 'crisol-ai[hf]'"
+INCOMPLETE_FOLDER = Path(".cache") / "huggingface" / "download"
+INCOMPLETE_SUFFIX = ".incomplete"
+
+
+class HubModelStore:
+    """
+    A `ModelStore` over a models directory and the `huggingface_hub` library.
+
+    :ivar Path directory: Where finished files live. The library also
+        writes a hidden `.cache/huggingface/` folder inside it.
+    """
+
+    def __init__(
+        self,
+        directory: Path,
+        token: str | None = None,
+        poll_seconds: float = DEFAULT_POLL_SECONDS,
+        hub_loader: Callable[[], ModuleType] | None = None,
+    ) -> None:
+        """
+        Build the store. Nothing is read, created or imported yet.
+
+        :param Path directory: The models directory.
+        :param str | None token: A hub token for gated repositories. It is
+            only handed to the library and never put in an error message.
+        :param float poll_seconds: How often progress is reported while the
+            library downloads, above 0.
+        :param Callable[[], ModuleType] | None hub_loader: Returns the
+            `huggingface_hub` module. None imports the real one on first
+            use.
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If poll_seconds is not above 0.
+        """
+        if poll_seconds <= 0:
+            raise ValueError("poll_seconds must be above 0")
+        self.directory = directory
+        self._token = token
+        self._poll_seconds = poll_seconds
+        self._load = hub_loader or load_hub
+
+    def files(self) -> tuple[ModelFile, ...]:
+        """
+        List the finished `.gguf` files, sorted by name.
+
+        The library's hidden `.cache` folder and other files are ignored.
+
+        :returns: The files, empty when the directory is missing.
+        :rtype: tuple[ModelFile, ...]
+        """
+        if not self.directory.is_dir():
+            return ()
+        paths = sorted(self.directory.glob(f"*{MODEL_SUFFIX}"))
+        return tuple(
+            ModelFile(path.name, path.stat().st_size)
+            for path in paths
+            if path.is_file() and not path.name.startswith(".")
+        )
+
+    def inspect(self, source: ModelSource) -> RemoteFile:
+        """
+        Read size and LFS SHA-256 from the hub's metadata, no download.
+
+        :param ModelSource source: The source to inspect.
+        :returns: What the hub says about the file.
+        :rtype: RemoteFile
+        :raises SourceUnavailable: If the hub, the repository or the file
+            cannot be reached or found.
+        :raises ModelStoreError: If the library is not installed, or the
+            file has no LFS SHA-256.
+        """
+        hub = self._load()
+        entries = self._guard(lambda: self._path_info(hub, source))
+        return parse_remote_file(source, entries)
+
+    def download(self, source: ModelSource) -> Iterator[Progress]:
+        """
+        Download a source with the library, then verify its SHA-256.
+
+        A finished file of the right size is verified and reported done
+        without a new download; if it fails verification it is left in
+        place.
+
+        :param ModelSource source: The source to download.
+        :returns: Progress updates in order; the last one is done.
+        :rtype: Iterator[Progress]
+        :raises SourceUnavailable: If the hub cannot be reached.
+        :raises ChecksumMismatch: If the bytes do not match. The file is
+            deleted.
+        :raises ModelStoreError: If the library is not installed or the
+            disk fails.
+        """
+        remote = self.inspect(source)
+        final = self.directory / source.file
+        if is_complete(final, remote):
+            yield done_progress(remote)
+            verify(final, remote)
+            return
+        yield from self._fetch(remote)
+        verify_part(final, remote)
+
+    def remove(self, name: str) -> None:
+        """
+        Delete one finished model file.
+
+        :param str name: The file name, as listed by `files()`.
+        :returns: Nothing.
+        :rtype: None
+        :raises ModelFileNotFound: If no listed file has that name.
+        :raises ModelStoreError: If the deletion fails.
+        """
+        listed = {file.name for file in self.files()}
+        if not is_plain_file_name(name) or name not in listed:
+            raise ModelFileNotFound(name)
+        try:
+            (self.directory / name).unlink()
+        except OSError as error:
+            raise ModelStoreError(f"cannot remove {name}: {error}") from error
+
+    def _path_info(self, hub: ModuleType, source: ModelSource) -> list[Any]:
+        """
+        Ask the library for the metadata of one file.
+
+        :param ModuleType hub: The `huggingface_hub` module.
+        :param ModelSource source: The source.
+        :returns: The library's entries for the path.
+        :rtype: list[Any]
+        """
+        api = hub.HfApi(token=self._token)
+        entries: list[Any] = api.get_paths_info(
+            source.repo, [source.file], revision=source.revision
+        )
+        return entries
+
+    def _fetch(self, remote: RemoteFile) -> Iterator[Progress]:
+        """
+        Run the library's download in a thread and report its progress.
+
+        If the caller stops reading early the thread still finishes the
+        download in the background.
+
+        :param RemoteFile remote: The file to fetch.
+        :returns: One update per poll, then the done one.
+        :rtype: Iterator[Progress]
+        :raises SourceUnavailable: If the hub cannot be reached.
+        :raises ModelStoreError: If the library is not installed.
+        """
+        hub = self._load()
+        failures: list[BaseException] = []
+        worker = threading.Thread(
+            target=self._work, args=(hub, remote.source, failures), daemon=True
+        )
+        worker.start()
+        reached = 0
+        while worker.is_alive():
+            worker.join(self._poll_seconds)
+            reached = max(reached, self._partial_bytes(remote))
+            yield Progress(remote.source.file, reached, remote.size_bytes)
+        if failures:
+            raise failures[0]
+        yield done_progress(remote)
+
+    def _work(
+        self,
+        hub: ModuleType,
+        source: ModelSource,
+        failures: list[BaseException],
+    ) -> None:
+        """
+        Thread body: download, and hand any failure to the caller.
+
+        :param ModuleType hub: The `huggingface_hub` module.
+        :param ModelSource source: The source to download.
+        :param list[BaseException] failures: Receives the failure, if any.
+        :returns: Nothing.
+        :rtype: None
+        """
+        try:
+            self._guard(lambda: self._hub_download(hub, source))
+        except BaseException as error:
+            failures.append(error)
+
+    def _hub_download(self, hub: ModuleType, source: ModelSource) -> None:
+        """
+        Call `hf_hub_download` into the models directory.
+
+        :param ModuleType hub: The `huggingface_hub` module.
+        :param ModelSource source: The source to download.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.directory.mkdir(parents=True, exist_ok=True)
+        hub.hf_hub_download(
+            repo_id=source.repo,
+            filename=source.file,
+            revision=source.revision,
+            local_dir=self.directory,
+            token=self._token,
+        )
+
+    def _partial_bytes(self, remote: RemoteFile) -> int:
+        """
+        Measure the library's `.incomplete` file for a source.
+
+        The result stays below the total, so only the end of the download
+        reports done.
+
+        :param RemoteFile remote: The file being fetched.
+        :returns: Bytes seen so far, at most `size_bytes - 1`.
+        :rtype: int
+        """
+        folder = self.directory / INCOMPLETE_FOLDER
+        pattern = f"{remote.source.file}*{INCOMPLETE_SUFFIX}"
+        try:
+            sizes = [path.stat().st_size for path in folder.glob(pattern)]
+        except OSError:
+            return 0
+        return min(max(sizes, default=0), remote.size_bytes - 1)
+
+    def _guard(self, call: Callable[[], Any]) -> Any:
+        """
+        Run a library call, turning its failures into domain errors.
+
+        :param Callable[[], Any] call: The library call.
+        :returns: Whatever the call returns.
+        :rtype: Any
+        :raises SourceUnavailable: For any library or network failure. The
+            token is masked in the message.
+        """
+        try:
+            return call()
+        except ModelStoreError:
+            raise
+        except Exception as error:
+            raise self._unavailable(error) from None
+
+    def _unavailable(self, error: Exception) -> SourceUnavailable:
+        """
+        Describe a library error without leaking the token.
+
+        :param Exception error: What the library raised.
+        :returns: The domain error.
+        :rtype: SourceUnavailable
+        """
+        text = f"{type(error).__name__}: {error}"
+        if self._token:
+            text = text.replace(self._token, "***")
+        return SourceUnavailable(f"the hub failed ({text})")
+
+
+def load_hub() -> ModuleType:
+    """
+    Import `huggingface_hub`, the optional dependency.
+
+    :returns: The module.
+    :rtype: ModuleType
+    :raises ModelStoreError: If it is not installed; the message gives the
+        install command.
+    """
+    try:
+        import huggingface_hub
+    except ImportError:
+        raise ModelStoreError(
+            "the hub downloader needs huggingface_hub; install it with "
+            f"{INSTALL_HINT}"
+        ) from None
+    return huggingface_hub
+
+
+def parse_remote_file(source: ModelSource, entries: list[Any]) -> RemoteFile:
+    """
+    Read size and SHA-256 from the entries `get_paths_info` returned.
+
+    :param ModelSource source: The inspected source.
+    :param list[Any] entries: The library's answer for one path.
+    :returns: The remote file.
+    :rtype: RemoteFile
+    :raises SourceUnavailable: If the file is not in the repository.
+    :raises ModelStoreError: If the entry has no LFS SHA-256.
+    """
+    if not entries:
+        raise SourceUnavailable(f"{source.repo}: no file {source.file}")
+    entry = entries[0]
+    lfs = getattr(entry, "lfs", None)
+    if lfs is None:
+        raise ModelStoreError(
+            f"cannot obtain the SHA-256 of {source.file}: the hub has no "
+            "LFS data for it (not an LFS file?)"
+        )
+    return RemoteFile(source, int(entry.size), str(lfs.sha256).lower())
+
+
+def done_progress(remote: RemoteFile) -> Progress:
+    """
+    Build the done update of a file.
+
+    :param RemoteFile remote: The file.
+    :returns: A Progress with every byte.
+    :rtype: Progress
+    """
+    return Progress(remote.source.file, remote.size_bytes, remote.size_bytes)
