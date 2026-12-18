@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   preset, then model, then `shared.ttl`.
 - An atomic, change-only file write for the generated llama-swap config:
   identical content is not rewritten, so it never triggers a reload.
+- The generated llama-swap config is checked with `llama-swap -validate`
+  inside the running container (candidate on stdin) before it replaces the
+  live file. An invalid config raises with llama-swap's message and leaves
+  the live file untouched. Without docker or a running container the check
+  is skipped and reported as "not validated".
 
 ## [0.3.2] - 2026-12-17
 
