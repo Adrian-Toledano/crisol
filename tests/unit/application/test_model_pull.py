@@ -7,6 +7,7 @@ without a network.
 The file is ordered constants, classes, functions, then tests.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -376,6 +377,26 @@ def test_plan_pull_without_a_source_is_an_error(tmp_path: Path) -> None:
     store = seeded_store(tmp_path, SMALL)
     with pytest.raises(PullError, match="no source"):
         plan_for(store, make_spec(source=None))
+
+
+def test_plan_pull_refuses_a_source_file_that_is_not_the_model_file(
+    tmp_path: Path,
+) -> None:
+    """
+    The file is saved under the source name, but llama-swap loads `file`.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when PullError names both files and
+        `model set`, and the store was not asked for anything.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, SMALL)
+    spec = replace(make_spec(), file="other.gguf")
+    with pytest.raises(PullError, match=r"other\.gguf") as caught:
+        plan_for(store, spec)
+    assert "a.gguf" in str(caught.value)
+    assert "model set" in str(caught.value)
+    assert store.head_lengths == []
 
 
 def test_plan_pull_with_an_unreachable_source_raises_unavailable() -> None:

@@ -21,7 +21,7 @@ from crisol.application.fit_check import (
 from crisol.application.model_list import format_size
 from crisol.domain.errors import InvalidGguf, TruncatedGguf
 from crisol.domain.gguf import GgufHeader
-from crisol.domain.model_files import Progress, RemoteFile
+from crisol.domain.model_files import ModelSource, Progress, RemoteFile
 from crisol.domain.models import ModelSpec, SharedSettings
 from crisol.domain.ports import ModelStore
 
@@ -115,15 +115,15 @@ def plan_pull(
     :param HeadWindow window: How much of the file start to ask for.
     :returns: The plan.
     :rtype: PullPlan
-    :raises PullError: If the model has no source.
+    :raises PullError: If the model has no source, or the source file is
+        not the model's file.
     :raises ValueError: If the cache types differ or are not supported.
     :raises InvalidGguf: If the header is unreadable or longer than the
         window.
     :raises SourceUnavailable: If the source cannot be reached.
     """
-    if spec.source is None:
-        raise PullError(f"{spec.runtime_id} has no source to pull from")
-    remote = store.inspect(spec.source)
+    source = pullable_source(spec)
+    remote = store.inspect(source)
     header = read_remote_header(store, remote, parse, window)
     text = flag_text(spec, shared)
     cache_type = cache_type_from_flags(text)
@@ -137,6 +137,32 @@ def plan_pull(
         cpu_moe=uses_cpu_moe(text),
     )
     return PullPlan(remote, header, fit, cache_type.value, context)
+
+
+def pullable_source(spec: ModelSpec) -> ModelSource:
+    """
+    Give the source of a model, if a pull would put the file where it runs.
+
+    The download is saved under the source file name, and llama-swap loads
+    the model's `file`, so the two names must be the same.
+
+    :param ModelSpec spec: The model.
+    :returns: Its source.
+    :rtype: ModelSource
+    :raises PullError: If there is no source, or `spec.file` is not the
+        source file; the message names both and the fix.
+    """
+    source = spec.source
+    if source is None:
+        raise PullError(f"{spec.runtime_id} has no source to pull from")
+    if spec.file != source.file:
+        raise PullError(
+            f"{spec.runtime_id}: the file is {spec.file!r} but the source "
+            f"file is {source.file!r}, so the download would not be the "
+            "file llama-swap loads. Fix it with 'crisol model set "
+            f"{spec.runtime_id} --file ... --source-file ...'"
+        )
+    return source
 
 
 def read_remote_header(
