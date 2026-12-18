@@ -58,6 +58,75 @@ def test_model_source_rejects_a_blank_field(field: str) -> None:
         ModelSource(**values)
 
 
+BAD_REPOS = (
+    "justone",
+    "a/b/c",
+    "a//b",
+    "/b",
+    "a/",
+    "a/b?x=1",
+    "a/b#x",
+    "a/b c",
+    "a/..",
+    "a\\b",
+    "a/b\n",
+    "caf\u00e9/model",
+)
+BAD_REVISIONS = (
+    "a..b",
+    "..",
+    "a?b",
+    "a#b",
+    "a b",
+    "a\nb",
+    "a\\b",
+    "caf\u00e9",
+)
+
+
+@pytest.mark.parametrize("repo", BAD_REPOS)
+def test_model_source_rejects_a_repo_that_is_not_owner_slash_name(
+    repo: str,
+) -> None:
+    """
+    The repo ends up in a URL, so only `owner/name` is allowed.
+
+    :param str repo: A bad repository, from the parametrize table.
+    :returns: Nothing. Passes when ValueError names the repo field.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="repo must be"):
+        ModelSource(repo=repo, file="m.gguf")
+
+
+@pytest.mark.parametrize("revision", BAD_REVISIONS)
+def test_model_source_rejects_an_unsafe_revision(revision: str) -> None:
+    """
+    The revision ends up in a URL: no `..`, `?`, `#`, spaces or others.
+
+    :param str revision: A bad revision, from the parametrize table.
+    :returns: Nothing. Passes when ValueError names the revision field.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="revision must be"):
+        ModelSource(repo="a/b", file="m.gguf", revision=revision)
+
+
+@pytest.mark.parametrize("revision", ["main", "v1.2", "refs/pr/3", "a1b2c3"])
+def test_model_source_accepts_branches_tags_and_commits(
+    revision: str,
+) -> None:
+    """
+    Letters, digits, dot, underscore, hyphen and slash make a revision.
+
+    :param str revision: A good revision, from the parametrize table.
+    :returns: Nothing. Passes when the source keeps the revision.
+    :rtype: None
+    """
+    source = ModelSource(repo="Org/a.b_c-1", file="m.gguf", revision=revision)
+    assert source.revision == revision
+
+
 UNSAFE_FILE_NAMES = (
     "../x.gguf",
     "..",

@@ -7,6 +7,8 @@ from dataclasses import dataclass
 SHA256_LENGTH = 64
 LOWER_HEX = frozenset(string.hexdigits.lower())
 PLAIN_FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+REPO_NAME = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
+REVISION_NAME = re.compile(r"[A-Za-z0-9._/-]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,13 +16,13 @@ class ModelSource:
     """
     Where a GGUF file comes from.
 
-    :ivar str repo: The repository, for example `Qwen/Qwen3-8B-GGUF`. Not
-        blank.
+    :ivar str repo: The repository, for example `Qwen/Qwen3-8B-GGUF`:
+        `owner/name` of ASCII letters, digits, `.`, `_` and `-`.
     :ivar str file: The file name inside the repository: a plain name of
         ASCII letters, digits, `.`, `_` and `-`, not starting with `.` or
         `-`. No path, no subfolder.
-    :ivar str revision: The branch, tag or commit. Not blank. Defaults to
-        `main`.
+    :ivar str revision: The branch, tag or commit: ASCII letters, digits,
+        `.`, `_`, `-` and `/`, without `..`. Defaults to `main`.
     """
 
     repo: str
@@ -33,12 +35,20 @@ class ModelSource:
 
         :returns: Nothing.
         :rtype: None
-        :raises ValueError: If a field is blank or the file is not a
-            plain file name. The message names it.
+        :raises ValueError: If a field is blank, the file is not a plain
+            file name, or the repo or revision is not safe for a URL. The
+            message names it.
         """
         for name in ("repo", "file", "revision"):
             if not getattr(self, name).strip():
                 raise ValueError(f"{name} must not be blank")
+        if REPO_NAME.fullmatch(self.repo) is None or ".." in self.repo:
+            raise ValueError(f"repo must be owner/name: {self.repo!r}")
+        if not is_safe_revision(self.revision):
+            raise ValueError(
+                f"revision must be letters, digits, . _ - and /, without "
+                f"'..': {self.revision!r}"
+            )
         if not is_plain_file_name(self.file):
             raise ValueError(f"file must be a plain file name: {self.file!r}")
 
@@ -148,6 +158,20 @@ def _is_sha256(value: str) -> bool:
     :rtype: bool
     """
     return len(value) == SHA256_LENGTH and set(value) <= LOWER_HEX
+
+
+def is_safe_revision(revision: str) -> bool:
+    """
+    Check that a revision is safe to put in a URL.
+
+    :param str revision: The branch, tag or commit.
+    :returns: True for letters, digits, `.`, `_`, `-` and `/` with no
+        `..`.
+    :rtype: bool
+    """
+    return (
+        REVISION_NAME.fullmatch(revision) is not None and ".." not in revision
+    )
 
 
 def is_plain_file_name(name: str) -> bool:
