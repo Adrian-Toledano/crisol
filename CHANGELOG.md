@@ -25,19 +25,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   updated; run 'crisol model apply' to load it into llama-swap".
   `remove --presets` and `remove <base>:<preset>` no longer need llama-swap
   to be reachable; `--file` and `--all` still refuse while the model is
-  loaded. The command that writes the config is added next.
+  loaded. `crisol model apply` now writes the config.
 
 ### Documentation
 
-- Checkpoint B1 decisions are recorded in ADR-0024, 0025, 0026 and 0028 and
+- Checkpoint B1 decisions were recorded in ADR-0024, 0025, 0026 and 0028 and
   in the Phase 4 section of the plan: the image entrypoint enables
   `-watch-config` but the single-file mount hides our rename write until
   commit 71, the `pull` fit-check traffic and exit codes, `remove`
   semantics, the `models.yaml` writer, and the known limits.
 - Editing `models.yaml` is split from applying it to llama-swap (ADR-0024,
-  update 2026-12-18; plan commits 68a-68c): `model add|set|remove` will only
-  edit the registry, and a new `crisol model apply` will generate the
-  llama-swap config, because any write to that file unloads the running
+  update 2026-12-18; plan commits 68a-68c): `model add|set|remove` only
+  edit the registry, and `crisol model apply` generates the llama-swap
+  config, because any write to that file unloads the running
   model. The stale doctor `RESTART_HINT` is noted as a B2 item.
 
 ### Added
@@ -49,8 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is reported as "not checked" and does not fail the list.
 - `crisol model apply` generates the llama-swap config from `models.yaml`,
   validates it with `llama-swap -validate` when a container is running
-  (otherwise it writes it and says it was not validated) and writes it only
-  if it changed ("already up to date" otherwise). When the change would
+  (a config llama-swap rejects changes nothing on disk; otherwise it writes
+  it and says "NOT validated") and writes it only if it changed ("already up to date" otherwise). When the change would
   unload a running model it asks "this unloads <model>; continue? [y/N]"
   (also when llama-swap cannot be asked which model is loaded); `--yes`
   skips the question and declining exits 1 without writing. It prints the
@@ -60,29 +60,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stays and shows as missing), `<base> --presets` deletes the presets,
   `<base> --all` deletes the file, the presets and the entry, and
   `<base>:<preset>` deletes that one preset (no flag; flags on a preset id
-  are an error, as is a bare `<base>`). It refuses while the model or any
-  of its presets is loaded in llama-swap, and when llama-swap cannot be
-  asked. It also refuses to delete a file that another entry uses, a base
+  are an error, as is a bare `<base>`). `--file` and `--all` refuse
+  while the model or any of its presets is loaded in llama-swap, and when
+  llama-swap cannot be asked; `--presets` and `<base>:<preset>` work while
+  it is loaded. It also refuses to delete a file that another entry uses, a base
   with no file, or a file that is not on disk. Writes go in a safe order:
-  the llama-swap config, then `models.yaml` (other text byte for byte; the
-  comment lines right above a deleted entry go with it), then the file
-  last.
+  `models.yaml` first (other text byte for byte; the comment lines right
+  above a deleted entry go with it), then the file last. It never writes
+  the llama-swap config.
 
 - `crisol model add <id>` and `crisol model set <id>` edit
-  `config/models.yaml` and regenerate the llama-swap config in one step
-  (there is no separate regenerate command). `add` with a new base id
+  `config/models.yaml` only. `add` with a new base id
   (strict lowercase `<family>-<size>-<quant>`) registers a model
   (`--file`, `--repo`, `--source-file`, `--revision`, `--ctx-size`,
   repeatable `--flag` and `--role`, `--ttl`, `--alias`); `add` with
   `<base>:<preset>` creates a preset on a registered base. `set` changes an
   existing base or preset by its full id and fails on an unknown id, so a
-  typo never creates one. A new `models.yaml` that would be invalid, or a
-  config that llama-swap rejects (`-validate` through the running
-  container), changes nothing on disk; with no container the config is
-  written anyway and the output says "NOT validated". The rest of the file
-  is kept byte for byte; only the comments inside the edited entry are
-  lost. llama-swap reads its config at start, so the output tells you to
-  restart it.
+  typo never creates one. A new `models.yaml` that would be invalid changes
+  nothing on disk. The rest of the file is kept byte for byte; only the
+  comments inside the edited entry are lost. They end with "run 'crisol
+  model apply'" to load the change into llama-swap.
 
 - `crisol model pull <id>` checks that the model fits before it downloads
   the file. The GGUF header is inside the file, so only its start is
@@ -110,20 +107,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CRISOL_MODELS_DIR`), and `build_model_store` in bootstrap. The choice
   is explicit: there is no fallback, and `hub` without the extra fails at
   first use with the install command. `HF_TOKEN` is read from the
-  environment, kept secret and never shown in repr or logs. Not wired into
-  the CLI yet.
+  environment, kept secret and never shown in repr or logs.
 
 - `HubModelStore`: an optional downloader over `huggingface_hub`, installed
   with `pip install 'crisol-ai[hf]'` (ADR-0026). The library is imported
   on first use; without it the error gives the install command. Size and
   SHA-256 come from the hub metadata, the SHA-256 is always re-checked
   after the download, and the library's hidden `.cache/` folder is never
-  listed as a model. Not wired into the CLI yet.
+  listed as a model.
 
 - `HttpModelStore`: downloads GGUF files from Hugging Face with a HEAD
   for size and SHA-256 (`x-linked-size`, `x-linked-etag`), `Range`
   resume of `<name>.part`, SHA-256 verification and an atomic rename. A
-  file without an LFS digest is refused. Not wired into the CLI yet.
+  file without an LFS digest is refused.
 
 - `ModelSource.file` must be a plain file name (letters, digits, `.`,
   `_`, `-`; no path, no `..`, no leading `-` or `.`). `remove()` of a path

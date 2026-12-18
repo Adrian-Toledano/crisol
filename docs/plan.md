@@ -459,7 +459,7 @@ status|unload`.
   (download anyway, for example for another machine), `--dry-run` (check, download nothing),
   `--vram <size>` (check against other hardware).
 - `show <id>` prints the parameters and the bench numbers read from `bench.csv`.
-- `remove` refuses while the model is loaded.
+- `remove --file|--all` refuse while the model is loaded; `--presets` and `<base>:<preset>` do not.
 - `add <id>`: with a base id (`qwen3-8b-q4_k_m --repo ... --file ...`) it registers a new base
   model; with a preset id (`qwen3-8b-q4_k_m:long --ctx-size 32768`) it creates a preset on an
   existing base and fails with an error if the base is not registered.
@@ -619,9 +619,9 @@ types must be equal and one of f16, q8_0, q4_0.
   `>=2.8,<3` (ADR-0026).
 - Whether `hf_hub_download` re-checks the SHA-256 after a fresh download is unverified. The
   contract test verifies the hash for every store, so this does not matter for correctness.
-- Who edits `models.yaml` for `model add|set`: still open, settled in commit 67. Leaning to a
-  small writer in infrastructure so `ModelRegistry` stays read-only. Commit 56 left the
-  registry read-only.
+- RESOLVED: who edits `models.yaml` for `model add|set`: a small writer in infrastructure
+  (`yaml_writer`) so `ModelRegistry` stays read-only; `add|set|remove` only edit it and
+  `model apply` writes the llama-swap config (ADR-0024 update 2026-12-18).
 - The slow routing test (commit 54) is approved by the user to run on the GPU.
 - MoE GGUF header keys and the VRAM saved by `--n-cpu-moe` are unverified (no MoE file yet).
   The `code-moe` model keeps the placeholder file `moe-30b-a3b-Q4_K_M.gguf`.

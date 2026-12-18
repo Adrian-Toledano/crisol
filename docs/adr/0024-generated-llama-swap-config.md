@@ -64,8 +64,9 @@ checks unknown keys itself, because `-validate` ignores them.
 Because rename-style writes break the single-file mount, compose mounts the
 config's parent directory (for example `./config:/app/cfg:ro`) and passes
 `--config /app/cfg/llama-swap.yaml` (a repeated flag takes the last value, so
-this overrides the image ENTRYPOINT). This is a one-time container recreate:
-`crisol ui up` does it.
+this overrides the image ENTRYPOINT). This will be done in commit 71 as a
+one-time container recreate (`crisol ui up`); until then the single-file
+mount is still in place.
 
 ## Consequences
 

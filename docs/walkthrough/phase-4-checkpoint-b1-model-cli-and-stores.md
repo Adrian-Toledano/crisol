@@ -2,13 +2,13 @@
 
 Plan commits 62-68 (`96eeb13` to `14c542f`), then the fix and test
 commits after them (`222d97d` to `2a403fd`). See them with
-`git log --oneline 6a21a21..HEAD`. The ADRs touched are 0024, 0025, 0026
-and 0028 (edited in `2a403fd`; no new ADR).
+`git log --oneline 6a21a21..HEAD`. The ADRs touched are 0024, 0025, 0026,
+0027 and 0028 (edited in `2a403fd`; no new ADR).
 
 Checkpoint A built the pieces and called them only from tests. This
 checkpoint wires them: two real `ModelStore` adapters, the `model_download`
-setting, and the `crisol model` commands `list`, `show`, `pull`, `add`, `set`
-and `remove`. Everything is tested with fakes or fake HTTP; real downloads
+setting, and the `crisol model` commands `list`, `show`, `pull`, `add`, `set`,
+`remove` and `apply`. Everything is tested with fakes or fake HTTP; real downloads
 and real llama-swap are **not verified** (see the last section).
 
 ## The big picture
@@ -16,12 +16,13 @@ and real llama-swap are **not verified** (see the last section).
 ```mermaid
 flowchart LR
     subgraph entrypoints
-        cli["cli/model.py<br/>list show pull add set remove"]
+        cli["cli/model.py<br/>list show pull add set remove apply"]
     end
     subgraph application
         pull["model_pull.py<br/>plan_pull, read_remote_header"]
         edit["model_edit.py<br/>run_edit"]
         rem["model_remove.py<br/>run_remove"]
+        app["model_apply.py<br/>run_apply"]
         show["model_show.py, model_list.py"]
     end
     subgraph domain
@@ -35,7 +36,7 @@ flowchart LR
         rd["gguf/reader.py"]
     end
     boot["bootstrap.py<br/>build_model_store, build_edit_tools,<br/>build_remove_tools"]
-    cli --> pull & edit & rem & show
+    cli --> pull & edit & rem & app & show
     pull --> port
     http -.implements.-> port
     hub -.implements.-> port
@@ -81,7 +82,7 @@ function in `application`, print the result and turn errors into exit code
    (`splice_entry`, `item_span`, `emit_entry`, `join_lines`).
 9. Remove: [application/model_remove.py](../../src/crisol/application/model_remove.py)
    (`run_remove`, `check_scope`, `plan_base`, `file_to_delete`,
-   `check_not_loaded`, `write_yaml_parts`, `delete_file`) and `delete_entry`
+   `check_not_loaded`, `write_models_part`, `delete_file`) and `delete_entry`
    in `yaml_writer.py`.
 10. Apply (68b, 68c): [application/model_apply.py](../../src/crisol/application/model_apply.py)
     (`run_apply`, `agree_to_unload`, `config_state`), then `apply_command` and
@@ -159,7 +160,7 @@ stores, with support files `http_model_store_support.py` and
   another entry (`file_to_delete`); no presets to remove; the model or, for a
   base, any of its presets is loaded (`check_not_loaded`: if the runtime
   cannot be asked, that is a refusal too, never skipped); the file is not on
-  disk (`check_file_present`).
+  disk (`settle_missing_file`).
 - **`remove` write order: `models.yaml`, then the file.** The GGUF is
   deleted last because it is the only irreversible step. Each later failure
   says what already changed (fix `e72e9a9`; `write_models_checked`,
@@ -205,6 +206,11 @@ stores, with support files `http_model_store_support.py` and
   recreate hint it prints goes away after commit 71 (B2). The doctor
   `RESTART_HINT` is stale in the same way (B2, commit 70 area).
 - The fit check keeps the two-point calibration of checkpoint A.
+- With `runtime: fake` (the default) `apply` never asks and `remove --file`
+  never refuses, even if llama-swap is really running.
+- A second `apply` after a first says "already up to date" while the
+  container may still serve the old config until it is recreated (until
+  commit 71).
 - `remove` is not atomic across three files; it orders the steps and reports
   what changed.
 
@@ -214,7 +220,7 @@ stores, with support files `http_model_store_support.py` and
   HTTP transport or a fake hub module. Resume after a real interruption and
   the real `x-linked-*` headers are unchecked.
 - A real ranged read of a GGUF head (4 MiB first window) on real repos.
-- `model add|set|remove` against a running llama-swap through `docker exec`
+- `model apply` against a running llama-swap through `docker exec`
   (the validate step uses a fake runner in unit tests).
 - `remove` refusing while a model is really loaded (the runtime is faked).
 
