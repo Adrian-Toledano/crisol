@@ -23,8 +23,11 @@ Flow for a checkpoint:
 4. After the last commit, call `crisol-reviewer` and `mutation-checker`
    (these two may run together), then `walkthrough-writer`. Send findings
    that are real bugs or rule breaks back to `crisol-coder` as fix commits.
-5. Check that CI is green on GitHub with `gh pr checks`, not only locally.
-6. Report to the user in the "Checkpoint report format" of CLAUDE.md. Pass
+5. Run docs-auditor in parallel with crisol-reviewer and mutation-checker;
+   send its HIGH/MEDIUM findings to crisol-coder as docs fix commits, and
+   list LOW ones in the report.
+6. Check that CI is green on GitHub with `gh pr checks`, not only locally.
+7. Report to the user in the "Checkpoint report format" of CLAUDE.md. Pass
    on the agents' findings as they are, with line-range links and what was
    done in each fragment. Do not shorten them away. Say what you did not
    verify.

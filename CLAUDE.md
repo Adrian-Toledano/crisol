@@ -51,6 +51,9 @@ and stop instead of improvising.
 - At each checkpoint: verify CI is green on GitHub, run the code-review skill on the batch, and
   add a walkthrough to `docs/walkthrough/` (layers touched, reading order, key decisions). The
   user will explore the code from it and then be quizzed on it.
+- At each checkpoint: run `docs-auditor` together with `crisol-reviewer` and `mutation-checker`; it
+  checks the docs against the code and the running system, and its HIGH and MEDIUM findings go to
+  `crisol-coder` as `docs:` fix commits on the same branch before the report.
 
 ## Conventions
 - Python 3.12, uv, ruff (line length 79), mypy --strict.
