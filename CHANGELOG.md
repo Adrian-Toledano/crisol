@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-17
+
+### Added
+
+- A live smoke test for Open WebUI (`uv run pytest -m slow
+  tests/integration/test_live_open_webui.py`). It skips when port 3001 is
+  busy; see `docs/runtime.md`.
+- Research report `docs/research/tuning-and-benchmarks.md` (sources for the
+  future Phase 6 benchmarks and Phase 7 constrained tuning; nothing
+  implemented).
+
 ## [0.3.1] - 2026-12-17
 
 ### Changed
@@ -202,7 +213,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/Adrian-Toledano/crisol/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.1.0...v0.2.0
