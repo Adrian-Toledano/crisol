@@ -24,13 +24,15 @@ from crisol.application.model_pull import (
     PullPlan,
     format_progress,
     parse_size,
+    percent_of,
     plan_pull,
     read_remote_header,
     refusal,
     render_plan,
 )
-from crisol.domain.errors import InvalidGguf, SourceUnavailable
-from crisol.domain.model_files import ModelSource, Progress
+from crisol.domain.errors import InvalidGguf, SourceUnavailable, TruncatedGguf
+from crisol.domain.gguf import GgufHeader
+from crisol.domain.model_files import ModelSource, Progress, RemoteFile
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.infrastructure.fakes.model_store import FakeModelStore
 from crisol.infrastructure.gguf.reader import parse_gguf_head
@@ -275,6 +277,145 @@ def test_the_window_rejects_a_start_above_the_limit() -> None:
     """
     with pytest.raises(ValueError, match="start_bytes"):
         HeadWindow(start_bytes=512, limit_bytes=256)
+
+
+class CountingStore(FakeModelStore):
+    """
+    A store that serves empty heads and fails the test when asked too often.
+
+    :ivar list[int] lengths: The `length` of every `read_head` call.
+    """
+
+    MAX_CALLS = 10
+
+    def __init__(self) -> None:
+        """
+        Build the store.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__()
+        self.lengths: list[int] = []
+
+    def read_head(self, _source: ModelSource, length: int) -> bytes:
+        """
+        Record the length; stop a loop that does not end.
+
+        :param ModelSource _source: The source, ignored.
+        :param int length: Bytes wanted.
+        :returns: Empty bytes.
+        :rtype: bytes
+        """
+        self.lengths.append(length)
+        if len(self.lengths) > self.MAX_CALLS:
+            pytest.fail("the head was asked for too many times")
+        return b""
+
+
+def always_truncated(_head: bytes, _size: int, name: str) -> GgufHeader:
+    """
+    Stand for a parser that never finds the end of the metadata.
+
+    :param bytes _head: Ignored.
+    :param int _size: Ignored.
+    :param str name: The file name.
+    :returns: Nothing.
+    :rtype: GgufHeader
+    :raises TruncatedGguf: Always.
+    """
+    raise TruncatedGguf(name)
+
+
+def sizes_asked(start: int, limit: int) -> list[int]:
+    """
+    Read a header that never completes and list the head sizes asked for.
+
+    :param int start: The window's first request.
+    :param int limit: The window's limit.
+    :returns: The `length` of each request, in order.
+    :rtype: list[int]
+    """
+    store = CountingStore()
+    remote = RemoteFile(SOURCE, 1000, "ab" * 32)
+    with pytest.raises(InvalidGguf, match="--force"):
+        read_remote_header(
+            store, remote, always_truncated, HeadWindow(start, limit)
+        )
+    return store.lengths
+
+
+def test_a_header_that_never_completes_is_asked_for_by_doubling() -> None:
+    """
+    The sizes asked for double from the start and end at the limit.
+
+    :returns: Nothing. Passes when they are start, 2x, 4x and the limit,
+        and the error names --force.
+    :rtype: None
+    """
+    assert sizes_asked(100, 800) == [100, 200, 400, 800]
+    assert sizes_asked(100, 700) == [100, 200, 400, 700]
+
+
+def test_a_window_with_start_equal_to_the_limit_asks_once() -> None:
+    """
+    There is nothing to double when the first request is the limit.
+
+    :returns: Nothing. Passes when one request was made.
+    :rtype: None
+    """
+    assert sizes_asked(300, 300) == [300]
+
+
+def test_the_window_rejects_a_start_below_one() -> None:
+    """
+    A request of no bytes is a programming error.
+
+    :returns: Nothing. Passes when ValueError is raised for 0 and -1.
+    :rtype: None
+    """
+    for start in (0, -1):
+        with pytest.raises(ValueError, match="start_bytes"):
+            HeadWindow(start_bytes=start, limit_bytes=10)
+
+
+def test_the_context_of_the_file_is_used_when_the_spec_has_none(
+    tmp_path: Path,
+) -> None:
+    """
+    Without a `context_length` in the spec the trained context is checked.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when the plan's context is the file's 8192.
+    :rtype: None
+    """
+    wide: Entry = ("qwen3.context_length", TYPE_U32, 8192)
+    store = seeded_store(
+        tmp_path, [ARCH, LAYERS, wide, EMBEDDING, HEADS, KV_HEADS]
+    )
+    plan = plan_for(store, make_spec(context_length=None))
+    assert plan.context_length == 8192
+    assert plan.fit.kv_bytes == compute_kv_bytes(ELEMENTS, 8192, CacheType.F16)
+
+
+def test_parse_size_rounds_down() -> None:
+    """
+    A fraction of a byte is dropped, never rounded up.
+
+    :returns: Nothing. Passes when 1.1GiB is the floor of 1.1 * 2**30.
+    :rtype: None
+    """
+    assert parse_size("1.1GiB") == 1181116006
+
+
+def test_the_percent_is_rounded_down() -> None:
+    """
+    99.6 percent is shown as 99 until the file is complete.
+
+    :returns: Nothing. Passes when 996 of 1000 bytes is 99 percent.
+    :rtype: None
+    """
+    assert percent_of(Progress("a.gguf", 996, 1000)) == 99
 
 
 def test_the_default_window_is_4_mib_up_to_64_mib() -> None:
