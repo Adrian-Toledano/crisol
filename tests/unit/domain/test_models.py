@@ -436,3 +436,16 @@ def test_with_preset_matches_the_whole_preset_name() -> None:
     with pytest.raises(KeyError):
         spec.with_preset("fa")
     assert spec.with_preset("fast").runtime_id.endswith(":fast")
+
+
+def test_with_preset_does_not_match_a_longer_name() -> None:
+    """
+    The name asked for must be the preset's whole name.
+
+    :returns: Nothing. Passes when `fastest` raises KeyError though the
+        preset `fast` exists.
+    :rtype: None
+    """
+    spec = make_spec(presets=(Preset("fast", (), None),))
+    with pytest.raises(KeyError):
+        spec.with_preset("fastest")

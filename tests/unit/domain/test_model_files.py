@@ -143,7 +143,14 @@ UNSAFE_FILE_NAMES = (
     ".hidden.gguf",
     "caf\u00e9.gguf",
 )
-PLAIN_FILE_NAMES = ("q4.gguf", "Qwen3-8B_Q4_K_M.v2.gguf", "a..b.gguf")
+PLAIN_FILE_NAMES = (
+    "q4.gguf",
+    "Qwen3-8B_Q4_K_M.v2.gguf",
+    "a..b.gguf",
+    "_x.gguf",
+    "a",
+    "7",
+)
 
 
 @pytest.mark.parametrize("name", UNSAFE_FILE_NAMES)
@@ -392,3 +399,15 @@ def test_store_api_is_exported_from_the_domain_package() -> None:
     for name in names:
         assert name in crisol.domain.__all__
         assert hasattr(crisol.domain, name)
+
+
+def test_a_model_file_may_be_empty() -> None:
+    """
+    A file of zero bytes is listed, not refused.
+
+    :returns: Nothing. Passes when size 0 is kept and -1 is refused.
+    :rtype: None
+    """
+    assert ModelFile(name="empty.gguf", size_bytes=0).size_bytes == 0
+    with pytest.raises(ValueError, match="size_bytes"):
+        ModelFile(name="empty.gguf", size_bytes=-1)

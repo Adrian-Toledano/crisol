@@ -24,6 +24,7 @@ BAD_IDS = (
     ":long",
     "qwen3:",
     "a:b:c",
+    "a:b:",
     "a b",
     "a@b",
     "a/b",
@@ -54,6 +55,10 @@ NON_CANONICAL_BASES = (
     "x-8b-q4__k",
     "x-8b-_q4",
     "x-8b-q4_",
+    "30ba3b",
+    "x-b-q4",
+    "x-8b-Q4_K_M",
+    "x-8B-q4_k_m",
 )
 
 
