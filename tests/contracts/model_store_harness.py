@@ -3,7 +3,7 @@
 Each implementation describes itself with a `ModelStoreHarness` and is listed
 in `MODEL_STORE_FACTORIES` so the contract suite picks it up.
 
-The file is ordered classes, then constants.
+The file is ordered classes, functions, then constants.
 """
 
 from collections.abc import Callable

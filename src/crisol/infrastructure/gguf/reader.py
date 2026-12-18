@@ -179,14 +179,14 @@ def read_gguf_header(path: Path) -> GgufHeader:
         with path.open("rb") as file:
             size = path.stat().st_size
             reader = _Reader(file, size, path)
-            count = _read_preamble(reader)
-            found = _read_metadata(reader, count)
+            count = read_preamble(reader)
+            found = read_metadata(reader, count)
     except OSError as error:
         raise InvalidGguf(f"{path}: cannot read file: {error}") from error
-    return _build_header(reader, found, size)
+    return build_header(reader, found, size)
 
 
-def _read_preamble(reader: _Reader) -> int:
+def read_preamble(reader: _Reader) -> int:
     """
     Check the magic and version and return the metadata entry count.
 
@@ -204,7 +204,7 @@ def _read_preamble(reader: _Reader) -> int:
     return reader.unpack("<Q")
 
 
-def _read_metadata(reader: _Reader, count: int) -> dict[str, Value]:
+def read_metadata(reader: _Reader, count: int) -> dict[str, Value]:
     """
     Read the wanted keys and step over the rest.
 
@@ -217,14 +217,14 @@ def _read_metadata(reader: _Reader, count: int) -> dict[str, Value]:
     for _ in range(count):
         key = reader.string()
         kind = reader.unpack("<I")
-        if _is_wanted(key):
-            found[key] = _read_value(reader, kind)
+        if is_wanted(key):
+            found[key] = read_value(reader, kind)
         else:
-            _skip_value(reader, kind, 0)
+            skip_value(reader, kind, 0)
     return found
 
 
-def _is_wanted(key: str) -> bool:
+def is_wanted(key: str) -> bool:
     """
     Tell whether a key feeds the header.
 
@@ -237,7 +237,7 @@ def _is_wanted(key: str) -> bool:
     return key.endswith(WANTED_SUFFIXES)
 
 
-def _read_value(reader: _Reader, kind: int) -> Value:
+def read_value(reader: _Reader, kind: int) -> Value:
     """
     Read a string, an integer or an array of integers.
 
@@ -252,11 +252,11 @@ def _read_value(reader: _Reader, kind: int) -> Value:
     if kind == TYPE_STRING:
         return reader.string()
     if kind == TYPE_ARRAY:
-        return _read_int_array(reader)
+        return read_int_array(reader)
     raise reader.fail(f"unexpected value type {kind} for a wanted key")
 
 
-def _read_int_array(reader: _Reader) -> list[int]:
+def read_int_array(reader: _Reader) -> list[int]:
     """
     Read an array whose elements are integers.
 
@@ -274,7 +274,7 @@ def _read_int_array(reader: _Reader) -> list[int]:
     return [reader.unpack(INTEGER_FORMATS[kind]) for _ in range(count)]
 
 
-def _skip_value(reader: _Reader, kind: int, depth: int) -> None:
+def skip_value(reader: _Reader, kind: int, depth: int) -> None:
     """
     Step over a value of any type without loading it.
 
@@ -289,12 +289,12 @@ def _skip_value(reader: _Reader, kind: int, depth: int) -> None:
     if kind == TYPE_STRING:
         reader.skip(reader.unpack("<Q"))
     elif kind == TYPE_ARRAY:
-        _skip_array(reader, depth + 1)
+        skip_array(reader, depth + 1)
     else:
-        reader.skip(_fixed_size(reader, kind))
+        reader.skip(fixed_size(reader, kind))
 
 
-def _fixed_size(reader: _Reader, kind: int) -> int:
+def fixed_size(reader: _Reader, kind: int) -> int:
     """
     Give the byte size of a fixed-size value type.
 
@@ -311,7 +311,7 @@ def _fixed_size(reader: _Reader, kind: int) -> int:
     raise reader.fail(f"unknown value type {kind}")
 
 
-def _skip_array(reader: _Reader, depth: int) -> None:
+def skip_array(reader: _Reader, depth: int) -> None:
     """
     Step over an array: one seek for fixed-size elements, else walk it.
 
@@ -328,12 +328,12 @@ def _skip_array(reader: _Reader, depth: int) -> None:
     count = reader.unpack("<Q")
     if kind in (TYPE_STRING, TYPE_ARRAY):
         for _ in range(count):
-            _skip_value(reader, kind, depth)
+            skip_value(reader, kind, depth)
     else:
-        reader.skip(count * _fixed_size(reader, kind))
+        reader.skip(count * fixed_size(reader, kind))
 
 
-def _build_header(
+def build_header(
     reader: _Reader, found: dict[str, Value], size: int
 ) -> GgufHeader:
     """
@@ -351,9 +351,9 @@ def _build_header(
     if not isinstance(architecture, str):
         raise reader.fail(f"missing key {ARCHITECTURE_KEY}")
     fields = _Fields(architecture, found)
-    layers = _required(reader, fields, "block_count")
-    heads = _present(reader, fields, "attention.head_count")
-    head_count = _largest(reader, heads)
+    layers = required(reader, fields, "block_count")
+    heads = present(reader, fields, "attention.head_count")
+    head_count = largest(reader, heads)
     if head_count < 1:
         raise reader.fail("attention.head_count must be at least 1")
     try:
@@ -361,19 +361,17 @@ def _build_header(
             architecture=architecture,
             block_count=layers,
             head_count=head_count,
-            kv_heads_per_layer=_per_layer(reader, fields, heads, layers),
-            key_length=_dimension(reader, fields, "key_length", head_count),
-            value_length=_dimension(
-                reader, fields, "value_length", head_count
-            ),
-            context_length=_required(reader, fields, "context_length"),
+            kv_heads_per_layer=per_layer(reader, fields, heads, layers),
+            key_length=dimension(reader, fields, "key_length", head_count),
+            value_length=dimension(reader, fields, "value_length", head_count),
+            context_length=required(reader, fields, "context_length"),
             file_size_bytes=size,
         )
     except ValueError as error:
         raise reader.fail(f"invalid header: {error}") from error
 
 
-def _present(reader: _Reader, fields: _Fields, suffix: str) -> Value:
+def present(reader: _Reader, fields: _Fields, suffix: str) -> Value:
     """
     Require a key to exist.
 
@@ -390,7 +388,7 @@ def _present(reader: _Reader, fields: _Fields, suffix: str) -> Value:
     return value
 
 
-def _required(reader: _Reader, fields: _Fields, suffix: str) -> int:
+def required(reader: _Reader, fields: _Fields, suffix: str) -> int:
     """
     Require a key holding a plain integer.
 
@@ -401,13 +399,13 @@ def _required(reader: _Reader, fields: _Fields, suffix: str) -> int:
     :rtype: int
     :raises InvalidGguf: If the key is missing or not an integer.
     """
-    value = _present(reader, fields, suffix)
+    value = present(reader, fields, suffix)
     if not isinstance(value, int):
         raise reader.fail(f"key {fields.architecture}.{suffix} is not an int")
     return value
 
 
-def _largest(reader: _Reader, value: Value) -> int:
+def largest(reader: _Reader, value: Value) -> int:
     """
     Collapse a scalar or per-layer value to one number.
 
@@ -424,7 +422,7 @@ def _largest(reader: _Reader, value: Value) -> int:
     raise reader.fail("attention.head_count is not a number")
 
 
-def _per_layer(
+def per_layer(
     reader: _Reader, fields: _Fields, heads: Value, layers: int
 ) -> tuple[int, ...]:
     """
@@ -451,7 +449,7 @@ def _per_layer(
     return (value,) * layers
 
 
-def _dimension(
+def dimension(
     reader: _Reader, fields: _Fields, suffix: str, head_count: int
 ) -> int:
     """
@@ -466,5 +464,5 @@ def _dimension(
     :raises InvalidGguf: If neither the key nor the embedding is present.
     """
     if fields.get(f"attention.{suffix}") is not None:
-        return _required(reader, fields, f"attention.{suffix}")
-    return _required(reader, fields, "embedding_length") // head_count
+        return required(reader, fields, f"attention.{suffix}")
+    return required(reader, fields, "embedding_length") // head_count

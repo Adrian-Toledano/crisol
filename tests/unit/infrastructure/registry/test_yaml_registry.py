@@ -315,6 +315,24 @@ def test_a_preset_with_an_empty_body_is_valid(tmp_path: Path) -> None:
     assert presets == (Preset("fast", (), None, None),)
 
 
+def test_flags_that_only_start_like_owned_flags_are_accepted(
+    tmp_path: Path,
+) -> None:
+    """
+    `-ctk`, `-mg` and a value that merely contains `-c` are not owned.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the flags load unchanged.
+    :rtype: None
+    """
+    text = (
+        "models:\n  - {alias: a, id: x, roles: [chat], "
+        "flags: ['-ctk q8_0 -mg 1', '--x a-c5']}\n"
+    )
+    flags = load(tmp_path, text).get("a").flags
+    assert flags == ("-ctk q8_0 -mg 1", "--x a-c5")
+
+
 @pytest.mark.parametrize(
     "name",
     [
@@ -559,6 +577,14 @@ def test_an_unknown_key_is_a_config_error_naming_file_and_key(
         ("flags: ['--ctx-size=999']", "use context_length"),
         ("flags: ['-c 5']", "use context_length"),
         ("flags: ['-c=5']", "use context_length"),
+        ("flags: ['--x 1 -c 5']", "use context_length"),
+        ("flags: ['--x 1 --ctx-size=5']", "use context_length"),
+        ("flags: ['-c5']", "use context_length"),
+        ("flags: ['--x -c5']", "use context_length"),
+        ("flags: ['--x 1 --model m.gguf']", "use file, not --model"),
+        ("flags: ['--x 1 -m=m.gguf']", "use file, not --model"),
+        ("flags: ['-m5']", "use file, not --model"),
+        ("flags: ['-m./a.gguf']", "use file, not --model"),
         ("flags: ['--model x.gguf']", "use file, not --model"),
         ("flags: ['--model=x.gguf']", "use file, not --model"),
         ("flags: ['-m x.gguf']", "use file, not --model"),

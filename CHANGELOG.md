@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `_`, `-`; no path, no `..`, no leading `-` or `.`). `remove()` of a path
   raises `ModelFileNotFound`. `FakeModelStore` refuses empty content.
 
+- `flags` items are checked word by word: `--x 1 -c 5` is rejected, and so
+  are attached values such as `-c5` or `-m5`.
+
 - The GGUF reader raises `InvalidGguf` (naming the file) for every
   malformed input: huge skipped lengths, nested arrays, zero or negative
   head counts. Split GGUF files (`-00001-of-0000N`) are rejected.

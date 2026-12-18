@@ -17,6 +17,8 @@ from crisol.domain.models import Preset, SharedSettings
 
 CONTEXT_FLAGS = ("--ctx-size", "-c")
 MODEL_FLAGS = ("--model", "-m")
+# A short flag with its value glued on: `-c5`, `-m5`, `-m./a.gguf`.
+ATTACHED_VALUE = re.compile(r"-[cm][0-9./]")
 FILE_PATTERN = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
 SOURCE_KEYS = frozenset({"repo", "file", "revision"})
 PRESET_KEYS = frozenset({"flags", "context_length", "ttl"})
@@ -153,8 +155,9 @@ def check_owned_flag(where: str, flag: str) -> None:
     """
     Reject a flag item that sets what the generator writes itself.
 
-    The item is split like a shell would; the first word, or the part
-    before its `=`, is compared with the owned flags.
+    The item is split like a shell would; every word, or the part before
+    its `=`, is compared with the owned flags, and a short flag with its
+    value attached (`-c5`) is rejected too.
 
     :param str where: The file and place, for messages.
     :param str flag: One item of `flags`.
@@ -167,12 +170,27 @@ def check_owned_flag(where: str, flag: str) -> None:
         words = shlex.split(flag)
     except ValueError as error:
         raise ConfigError(f"{where}: flags: cannot split '{flag}'") from error
-    name = words[0].partition("=")[0] if words else ""
-    if name in CONTEXT_FLAGS:
+    for word in words:
+        check_owned_word(where, word)
+
+
+def check_owned_word(where: str, word: str) -> None:
+    """
+    Reject one word of a flag item that sets an owned flag.
+
+    :param str where: The file and place, for messages.
+    :param str word: One shell word of an item of `flags`.
+    :returns: Nothing.
+    :rtype: None
+    :raises ConfigError: If the word is the context size or model flag.
+    """
+    name = word.partition("=")[0]
+    attached = ATTACHED_VALUE.match(word)
+    if name in CONTEXT_FLAGS or (attached and word[1] == "c"):
         raise ConfigError(
             f"{where}: flags: use context_length, not --ctx-size"
         )
-    if name in MODEL_FLAGS:
+    if name in MODEL_FLAGS or (attached and word[1] == "m"):
         raise ConfigError(f"{where}: flags: use file, not --model")
 
 

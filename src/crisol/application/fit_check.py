@@ -33,9 +33,13 @@ MIB = 1024**2
 # on --ubatch-size, so the estimate is approximate by design.
 OVERHEAD_BYTES = 656 * MIB
 
-CPU_MOE_FLAGS = ("--n-cpu-moe", "--cpu-moe")
-CACHE_K_FLAGS = ("--cache-type-k", "-ctk")
-CACHE_V_FLAGS = ("--cache-type-v", "-ctv")
+# Bytes per element as (numerator, denominator), so the math is exact.
+# Keyed by the llama.cpp name of each `CacheType`.
+BYTES_PER_ELEMENT = {
+    "f16": (2, 1),
+    "q8_0": (34, 32),
+    "q4_0": (18, 32),
+}
 
 
 class CacheType(StrEnum):
@@ -61,14 +65,6 @@ class EstimateKind(StrEnum):
 
     FULL = "full"
     NOT_ESTIMATED = "not_estimated"
-
-
-# Bytes per element as (numerator, denominator), so the math is exact.
-BYTES_PER_ELEMENT = {
-    CacheType.F16: (2, 1),
-    CacheType.Q8_0: (34, 32),
-    CacheType.Q4_0: (18, 32),
-}
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,13 +124,15 @@ def check_fit(
     :rtype: FitResult
     :raises ValueError: If a number is zero or negative.
     """
-    _require_positive(
+    require_positive(
         weights_bytes=weights_bytes,
         kv_elements_per_token=kv_elements_per_token,
         context_length=context_length,
         available_bytes=available_bytes,
     )
-    kv_bytes = _kv_bytes(kv_elements_per_token, context_length, cache_type)
+    kv_bytes = compute_kv_bytes(
+        kv_elements_per_token, context_length, cache_type
+    )
     required = weights_bytes + kv_bytes + OVERHEAD_BYTES
     margin = available_bytes - required
     kind = EstimateKind.NOT_ESTIMATED if cpu_moe else EstimateKind.FULL
@@ -148,8 +146,74 @@ def check_fit(
         available_bytes=available_bytes,
         margin_bytes=margin,
         estimate_kind=kind,
-        message=_message(kind, required, available_bytes, margin),
+        message=build_message(kind, required, available_bytes, margin),
     )
+
+
+def require_positive(**values: int) -> None:
+    """
+    Reject zero and negative numbers.
+
+    :param int values: Named numbers.
+    :returns: Nothing.
+    :rtype: None
+    :raises ValueError: Naming the first bad argument.
+    """
+    for name, value in values.items():
+        if value < 1:
+            raise ValueError(f"{name} must be at least 1")
+
+
+def compute_kv_bytes(
+    kv_elements_per_token: int, context_length: int, cache_type: CacheType
+) -> int:
+    """
+    Compute the KV cache size with exact integer math.
+
+    :param int kv_elements_per_token: K and V elements for one token.
+    :param int context_length: The context.
+    :param CacheType cache_type: The cache type.
+    :returns: elements * context * bytes per element.
+    :rtype: int
+    """
+    numerator, denominator = BYTES_PER_ELEMENT[cache_type.value]
+    elements = kv_elements_per_token * context_length
+    return elements * numerator // denominator
+
+
+def build_message(
+    kind: EstimateKind, required: int, available: int, margin: int
+) -> str:
+    """
+    Build the sentence for the CLI.
+
+    :param EstimateKind kind: How the estimate was made.
+    :param int required: Estimated bytes needed.
+    :param int available: Bytes offered.
+    :param int margin: available - required.
+    :returns: The message.
+    :rtype: str
+    """
+    need = f"needs about {mib(required)} MiB of {mib(available)} MiB"
+    if kind is EstimateKind.NOT_ESTIMATED:
+        return (
+            "not estimated: the model uses --n-cpu-moe, so part of the "
+            f"weights live in RAM (upper bound {need})"
+        )
+    if margin >= 0:
+        return f"fits: {need}, {mib(margin)} MiB to spare"
+    return f"does not fit: {need}, short by {mib(-margin)} MiB"
+
+
+def mib(value: int) -> int:
+    """
+    Convert bytes to whole MiB.
+
+    :param int value: Bytes.
+    :returns: MiB, rounded down.
+    :rtype: int
+    """
+    return value // MIB
 
 
 def cache_type_from_flags(text: str) -> CacheType:
@@ -164,8 +228,10 @@ def cache_type_from_flags(text: str) -> CacheType:
     :rtype: CacheType
     :raises ValueError: If K and V differ or the type is unsupported.
     """
-    k_type = _flag_value(text, CACHE_K_FLAGS)
-    v_type = _flag_value(text, CACHE_V_FLAGS)
+    k_flags = ("--cache-type-k", "-ctk")
+    v_flags = ("--cache-type-v", "-ctv")
+    k_type = flag_value(text, k_flags)
+    v_type = flag_value(text, v_flags)
     if k_type != v_type:
         raise ValueError(
             f"cache types differ (k={k_type}, v={v_type}); not supported"
@@ -176,87 +242,7 @@ def cache_type_from_flags(text: str) -> CacheType:
         raise ValueError(f"unsupported cache type: {k_type}") from None
 
 
-def uses_cpu_moe(text: str) -> bool:
-    """
-    Tell whether the flags offload experts to RAM.
-
-    :param str text: The flag text.
-    :returns: True for `--n-cpu-moe` (any form) or `--cpu-moe`.
-    :rtype: bool
-    """
-    for flag in CPU_MOE_FLAGS:
-        if re.search(rf"(?<!\S){re.escape(flag)}(?:=|\s|$)", text):
-            return True
-    return False
-
-
-def _require_positive(**values: int) -> None:
-    """
-    Reject zero and negative numbers.
-
-    :param int values: Named numbers.
-    :returns: Nothing.
-    :rtype: None
-    :raises ValueError: Naming the first bad argument.
-    """
-    for name, value in values.items():
-        if value < 1:
-            raise ValueError(f"{name} must be at least 1")
-
-
-def _kv_bytes(
-    kv_elements_per_token: int, context_length: int, cache_type: CacheType
-) -> int:
-    """
-    Compute the KV cache size with exact integer math.
-
-    :param int kv_elements_per_token: K and V elements for one token.
-    :param int context_length: The context.
-    :param CacheType cache_type: The cache type.
-    :returns: elements * context * bytes per element.
-    :rtype: int
-    """
-    numerator, denominator = BYTES_PER_ELEMENT[cache_type]
-    elements = kv_elements_per_token * context_length
-    return elements * numerator // denominator
-
-
-def _message(
-    kind: EstimateKind, required: int, available: int, margin: int
-) -> str:
-    """
-    Build the sentence for the CLI.
-
-    :param EstimateKind kind: How the estimate was made.
-    :param int required: Estimated bytes needed.
-    :param int available: Bytes offered.
-    :param int margin: available - required.
-    :returns: The message.
-    :rtype: str
-    """
-    need = f"needs about {_mib(required)} MiB of {_mib(available)} MiB"
-    if kind is EstimateKind.NOT_ESTIMATED:
-        return (
-            "not estimated: the model uses --n-cpu-moe, so part of the "
-            f"weights live in RAM (upper bound {need})"
-        )
-    if margin >= 0:
-        return f"fits: {need}, {_mib(margin)} MiB to spare"
-    return f"does not fit: {need}, short by {_mib(-margin)} MiB"
-
-
-def _mib(value: int) -> int:
-    """
-    Convert bytes to whole MiB.
-
-    :param int value: Bytes.
-    :returns: MiB, rounded down.
-    :rtype: int
-    """
-    return value // MIB
-
-
-def _flag_value(text: str, names: tuple[str, ...]) -> str:
+def flag_value(text: str, names: tuple[str, ...]) -> str:
     """
     Find the value of the last occurrence of a flag.
 
@@ -269,3 +255,18 @@ def _flag_value(text: str, names: tuple[str, ...]) -> str:
     pattern = rf"(?<!\S)(?:{spellings})(?:=|\s+)(\S+)"
     matches = re.findall(pattern, text)
     return matches[-1] if matches else "f16"
+
+
+def uses_cpu_moe(text: str) -> bool:
+    """
+    Tell whether the flags offload experts to RAM.
+
+    :param str text: The flag text.
+    :returns: True for `--n-cpu-moe` (any form) or `--cpu-moe`.
+    :rtype: bool
+    """
+    cpu_moe_flags = ("--n-cpu-moe", "--cpu-moe")
+    for flag in cpu_moe_flags:
+        if re.search(rf"(?<!\S){re.escape(flag)}(?:=|\s|$)", text):
+            return True
+    return False
