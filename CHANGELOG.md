@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol model pull <id>` checks that the model fits before it downloads
+  the file. The GGUF header is inside the file, so only its start is
+  fetched with an HTTP Range request (4 MiB, doubled up to 64 MiB until
+  the metadata is complete), then the fit check runs with the KV cache
+  type and context of the model. A model that does not fit is refused
+  unless `--force`; `--dry-run` checks and downloads nothing (exit code 1
+  if it does not fit, as the real pull would); `--vram 8GiB` checks
+  against other hardware instead of the detected VRAM. A model with
+  `--n-cpu-moe` prints "not estimated" and is not blocked. Progress is
+  shown during the download. `ModelStore` gains `read_head` (ADR-0025
+  amendment).
+
 - `crisol model list` prints one row per base model and preset (id,
   file present or missing, size, context, roles, effective ttl), and
   `crisol model show <id>` prints the effective parameters of a full id

@@ -163,3 +163,16 @@ def is_plain_file_name(name: str) -> bool:
     :rtype: bool
     """
     return PLAIN_FILE_NAME.fullmatch(name) is not None
+
+
+def require_length(length: int) -> None:
+    """
+    Reject a head length that asks for no bytes.
+
+    :param int length: The number of bytes wanted.
+    :returns: Nothing.
+    :rtype: None
+    :raises ValueError: If length is less than 1; the message names it.
+    """
+    if length < 1:
+        raise ValueError(f"length must be at least 1, got {length}")

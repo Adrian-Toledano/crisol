@@ -218,20 +218,21 @@ def test_model_registry_is_exported_from_the_domain_package() -> None:
     assert crisol.domain.ModelRegistry is ModelRegistry
 
 
-def test_model_store_requires_its_four_methods() -> None:
+def test_model_store_requires_its_five_methods() -> None:
     """
-    A class with `files`, `inspect`, `download` and `remove` is a store, and
-    one missing a method is not.
+    A class with `files`, `inspect`, `read_head`, `download` and `remove` is
+    a store, and one missing a method is not.
 
-    :returns: Nothing. Passes when only the class with all four matches.
+    :returns: Nothing. Passes when only the class with all five matches.
     :rtype: None
     """
 
     class Full:
+        files = inspect = read_head = staticmethod(lambda: None)
+        download = remove = staticmethod(lambda: None)
+
+    class NoReadHead:
         files = inspect = download = remove = staticmethod(lambda: None)
 
-    class NoRemove:
-        files = inspect = download = staticmethod(lambda: None)
-
     assert isinstance(Full(), ModelStore)
-    assert not isinstance(NoRemove(), ModelStore)
+    assert not isinstance(NoReadHead(), ModelStore)

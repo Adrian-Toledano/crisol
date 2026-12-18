@@ -11,9 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from crisol.domain.errors import InvalidGguf, ModelStoreError
+from crisol.domain.errors import InvalidGguf, ModelStoreError, TruncatedGguf
 from crisol.domain.gguf import GgufHeader
-from crisol.infrastructure.gguf.reader import read_gguf_header
+from crisol.infrastructure.gguf.reader import (
+    parse_gguf_head,
+    read_gguf_header,
+)
 from tests.unit.infrastructure.gguf.writer import (
     TYPE_ARRAY,
     TYPE_BOOL,
@@ -45,7 +48,24 @@ VALUE_LENGTH: Entry = ("qwen3.attention.value_length", TYPE_U32, 96)
 BASE = [ARCH, LAYERS, CONTEXT, EMBEDDING, HEADS, KV_HEADS]
 FULL = [*BASE, KEY_LENGTH, VALUE_LENGTH]
 HUGE = 2**64 - 1
+TENSOR_BYTES = 1000
 MAX_NESTING = 5000
+
+
+def head_of(tmp_path: Path, entries: list[Entry]) -> tuple[bytes, int]:
+    """
+    Build the metadata bytes of a file and the size of the whole file.
+
+    The whole file is the metadata plus bytes standing for the tensors.
+
+    :param Path tmp_path: Pytest temp dir.
+    :param list[Entry] entries: The metadata entries.
+    :returns: The metadata bytes and the full file size.
+    :rtype: tuple[bytes, int]
+    """
+    path = write_gguf(tmp_path / "m.gguf", entries)
+    head = path.read_bytes()
+    return head, len(head) + TENSOR_BYTES
 
 
 def test_reads_the_attention_geometry(tmp_path: Path) -> None:
@@ -599,3 +619,118 @@ def test_a_split_gguf_is_rejected(tmp_path: Path) -> None:
     path = write_gguf(tmp_path / "m-00001-of-00003.gguf", FULL)
     with pytest.raises(InvalidGguf, match=r"split GGUF files are not"):
         read_gguf_header(path)
+
+
+def test_a_partial_head_with_complete_metadata_is_read(
+    tmp_path: Path,
+) -> None:
+    """
+    The metadata alone is enough, the tensors need not be present.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when the header equals the one of the whole
+        file and carries the size of the whole file.
+    :rtype: None
+    """
+    head, size = head_of(tmp_path, FULL)
+    header = parse_gguf_head(head, size, "m.gguf")
+    assert header.block_count == 4
+    assert header.kv_heads_per_layer == (2, 2, 2, 2)
+    assert header.file_size_bytes == size
+
+
+def test_a_head_cut_inside_the_metadata_asks_for_more_bytes(
+    tmp_path: Path,
+) -> None:
+    """
+    A head that ends before the metadata does is not invalid, just short.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when TruncatedGguf is raised.
+    :rtype: None
+    """
+    head, size = head_of(tmp_path, FULL)
+    with pytest.raises(TruncatedGguf):
+        parse_gguf_head(head[:-3], size, "m.gguf")
+
+
+def test_a_head_cut_inside_a_skipped_array_asks_for_more_bytes(
+    tmp_path: Path,
+) -> None:
+    """
+    Stepping over a long array past the end of the head needs more bytes.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when TruncatedGguf is raised.
+    :rtype: None
+    """
+    scores = (TYPE_F32, [0.5] * 50)
+    tokens: Entry = ("tokenizer.ggml.scores", TYPE_ARRAY, scores)
+    head, size = head_of(tmp_path, [ARCH, tokens, LAYERS])
+    with pytest.raises(TruncatedGguf):
+        parse_gguf_head(head[:100], size + 10_000, "m.gguf")
+
+
+def test_a_head_that_is_the_whole_file_cut_short_is_invalid(
+    tmp_path: Path,
+) -> None:
+    """
+    When there is nothing more to fetch, a short file is plainly invalid.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf is raised and it is not the
+        "need more bytes" subclass.
+    :rtype: None
+    """
+    head, _ = head_of(tmp_path, FULL)
+    cut = head[:-3]
+    with pytest.raises(InvalidGguf) as raised:
+        parse_gguf_head(cut, len(cut), "m.gguf")
+    assert not isinstance(raised.value, TruncatedGguf)
+
+
+def test_a_bad_magic_in_a_head_is_invalid_not_short(tmp_path: Path) -> None:
+    """
+    Malformed input is never confused with a short head.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf (not TruncatedGguf) names
+        the file.
+    :rtype: None
+    """
+    head, size = head_of(tmp_path, FULL)
+    with pytest.raises(InvalidGguf, match=r"m.gguf") as raised:
+        parse_gguf_head(b"NOPE" + head[4:], size, "m.gguf")
+    assert not isinstance(raised.value, TruncatedGguf)
+
+
+def test_a_string_longer_than_the_file_is_invalid_not_short(
+    tmp_path: Path,
+) -> None:
+    """
+    A length that no file could hold is malformed, whatever the head size.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf (not TruncatedGguf) is
+        raised.
+    :rtype: None
+    """
+    body = struct.pack("<Q", HUGE)
+    path = write_raw_gguf(tmp_path / "m.gguf", body, 1)
+    head = path.read_bytes()
+    with pytest.raises(InvalidGguf) as raised:
+        parse_gguf_head(head, len(head) + TENSOR_BYTES, "m.gguf")
+    assert not isinstance(raised.value, TruncatedGguf)
+
+
+def test_a_split_name_is_rejected_for_a_head(tmp_path: Path) -> None:
+    """
+    A shard name fails before any byte is parsed.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf says splits are unsupported.
+    :rtype: None
+    """
+    head, size = head_of(tmp_path, FULL)
+    with pytest.raises(InvalidGguf, match=r"split GGUF files are not"):
+        parse_gguf_head(head, size, "m-00001-of-00003.gguf")

@@ -1,0 +1,274 @@
+"""The use case behind `crisol model pull`: check the fit, then download.
+
+The GGUF header is inside the file, so the check reads only the start of
+the file: a head of 4 MiB, doubled while the metadata is not complete, up
+to 64 MiB. The header parser is passed in as a function, because the
+application layer cannot import the GGUF reader of the infrastructure.
+
+The file is ordered constants, classes, then functions.
+"""
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from crisol.application.fit_check import (
+    FitResult,
+    cache_type_from_flags,
+    check_fit,
+    uses_cpu_moe,
+)
+from crisol.application.model_list import format_size
+from crisol.domain.errors import InvalidGguf, TruncatedGguf
+from crisol.domain.gguf import GgufHeader
+from crisol.domain.model_files import Progress, RemoteFile
+from crisol.domain.models import ModelSpec, SharedSettings
+from crisol.domain.ports import ModelStore
+
+MIB = 1024**2
+GIB = 1024**3
+SIZE_PATTERN = re.compile(r"\s*(\d+(?:\.\d+)?)\s*([a-z]+)\s*")
+SIZE_UNITS = {
+    "m": MIB,
+    "mib": MIB,
+    "g": GIB,
+    "gib": GIB,
+}
+HeaderParser = Callable[[bytes, int, str], GgufHeader]
+
+
+class PullError(Exception):
+    """
+    A pull cannot start for a reason of the request, not of the store.
+
+    The message says what to change.
+    """
+
+
+@dataclass(frozen=True, slots=True)
+class HeadWindow:
+    """
+    How much of the file start to ask for when reading its header.
+
+    :ivar int start_bytes: The first request, at least 1.
+    :ivar int limit_bytes: The largest request; each retry doubles the
+        last one, and the last is cut to this. At least `start_bytes`.
+    """
+
+    start_bytes: int
+    limit_bytes: int
+
+    def __post_init__(self) -> None:
+        """
+        Validate the window.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If start_bytes is below 1 or above the limit.
+        """
+        if not 1 <= self.start_bytes <= self.limit_bytes:
+            raise ValueError("start_bytes must be between 1 and the limit")
+
+
+DEFAULT_WINDOW = HeadWindow(start_bytes=4 * MIB, limit_bytes=64 * MIB)
+
+
+@dataclass(frozen=True, slots=True)
+class PullPlan:
+    """
+    What a pull would do, known before any byte of the model is saved.
+
+    :ivar RemoteFile remote: The file's size and SHA-256.
+    :ivar GgufHeader header: The attention geometry read from its start.
+    :ivar FitResult fit: Whether it fits the VRAM offered.
+    :ivar str cache_type: The KV cache type the check assumed.
+    :ivar int context_length: The context the check assumed.
+    """
+
+    remote: RemoteFile
+    header: GgufHeader
+    fit: FitResult
+    cache_type: str
+    context_length: int
+
+
+def plan_pull(
+    store: ModelStore,
+    parse: HeaderParser,
+    spec: ModelSpec,
+    shared: SharedSettings,
+    available_bytes: int,
+    window: HeadWindow = DEFAULT_WINDOW,
+) -> PullPlan:
+    """
+    Read the remote header and check the model against the VRAM.
+
+    The KV cache type and the `--n-cpu-moe` flag come from the shared base
+    text plus the model's flags. The context is the spec's, else the one
+    the file was trained with.
+
+    :param ModelStore store: Where the source is read.
+    :param HeaderParser parse: Reads a header from the start of a file.
+    :param ModelSpec spec: The model, with a source.
+    :param SharedSettings shared: The file's shared block.
+    :param int available_bytes: The VRAM offered, at least 1.
+    :param HeadWindow window: How much of the file start to ask for.
+    :returns: The plan.
+    :rtype: PullPlan
+    :raises PullError: If the model has no source.
+    :raises ValueError: If the cache types differ or are not supported.
+    :raises InvalidGguf: If the header is unreadable or longer than the
+        window.
+    :raises SourceUnavailable: If the source cannot be reached.
+    """
+    if spec.source is None:
+        raise PullError(f"{spec.runtime_id} has no source to pull from")
+    remote = store.inspect(spec.source)
+    header = read_remote_header(store, remote, parse, window)
+    text = flag_text(spec, shared)
+    cache_type = cache_type_from_flags(text)
+    context = spec.context_length or header.context_length
+    fit = check_fit(
+        weights_bytes=remote.size_bytes,
+        kv_elements_per_token=header.kv_elements_per_token,
+        context_length=context,
+        cache_type=cache_type,
+        available_bytes=available_bytes,
+        cpu_moe=uses_cpu_moe(text),
+    )
+    return PullPlan(remote, header, fit, cache_type.value, context)
+
+
+def read_remote_header(
+    store: ModelStore,
+    remote: RemoteFile,
+    parse: HeaderParser,
+    window: HeadWindow,
+) -> GgufHeader:
+    """
+    Read a header from the start of a remote file, doubling the head.
+
+    :param ModelStore store: Where the source is read.
+    :param RemoteFile remote: The file; its size is passed to the parser.
+    :param HeaderParser parse: Reads a header from the start of a file.
+    :param HeadWindow window: The first head size and the largest.
+    :returns: The header.
+    :rtype: GgufHeader
+    :raises InvalidGguf: If the bytes are not a GGUF, or the metadata is
+        not complete in `window.limit_bytes`; that message names --force.
+    :raises SourceUnavailable: If the source cannot be reached.
+    """
+    length = window.start_bytes
+    while True:
+        head = store.read_head(remote.source, length)
+        try:
+            return parse(head, remote.size_bytes, remote.source.file)
+        except TruncatedGguf:
+            if length >= window.limit_bytes:
+                raise too_large(remote, window) from None
+            length = min(length * 2, window.limit_bytes)
+
+
+def too_large(remote: RemoteFile, window: HeadWindow) -> InvalidGguf:
+    """
+    Build the error for metadata that does not end within the window.
+
+    :param RemoteFile remote: The file.
+    :param HeadWindow window: The window that was tried.
+    :returns: The error to raise.
+    :rtype: InvalidGguf
+    """
+    return InvalidGguf(
+        f"{remote.source.file}: the GGUF metadata is not complete in the "
+        f"first {format_size(window.limit_bytes)}, so the fit cannot be "
+        "checked; use --force to download without the check"
+    )
+
+
+def flag_text(spec: ModelSpec, shared: SharedSettings) -> str:
+    """
+    Join the shared base text and the model's flags.
+
+    :param ModelSpec spec: The model.
+    :param SharedSettings shared: The file's shared block.
+    :returns: The text the fit-check flag readers look at.
+    :rtype: str
+    """
+    return " ".join([shared.base or "", *spec.flags])
+
+
+def refusal(plan: PullPlan, force: bool) -> str | None:
+    """
+    Say why a pull must not go on, or None when it may.
+
+    :param PullPlan plan: The plan.
+    :param bool force: True when the user passed --force.
+    :returns: A sentence naming --force when the model does not fit and
+        force is off, else None. A model that was not estimated fits.
+    :rtype: str | None
+    """
+    if plan.fit.fits or force:
+        return None
+    return (
+        f"{plan.remote.source.file} does not fit; use --force to download "
+        "anyway, or --vram to check against other hardware"
+    )
+
+
+def render_plan(plan: PullPlan) -> str:
+    """
+    Describe what was checked and the verdict, for the CLI.
+
+    :param PullPlan plan: The plan.
+    :returns: Two lines: the file and the assumptions, then the verdict.
+    :rtype: str
+    """
+    size = format_size(plan.remote.size_bytes)
+    assumed = f"{plan.cache_type} KV cache, context {plan.context_length}"
+    return f"{plan.remote.source.file}: {size} ({assumed})\n{plan.fit.message}"
+
+
+def parse_size(text: str) -> int:
+    """
+    Read a size such as `8GiB` or `8192MiB` into bytes.
+
+    `G` and `M` mean GiB and MiB, as VRAM is sold. The unit is required.
+
+    :param str text: A number (decimals allowed) and a unit, any case.
+    :returns: The size in bytes, rounded down.
+    :rtype: int
+    :raises ValueError: If the text is not a positive size with a known
+        unit; the message names the text.
+    """
+    match = SIZE_PATTERN.fullmatch(text.lower())
+    if match is None or match.group(2) not in SIZE_UNITS:
+        raise ValueError(f"bad size {text!r}: write it like 8GiB or 8192MiB")
+    size = int(float(match.group(1)) * SIZE_UNITS[match.group(2)])
+    if size < 1:
+        raise ValueError(f"bad size {text!r}: it must be above zero")
+    return size
+
+
+def format_progress(progress: Progress) -> str:
+    """
+    Write one progress line.
+
+    :param Progress progress: The update.
+    :returns: Text such as "a.gguf: 50% (512.0 MiB of 1.0 GiB)".
+    :rtype: str
+    """
+    percent = percent_of(progress)
+    done = format_size(progress.downloaded_bytes)
+    total = format_size(progress.total_bytes)
+    return f"{progress.name}: {percent}% ({done} of {total})"
+
+
+def percent_of(progress: Progress) -> int:
+    """
+    Give how much of the file has arrived, in whole percent.
+
+    :param Progress progress: The update.
+    :returns: 0 to 100, rounded down.
+    :rtype: int
+    """
+    return progress.downloaded_bytes * 100 // progress.total_bytes

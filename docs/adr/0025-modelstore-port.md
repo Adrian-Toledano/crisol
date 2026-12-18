@@ -44,3 +44,17 @@ model" lives in the application layer, which uses both ports.
   comment is updated to point here.
 - One more port to maintain; the plan allows it because Phase 4 is its first
   user.
+
+## Amendment (commit 66, `model pull`)
+
+`read_head(source, length) -> bytes` was added to the port. The fit check of
+`model pull` needs the GGUF header, and the header is inside the file, so
+the plan's "check before downloading" needs a way to read only the start of
+a file. `read_head` returns the first `min(length, size)` bytes and never
+downloads or lists anything. `HttpModelStore` sends a ranged GET;
+`HubModelStore` gets the file URL from `huggingface_hub.hf_hub_url` and
+sends the ranged GET with httpx, since the library has no ranged read; the
+fake slices its seeded bytes. The contract tests cover all three. The
+caller asks for 4 MiB and doubles up to 64 MiB until the metadata is
+complete (`TruncatedGguf`), then fails with a message that suggests
+`--force`. It is a small addition, not a new port.

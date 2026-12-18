@@ -1,9 +1,14 @@
 """Read the attention geometry from a GGUF header (versions 2 and 3).
 
 Only the magic, the version and the metadata key-value pairs are read, with
-`struct`. Tensor info and tensor data are never touched. Values of keys we
-do not need (tokenizer arrays have 150k+ entries) are stepped over: fixed
-size elements by one seek, strings by their length prefix.
+`struct`. Tensor info and tensor data are never touched. The metadata sits
+at the start of the file, so `parse_gguf_head` reads it from just the first
+bytes of a file that is not on disk; if those bytes end inside the metadata
+it raises `TruncatedGguf`, so the caller can fetch a longer head.
+
+Values of keys we do not need (tokenizer arrays have 150k+ entries) are
+stepped over: fixed size elements by one seek, strings by their length
+prefix.
 
 Per-layer arrays: `head_count` and `head_count_kv` may be arrays with one
 entry per layer (hybrid or Deci-style models; 0 means no attention in that
@@ -18,10 +23,11 @@ The file is ordered constants, classes, functions.
 import re
 import struct
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 from typing import BinaryIO
 
-from crisol.domain.errors import InvalidGguf
+from crisol.domain.errors import InvalidGguf, TruncatedGguf
 from crisol.domain.gguf import GgufHeader
 
 MAGIC = b"GGUF"
@@ -56,26 +62,36 @@ Value = int | str | list[int]
 
 class _Reader:
     """
-    A bounds-checked cursor over an open GGUF file.
+    A bounds-checked cursor over an open GGUF file, or the head of one.
 
-    :ivar BinaryIO file: The open file.
-    :ivar int size: The file size in bytes.
-    :ivar Path path: The path, used in error messages.
+    `size` is what the stream holds and `total` what the whole file holds.
+    They are equal for a complete file. Running out of bytes while
+    `size < total` means more bytes would help (`TruncatedGguf`); running
+    past `total` means the file is malformed (`InvalidGguf`).
+
+    :ivar BinaryIO file: The open stream.
+    :ivar int size: The bytes in the stream.
+    :ivar int total: The size of the whole file in bytes.
+    :ivar str label: The path or name, used in error messages.
     """
 
-    def __init__(self, file: BinaryIO, size: int, path: Path) -> None:
+    def __init__(
+        self, file: BinaryIO, size: int, total: int, label: str
+    ) -> None:
         """
         Build the cursor.
 
-        :param BinaryIO file: The open file.
-        :param int size: The file size in bytes.
-        :param Path path: The path, used in error messages.
+        :param BinaryIO file: The open stream.
+        :param int size: The bytes in the stream.
+        :param int total: The size of the whole file in bytes.
+        :param str label: The path or name, used in error messages.
         :returns: Nothing.
         :rtype: None
         """
         self.file = file
         self.size = size
-        self.path = path
+        self.total = total
+        self.label = label
 
     def fail(self, reason: str) -> InvalidGguf:
         """
@@ -85,7 +101,21 @@ class _Reader:
         :returns: The error to raise.
         :rtype: InvalidGguf
         """
-        return InvalidGguf(f"{self.path}: {reason}")
+        return InvalidGguf(f"{self.label}: {reason}")
+
+    def short(self) -> InvalidGguf:
+        """
+        Build the error for running out of bytes.
+
+        :returns: `TruncatedGguf` when the stream is only the head of a
+            longer file, else `InvalidGguf`.
+        :rtype: InvalidGguf
+        """
+        if self.size < self.total:
+            return TruncatedGguf(
+                f"{self.label}: head ends inside the metadata"
+            )
+        return self.fail("file is truncated")
 
     def take(self, count: int) -> bytes:
         """
@@ -94,11 +124,12 @@ class _Reader:
         :param int count: How many bytes.
         :returns: The bytes.
         :rtype: bytes
-        :raises InvalidGguf: If the file ends first.
+        :raises InvalidGguf: If the stream ends first (`TruncatedGguf` for
+            a head).
         """
         data = self.file.read(count)
         if len(data) != count:
-            raise self.fail("file is truncated")
+            raise self.short()
         return data
 
     def unpack(self, fmt: str) -> int:
@@ -108,7 +139,8 @@ class _Reader:
         :param str fmt: A little-endian struct format for one value.
         :returns: The number.
         :rtype: int
-        :raises InvalidGguf: If the file ends first.
+        :raises InvalidGguf: If the stream ends first (`TruncatedGguf` for
+            a head).
         """
         (value,) = struct.unpack(fmt, self.take(struct.calcsize(fmt)))
         return int(value)
@@ -120,10 +152,14 @@ class _Reader:
         :param int count: How many bytes.
         :returns: Nothing.
         :rtype: None
-        :raises InvalidGguf: If that goes past the end of the file.
+        :raises InvalidGguf: If that goes past the end of the file, or
+            `TruncatedGguf` if only past the end of the head.
         """
-        if count > self.size - self.file.tell():
+        position = self.file.tell()
+        if count > self.total - position:
             raise self.fail("file is truncated")
+        if count > self.size - position:
+            raise self.short()
         self.file.seek(count, 1)
 
     def string(self) -> str:
@@ -132,10 +168,11 @@ class _Reader:
 
         :returns: The text.
         :rtype: str
-        :raises InvalidGguf: If the file ends first.
+        :raises InvalidGguf: If the stream ends first (`TruncatedGguf` for
+            a head) or the length is more than the file.
         """
         length = self.unpack("<Q")
-        if length > self.size:
+        if length > self.total:
             raise self.fail("file is truncated")
         return self.take(length).decode("utf-8", errors="replace")
 
@@ -173,17 +210,64 @@ def read_gguf_header(path: Path) -> GgufHeader:
     :raises InvalidGguf: If the file is not a readable GGUF; the message
         names the path.
     """
-    if SPLIT_NAME.search(path.name):
-        raise InvalidGguf(f"{path}: split GGUF files are not supported")
+    reject_split(path.name, str(path))
     try:
         with path.open("rb") as file:
             size = path.stat().st_size
-            reader = _Reader(file, size, path)
-            count = read_preamble(reader)
-            found = read_metadata(reader, count)
+            return read_stream(_Reader(file, size, size, str(path)))
     except OSError as error:
         raise InvalidGguf(f"{path}: cannot read file: {error}") from error
-    return build_header(reader, found, size)
+
+
+def parse_gguf_head(head: bytes, file_size: int, name: str) -> GgufHeader:
+    """
+    Read the attention geometry from the first bytes of a GGUF file.
+
+    The metadata comes first in the file, so the head is enough once it
+    holds the whole metadata section. The tensors are never needed.
+
+    :param bytes head: The first bytes of the file.
+    :param int file_size: The size of the whole file in bytes.
+    :param str name: The file name, used in error messages.
+    :returns: The header facts, with the whole file size.
+    :rtype: GgufHeader
+    :raises TruncatedGguf: If the head ends inside the metadata and the
+        file is longer than the head; a longer head may work.
+    :raises InvalidGguf: If the bytes are not a readable GGUF; the message
+        names the file.
+    """
+    reject_split(name, name)
+    reader = _Reader(BytesIO(head), len(head), file_size, name)
+    return read_stream(reader)
+
+
+def reject_split(name: str, label: str) -> None:
+    """
+    Refuse a shard of a split model: its size would be underestimated.
+
+    :param str name: The file name.
+    :param str label: The path or name for the message.
+    :returns: Nothing.
+    :rtype: None
+    :raises InvalidGguf: If the name is a shard (`-00001-of-00003.gguf`).
+    """
+    if SPLIT_NAME.search(name):
+        raise InvalidGguf(f"{label}: split GGUF files are not supported")
+
+
+def read_stream(reader: _Reader) -> GgufHeader:
+    """
+    Read the preamble and the metadata, then build the header.
+
+    :param _Reader reader: The cursor at the start of the file.
+    :returns: The header facts, with the size of the whole file.
+    :rtype: GgufHeader
+    :raises InvalidGguf: If the stream is not a readable GGUF
+        (`TruncatedGguf` if it is a head that is too short).
+    """
+    count = read_preamble(reader)
+    found = read_metadata(reader, count)
+    return build_header(reader, found, reader.total)
 
 
 def read_preamble(reader: _Reader) -> int:
@@ -269,7 +353,7 @@ def read_int_array(reader: _Reader) -> list[int]:
     count = reader.unpack("<Q")
     if kind not in INTEGER_FORMATS:
         raise reader.fail("expected an array of integers")
-    if count > reader.size:
+    if count > reader.total:
         raise reader.fail("file is truncated")
     return [reader.unpack(INTEGER_FORMATS[kind]) for _ in range(count)]
 

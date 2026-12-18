@@ -14,6 +14,7 @@ from crisol.domain.model_files import (
     ModelSource,
     Progress,
     RemoteFile,
+    require_length,
 )
 
 DEFAULT_CHUNK_BYTES = 1024
@@ -101,6 +102,20 @@ class FakeModelStore:
         """
         remote = self._remote(source)
         return RemoteFile(source, len(remote.content), remote.declared_sha256)
+
+    def read_head(self, source: ModelSource, length: int) -> bytes:
+        """
+        Read the first bytes a seeded source serves.
+
+        :param ModelSource source: The source to read.
+        :param int length: How many bytes, at least 1.
+        :returns: The first `min(length, size)` bytes.
+        :rtype: bytes
+        :raises ValueError: If length is less than 1.
+        :raises SourceUnavailable: If the source was never seeded.
+        """
+        require_length(length)
+        return self._remote(source).content[:length]
 
     def download(self, source: ModelSource) -> Iterator[Progress]:
         """

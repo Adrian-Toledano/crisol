@@ -257,7 +257,8 @@ class ModelConfigSource(Protocol):
 @runtime_checkable
 class ModelStore(Protocol):
     """
-    Model files on disk: inspect, download, remove. Since: 0.4.
+    Model files on disk: inspect, read a head, download, remove. Since: 0.4
+    (`read_head` was added in the same release, by `model pull`).
 
     Invariants:
 
@@ -274,6 +275,10 @@ class ModelStore(Protocol):
       without error, and consumers must not treat a done `Progress` as a
       finished file.
     - `files()` lists finished files only, sorted by name.
+    - `read_head(source, length)` returns the first `min(length, size)`
+      bytes of the source file. It never downloads the rest, never
+      writes to the store and never lists a file. A length below 1 is a
+      `ValueError`. It is for reading a GGUF header before a download.
     - An unreachable source raises `SourceUnavailable`. Raw httpx or hub
       errors never escape.
     - A file name is a plain name (`is_plain_file_name`). `remove(name)`
@@ -297,6 +302,20 @@ class ModelStore(Protocol):
         :param ModelSource source: The source to inspect.
         :returns: What the source says about the file.
         :rtype: RemoteFile
+        :raises SourceUnavailable: If the source cannot be reached.
+        :raises ModelStoreError: For any other store failure.
+        """
+        ...
+
+    def read_head(self, source: ModelSource, length: int) -> bytes:
+        """
+        Read the first bytes of a source file without downloading it.
+
+        :param ModelSource source: The source to read.
+        :param int length: How many bytes to read, at least 1.
+        :returns: The first `min(length, size)` bytes of the file.
+        :rtype: bytes
+        :raises ValueError: If length is less than 1.
         :raises SourceUnavailable: If the source cannot be reached.
         :raises ModelStoreError: For any other store failure.
         """

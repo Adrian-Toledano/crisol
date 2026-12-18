@@ -10,6 +10,7 @@ The file is ordered constants, classes, then functions.
 """
 
 import hashlib
+import re
 import tempfile
 import threading
 from dataclasses import dataclass
@@ -17,12 +18,16 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
+import httpx
+
 from crisol.domain.model_files import ModelSource, RemoteFile
 from crisol.infrastructure.modelstore.hub_store import HubModelStore
 
 CACHE_DOWNLOAD = Path(".cache") / "huggingface" / "download"
 GATE_TIMEOUT_SECONDS = 5.0
 POLL_SECONDS = 0.005
+FILE_URL_BASE = "https://hub.test"
+RANGE_PATTERN = re.compile(r"bytes=(\d+)-(\d*)")
 
 
 class FakeHubHTTPError(Exception):
@@ -65,6 +70,8 @@ class FakeHubLibrary(ModuleType):
         before finishing.
     :ivar str | None failure_text: When set, `get_paths_info` raises
         `FakeHubHTTPError` with this text.
+    :ivar list[httpx.Request] requests: Every file request the adapter
+        sent over HTTP (see `client`), in order.
     """
 
     def __init__(self) -> None:
@@ -80,6 +87,7 @@ class FakeHubLibrary(ModuleType):
         self.tokens: list[str | None] = []
         self.gate: threading.Event | None = None
         self.failure_text: str | None = None
+        self.requests: list[httpx.Request] = []
         self.HfApi = self._make_api()
 
     def _make_api(self) -> Any:
@@ -123,6 +131,44 @@ class FakeHubLibrary(ModuleType):
                 return library.describe(repo_id, paths[0], revision)
 
         return FakeApi
+
+    def hf_hub_url(self, repo_id: str, filename: str, revision: str) -> str:
+        """
+        Build the URL of a file, like the real library.
+
+        :param str repo_id: The repository.
+        :param str filename: The file name.
+        :param str revision: The revision.
+        :returns: The file URL.
+        :rtype: str
+        """
+        return f"{FILE_URL_BASE}/{repo_id}/resolve/{revision}/{filename}"
+
+    def client(self) -> httpx.Client:
+        """
+        Build an HTTP client that serves the files of `served`.
+
+        :returns: A client over a mock transport, following redirects.
+        :rtype: httpx.Client
+        """
+        return httpx.Client(
+            transport=httpx.MockTransport(self.answer),
+            follow_redirects=True,
+        )
+
+    def answer(self, request: httpx.Request) -> httpx.Response:
+        """
+        Answer a file request with `Range` support; 404 when not served.
+
+        :param httpx.Request request: The request to answer.
+        :returns: 206 with the range, or 404.
+        :rtype: httpx.Response
+        """
+        self.requests.append(request)
+        for (repo, revision, file), served in self.served.items():
+            if str(request.url) == self.hf_hub_url(repo, file, revision):
+                return ranged(served.content, request)
+        return httpx.Response(404)
 
     def describe(
         self, repo: str, file: str, revision: str
@@ -262,6 +308,7 @@ class HubStoreRig:
             token=token,
             poll_seconds=POLL_SECONDS,
             hub_loader=lambda: self.library,
+            client=self.library.client(),
         )
 
     def seed_good(self, source: ModelSource, content: bytes) -> RemoteFile:
@@ -285,6 +332,24 @@ class HubStoreRig:
         :rtype: None
         """
         self.library.seed_corrupt(source, content)
+
+
+def ranged(content: bytes, request: httpx.Request) -> httpx.Response:
+    """
+    Serve the bytes a `Range` header asks for.
+
+    :param bytes content: The whole file.
+    :param httpx.Request request: The request, with or without `Range`.
+    :returns: 206 with the range, or 200 with everything without one.
+    :rtype: httpx.Response
+    """
+    match = RANGE_PATTERN.fullmatch(request.headers.get("range", ""))
+    if match is None:
+        return httpx.Response(200, content=content)
+    start = int(match.group(1))
+    last = match.group(2)
+    end = int(last) + 1 if last else len(content)
+    return httpx.Response(206, content=content[start:end])
 
 
 def key_of(source: ModelSource) -> tuple[str, str, str]:

@@ -7,6 +7,10 @@ those headers (not stored in LFS) has no obtainable SHA-256, so `inspect`
 raises `ModelStoreError` saying so: the store never downloads a file it
 cannot verify. Gated repositories answer 401 and are `SourceUnavailable`.
 
+`read_head` sends a ranged GET (`Range: bytes=0-<n-1>`) and keeps at most
+`n` bytes, so a server that ignores `Range` and answers 200 is cut off
+instead of being read to the end.
+
 `download` writes `<name>.part`, resumes with a `Range` header, hashes the
 whole part file and only then renames it over the final name.
 
@@ -34,6 +38,7 @@ from crisol.domain.model_files import (
     Progress,
     RemoteFile,
     is_plain_file_name,
+    require_length,
 )
 
 DEFAULT_BASE_URL = "https://huggingface.co"
@@ -116,6 +121,26 @@ class HttpModelStore:
         response = self._send("HEAD", source, follow=False)
         self._raise_for_status(response)
         return parse_remote_file(source, response.headers)
+
+    def read_head(self, source: ModelSource, length: int) -> bytes:
+        """
+        Read the first bytes of a file with a ranged GET.
+
+        :param ModelSource source: The source to read.
+        :param int length: How many bytes, at least 1.
+        :returns: The first `min(length, size)` bytes.
+        :rtype: bytes
+        :raises ValueError: If length is less than 1.
+        :raises SourceUnavailable: On a connection error or a 4xx/5xx.
+        """
+        require_length(length)
+        headers = {"Range": f"bytes=0-{length - 1}"}
+        try:
+            with self._open("GET", source, headers) as response:
+                self._raise_for_status(response)
+                return read_prefix(response, length)
+        except httpx.HTTPError as error:
+            raise self._unavailable(error) from None
 
     def download(self, source: ModelSource) -> Iterator[Progress]:
         """
@@ -372,6 +397,25 @@ def parse_remote_file(
             f"cannot obtain the SHA-256 of {source.file}: the hub sent no "
             "valid x-linked-size and x-linked-etag (not an LFS file?)"
         ) from None
+
+
+def read_prefix(response: httpx.Response, length: int) -> bytes:
+    """
+    Read at most `length` bytes of a reply body, then stop.
+
+    :param httpx.Response response: An open, streamed reply.
+    :param int length: The most bytes to keep.
+    :returns: The first `length` bytes, or the whole body if shorter.
+    :rtype: bytes
+    """
+    chunks: list[bytes] = []
+    received = 0
+    for chunk in response.iter_bytes(DEFAULT_CHUNK_BYTES):
+        chunks.append(chunk)
+        received += len(chunk)
+        if received >= length:
+            break
+    return b"".join(chunks)[:length]
 
 
 def is_complete(final: Path, remote: RemoteFile) -> bool:

@@ -6,6 +6,10 @@ module imports without it and the default install stays small. If the
 library is missing, the first use raises `ModelStoreError` with the install
 command. There is no fallback to `HttpModelStore`.
 
+`read_head` asks the library for the file URL (`hf_hub_url`) and sends the
+ranged GET itself with httpx, because the library has no ranged read. The
+token goes only in the `Authorization` header.
+
 `inspect` asks `HfApi.get_paths_info` for the size and LFS SHA-256 without
 downloading. `download` runs `hf_hub_download(local_dir=...)` in a thread and
 reports the size of the library's `.incomplete` file as progress, since the
@@ -23,6 +27,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import httpx
+
 from crisol.domain.errors import (
     ModelFileNotFound,
     ModelStoreError,
@@ -34,10 +40,13 @@ from crisol.domain.model_files import (
     Progress,
     RemoteFile,
     is_plain_file_name,
+    require_length,
 )
 from crisol.infrastructure.modelstore.http_store import (
+    FIRST_ERROR_STATUS,
     MODEL_SUFFIX,
     is_complete,
+    read_prefix,
     verify,
     verify_part,
 )
@@ -62,6 +71,7 @@ class HubModelStore:
         token: str | None = None,
         poll_seconds: float = DEFAULT_POLL_SECONDS,
         hub_loader: Callable[[], ModuleType] | None = None,
+        client: httpx.Client | None = None,
     ) -> None:
         """
         Build the store. Nothing is read, created or imported yet.
@@ -74,6 +84,8 @@ class HubModelStore:
         :param Callable[[], ModuleType] | None hub_loader: Returns the
             `huggingface_hub` module. None imports the real one on first
             use.
+        :param httpx.Client | None client: The HTTP client for
+            `read_head`. None builds one with a short connect timeout.
         :returns: Nothing.
         :rtype: None
         :raises ValueError: If poll_seconds is not above 0.
@@ -84,6 +96,9 @@ class HubModelStore:
         self._token = token
         self._poll_seconds = poll_seconds
         self._load = hub_loader or load_hub
+        self._client = client or httpx.Client(
+            timeout=httpx.Timeout(60.0, connect=10.0)
+        )
 
     def files(self) -> tuple[ModelFile, ...]:
         """
@@ -118,6 +133,24 @@ class HubModelStore:
         hub = self._load()
         entries = self._guard(lambda: self._path_info(hub, source))
         return parse_remote_file(source, entries)
+
+    def read_head(self, source: ModelSource, length: int) -> bytes:
+        """
+        Read the first bytes of a file with a ranged GET on its hub URL.
+
+        :param ModelSource source: The source to read.
+        :param int length: How many bytes, at least 1.
+        :returns: The first `min(length, size)` bytes.
+        :rtype: bytes
+        :raises ValueError: If length is less than 1.
+        :raises SourceUnavailable: If the hub cannot be reached or refuses.
+        :raises ModelStoreError: If the library is not installed.
+        """
+        require_length(length)
+        hub = self._load()
+        url: str = self._guard(lambda: self._file_url(hub, source))
+        head: bytes = self._guard(lambda: self._get_head(url, length))
+        return head
 
     def download(self, source: ModelSource) -> Iterator[Progress]:
         """
@@ -162,6 +195,45 @@ class HubModelStore:
             (self.directory / name).unlink()
         except OSError as error:
             raise ModelStoreError(f"cannot remove {name}: {error}") from error
+
+    def _file_url(self, hub: ModuleType, source: ModelSource) -> str:
+        """
+        Ask the library for the URL of one file.
+
+        :param ModuleType hub: The `huggingface_hub` module.
+        :param ModelSource source: The source.
+        :returns: The file URL.
+        :rtype: str
+        """
+        url: str = hub.hf_hub_url(
+            repo_id=source.repo,
+            filename=source.file,
+            revision=source.revision,
+        )
+        return url
+
+    def _get_head(self, url: str, length: int) -> bytes:
+        """
+        Send the ranged GET and keep the first `length` bytes.
+
+        :param str url: The file URL.
+        :param int length: How many bytes, at least 1.
+        :returns: The bytes.
+        :rtype: bytes
+        :raises SourceUnavailable: On a 4xx/5xx reply.
+        """
+        headers = {"Range": f"bytes=0-{length - 1}"}
+        if self._token is not None:
+            headers["Authorization"] = f"Bearer {self._token}"
+        with self._client.stream(
+            "GET", url, headers=headers, follow_redirects=True
+        ) as response:
+            if response.status_code >= FIRST_ERROR_STATUS:
+                raise SourceUnavailable(
+                    f"the hub answered HTTP {response.status_code} for "
+                    f"{response.request.url.path}"
+                )
+            return read_prefix(response, length)
 
     def _path_info(self, hub: ModuleType, source: ModelSource) -> list[Any]:
         """

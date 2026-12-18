@@ -294,3 +294,79 @@ def test_inspect_after_a_corrupt_seed_reports_the_declared_hash(
     remote = harness_store.store.inspect(SOURCE_A)
     assert remote.size_bytes == len(CONTENT_A)
     assert remote.sha256 != hashlib.sha256(CONTENT_A).hexdigest()
+
+
+def test_read_head_returns_the_first_bytes_of_the_file(
+    harness_store: ModelStoreHarness,
+) -> None:
+    """
+    read_head(source, n) gives exactly the first n bytes.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :returns: Nothing. Passes when the bytes equal the content's prefix.
+    :rtype: None
+    """
+    harness_store.seed_remote(SOURCE_A, CONTENT_A)
+    head = harness_store.store.read_head(SOURCE_A, 100)
+    assert head == CONTENT_A[:100]
+
+
+def test_read_head_longer_than_the_file_gives_the_whole_file(
+    harness_store: ModelStoreHarness,
+) -> None:
+    """
+    Asking for more bytes than the file has is not an error.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :returns: Nothing. Passes when the bytes equal the whole content.
+    :rtype: None
+    """
+    harness_store.seed_remote(SOURCE_A, CONTENT_A)
+    head = harness_store.store.read_head(SOURCE_A, len(CONTENT_A) * 10)
+    assert head == CONTENT_A
+
+
+def test_read_head_downloads_and_lists_nothing(
+    harness_store: ModelStoreHarness,
+) -> None:
+    """
+    Reading a head never puts a file in the store.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :returns: Nothing. Passes when files() is still empty.
+    :rtype: None
+    """
+    harness_store.seed_remote(SOURCE_A, CONTENT_A)
+    harness_store.store.read_head(SOURCE_A, 100)
+    assert harness_store.store.files() == ()
+
+
+@pytest.mark.parametrize("length", [0, -1])
+def test_read_head_rejects_a_length_below_one(
+    harness_store: ModelStoreHarness, length: int
+) -> None:
+    """
+    A head of no bytes is a caller bug, never silently empty.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :param int length: A length that is not positive, from the table.
+    :returns: Nothing. Passes when ValueError is raised.
+    :rtype: None
+    """
+    harness_store.seed_remote(SOURCE_A, CONTENT_A)
+    with pytest.raises(ValueError, match="length"):
+        harness_store.store.read_head(SOURCE_A, length)
+
+
+def test_read_head_raises_source_unavailable_when_unreachable(
+    harness_store: ModelStoreHarness,
+) -> None:
+    """
+    read_head() reports an unreachable source as SourceUnavailable.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :returns: Nothing. Passes when SourceUnavailable is raised.
+    :rtype: None
+    """
+    with pytest.raises(SourceUnavailable):
+        harness_store.store.read_head(harness_store.unreachable_source, 100)

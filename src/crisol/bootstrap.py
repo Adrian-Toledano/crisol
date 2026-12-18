@@ -17,6 +17,7 @@ from crisol.application.doctor.ui_checks import (
     UrlProbe,
 )
 from crisol.application.model_catalog import ModelCatalog
+from crisol.application.model_pull import HeaderParser
 from crisol.application.ui import UI_HOST, UI_PORT, UiController
 from crisol.config.settings import Settings
 from crisol.domain.hardware import HardwareProfile
@@ -44,6 +45,7 @@ from crisol.infrastructure.fakes import (
     InMemoryRegistry,
 )
 from crisol.infrastructure.fakes.model_store import FakeModelStore
+from crisol.infrastructure.gguf.reader import parse_gguf_head
 from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
@@ -224,6 +226,19 @@ def build_model_store(settings: Settings) -> ModelStore:
     if settings.model_download == "hub":
         return HubModelStore(settings.models_dir, token=secret)
     return FakeModelStore()
+
+
+def build_header_parser() -> HeaderParser:
+    """
+    Give the function that reads a GGUF header from a file's first bytes.
+
+    It is a plain function, not an adapter, but it lives in the
+    infrastructure layer, so entrypoints get it from here.
+
+    :returns: `parse_gguf_head`.
+    :rtype: HeaderParser
+    """
+    return parse_gguf_head
 
 
 def build_model_catalog(settings: Settings) -> ModelCatalog:

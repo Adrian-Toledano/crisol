@@ -140,3 +140,13 @@ class InvalidGguf(ModelStoreError):
 
     The message names the file.
     """
+
+
+class TruncatedGguf(InvalidGguf):
+    """
+    A GGUF head ends before its metadata does, so more bytes are needed.
+
+    Unlike its parent it does not say the file is malformed: the bytes seen
+    are valid so far. A caller that read only the start of a file can fetch
+    a longer head and try again.
+    """

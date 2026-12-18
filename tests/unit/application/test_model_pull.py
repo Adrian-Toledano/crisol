@@ -1,0 +1,480 @@
+"""Tests for the use case behind `crisol model pull` (plan Phase 4, 66).
+
+A `FakeModelStore` serves real GGUF headers written by the test writer, so
+the head reading, the doubling window and the fit check run together
+without a network.
+
+The file is ordered constants, classes, functions, then tests.
+"""
+
+from pathlib import Path
+
+import pytest
+
+from crisol.application.fit_check import (
+    CacheType,
+    EstimateKind,
+    compute_kv_bytes,
+)
+from crisol.application.model_pull import (
+    DEFAULT_WINDOW,
+    HeadWindow,
+    PullError,
+    PullPlan,
+    format_progress,
+    parse_size,
+    plan_pull,
+    read_remote_header,
+    refusal,
+    render_plan,
+)
+from crisol.domain.errors import InvalidGguf, SourceUnavailable
+from crisol.domain.model_files import ModelSource, Progress
+from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
+from crisol.infrastructure.fakes.model_store import FakeModelStore
+from crisol.infrastructure.gguf.reader import parse_gguf_head
+from tests.unit.infrastructure.gguf.writer import (
+    TYPE_ARRAY,
+    TYPE_F32,
+    TYPE_STRING,
+    TYPE_U32,
+    Entry,
+    write_gguf,
+)
+
+MIB = 1024**2
+GIB = 1024**3
+SOURCE = ModelSource("org/repo", "a.gguf")
+ARCH: Entry = ("general.architecture", TYPE_STRING, "qwen3")
+LAYERS: Entry = ("qwen3.block_count", TYPE_U32, 4)
+CONTEXT: Entry = ("qwen3.context_length", TYPE_U32, 4096)
+EMBEDDING: Entry = ("qwen3.embedding_length", TYPE_U32, 512)
+HEADS: Entry = ("qwen3.attention.head_count", TYPE_U32, 8)
+KV_HEADS: Entry = ("qwen3.attention.head_count_kv", TYPE_U32, 2)
+SCORES: Entry = (
+    "tokenizer.ggml.scores",
+    TYPE_ARRAY,
+    (TYPE_F32, [0.5] * 300),
+)
+SMALL = [ARCH, LAYERS, CONTEXT, EMBEDDING, HEADS, KV_HEADS]
+PADDED = [ARCH, SCORES, LAYERS, CONTEXT, EMBEDDING, HEADS, KV_HEADS]
+TENSOR_BYTES = 2000
+SPEC_CONTEXT = 16384
+ELEMENTS = 4 * 2 * (64 + 64)
+Q8_FLAGS = "--cache-type-k q8_0 --cache-type-v q8_0"
+BIG_VRAM = 64 * GIB
+
+
+class SpyStore(FakeModelStore):
+    """
+    A fake store that remembers each head length it was asked for.
+
+    :ivar list[int] head_lengths: The `length` of every `read_head` call.
+    """
+
+    def __init__(self) -> None:
+        """
+        Build an empty spy.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__()
+        self.head_lengths: list[int] = []
+
+    def read_head(self, source: ModelSource, length: int) -> bytes:
+        """
+        Record the length, then answer like the fake.
+
+        :param ModelSource source: The source.
+        :param int length: Bytes wanted.
+        :returns: The first bytes.
+        :rtype: bytes
+        """
+        self.head_lengths.append(length)
+        return super().read_head(source, length)
+
+
+def gguf_bytes(tmp_path: Path, entries: list[Entry]) -> bytes:
+    """
+    Build a GGUF file: the metadata, then bytes standing for the tensors.
+
+    :param Path tmp_path: Pytest temp dir.
+    :param list[Entry] entries: The metadata entries.
+    :returns: The whole file.
+    :rtype: bytes
+    """
+    path = write_gguf(tmp_path / "m.gguf", entries)
+    return path.read_bytes() + b"\0" * TENSOR_BYTES
+
+
+def seeded_store(tmp_path: Path, entries: list[Entry]) -> SpyStore:
+    """
+    Build a spy store serving one GGUF file at `SOURCE`.
+
+    :param Path tmp_path: Pytest temp dir.
+    :param list[Entry] entries: The metadata entries.
+    :returns: The store.
+    :rtype: SpyStore
+    """
+    store = SpyStore()
+    store.seed_remote(SOURCE, gguf_bytes(tmp_path, entries))
+    return store
+
+
+def make_spec(
+    flags: tuple[str, ...] = (),
+    context_length: int | None = SPEC_CONTEXT,
+    source: ModelSource | None = SOURCE,
+) -> ModelSpec:
+    """
+    Build a model spec with a source.
+
+    :param tuple[str, ...] flags: Extra llama-server flags.
+    :param int | None context_length: The context, or None.
+    :param ModelSource | None source: Where to pull from.
+    :returns: The spec.
+    :rtype: ModelSpec
+    """
+    return ModelSpec(
+        alias="m",
+        runtime_id="m",
+        roles=frozenset({ModelRole.CHAT}),
+        context_length=context_length,
+        file="a.gguf",
+        source=source,
+        flags=flags,
+    )
+
+
+def plan_for(
+    store: FakeModelStore,
+    spec: ModelSpec,
+    available: int = BIG_VRAM,
+    shared: SharedSettings | None = None,
+) -> PullPlan:
+    """
+    Plan a pull with the real GGUF parser.
+
+    :param FakeModelStore store: The store.
+    :param ModelSpec spec: The model.
+    :param int available: The VRAM offered, in bytes.
+    :param SharedSettings | None shared: The shared block.
+    :returns: The plan.
+    :rtype: PullPlan
+    """
+    shared = shared or SharedSettings()
+    return plan_pull(store, parse_gguf_head, spec, shared, available)
+
+
+def test_the_first_window_is_enough_for_a_small_header(
+    tmp_path: Path,
+) -> None:
+    """
+    A header inside the first window costs one request.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when one head of the start size was asked
+        for and the layers were read.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, SMALL)
+    remote = store.inspect(SOURCE)
+    header = read_remote_header(store, remote, parse_gguf_head, DEFAULT_WINDOW)
+    assert store.head_lengths == [DEFAULT_WINDOW.start_bytes]
+    assert header.block_count == 4
+    assert header.file_size_bytes == remote.size_bytes
+
+
+def test_the_window_doubles_until_the_metadata_is_complete(
+    tmp_path: Path,
+) -> None:
+    """
+    A header longer than the first window is fetched again, twice as long.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when each request asks for twice the one
+        before, it stops at the first one that covers the metadata, and the
+        header is read.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, PADDED)
+    metadata = len(gguf_bytes(tmp_path, PADDED)) - TENSOR_BYTES
+    window = HeadWindow(start_bytes=256, limit_bytes=8192)
+    header = read_remote_header(
+        store, store.inspect(SOURCE), parse_gguf_head, window
+    )
+    lengths = store.head_lengths
+    assert len(lengths) >= 3
+    assert lengths == [256 * 2**i for i in range(len(lengths))]
+    assert lengths[-1] >= metadata > lengths[-2]
+    assert header.block_count == 4
+
+
+def test_a_header_beyond_the_limit_fails_and_suggests_force(
+    tmp_path: Path,
+) -> None:
+    """
+    The window never grows past the limit; the error names --force.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf mentions --force, and the
+        last request was exactly the limit.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, PADDED)
+    window = HeadWindow(start_bytes=64, limit_bytes=256)
+    with pytest.raises(InvalidGguf, match="--force"):
+        read_remote_header(
+            store, store.inspect(SOURCE), parse_gguf_head, window
+        )
+    assert store.head_lengths == [64, 128, 256]
+
+
+def test_the_last_request_is_cut_to_the_limit(tmp_path: Path) -> None:
+    """
+    Doubling never asks for more than the limit, even off a power of two.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when the requests are 64, 128 and then 200.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, PADDED)
+    window = HeadWindow(start_bytes=64, limit_bytes=200)
+    with pytest.raises(InvalidGguf):
+        read_remote_header(
+            store, store.inspect(SOURCE), parse_gguf_head, window
+        )
+    assert store.head_lengths == [64, 128, 200]
+
+
+def test_a_malformed_header_is_not_retried(tmp_path: Path) -> None:
+    """
+    Bad magic is invalid at once; more bytes would not help.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf is raised after one request.
+    :rtype: None
+    """
+    store = SpyStore()
+    store.seed_remote(SOURCE, b"NOPE" + gguf_bytes(tmp_path, SMALL)[4:])
+    with pytest.raises(InvalidGguf):
+        read_remote_header(
+            store, store.inspect(SOURCE), parse_gguf_head, DEFAULT_WINDOW
+        )
+    assert len(store.head_lengths) == 1
+
+
+def test_the_window_rejects_a_start_above_the_limit() -> None:
+    """
+    A window that starts past its limit is a programming error.
+
+    :returns: Nothing. Passes when ValueError is raised.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="start_bytes"):
+        HeadWindow(start_bytes=512, limit_bytes=256)
+
+
+def test_the_default_window_is_4_mib_up_to_64_mib() -> None:
+    """
+    The plan's numbers: ask for 4 MiB, double, stop at 64 MiB.
+
+    :returns: Nothing. Passes when the default window has those sizes.
+    :rtype: None
+    """
+    assert HeadWindow(4 * MIB, 64 * MIB) == DEFAULT_WINDOW
+
+
+def test_plan_pull_checks_the_file_size_against_the_vram(
+    tmp_path: Path,
+) -> None:
+    """
+    The weights are the size of the file; the result is the fit check's.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when weights equal the remote size, and a
+        card of 1 MiB does not fit while a big one does.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, SMALL)
+    big = plan_for(store, make_spec())
+    small = plan_for(store, make_spec(), available=MIB)
+    assert big.fit.weights_bytes == big.remote.size_bytes
+    assert big.fit.fits
+    assert not small.fit.fits
+
+
+def test_plan_pull_uses_the_cache_type_of_the_base_and_the_flags(
+    tmp_path: Path,
+) -> None:
+    """
+    The KV cache type comes from the shared base text plus the flags.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when a type in the base and one in the extra
+        flags both give the q8_0 KV size, and no flag gives the f16 size.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, SMALL)
+    from_base = plan_for(
+        store, make_spec(), shared=SharedSettings(base=f"srv {Q8_FLAGS}")
+    )
+    from_flags = plan_for(store, make_spec(flags=tuple(Q8_FLAGS.split())))
+    default = plan_for(store, make_spec())
+    q8 = compute_kv_bytes(ELEMENTS, SPEC_CONTEXT, CacheType.Q8_0)
+    f16 = compute_kv_bytes(ELEMENTS, SPEC_CONTEXT, CacheType.F16)
+    assert from_base.fit.kv_bytes == q8
+    assert from_flags.fit.kv_bytes == q8
+    assert default.fit.kv_bytes == f16
+
+
+def test_plan_pull_uses_the_context_of_the_spec_else_the_files(
+    tmp_path: Path,
+) -> None:
+    """
+    Without a context in the spec the trained context of the file is used.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when the KV size follows 16384 for the spec
+        and 4096 (from the header) when the spec has none.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, SMALL)
+    own = plan_for(store, make_spec(context_length=SPEC_CONTEXT))
+    fallback = plan_for(store, make_spec(context_length=None))
+    f16_own = compute_kv_bytes(ELEMENTS, SPEC_CONTEXT, CacheType.F16)
+    f16_file = compute_kv_bytes(ELEMENTS, 4096, CacheType.F16)
+    assert own.fit.kv_bytes == f16_own
+    assert fallback.fit.kv_bytes == f16_file
+
+
+def test_a_cpu_moe_model_is_not_estimated(tmp_path: Path) -> None:
+    """
+    `--n-cpu-moe` gives NOT_ESTIMATED, which blocks nothing.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when the kind is NOT_ESTIMATED and the pull
+        is not refused even on a 1 MiB card.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, SMALL)
+    spec = make_spec(flags=("--n-cpu-moe", "28"))
+    plan = plan_for(store, spec, available=MIB)
+    assert plan.fit.estimate_kind is EstimateKind.NOT_ESTIMATED
+    assert refusal(plan, force=False) is None
+
+
+def test_plan_pull_without_a_source_is_an_error(tmp_path: Path) -> None:
+    """
+    A model with no `source` cannot be pulled; the message says so.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when PullError names the model.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, SMALL)
+    with pytest.raises(PullError, match="no source"):
+        plan_for(store, make_spec(source=None))
+
+
+def test_plan_pull_with_an_unreachable_source_raises_unavailable() -> None:
+    """
+    A source that cannot be reached is the store's own error.
+
+    :returns: Nothing. Passes when SourceUnavailable is raised.
+    :rtype: None
+    """
+    with pytest.raises(SourceUnavailable):
+        plan_for(FakeModelStore(), make_spec())
+
+
+def test_a_pull_that_does_not_fit_is_refused_unless_forced(
+    tmp_path: Path,
+) -> None:
+    """
+    No fit means a refusal naming --force; --force lets it through.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when the refusal mentions --force, force
+        clears it, and a fitting plan is never refused.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, SMALL)
+    short = plan_for(store, make_spec(), available=MIB)
+    roomy = plan_for(store, make_spec())
+    message = refusal(short, force=False)
+    assert message is not None
+    assert "--force" in message
+    assert refusal(short, force=True) is None
+    assert refusal(roomy, force=False) is None
+
+
+def test_the_plan_text_has_the_fit_message_and_the_sizes(
+    tmp_path: Path,
+) -> None:
+    """
+    The printed plan says what is checked: file, cache, context, verdict.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when the text holds the fit message, the
+        file name, the cache type and the context.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, SMALL)
+    plan = plan_for(store, make_spec(flags=tuple(Q8_FLAGS.split())))
+    text = render_plan(plan)
+    assert plan.fit.message in text
+    assert "a.gguf" in text
+    assert "q8_0" in text
+    assert str(SPEC_CONTEXT) in text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("8GiB", 8 * GIB),
+        ("8gib", 8 * GIB),
+        ("8 GiB", 8 * GIB),
+        ("8G", 8 * GIB),
+        ("8192MiB", 8192 * MIB),
+        ("8192M", 8192 * MIB),
+        ("7.5GiB", 7680 * MIB),
+    ],
+)
+def test_parse_size_reads_a_number_with_a_binary_unit(
+    text: str, expected: int
+) -> None:
+    """
+    `--vram` accepts MiB and GiB, short or long, in any case.
+
+    :param str text: The size text, from the table.
+    :param int expected: The bytes it means.
+    :returns: Nothing. Passes when the parsed bytes equal `expected`.
+    :rtype: None
+    """
+    assert parse_size(text) == expected
+
+
+@pytest.mark.parametrize("text", ["8", "GiB", "abc", "-1GiB", "0GiB", "8TB"])
+def test_parse_size_rejects_a_bad_size(text: str) -> None:
+    """
+    No unit, no number, zero, negative or an unknown unit is an error.
+
+    :param str text: A bad size, from the table.
+    :returns: Nothing. Passes when ValueError names the text.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="size"):
+        parse_size(text)
+
+
+def test_format_progress_gives_percent_and_sizes() -> None:
+    """
+    A progress line names the file, the percent and the bytes.
+
+    :returns: Nothing. Passes when the line is exactly the expected one.
+    :rtype: None
+    """
+    line = format_progress(Progress("a.gguf", 512 * MIB, GIB))
+    assert line == "a.gguf: 50% (512.0 MiB of 1.0 GiB)"

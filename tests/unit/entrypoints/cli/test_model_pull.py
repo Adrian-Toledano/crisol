@@ -1,0 +1,436 @@
+"""Tests for `crisol model pull`.
+
+A catalog, a fake store serving a real GGUF header and a fake hardware
+profile take the place of the real ones. Nothing touches the network.
+
+The file is ordered constants, functions, then tests.
+"""
+
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from crisol.application.model_catalog import ModelCatalog
+from crisol.config.settings import Settings
+from crisol.domain.hardware import GpuInfo, HardwareProfile
+from crisol.domain.model_files import ModelSource
+from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
+from crisol.domain.ports import HardwareDetector, ModelStore
+from crisol.entrypoints.cli import model as model_module
+from crisol.entrypoints.cli.main import app
+from crisol.infrastructure.fakes.hardware import FakeHardware
+from crisol.infrastructure.fakes.model_store import FakeModelStore
+from tests.unit.infrastructure.gguf.writer import (
+    TYPE_STRING,
+    TYPE_U32,
+    Entry,
+    write_gguf,
+)
+
+RUNNER = CliRunner()
+MODEL_ID = "qwen3-8b-q4_k_m"
+SOURCE = ModelSource("org/repo", "a.gguf")
+ENTRIES: list[Entry] = [
+    ("general.architecture", TYPE_STRING, "qwen3"),
+    ("qwen3.block_count", TYPE_U32, 4),
+    ("qwen3.context_length", TYPE_U32, 4096),
+    ("qwen3.embedding_length", TYPE_U32, 512),
+    ("qwen3.attention.head_count", TYPE_U32, 8),
+    ("qwen3.attention.head_count_kv", TYPE_U32, 2),
+]
+GPU_MIB = 64 * 1024
+
+
+def make_catalog(flags: tuple[str, ...], with_source: bool) -> ModelCatalog:
+    """
+    Build a catalog with one model.
+
+    :param tuple[str, ...] flags: The model's extra flags.
+    :param bool with_source: Whether the model has a source.
+    :returns: The catalog.
+    :rtype: ModelCatalog
+    """
+    spec = ModelSpec(
+        alias=MODEL_ID,
+        runtime_id=MODEL_ID,
+        roles=frozenset({ModelRole.CHAT}),
+        context_length=16384,
+        file="a.gguf",
+        source=SOURCE if with_source else None,
+        flags=flags,
+    )
+    return ModelCatalog((spec,), SharedSettings(base="llama-server"))
+
+
+def make_profile(vram_mb: int | None) -> HardwareProfile:
+    """
+    Build a hardware profile with one GPU, or none.
+
+    :param int | None vram_mb: The GPU's VRAM in MiB; None for no GPU.
+    :returns: The profile.
+    :rtype: HardwareProfile
+    """
+    if vram_mb is None:
+        return HardwareProfile((), 0)
+    gpu = GpuInfo(0, "Test GPU", vram_mb, 0, None, ())
+    return HardwareProfile((gpu,), 16384)
+
+
+def install(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    content: bytes | None = None,
+    flags: tuple[str, ...] = (),
+    vram_mb: int | None = GPU_MIB,
+    with_source: bool = True,
+) -> FakeModelStore:
+    """
+    Put the catalog, a seeded fake store and a hardware fake in place.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :param bytes | None content: What the source serves; None serves a
+        valid GGUF header followed by fake tensor bytes.
+    :param tuple[str, ...] flags: The model's extra flags.
+    :param int | None vram_mb: The detected VRAM in MiB; None for no GPU.
+    :param bool with_source: Whether the model has a source.
+    :returns: The store, to look at its files.
+    :rtype: FakeModelStore
+    """
+    if content is None:
+        header = write_gguf(tmp_path / "m.gguf", ENTRIES).read_bytes()
+        content = header + b"\0" * 4096
+    store = FakeModelStore()
+    store.seed_remote(SOURCE, content)
+
+    def catalog(_settings: Settings) -> ModelCatalog:
+        return make_catalog(flags, with_source)
+
+    def build_store(_settings: Settings) -> ModelStore:
+        return store
+
+    def hardware(_settings: Settings) -> HardwareDetector:
+        return FakeHardware(make_profile(vram_mb))
+
+    monkeypatch.setattr(model_module, "build_model_catalog", catalog)
+    monkeypatch.setattr(model_module, "build_model_store", build_store)
+    monkeypatch.setattr(model_module, "build_hardware", hardware)
+    return store
+
+
+def pull(*options: str) -> tuple[int, str]:
+    """
+    Run `crisol model pull` on the test model.
+
+    :param str options: Extra command-line options.
+    :returns: The exit code and the output (standard error included).
+    :rtype: tuple[int, str]
+    """
+    result = RUNNER.invoke(app, ["model", "pull", MODEL_ID, *options])
+    return result.exit_code, result.output
+
+
+def test_a_model_that_fits_is_checked_then_downloaded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    The fit check prints first, then the file is downloaded with progress.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 0, the verdict "fits" comes
+        before "100%", and the file is listed.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    code, output = pull()
+    assert code == 0
+    assert output.index("fits") < output.index("100%")
+    assert [f.name for f in store.files()] == ["a.gguf"]
+
+
+def test_a_model_that_does_not_fit_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    No fit and no --force: the verdict, a pointer to --force, no download.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1, the output says it does not
+        fit and names --force, and nothing was downloaded.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    code, output = pull("--vram", "1MiB")
+    assert code == 1
+    assert "does not fit" in output
+    assert "--force" in output
+    assert store.files() == ()
+
+
+def test_force_downloads_a_model_that_does_not_fit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    --force prints the warning and downloads anyway.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 0, the warning is printed and
+        the file is listed.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    code, output = pull("--vram", "1MiB", "--force")
+    assert code == 0
+    assert "does not fit" in output
+    assert [f.name for f in store.files()] == ["a.gguf"]
+
+
+def test_dry_run_checks_and_downloads_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    --dry-run prints the verdict and stops.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 0, the verdict is printed, there
+        is no progress and no file.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    code, output = pull("--dry-run")
+    assert code == 0
+    assert "fits" in output
+    assert "100%" not in output
+    assert store.files() == ()
+
+
+def test_dry_run_of_a_model_that_does_not_fit_exits_with_1(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A dry run answers the same question as the real pull, with the same
+    exit code, so a script can rely on it.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1 and nothing was downloaded.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    code, output = pull("--dry-run", "--vram", "1MiB")
+    assert code == 1
+    assert "does not fit" in output
+    assert store.files() == ()
+
+
+def test_dry_run_with_force_exits_with_0(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    --force accepts a model that does not fit; --dry-run still downloads
+    nothing.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 0 and nothing was downloaded.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    code, _ = pull("--dry-run", "--force", "--vram", "1MiB")
+    assert code == 0
+    assert store.files() == ()
+
+
+def test_the_detected_vram_is_used_without_vram(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    With no --vram the first GPU's total VRAM is the budget.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when a 1 MiB GPU refuses the model.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path, vram_mb=1)
+    code, output = pull()
+    assert code == 1
+    assert "does not fit" in output
+    assert store.files() == ()
+
+
+def test_vram_replaces_the_detected_vram(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    --vram checks against other hardware, whatever this machine has.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when a 1 MiB GPU plus --vram 64GiB downloads.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path, vram_mb=1)
+    code, _ = pull("--vram", "64GiB")
+    assert code == 0
+    assert [f.name for f in store.files()] == ["a.gguf"]
+
+
+def test_no_gpu_and_no_vram_is_an_error_that_names_vram(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Without a GPU there is no budget to check; the message says what to do.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1, --vram is named and nothing
+        was downloaded.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path, vram_mb=None)
+    code, output = pull()
+    assert code == 1
+    assert "--vram" in output
+    assert store.files() == ()
+
+
+def test_a_cpu_moe_model_prints_the_not_estimated_message(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    `--n-cpu-moe` is never blocked silently: the message says it was not
+    estimated, and the download goes on.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 0, "not estimated" and
+        "--n-cpu-moe" are printed even on a 1 MiB budget, and the file is
+        listed.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path, flags=("--n-cpu-moe", "28"))
+    code, output = pull("--vram", "1MiB")
+    assert code == 0
+    assert "not estimated" in output
+    assert "--n-cpu-moe" in output
+    assert [f.name for f in store.files()] == ["a.gguf"]
+
+
+def test_a_header_that_cannot_be_read_stops_the_pull(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A file that is not a GGUF is an error, not a silent skip of the check.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1, the file is named and
+        nothing was downloaded.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path, content=b"x" * 2048)
+    code, output = pull()
+    assert code == 1
+    assert "a.gguf" in output
+    assert store.files() == ()
+
+
+def test_force_skips_a_check_that_cannot_be_made(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    With --force an unreadable header is a warning, and the file comes.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 0, the output says the check
+        was skipped and the file is listed.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path, content=b"x" * 2048)
+    code, output = pull("--force")
+    assert code == 0
+    assert "fit check skipped" in output
+    assert [f.name for f in store.files()] == ["a.gguf"]
+
+
+def test_different_cache_types_are_an_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    K and V cache types must agree; the message comes from the fit check.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1, "cache types differ" is
+        printed and nothing was downloaded.
+    :rtype: None
+    """
+    flags = ("--cache-type-k", "q8_0")
+    store = install(monkeypatch, tmp_path, flags=flags)
+    code, output = pull()
+    assert code == 1
+    assert "cache types differ" in output
+    assert store.files() == ()
+
+
+def test_a_model_without_a_source_is_an_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    There is nothing to pull from; the message names the model.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1 and "no source" is printed.
+    :rtype: None
+    """
+    install(monkeypatch, tmp_path, with_source=False)
+    code, output = pull()
+    assert code == 1
+    assert "no source" in output
+    assert MODEL_ID in output
+
+
+def test_an_unknown_model_is_an_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    An id that is not registered points at `crisol model list`.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1 and the output names the id
+        and the list command.
+    :rtype: None
+    """
+    install(monkeypatch, tmp_path)
+    result = RUNNER.invoke(app, ["model", "pull", "nope"])
+    assert result.exit_code == 1
+    assert "nope" in result.output
+    assert "crisol model list" in result.output
+
+
+def test_a_bad_vram_size_is_an_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    --vram without a unit is rejected before anything is fetched.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1, the bad text is named and
+        nothing was downloaded.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    code, output = pull("--vram", "8")
+    assert code == 1
+    assert "'8'" in output
+    assert store.files() == ()

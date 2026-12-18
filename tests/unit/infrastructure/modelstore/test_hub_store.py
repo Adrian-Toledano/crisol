@@ -182,6 +182,38 @@ def test_progress_follows_the_incomplete_file() -> None:
     assert counts[-1] == len(CONTENT)
 
 
+def test_read_head_sends_a_range_and_the_token_to_the_file_url() -> None:
+    """
+    The head is fetched with a ranged GET on the library's file URL.
+
+    :returns: Nothing. Passes when the request has `Range: bytes=0-99`, the
+        bearer token, and the URL the library built.
+    :rtype: None
+    """
+    rig = HubStoreRig(token=TOKEN)
+    rig.seed_good(SOURCE, CONTENT)
+    assert rig.store.read_head(SOURCE, 100) == CONTENT[:100]
+    request = rig.library.requests[0]
+    assert request.headers["range"] == "bytes=0-99"
+    assert request.headers["authorization"] == f"Bearer {TOKEN}"
+    assert str(request.url) == rig.library.hf_hub_url(
+        SOURCE.repo, SOURCE.file, SOURCE.revision
+    )
+
+
+def test_read_head_does_not_leak_the_token_in_an_error() -> None:
+    """
+    A refused ranged GET never puts the token in the message.
+
+    :returns: Nothing. Passes when SourceUnavailable lacks the token.
+    :rtype: None
+    """
+    rig = HubStoreRig(token=TOKEN)
+    with pytest.raises(SourceUnavailable) as raised:
+        rig.store.read_head(SOURCE, 100)
+    assert TOKEN not in str(raised.value)
+
+
 @pytest.mark.slow
 def test_a_real_download_of_a_tiny_file_is_verified() -> None:
     """

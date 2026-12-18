@@ -21,7 +21,7 @@ from crisol.infrastructure.modelstore.http_store import HttpModelStore
 
 BASE_URL = "https://hub.test"
 CDN_URL = "https://cdn.test"
-RANGE_PATTERN = re.compile(r"bytes=(\d+)-")
+RANGE_PATTERN = re.compile(r"bytes=(\d+)-(\d*)")
 
 
 class FakeHub:
@@ -145,7 +145,9 @@ class FakeHub:
             if match is None or not self.honour_range:
                 return httpx.Response(200, content=content)
             start = int(match.group(1))
-            return httpx.Response(206, content=content[start:])
+            last = match.group(2)
+            end = int(last) + 1 if last else len(content)
+            return httpx.Response(206, content=content[start:end])
 
         return handler
 

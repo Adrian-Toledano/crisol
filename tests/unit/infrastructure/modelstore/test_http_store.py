@@ -343,3 +343,69 @@ def test_download_creates_the_models_directory(tmp_path: Path) -> None:
     store = HttpModelStore(target, base_url=BASE_URL, client=rig.hub.client())
     list(store.download(SOURCE))
     assert (target / SOURCE.file).read_bytes() == CONTENT
+
+
+def test_read_head_asks_for_a_closed_byte_range() -> None:
+    """
+    Only the first bytes are requested, never the whole file.
+
+    :returns: Nothing. Passes when the CDN request has `Range: bytes=0-99`.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    rig.store.read_head(SOURCE, 100)
+    gets = [r for r in rig.hub.requests if r.url.host == "cdn.test"]
+    assert [r.headers.get("range") for r in gets] == ["bytes=0-99"]
+
+
+def test_read_head_cuts_the_body_of_a_server_that_ignores_range() -> None:
+    """
+    A server that answers 200 with the whole file still gives a prefix.
+
+    :returns: Nothing. Passes when exactly the first 100 bytes come back.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    rig.hub.honour_range = False
+    assert rig.store.read_head(SOURCE, 100) == CONTENT[:100]
+
+
+def test_read_head_sends_the_token_only_as_a_header() -> None:
+    """
+    The ranged GET carries the bearer token and no URL contains it.
+
+    :returns: Nothing. Passes when every request has the header and no URL
+        has the token.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    store = HttpModelStore(
+        rig.directory,
+        base_url=BASE_URL,
+        token=TOKEN,
+        client=rig.hub.client(),
+    )
+    store.read_head(SOURCE, 100)
+    first = rig.hub.requests[0]
+    assert first.headers["authorization"] == f"Bearer {TOKEN}"
+    assert all(TOKEN not in str(r.url) for r in rig.hub.requests)
+
+
+@pytest.mark.parametrize("status", [401, 404])
+def test_read_head_refusals_are_source_unavailable_with_the_status(
+    status: int,
+) -> None:
+    """
+    A refused ranged GET names the HTTP status.
+
+    :param int status: The HTTP status, from the table.
+    :returns: Nothing. Passes when SourceUnavailable holds the status.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.hub.router.get(resolve_url(SOURCE)).respond(status)
+    with pytest.raises(SourceUnavailable, match=str(status)):
+        rig.store.read_head(SOURCE, 100)
