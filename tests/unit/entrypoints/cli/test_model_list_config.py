@@ -6,6 +6,7 @@ docker replaced so nothing touches llama-swap or the network.
 The file is ordered constants, functions, then tests.
 """
 
+import os
 from pathlib import Path
 
 import pytest
@@ -59,6 +60,24 @@ def files(
         bootstrap, "build_runtime", lambda _s: FakeRuntime(available=[])
     )
     return models, config
+
+
+def make_unreadable(config: Path, kind: str) -> None:
+    """
+    Make the config file impossible to read.
+
+    :param Path config: The config path.
+    :param str kind: `directory` or `no-permission`.
+    :returns: Nothing.
+    :rtype: None
+    """
+    if kind == "directory":
+        config.mkdir()
+        return
+    if os.geteuid() == 0:
+        pytest.skip("root can read any file")
+    config.write_text(OLD_CONFIG)
+    config.chmod(0)
 
 
 def test_list_says_when_the_config_file_is_missing(
@@ -147,3 +166,27 @@ def test_a_config_that_cannot_be_checked_does_not_fail_the_list(
     assert "qwen3-8b-q4_k_m" in result.output
     assert "llama-swap config not checked" in result.output
     assert "shared.base" in result.output
+
+
+@pytest.mark.parametrize("kind", ["directory", "no-permission"])
+def test_an_unreadable_config_goes_to_stderr_and_keeps_the_table(
+    files: tuple[Path, Path], kind: str
+) -> None:
+    """
+    A config that cannot be read is "not checked", on standard error.
+
+    :param tuple[Path, Path] files: The models file and the config file.
+    :param str kind: How the file is unreadable.
+    :returns: None; a pass means exit 0, the table on standard output, the
+        "not checked" line only on standard error and no traceback.
+    :rtype: None
+    """
+    _, config = files
+    make_unreadable(config, kind)
+    result = RUNNER.invoke(app, ["model", "list"])
+    assert result.exit_code == 0, result.output
+    assert "qwen3-8b-q4_k_m" in result.stdout
+    assert "llama-swap config not checked" not in result.stdout
+    assert "llama-swap config not checked" in result.stderr
+    assert "Traceback" not in result.output
+    assert result.exception is None

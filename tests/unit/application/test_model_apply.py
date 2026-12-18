@@ -20,6 +20,7 @@ from crisol.application.model_apply import (
     render_apply_report,
     render_config_state,
     run_apply,
+    unload_question,
 )
 from crisol.application.model_edit import (
     ConfigWrite,
@@ -346,3 +347,16 @@ def test_the_config_state_has_a_line_only_when_something_is_wrong() -> None:
     assert missing is not None
     assert "run/llama-swap.yaml is missing" in missing
     assert "crisol model apply" in missing
+
+
+def test_the_question_names_every_running_model() -> None:
+    """
+    With two models loaded, the question lists both, in order.
+
+    :returns: None; a pass means both ids are in the question, comma
+        separated, and an empty runtime gives no question.
+    :rtype: None
+    """
+    question = unload_question(lambda: ["model-a", "model-b"])
+    assert question == "this unloads model-a, model-b; continue?"
+    assert unload_question(list) is None

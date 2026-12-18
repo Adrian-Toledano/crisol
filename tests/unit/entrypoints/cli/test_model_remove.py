@@ -349,3 +349,34 @@ def test_a_file_missing_on_disk_exits_1_untouched(project: Project) -> None:
     assert result.exit_code == 1
     assert FILE in result.output
     assert project.snapshot() == before
+
+
+@pytest.mark.parametrize(
+    "args", [["--presets"], [f"{BASE_ID}:long"]], ids=["presets", "preset"]
+)
+def test_presets_go_while_loaded_and_apply_then_asks(
+    project: Project, monkeypatch: pytest.MonkeyPatch, args: list[str]
+) -> None:
+    """
+    Removing presets works with the model loaded; the unload waits for apply.
+
+    :param Project project: The temporary files.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param list[str] args: `--presets`, or the preset id on its own.
+    :returns: None; a pass means `remove` exits 0 with llama-swap reachable
+        and the model loaded, the llama-swap config is untouched, and a
+        following `apply` asks before unloading and writes nothing when
+        declined.
+    :rtype: None
+    """
+    use_runtime(monkeypatch, running=[BASE_ID])
+    target = BASE_ID if args[0].startswith("--") else args[0]
+    flags = args if args[0].startswith("--") else []
+    result = RUNNER.invoke(app, ["model", "remove", target, *flags])
+    assert result.exit_code == 0, result.output
+    assert "long" not in project.models.read_text()
+    assert project.config.read_text() == "old: config\n"
+    applied = RUNNER.invoke(app, ["model", "apply"], input="n\n")
+    assert applied.exit_code == 1
+    assert f"this unloads {BASE_ID}; continue?" in applied.output
+    assert project.config.read_text() == "old: config\n"

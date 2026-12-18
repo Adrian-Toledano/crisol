@@ -31,7 +31,7 @@ from crisol.domain.chat import ChatRequest, ChatResult, Message, Role
 from crisol.domain.errors import ModelConfigError, ModelStoreError
 from crisol.domain.hardware import HardwareProfile
 from crisol.domain.model_files import ModelSource
-from crisol.domain.models import ModelRole, SharedSettings
+from crisol.domain.models import ModelRole, RunningModel, SharedSettings
 from crisol.domain.ports import (
     HardwareDetector,
     LLMProvider,
@@ -662,3 +662,21 @@ def test_apply_tools_read_the_config_file_as_it_is(tmp_path: Path) -> None:
     path.write_bytes(b"a: 1\r\nb: 2\r\n")
     assert tools.read_config() == "a: 1\r\nb: 2\r\n"
     assert tools.running_ids() == []
+
+
+def test_running_ids_lists_every_loaded_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `running_ids` returns the id of each model the runtime has loaded.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when two loaded models give both ids, in
+        order.
+    :rtype: None
+    """
+    loaded = [RunningModel("model-a", "ready", None)]
+    loaded.append(RunningModel("model-b", "ready", None))
+    runtime = FakeRuntime(available=["model-a", "model-b"], running=loaded)
+    monkeypatch.setattr(bootstrap, "build_runtime", lambda _s: runtime)
+    assert bootstrap.build_running_ids(Settings())() == ["model-a", "model-b"]

@@ -387,3 +387,22 @@ def test_a_missing_models_file_is_an_error(
     assert result.exit_code == 1
     assert str(missing) in result.output
     assert project.config.read_text() == OLD_CONFIG
+
+
+def test_the_short_yes_flag_skips_the_question(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    `-y` is the same as `--yes`.
+
+    :param Project project: The temporary files.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means exit 0, no prompt and the new config with
+        a model running.
+    :rtype: None
+    """
+    use_runtime(monkeypatch, running=[BASE_ID])
+    result = RUNNER.invoke(app, [*APPLY, "-y"])
+    assert result.exit_code == 0, result.output
+    assert "continue?" not in result.output
+    assert BASE_ID in project.config_models()
