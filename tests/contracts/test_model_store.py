@@ -40,6 +40,26 @@ def download_all(
     return list(harness.store.download(source))
 
 
+def download_until_mismatch(
+    harness: ModelStoreHarness, source: ModelSource
+) -> tuple[list[Progress], ChecksumMismatch]:
+    """
+    Run a download that must end in a checksum mismatch.
+
+    :param ModelStoreHarness harness: The implementation under test.
+    :param ModelSource source: A source that declares a wrong digest.
+    :returns: The updates that arrived before the error, and the error.
+    :rtype: tuple[list[Progress], ChecksumMismatch]
+    """
+    seen: list[Progress] = []
+    try:
+        for update in harness.store.download(source):
+            seen.append(update)
+    except ChecksumMismatch as error:
+        return seen, error
+    raise AssertionError("the download did not raise ChecksumMismatch")
+
+
 def test_a_new_store_lists_no_files(harness_store: ModelStoreHarness) -> None:
     """
     A store with nothing downloaded lists no files.
@@ -204,6 +224,41 @@ def test_download_raises_checksum_mismatch_for_wrong_bytes(
     harness_store.seed_corrupt(SOURCE_A, CONTENT_A)
     with pytest.raises(ChecksumMismatch):
         download_all(harness_store, SOURCE_A)
+
+
+def test_progress_arrives_before_the_checksum_mismatch(
+    harness_store: ModelStoreHarness,
+) -> None:
+    """
+    The bytes are reported as they arrive; the check comes after them.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :returns: Nothing. Passes when at least one update came before the
+        error.
+    :rtype: None
+    """
+    harness_store.seed_corrupt(SOURCE_A, CONTENT_A)
+    seen, _ = download_until_mismatch(harness_store, SOURCE_A)
+    assert seen
+
+
+def test_the_checksum_mismatch_names_the_file_and_both_digests(
+    harness_store: ModelStoreHarness,
+) -> None:
+    """
+    `expected` is the digest the source declared, `actual` the one of the
+    bytes that arrived.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :returns: Nothing. Passes when the three fields are not swapped.
+    :rtype: None
+    """
+    harness_store.seed_corrupt(SOURCE_A, CONTENT_A)
+    declared = harness_store.store.inspect(SOURCE_A).sha256
+    _, error = download_until_mismatch(harness_store, SOURCE_A)
+    assert error.name == SOURCE_A.file
+    assert error.expected == declared
+    assert error.actual == hashlib.sha256(CONTENT_A).hexdigest()
 
 
 def test_a_failed_verification_leaves_no_listed_file(
