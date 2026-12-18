@@ -126,11 +126,14 @@ class EditReport:
     :ivar str model_id: The full id that was added or changed.
     :ivar bool created: True for `add`.
     :ivar ConfigWrite config: What happened to the llama-swap config.
+    :ivar bool models_changed: False when the new `models.yaml` text equals
+        the old one, so it was not written.
     """
 
     model_id: str
     created: bool
     config: ConfigWrite
+    models_changed: bool
 
 
 def run_edit(tools: EditTools, request: EditRequest) -> EditReport:
@@ -153,8 +156,10 @@ def run_edit(tools: EditTools, request: EditRequest) -> EditReport:
     new_text = splice_checked(tools, text, base)
     new_specs, shared = tools.parse(new_text)
     config = tools.write_config(generate_checked(new_specs, shared))
-    tools.write_models(new_text)
-    return EditReport(str(request.model_id), request.create, config)
+    changed = new_text != text
+    if changed:
+        tools.write_models(new_text)
+    return EditReport(str(request.model_id), request.create, config, changed)
 
 
 def plan_edit(specs: tuple[ModelSpec, ...], request: EditRequest) -> ModelSpec:
@@ -484,6 +489,8 @@ def render_report(
     :returns: The text, without a trailing newline.
     :rtype: str
     """
+    if not report.models_changed and not report.config.written:
+        return f"nothing changed: {report.model_id} already has these values"
     verb = "added" if report.created else "updated"
     lines = [f"{verb} {report.model_id} in {models_file}"]
     lines.append(config_line(report.config, config_file))

@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `model remove <base> --all` removes the presets and the entry when the GGUF
   is already gone from disk, and says the file was already missing; `--file`
   alone on a missing file is still an error.
+- `model set` with the values a model already has says "nothing changed"
+  instead of "updated" and writes nothing.
 
 ### Documentation
 

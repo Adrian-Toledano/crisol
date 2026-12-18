@@ -6,7 +6,7 @@ tested in `test_yaml_writer.py`.
 The file is ordered constants, classes, functions, then tests.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pytest
@@ -145,7 +145,7 @@ def run_edit_report(created: bool, outcome: ConfigWrite) -> EditReport:
     :returns: The report.
     :rtype: EditReport
     """
-    return EditReport(BASE_ID, created, outcome)
+    return EditReport(BASE_ID, created, outcome, True)
 
 
 def test_a_new_base_gets_the_id_as_alias_and_chat_as_role() -> None:
@@ -376,6 +376,34 @@ def test_the_config_is_written_before_models_yaml() -> None:
     assert f"{BASE_ID}:" in disk.config
     assert report.created is False
     assert report.model_id == BASE_ID
+
+
+def test_a_set_that_changes_nothing_does_not_write_models_yaml() -> None:
+    """
+    When the new text equals the old one, models.yaml is not written.
+
+    :returns: None; a pass means no models write and the report says the
+        file did not change.
+    :rtype: None
+    """
+    disk = Disk()
+    tools = replace(make_tools(disk), splice=lambda text, _spec: text)
+    report = run_edit(tools, request(BASE_ID, False, ctx_size=9))
+    assert "models" not in disk.events
+    assert report.models_changed is False
+
+
+def test_an_unchanged_edit_reports_that_nothing_changed() -> None:
+    """
+    No change to either file prints one line, not "updated".
+
+    :returns: None; a pass means "nothing changed", no "updated", no
+        recreate hint.
+    :rtype: None
+    """
+    report = EditReport(BASE_ID, False, ConfigWrite(False, False), False)
+    text = render_report(report, Path("m.yaml"), Path("run/c.yaml"))
+    assert text == f"nothing changed: {BASE_ID} already has these values"
 
 
 def test_a_rejected_config_changes_nothing() -> None:

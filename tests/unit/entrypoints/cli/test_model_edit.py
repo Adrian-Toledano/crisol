@@ -296,6 +296,26 @@ def test_set_changes_a_base_and_regenerates(project: Project) -> None:
     assert "context_length: 4096" in project.models.read_text()
 
 
+def test_set_with_the_current_values_says_nothing_changed(
+    project: Project,
+) -> None:
+    """
+    `set` to the values already there writes nothing and says so.
+
+    :param Project project: The temporary files.
+    :returns: None; a pass means exit 0, no "updated", files untouched.
+    :rtype: None
+    """
+    RUNNER.invoke(app, ["model", "set", BASE_ID, "--ctx-size", "4096"])
+    before = project.snapshot()
+    args = ["model", "set", BASE_ID, "--ctx-size", "4096"]
+    result = RUNNER.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "nothing changed" in result.output
+    assert "updated" not in result.output
+    assert project.snapshot() == before
+
+
 @pytest.mark.parametrize(
     "args",
     [
