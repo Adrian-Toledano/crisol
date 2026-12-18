@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from crisol.domain.model_files import ModelSource, RemoteFile
 from crisol.domain.ports import ModelStore
+from crisol.infrastructure.fakes.model_store import FakeModelStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,9 +54,27 @@ class ModelStoreFactory:
     slow: bool = False
 
 
-MODEL_STORE_FACTORIES: list[ModelStoreFactory] = []
+def build_fake_harness() -> ModelStoreHarness:
+    """
+    Describe FakeModelStore.
+
+    :returns: A harness over an empty fake. Its unreachable source is one
+        that is never seeded.
+    :rtype: ModelStoreHarness
+    """
+    fake = FakeModelStore()
+    return ModelStoreHarness(
+        fake,
+        fake.seed_remote,
+        fake.seed_corrupt,
+        ModelSource("acme/unreachable-GGUF", "missing.gguf"),
+    )
+
+
+MODEL_STORE_FACTORIES: list[ModelStoreFactory] = [
+    ModelStoreFactory("fake", build_fake_harness),
+]
 """Every implementation the contract suite runs against.
 
-Empty until commit 53 registers the fake. Add one entry when you add a
-`ModelStore` implementation.
+Add one entry when you add a `ModelStore` implementation.
 """
