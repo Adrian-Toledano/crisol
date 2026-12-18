@@ -297,6 +297,32 @@ def test_set_changes_a_base_and_regenerates(project: Project) -> None:
 
 
 @pytest.mark.parametrize(
+    "args",
+    [
+        ADD_BASE,
+        ["model", "set", BASE_ID, "--ctx-size", "4096"],
+        ["model", "add", f"{BASE_ID}:long", "--ctx-size", "32768"],
+    ],
+)
+def test_a_crlf_models_file_stays_crlf(
+    project: Project, args: list[str]
+) -> None:
+    """
+    Editing through the real read and write keeps every line ending CRLF.
+
+    :param Project project: The temporary files.
+    :param list[str] args: The command.
+    :returns: None; a pass means each line of the file ends in CRLF.
+    :rtype: None
+    """
+    project.models.write_bytes(MODELS.replace("\n", "\r\n").encode())
+    result = RUNNER.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    data = project.models.read_bytes()
+    assert data.count(b"\r\n") == data.count(b"\n") > 0
+
+
+@pytest.mark.parametrize(
     ("args", "message"),
     [
         (["add", BASE_ID, "--ctx-size", "1", "--file", "a"], "already"),

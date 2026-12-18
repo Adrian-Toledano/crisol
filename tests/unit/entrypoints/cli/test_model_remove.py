@@ -190,6 +190,30 @@ def test_remove_all_deletes_entry_config_and_file(project: Project) -> None:
     assert names == ["Qwen3-14B-Q4_K_M.gguf"]
 
 
+@pytest.mark.parametrize(
+    "args",
+    [["--all"], ["--presets"], [f"{BASE_ID}:long"]],
+)
+def test_a_crlf_models_file_stays_crlf(
+    project: Project, args: list[str]
+) -> None:
+    """
+    Removing through the real read and write keeps every ending CRLF.
+
+    :param Project project: The temporary files.
+    :param list[str] args: A flag, or a preset id to remove.
+    :returns: None; a pass means each line of the file ends in CRLF.
+    :rtype: None
+    """
+    project.models.write_bytes(MODELS.replace("\n", "\r\n").encode())
+    target = BASE_ID if args[0].startswith("--") else args[0]
+    flags = args if args[0].startswith("--") else []
+    result = RUNNER.invoke(app, ["model", "remove", target, *flags])
+    assert result.exit_code == 0, result.output
+    data = project.models.read_bytes()
+    assert data.count(b"\r\n") == data.count(b"\n") > 0
+
+
 def test_remove_a_preset_needs_no_flag(project: Project) -> None:
     """
     `<base>:<preset>` deletes only that preset and never a file.

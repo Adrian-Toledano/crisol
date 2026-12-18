@@ -299,11 +299,16 @@ def build_edit_tools(settings: Settings) -> EditTools:
     """
     path = settings.models_file
 
+    def read_models() -> str:
+        # newline="" keeps CRLF, which `join_lines` needs to see.
+        with path.open(encoding="utf-8", newline="") as handle:
+            return handle.read()
+
     def write_models(text: str) -> None:
         write_if_changed(path, text)
 
     return EditTools(
-        read_text=lambda: path.read_text(encoding="utf-8"),
+        read_text=read_models,
         parse=lambda text: parse_models_text(path, text),
         splice=splice_entry,
         write_config=build_config_writer(settings.llama_swap_config),

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `model add|set|remove` keep CRLF line endings in `models.yaml`; the file was
+  read with universal newlines, so a CRLF file was rewritten as LF.
+
 ### Documentation
 
 - Checkpoint B1 decisions are recorded in ADR-0024, 0025, 0026 and 0028 and
