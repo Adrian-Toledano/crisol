@@ -74,8 +74,9 @@ def delete_entry(text: str, runtime_id: str) -> str:
     """
     Remove the entry with the given `id` from the text.
 
-    Only the entry's own lines go; the comments around it, the other
-    entries and the rest of the file are kept byte for byte.
+    The entry's own lines go, and so do the comment lines right above it
+    (no blank line between, same column as its dash), which describe it.
+    The other entries and the rest of the file are kept byte for byte.
 
     :param str text: The models file content.
     :param str runtime_id: The `id` of the base entry to delete.
@@ -89,7 +90,8 @@ def delete_entry(text: str, runtime_id: str) -> str:
     position = matching_index(items, runtime_id)
     if position is None:
         raise ValueError(f"no entry with id {runtime_id!r}")
-    start, end, _ = item_span(lines, items, position)
+    start, end, indent = item_span(lines, items, position)
+    start = comment_start(lines, start, indent)
     del lines[start:end]
     return join_lines(lines, text)
 
@@ -219,6 +221,23 @@ def is_outside(line: str, dash_column: int) -> bool:
         return True
     indent = len(line) - len(line.lstrip(" "))
     return stripped.startswith("#") and indent <= dash_column
+
+
+def comment_start(lines: list[str], start: int, indent: int) -> int:
+    """
+    Move a start line up over the comment lines glued to the item.
+
+    :param list[str] lines: The file lines.
+    :param int start: The item's `- ` line.
+    :param int indent: The column of the item's `- `.
+    :returns: The first line of the comment block right above `start`, or
+        `start` when there is none.
+    :rtype: int
+    """
+    prefix = " " * indent + "#"
+    while start > 0 and lines[start - 1].startswith(prefix):
+        start -= 1
+    return start
 
 
 def emit_entry(spec: ModelSpec, indent: int) -> list[str]:

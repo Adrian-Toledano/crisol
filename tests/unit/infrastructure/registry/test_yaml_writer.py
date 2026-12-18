@@ -244,14 +244,15 @@ def test_parse_errors_name_the_real_file_not_the_scratch_one() -> None:
 
 def test_a_deleted_entry_leaves_every_other_line_untouched() -> None:
     """
-    Deleting `a` removes only its lines; comments and `b` stay verbatim.
+    Deleting `a` removes its lines and the comment right above it; the
+    rest and `b` stay verbatim.
 
     :returns: None; a pass means the new text is the old one without the
-        lines of entry `a`.
+        lines of entry `a` and its `# first model` comment.
     :rtype: None
     """
     new = delete_entry(HEAD, "a")
-    start = HEAD.index("  - alias: a")
+    start = HEAD.index("  # first model")
     end = HEAD.index("\n\n  # second model") + 1
     assert new == HEAD[:start] + HEAD[end:]
     specs, _ = parse_models_text(PATH, new)
@@ -260,17 +261,39 @@ def test_a_deleted_entry_leaves_every_other_line_untouched() -> None:
 
 def test_the_last_entry_can_be_deleted() -> None:
     """
-    Deleting the last entry keeps the key that follows the list.
+    Deleting the last entry keeps the key that follows the list, and its
+    own comment does not stay behind.
 
-    :returns: None; a pass means only `a` is left and the tail is intact.
+    :returns: None; a pass means only `a` is left, the tail is intact and
+        `# second model` is gone with its entry.
     :rtype: None
     """
     new = delete_entry(HEAD + TAIL, "b")
     assert new.endswith(
-        "    # note inside a\n    flags: [--no-mmap]\n\n"
-        "  # second model\n" + TAIL
+        "    # note inside a\n    flags: [--no-mmap]\n\n" + TAIL
     )
     assert "id: b" not in new
+    assert "second model" not in new
+
+
+def test_a_comment_after_a_blank_line_is_not_taken_with_the_entry() -> None:
+    """
+    Only the comment lines glued to the entry go; a comment set apart by a
+    blank line, stays.
+
+    :returns: None; a pass means `# apart` stays and `# glued` goes.
+    :rtype: None
+    """
+    text = (
+        "models:\n"
+        "  - alias: a\n    id: a\n    roles: [chat]\n"
+        "  # apart\n\n"
+        "  # glued\n"
+        "  - alias: b\n    id: b\n    roles: [chat]\n"
+    )
+    new = delete_entry(text, "b")
+    assert "glued" not in new
+    assert "# apart\n" in new
 
 
 def test_deleting_an_unknown_id_is_refused() -> None:

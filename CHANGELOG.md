@@ -18,8 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of its presets is loaded in llama-swap, and when llama-swap cannot be
   asked. It also refuses to delete a file that another entry uses, a base
   with no file, or a file that is not on disk. Writes go in a safe order:
-  the llama-swap config, then `models.yaml` (other text byte for byte),
-  then the file last.
+  the llama-swap config, then `models.yaml` (other text byte for byte; the
+  comment lines right above a deleted entry go with it), then the file
+  last.
 
 - `crisol model add <id>` and `crisol model set <id>` edit
   `config/models.yaml` and regenerate the llama-swap config in one step
