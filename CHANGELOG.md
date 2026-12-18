@@ -42,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol model apply` generates the llama-swap config from `models.yaml`,
+  validates it with `llama-swap -validate` when a container is running
+  (otherwise it writes it and says it was not validated) and writes it only
+  if it changed ("already up to date" otherwise). When the change would
+  unload a running model it asks "this unloads <model>; continue? [y/N]"
+  (also when llama-swap cannot be asked which model is loaded); `--yes`
+  skips the question and declining exits 1 without writing. It prints the
+  compose recreate hint only after a write.
 - `crisol model remove <id>` deletes a model's file, presets or entry, in
   independent parts: `<base> --file` deletes only the GGUF (the entry
   stays and shows as missing), `<base> --presets` deletes the presets,

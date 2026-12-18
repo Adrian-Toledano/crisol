@@ -109,10 +109,11 @@ def bench_row(model: str, gen_tps: float) -> BenchResult:
 
 def test_model_help_lists_the_commands() -> None:
     """
-    `crisol model --help` lists exactly add, list, pull, remove, set and show.
+    `crisol model --help` lists exactly add, apply, list, pull, remove, set
+    and show.
 
     :returns: Nothing. Passes when exit code is 0, the registered commands
-        are exactly those six and each is a line of the help table.
+        are exactly those seven and each is a line of the help table.
     :rtype: None
     """
     result = RUNNER.invoke(app, ["model", "--help"])
@@ -120,6 +121,7 @@ def test_model_help_lists_the_commands() -> None:
     group = typer.main.get_group(model_module.model_app)
     assert sorted(group.commands) == [
         "add",
+        "apply",
         "list",
         "pull",
         "remove",
@@ -129,7 +131,7 @@ def test_model_help_lists_the_commands() -> None:
     lines = [
         line.strip("│ ").split()[:1] for line in result.output.splitlines()
     ]
-    for name in ("add", "list", "pull", "remove", "set", "show"):
+    for name in ("add", "apply", "list", "pull", "remove", "set", "show"):
         assert [name] in lines
 
 

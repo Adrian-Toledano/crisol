@@ -17,6 +17,7 @@ from crisol.application.doctor.ui_checks import (
     TagSource,
     UrlProbe,
 )
+from crisol.application.model_apply import ApplyTools
 from crisol.application.model_catalog import ModelCatalog
 from crisol.application.model_edit import (
     COMPOSE_FILE_NAME,
@@ -326,11 +327,7 @@ def build_remove_tools(settings: Settings) -> RemoveTools:
         ids of the runtime, and the files of the store.
     :rtype: RemoveTools
     """
-    runtime = build_runtime(settings)
     store = build_model_store(settings)
-
-    def running_ids() -> list[str]:
-        return [model.id for model in runtime.running()]
 
     def file_names() -> tuple[str, ...]:
         return tuple(file.name for file in store.files())
@@ -338,10 +335,54 @@ def build_remove_tools(settings: Settings) -> RemoveTools:
     return RemoveTools(
         edit=build_edit_tools(settings),
         delete_entry=delete_entry,
-        running_ids=running_ids,
+        running_ids=build_running_ids(settings),
         file_names=file_names,
         remove_file=store.remove,
     )
+
+
+def build_apply_tools(settings: Settings) -> ApplyTools:
+    """
+    Wire the work behind `model apply` and the check in `model list`.
+
+    :param Settings settings: Supplies the edit tools, the runtime and
+        `llama_swap_config`.
+    :returns: The tools: the edit tools, a reader of the config file and
+        the loaded ids of the runtime.
+    :rtype: ApplyTools
+    """
+    path = settings.llama_swap_config
+
+    def read_config() -> str | None:
+        try:
+            # newline="" keeps CRLF so the comparison is byte-exact.
+            with path.open(encoding="utf-8", newline="") as handle:
+                return handle.read()
+        except FileNotFoundError:
+            return None
+
+    return ApplyTools(
+        edit=build_edit_tools(settings),
+        read_config=read_config,
+        running_ids=build_running_ids(settings),
+    )
+
+
+def build_running_ids(settings: Settings) -> Callable[[], list[str]]:
+    """
+    Create the function that lists the ids loaded in the runtime.
+
+    :param Settings settings: Supplies the runtime.
+    :returns: A function that raises `ProviderError` when the runtime
+        cannot be asked.
+    :rtype: Callable[[], list[str]]
+    """
+    runtime = build_runtime(settings)
+
+    def running_ids() -> list[str]:
+        return [model.id for model in runtime.running()]
+
+    return running_ids
 
 
 def build_config_writer(live: Path) -> Callable[[str], ConfigWrite]:

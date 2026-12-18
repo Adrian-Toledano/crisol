@@ -1,4 +1,4 @@
-"""`crisol model list|show|pull`: the models of `models.yaml`.
+"""`crisol model list|show|pull|apply`: the models of `models.yaml`.
 
 `list` prints one row per base model and per preset, with whether its file
 is on disk. `show <id>` prints one model's effective parameters and the
@@ -7,7 +7,8 @@ that the model fits the VRAM, then downloads its file. `add <id>`, `set
 <id>` and `remove <id>` edit `models.yaml` only (remove can also delete a
 model's file, and refuses to while the model is loaded); none of them
 touches the llama-swap config, because writing it unloads the running
-model (ADR-0024).
+model (ADR-0024). `apply` generates the llama-swap config from `models.yaml`
+and asks first when that would unload a running model.
 
 The file is ordered constants, then functions.
 """
@@ -18,6 +19,10 @@ from typing import Annotated
 import typer
 
 from crisol.application.bench.results_csv import BenchCsvError, read_results
+from crisol.application.model_apply import (
+    render_apply_report,
+    run_apply,
+)
 from crisol.application.model_catalog import file_state, find_entry
 from crisol.application.model_edit import (
     EditOptions,
@@ -47,6 +52,7 @@ from crisol.application.model_remove import (
 )
 from crisol.application.model_show import render_show
 from crisol.bootstrap import (
+    build_apply_tools,
     build_edit_tools,
     build_hardware,
     build_header_parser,
@@ -63,7 +69,8 @@ from crisol.domain.ports import ModelStore
 from crisol.entrypoints.cli.common import exit_with_error
 
 MODEL_HELP = (
-    "List, show, pull, add, set and remove the models of config/models.yaml."
+    "List, show, pull, add, set, remove and apply the models of "
+    "config/models.yaml."
 )
 
 model_app = typer.Typer(no_args_is_help=True, help=MODEL_HELP)
@@ -584,3 +591,47 @@ def remove_command(
     ) as error:
         exit_with_error(str(error))
     typer.echo(render_remove_report(report))
+
+
+@model_app.command(name="apply")
+def apply_command(
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes",
+            "-y",
+            help="Do not ask before a change that unloads a running model.",
+        ),
+    ] = False,
+) -> None:
+    """
+    Generate the llama-swap config from models.yaml and write it.
+
+    :param bool yes: Skip the question when a model is running or when
+        llama-swap cannot be asked which one is.
+    :returns: Nothing. Prints what happened to the config; on a problem,
+        or when the user declines, writes a message to standard error,
+        changes nothing and exits with code 1. models.yaml is never
+        written.
+    :rtype: None
+    :raises typer.Exit: With code 1 when the models file is invalid, the
+        config cannot be generated, llama-swap rejects it or the user
+        declines.
+    """
+    try:
+        settings = load_settings()
+        report = run_apply(build_apply_tools(settings), ask_user, yes)
+    except (ModelEditError, ValueError, ConfigError, OSError) as error:
+        exit_with_error(str(error))
+    typer.echo(render_apply_report(report, settings.llama_swap_config))
+
+
+def ask_user(question: str) -> bool:
+    """
+    Ask a yes/no question on the terminal; the default is no.
+
+    :param str question: The question, without the `[y/N]` hint.
+    :returns: True when the user answered yes.
+    :rtype: bool
+    """
+    return typer.confirm(question, default=False)

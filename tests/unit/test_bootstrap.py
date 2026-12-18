@@ -644,3 +644,21 @@ def test_an_unchanged_models_file_is_not_rewritten(tmp_path: Path) -> None:
     tools.write_models("models: [a]\n")
     assert path.read_text(encoding="utf-8") == "models: [a]\n"
     assert path.stat().st_mtime_ns != 1_000_000_000
+
+
+def test_apply_tools_read_the_config_file_as_it_is(tmp_path: Path) -> None:
+    """
+    `read_config` gives the exact text on disk, or None when it is missing.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when a missing file gives None, a file gives
+        its text with the line endings kept, and `running_ids` is empty
+        for the fake runtime.
+    :rtype: None
+    """
+    path = tmp_path / "llama-swap.yaml"
+    tools = bootstrap.build_apply_tools(Settings(llama_swap_config=path))
+    assert tools.read_config() is None
+    path.write_bytes(b"a: 1\r\nb: 2\r\n")
+    assert tools.read_config() == "a: 1\r\nb: 2\r\n"
+    assert tools.running_ids() == []
