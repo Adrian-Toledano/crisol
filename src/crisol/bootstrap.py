@@ -7,6 +7,7 @@ The file is ordered classes, then functions.
 """
 
 import webbrowser
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -17,6 +18,11 @@ from crisol.application.doctor.ui_checks import (
     UrlProbe,
 )
 from crisol.application.model_catalog import ModelCatalog
+from crisol.application.model_edit import (
+    ConfigWrite,
+    EditTools,
+    ModelEditError,
+)
 from crisol.application.model_pull import HeaderParser
 from crisol.application.ui import UI_HOST, UI_PORT, UiController
 from crisol.config.settings import Settings
@@ -35,7 +41,11 @@ from crisol.domain.ports import (
     ModelRuntime,
     ModelStore,
 )
-from crisol.infrastructure.compose.commands import port_in_use, run_command
+from crisol.infrastructure.compose.commands import (
+    port_in_use,
+    run_captured,
+    run_command,
+)
 from crisol.infrastructure.compose.probes import http_status, read_env_file
 from crisol.infrastructure.fakes import (
     FakeHardware,
@@ -45,18 +55,31 @@ from crisol.infrastructure.fakes import (
     InMemoryRegistry,
 )
 from crisol.infrastructure.fakes.model_store import FakeModelStore
+from crisol.infrastructure.files.atomic_write import write_if_changed
 from crisol.infrastructure.gguf.reader import parse_gguf_head
 from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
 )
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
+from crisol.infrastructure.llamaswap.validate import (
+    ConfigInvalid,
+    Validation,
+    compose_target,
+    write_validated,
+)
 from crisol.infrastructure.modelstore.http_store import HttpModelStore
 from crisol.infrastructure.modelstore.hub_store import HubModelStore
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
+from crisol.infrastructure.registry.yaml_writer import (
+    parse_models_text,
+    splice_entry,
+)
 
 FAKE_RUNTIME_MODEL_ID = "fake-model"
+COMPOSE_FILE = Path("deploy/runtime/compose.yaml")
+LLAMA_SWAP_SERVICE = "llama-swap"
 
 
 @dataclass(frozen=True, slots=True)
@@ -257,6 +280,60 @@ def build_model_catalog(settings: Settings) -> ModelCatalog:
         registry = YamlModelRegistry(settings.models_file)
         return ModelCatalog(registry.list(), registry.shared)
     return ModelCatalog(build_fake_registry(settings).list(), SharedSettings())
+
+
+def build_edit_tools(settings: Settings) -> EditTools:
+    """
+    Wire the file work behind `model add` and `model set`.
+
+    The tools read and write `models_file` (whatever `registry` is) and
+    write `llama_swap_config`, validated inside the running container
+    when there is one.
+
+    :param Settings settings: Supplies `models_file` and
+        `llama_swap_config`.
+    :returns: The tools.
+    :rtype: EditTools
+    """
+    path = settings.models_file
+
+    def write_models(text: str) -> None:
+        write_if_changed(path, text)
+
+    return EditTools(
+        read_text=lambda: path.read_text(encoding="utf-8"),
+        parse=lambda text: parse_models_text(path, text),
+        splice=splice_entry,
+        write_config=build_config_writer(settings.llama_swap_config),
+        write_models=write_models,
+    )
+
+
+def build_config_writer(live: Path) -> Callable[[str], ConfigWrite]:
+    """
+    Create the function that validates and writes the llama-swap config.
+
+    :param Path live: The config file in use.
+    :returns: A function from the candidate text to what happened. It
+        raises `ModelEditError` when llama-swap rejects the text; the file
+        is then unchanged. It writes anyway when no container can check
+        it (`allow_unvalidated`).
+    :rtype: Callable[[str], ConfigWrite]
+    """
+    target = compose_target(COMPOSE_FILE, LLAMA_SWAP_SERVICE)
+
+    def write(text: str) -> ConfigWrite:
+        try:
+            outcome = write_validated(live, text, target, run_captured)
+        except ConfigInvalid as error:
+            raise ModelEditError(
+                f"llama-swap rejected the generated config: {error}. "
+                "Nothing was changed"
+            ) from error
+        validated = outcome.validation is Validation.VALID
+        return ConfigWrite(outcome.written, validated)
+
+    return write
 
 
 def build_ui_controller(compose_file: Path) -> UiController:

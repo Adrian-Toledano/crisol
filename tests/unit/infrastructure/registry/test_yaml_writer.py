@@ -1,0 +1,241 @@
+"""Tests for the models.yaml text editor.
+
+The file is ordered constants, functions, then tests.
+"""
+
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from crisol.config.settings import ConfigError
+from crisol.domain.model_files import ModelSource
+from crisol.domain.models import ModelRole, ModelSpec, Preset
+from crisol.infrastructure.registry.yaml_writer import (
+    parse_models_text,
+    splice_entry,
+)
+
+PATH = Path("config/models.yaml")
+HEAD = """\
+# Header comment.
+shared:
+  base: "llama-server --port ${PORT}"
+  ttl: 900
+models:
+  # first model
+  - alias: a
+    id: a
+    file: a.gguf
+    roles: [chat]
+    context_length: 4096
+    # note inside a
+    flags: [--no-mmap]
+
+  # second model
+  - alias: b
+    id: b
+    file: b.gguf
+    roles: [code]
+    context_length: 8192
+"""
+TAIL = "other: 1\n"
+
+
+def make_spec(runtime_id: str, **changes: object) -> ModelSpec:
+    """
+    Build a base spec for the tests.
+
+    :param str runtime_id: The id; the alias is the same.
+    :param object changes: Fields to override.
+    :returns: The spec.
+    :rtype: ModelSpec
+    """
+    values: dict[str, object] = {
+        "alias": runtime_id,
+        "runtime_id": runtime_id,
+        "roles": frozenset({ModelRole.CHAT}),
+        "context_length": 4096,
+        "file": f"{runtime_id}.gguf",
+    }
+    values.update(changes)
+    return ModelSpec(**values)  # type: ignore[arg-type]
+
+
+def test_a_new_entry_is_appended_after_the_last_one() -> None:
+    """
+    A new id is added at the end of the list and the text still parses.
+
+    :returns: None; a pass means the old text is a prefix of the new one.
+    :rtype: None
+    """
+    new = splice_entry(HEAD, make_spec("c"))
+    assert new.startswith(HEAD)
+    specs, _ = parse_models_text(PATH, new)
+    assert [spec.runtime_id for spec in specs] == ["a", "b", "c"]
+
+
+def test_an_entry_is_appended_before_what_follows_the_list() -> None:
+    """
+    A key after `models` stays after the new entry.
+
+    :returns: None; a pass means the trailing key is still last.
+    :rtype: None
+    """
+    new = splice_entry(
+        "models:\n  - alias: a\n    id: a\n    roles: [chat]\n"
+        + TAIL.replace("other", "shared"),
+        make_spec("c"),
+    )
+    assert new.endswith("shared: 1\n")
+    assert new.index("id: c") < new.index("shared: 1")
+
+
+def test_a_replaced_entry_leaves_every_other_line_untouched() -> None:
+    """
+    Replacing `a` keeps the header, the comments and entry `b` verbatim.
+
+    :returns: None; a pass means only the lines of entry `a` differ.
+    :rtype: None
+    """
+    new = splice_entry(HEAD, make_spec("a", context_length=999))
+    assert new.startswith(HEAD[: HEAD.index("  - alias: a")])
+    assert new.endswith(HEAD[HEAD.index("\n  # second model") :])
+    assert "context_length: 999" in new
+    assert "context_length: 4096" not in new
+
+
+def test_a_replaced_entry_does_not_swallow_the_next_comment() -> None:
+    """
+    The blank line and comment between entries survive a replace.
+
+    :returns: None; a pass means the comment is still before entry `b`.
+    :rtype: None
+    """
+    new = splice_entry(HEAD, make_spec("a"))
+    assert "\n\n  # second model\n  - alias: b" in new
+
+
+def test_the_last_entry_can_be_replaced() -> None:
+    """
+    Replacing the last entry works at the end of the file.
+
+    :returns: None; a pass means the id appears once with the new value.
+    :rtype: None
+    """
+    new = splice_entry(HEAD, make_spec("b", context_length=1234))
+    specs, _ = parse_models_text(PATH, new)
+    assert [s.context_length for s in specs] == [4096, 1234]
+    assert new.count("id: b") == 1
+
+
+def test_an_entry_followed_by_a_top_level_key_is_replaced() -> None:
+    """
+    The key after the list is not taken as part of the last entry.
+
+    :returns: None; a pass means the key is still there.
+    :rtype: None
+    """
+    text = HEAD + TAIL
+    new = splice_entry(text, make_spec("b", context_length=1234))
+    assert new.endswith("context_length: 1234\n" + TAIL)
+
+
+def test_a_flow_style_entry_is_replaced() -> None:
+    """
+    A one-line `{...}` entry is replaced as a whole.
+
+    :returns: None; a pass means the new value is read back.
+    :rtype: None
+    """
+    text = (
+        "models:\n"
+        "  - {alias: a, id: a, roles: [chat], context_length: 1}\n"
+        "  - {alias: b, id: b, roles: [chat], context_length: 1}\n"
+    )
+    new = splice_entry(text, make_spec("a", context_length=77))
+    specs, _ = parse_models_text(PATH, new)
+    assert [s.context_length for s in specs] == [77, 1]
+
+
+def test_the_indentation_of_the_file_is_followed() -> None:
+    """
+    A file whose items are not indented gets a not-indented new item.
+
+    :returns: None; a pass means the new dash is in column 0.
+    :rtype: None
+    """
+    text = "models:\n- alias: a\n  id: a\n  roles: [chat]\n"
+    new = splice_entry(text, make_spec("c"))
+    assert "\n- alias: c\n  id: c\n" in new
+
+
+def test_every_field_survives_a_round_trip() -> None:
+    """
+    Source, roles, flags, ttl and presets are written and read back equal.
+
+    :returns: None; a pass means the parsed spec equals the written one.
+    :rtype: None
+    """
+    spec = make_spec(
+        "c",
+        roles=frozenset({ModelRole.CHAT, ModelRole.CODE}),
+        source=ModelSource("Org/Repo", "c.gguf", "v1"),
+        flags=("--n-cpu-moe 28", "--no-mmap", "on"),
+        ttl=60,
+        presets=(
+            Preset("long", ("--cache-type-k q4_0",), 32768, 30),
+            Preset("flags-only", ("--x",), None),
+        ),
+    )
+    new = splice_entry(HEAD, spec)
+    specs, _ = parse_models_text(PATH, new)
+    assert specs[-1] == spec
+
+
+def test_text_that_needs_quotes_is_quoted() -> None:
+    """
+    A flag with a colon, a comma or a leading star survives.
+
+    :returns: None; a pass means the flags read back unchanged.
+    :rtype: None
+    """
+    flags = ("--a x: y", "--b 1, 2", "*star", "# not a comment")
+    new = splice_entry(HEAD, make_spec("c", flags=flags))
+    specs, _ = parse_models_text(PATH, new)
+    assert specs[-1].flags == flags
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "shared: {}\n",
+        "models: []\n",
+        "models: [{alias: a, id: a, roles: [chat]}]\n",
+        "- just\n- a list\n",
+        "models: [unclosed\n",
+    ],
+)
+def test_a_layout_that_cannot_be_edited_is_refused(text: str) -> None:
+    """
+    No block list `models` is a ValueError, never a corrupt write.
+
+    :param str text: A file the editor cannot work on.
+    :returns: None; a pass means ValueError is raised.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=r"models|YAML"):
+        splice_entry(text, make_spec("c"))
+
+
+def test_parse_errors_name_the_real_file_not_the_scratch_one() -> None:
+    """
+    An invalid candidate raises ConfigError that names the given path.
+
+    :returns: None; a pass means the message has the real path only.
+    :rtype: None
+    """
+    with pytest.raises(ConfigError) as error:
+        parse_models_text(PATH, "models: []\n")
+    assert str(PATH) in str(error.value)
+    assert tempfile.gettempdir() not in str(error.value)

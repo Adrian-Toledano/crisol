@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol model add <id>` and `crisol model set <id>` edit
+  `config/models.yaml` and regenerate the llama-swap config in one step
+  (there is no separate regenerate command). `add` with a new base id
+  (strict lowercase `<family>-<size>-<quant>`) registers a model
+  (`--file`, `--repo`, `--source-file`, `--revision`, `--ctx-size`,
+  repeatable `--flag` and `--role`, `--ttl`, `--alias`); `add` with
+  `<base>:<preset>` creates a preset on a registered base. `set` changes an
+  existing base or preset by its full id and fails on an unknown id, so a
+  typo never creates one. A new `models.yaml` that would be invalid, or a
+  config that llama-swap rejects (`-validate` through the running
+  container), changes nothing on disk; with no container the config is
+  written anyway and the output says "NOT validated". The rest of the file
+  is kept byte for byte; only the comments inside the edited entry are
+  lost. llama-swap reads its config at start, so the output tells you to
+  restart it.
+
 - `crisol model pull <id>` checks that the model fits before it downloads
   the file. The GGUF header is inside the file, so only its start is
   fetched with an HTTP Range request (4 MiB, doubled up to 64 MiB until

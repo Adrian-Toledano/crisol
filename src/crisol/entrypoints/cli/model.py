@@ -3,7 +3,8 @@
 `list` prints one row per base model and per preset, with whether its file
 is on disk. `show <id>` prints one model's effective parameters and the
 numbers `crisol bench` saved for it. Both only read. `pull <id>` checks
-that the model fits the VRAM, then downloads its file.
+that the model fits the VRAM, then downloads its file. `add <id>` and `set
+<id>` edit `models.yaml` and regenerate the llama-swap config.
 
 The file is ordered constants, then functions.
 """
@@ -15,6 +16,13 @@ import typer
 
 from crisol.application.bench.results_csv import BenchCsvError, read_results
 from crisol.application.model_catalog import file_state, find_entry
+from crisol.application.model_edit import (
+    EditOptions,
+    EditRequest,
+    ModelEditError,
+    render_report,
+    run_edit,
+)
 from crisol.application.model_list import render_list
 from crisol.application.model_pull import (
     PullError,
@@ -28,6 +36,7 @@ from crisol.application.model_pull import (
 )
 from crisol.application.model_show import render_show
 from crisol.bootstrap import (
+    build_edit_tools,
     build_hardware,
     build_header_parser,
     build_model_catalog,
@@ -37,14 +46,69 @@ from crisol.config.settings import ConfigError, Settings, load_settings
 from crisol.domain.errors import InvalidGguf, ModelNotFound, ModelStoreError
 from crisol.domain.model_files import ModelSource, Progress
 from crisol.domain.model_ids import ModelId
-from crisol.domain.models import ModelSpec, SharedSettings
+from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.domain.ports import ModelStore
 from crisol.entrypoints.cli.common import exit_with_error
 
-MODEL_HELP = "List, show and pull the models of config/models.yaml."
+MODEL_HELP = "List, show, pull, add and set the models of config/models.yaml."
 MIB = 1024**2
 
 model_app = typer.Typer(no_args_is_help=True, help=MODEL_HELP)
+
+
+AliasOption = Annotated[
+    str | None,
+    typer.Option("--alias", help="Short name (base model only)."),
+]
+FileOption = Annotated[
+    str | None,
+    typer.Option(
+        "--file",
+        help="GGUF path under the models dir (base model only). Defaults "
+        "to --source-file when adding.",
+    ),
+]
+RepoOption = Annotated[
+    str | None,
+    typer.Option(
+        "--repo", help="Source repository for 'model pull' (base only)."
+    ),
+]
+SourceFileOption = Annotated[
+    str | None,
+    typer.Option(
+        "--source-file",
+        help="File name inside the source repository (defaults to --file).",
+    ),
+]
+RevisionOption = Annotated[
+    str | None,
+    typer.Option("--revision", help="Source branch, tag or commit."),
+]
+CtxSizeOption = Annotated[
+    int | None,
+    typer.Option("--ctx-size", min=1, help="Context length in tokens."),
+]
+FlagOption = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--flag",
+        help="A raw llama-server flag, for example --flag '--n-cpu-moe 28'. "
+        "Repeat it for several. When given, it replaces the current flags.",
+    ),
+]
+RoleOption = Annotated[
+    list[ModelRole] | None,
+    typer.Option(
+        "--role",
+        help="A role (chat, code, critic); repeat for several. Base "
+        "only; a new model is chat by default.",
+    ),
+]
+TtlOption = Annotated[
+    int | None,
+    typer.Option("--ttl", min=1, help="Idle seconds before unloading."),
+]
 
 
 @model_app.command(name="list")
@@ -268,3 +332,134 @@ def show_progress(updates: Iterator[Progress], source: ModelSource) -> None:
             shown = percent_of(update)
             typer.echo(f"\r{format_progress(update)}", nl=False)
     typer.echo(f"\ndownloaded {source.file}")
+
+
+@model_app.command(name="add")
+def add_command(
+    model: Annotated[
+        str,
+        typer.Argument(
+            help="A new base id (qwen3-8b-q4_k_m, canonical lowercase) or "
+            "a new preset id (qwen3-8b-q4_k_m:long) on a registered base."
+        ),
+    ],
+    alias: AliasOption = None,
+    file: FileOption = None,
+    repo: RepoOption = None,
+    source_file: SourceFileOption = None,
+    revision: RevisionOption = None,
+    ctx_size: CtxSizeOption = None,
+    flag: FlagOption = None,
+    role: RoleOption = None,
+    ttl: TtlOption = None,
+) -> None:
+    """
+    Register a new base model or preset in models.yaml, then regenerate
+    the llama-swap config.
+
+    :param str model: The new id.
+    :param str | None alias: The short name.
+    :param str | None file: The GGUF under the models dir.
+    :param str | None repo: The source repository.
+    :param str | None source_file: The file in the repository.
+    :param str | None revision: The source revision.
+    :param int | None ctx_size: The context length.
+    :param list[str] | None flag: Raw llama-server flags.
+    :param list[ModelRole] | None role: The roles.
+    :param int | None ttl: Idle seconds before unloading.
+    :returns: Nothing. Prints what changed; on a problem writes a message
+        to standard error, changes nothing on disk and exits with code 1.
+    :rtype: None
+    :raises typer.Exit: With code 1 when the id exists, is not canonical
+        (a new base), the base is not registered (a preset), an option is
+        missing or invalid, the models file would become invalid or
+        llama-swap rejects the generated config.
+    """
+    options = EditOptions(
+        alias,
+        file,
+        repo,
+        source_file,
+        revision,
+        ctx_size,
+        tuple(flag or ()),
+        tuple(role or ()),
+        ttl,
+    )
+    edit_models(model, options, create=True)
+
+
+@model_app.command(name="set")
+def set_command(
+    model: Annotated[
+        str,
+        typer.Argument(
+            help="Full id of an existing base model or preset, "
+            "`<base>` or `<base>:<preset>`."
+        ),
+    ],
+    alias: AliasOption = None,
+    file: FileOption = None,
+    repo: RepoOption = None,
+    source_file: SourceFileOption = None,
+    revision: RevisionOption = None,
+    ctx_size: CtxSizeOption = None,
+    flag: FlagOption = None,
+    role: RoleOption = None,
+    ttl: TtlOption = None,
+) -> None:
+    """
+    Change an existing base model or preset in models.yaml, then
+    regenerate the llama-swap config.
+
+    :param str model: The full id; it must exist.
+    :param str | None alias: The short name.
+    :param str | None file: The GGUF under the models dir.
+    :param str | None repo: The source repository.
+    :param str | None source_file: The file in the repository.
+    :param str | None revision: The source revision.
+    :param int | None ctx_size: The context length.
+    :param list[str] | None flag: Raw llama-server flags.
+    :param list[ModelRole] | None role: The roles.
+    :param int | None ttl: Idle seconds before unloading.
+    :returns: Nothing. Prints what changed; on a problem writes a message
+        to standard error, changes nothing on disk and exits with code 1.
+    :rtype: None
+    :raises typer.Exit: With code 1 when the id is not found, no option is
+        given, an option does not apply (base-only options on a preset),
+        the models file would become invalid or llama-swap rejects the
+        generated config.
+    """
+    options = EditOptions(
+        alias,
+        file,
+        repo,
+        source_file,
+        revision,
+        ctx_size,
+        tuple(flag or ()),
+        tuple(role or ()),
+        ttl,
+    )
+    edit_models(model, options, create=False)
+
+
+def edit_models(model: str, options: EditOptions, create: bool) -> None:
+    """
+    Run `add` or `set`: edit the file, regenerate the config, report.
+
+    :param str model: The id as typed.
+    :param EditOptions options: The options.
+    :param bool create: True for `add`, False for `set`.
+    :returns: Nothing.
+    :rtype: None
+    :raises typer.Exit: With code 1 on any failure.
+    """
+    try:
+        settings = load_settings()
+        request = EditRequest(ModelId.parse(model), options, create)
+        report = run_edit(build_edit_tools(settings), request)
+    except (ModelEditError, ValueError, ConfigError, OSError) as error:
+        exit_with_error(str(error))
+    paths = (settings.models_file, settings.llama_swap_config)
+    typer.echo(render_report(report, *paths))
