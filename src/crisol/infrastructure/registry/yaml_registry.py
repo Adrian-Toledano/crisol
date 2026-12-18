@@ -1,9 +1,18 @@
 """A ModelRegistry that reads its specs from a YAML file.
 
-The file has one key, `models`, a list. Each entry has `alias`, `id` (the
-name llama-swap serves the model under), `roles` (a list of `chat`, `code`
-or `critic`) and, optionally, `context_length`. The order of the list
-decides each role's default: the first model with the role.
+The file has `models`, a list, and optionally `shared`. Each entry has
+`alias`, `id` (the name llama-swap serves the model under), `roles` (a list
+of `chat`, `code` or `critic`) and, optionally, `context_length`, `file`
+(the GGUF under the models dir), `source` (`repo`, `file`, `revision`, for
+`pull`), `flags` (raw llama-server flags) and `presets` (name -> only the
+`flags` and `context_length` that differ). `shared` holds `base`,
+`health_check_timeout` and `ttl` (ADR-0024). An unknown key anywhere is a
+`ConfigError`. The order of the list decides each role's default: the first
+model with the role.
+
+`list()` and `get()` see base models only, each with its presets attached.
+`resolve(ModelId)` returns the effective spec of `base:preset`; the config
+generator expands the presets into entries (ADR-0027).
 
 The file is read once, when the registry is built, and never changes while
 the process runs (the registry is read-only until Phase 4). Raw yaml and OS
@@ -19,12 +28,38 @@ import yaml
 
 from crisol.config.settings import ConfigError
 from crisol.domain.errors import ModelNotFound, NoModelForRole
+from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelRole, ModelSpec
+from crisol.infrastructure.registry.fields import (
+    check_keys,
+    parse_file,
+    parse_flags,
+    parse_presets,
+    parse_shared,
+    parse_source,
+)
+
+TOP_KEYS = frozenset({"models", "shared"})
+ENTRY_KEYS = frozenset(
+    {
+        "alias",
+        "id",
+        "roles",
+        "context_length",
+        "file",
+        "source",
+        "flags",
+        "presets",
+    }
+)
 
 
 class YamlModelRegistry:
     """
     A `ModelRegistry` loaded from a YAML file.
+
+    :ivar SharedSettings shared: The file's `shared` block; every value is
+        None when the block is absent.
     """
 
     def __init__(self, path: Path) -> None:
@@ -37,7 +72,44 @@ class YamlModelRegistry:
         :raises ConfigError: If the file is missing or invalid. The message
             names the file and, for a bad entry, its position.
         """
-        self._specs = load_specs(path)
+        document = read_document(path)
+        self.shared = parse_shared(str(path), document.get("shared"))
+        self._specs = build_specs(path, document)
+
+    def resolve(self, model_id: ModelId) -> ModelSpec:
+        """
+        Find the effective spec of a model id.
+
+        The ids are runtime ids: `<id>` gives the base spec and
+        `<id>:<preset>` the base merged with that preset.
+
+        :param ModelId model_id: The id to resolve.
+        :returns: The base spec, or the merged spec of the preset.
+        :rtype: ModelSpec
+        :raises ModelNotFound: If the base or the preset does not exist.
+            The message names the whole id.
+        """
+        for spec in self._specs:
+            if spec.runtime_id == model_id.base:
+                return self._with_preset(spec, model_id)
+        raise ModelNotFound(str(model_id))
+
+    def _with_preset(self, spec: ModelSpec, model_id: ModelId) -> ModelSpec:
+        """
+        Apply the id's preset to a base spec, if the id has one.
+
+        :param ModelSpec spec: The base spec of the id.
+        :param ModelId model_id: The id being resolved.
+        :returns: The base spec, or the merged one.
+        :rtype: ModelSpec
+        :raises ModelNotFound: If the preset does not exist.
+        """
+        if model_id.preset is None:
+            return spec
+        try:
+            return spec.with_preset(model_id.preset)
+        except KeyError:
+            raise ModelNotFound(str(model_id)) from None
 
     def get(self, alias: str) -> ModelSpec:
         """
@@ -86,7 +158,20 @@ def load_specs(path: Path) -> tuple[ModelSpec, ...]:
     :rtype: tuple[ModelSpec, ...]
     :raises ConfigError: If the file or an entry is invalid.
     """
-    entries = read_entries(path)
+    return build_specs(path, read_document(path))
+
+
+def build_specs(path: Path, document: dict[str, Any]) -> tuple[ModelSpec, ...]:
+    """
+    Build the specs from the document, checking that aliases are unique.
+
+    :param Path path: The models file, for messages.
+    :param dict[str, Any] document: The parsed file.
+    :returns: The specs in file order, not empty.
+    :rtype: tuple[ModelSpec, ...]
+    :raises ConfigError: If an entry is invalid.
+    """
+    entries = read_entries(path, document)
     specs: list[ModelSpec] = []
     for position, entry in enumerate(entries, start=1):
         spec = build_spec(path, position, entry)
@@ -98,15 +183,15 @@ def load_specs(path: Path) -> tuple[ModelSpec, ...]:
     return tuple(specs)
 
 
-def read_entries(path: Path) -> list[Any]:
+def read_document(path: Path) -> dict[str, Any]:
     """
-    Take the `models` list out of the file.
+    Read the file and check its top-level keys.
 
     :param Path path: The models file.
-    :returns: The raw entries, not empty.
-    :rtype: list[Any]
-    :raises ConfigError: If the file cannot be read, is not YAML, or has
-        no non-empty `models` list.
+    :returns: The parsed mapping.
+    :rtype: dict[str, Any]
+    :raises ConfigError: If the file cannot be read, is not YAML, is not a
+        mapping or has an unknown top-level key.
     """
     try:
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -114,7 +199,23 @@ def read_entries(path: Path) -> list[Any]:
         raise ConfigError(f"{path}: cannot read: {error}") from error
     except yaml.YAMLError as error:
         raise ConfigError(f"{path}: invalid YAML: {error}") from error
-    entries = document.get("models") if isinstance(document, dict) else None
+    if not isinstance(document, dict):
+        raise ConfigError(f"{path}: 'models' must be a non-empty list")
+    check_keys(str(path), document, TOP_KEYS)
+    return document
+
+
+def read_entries(path: Path, document: dict[str, Any]) -> list[Any]:
+    """
+    Take the `models` list out of the document.
+
+    :param Path path: The models file, for messages.
+    :param dict[str, Any] document: The parsed file.
+    :returns: The raw entries, not empty.
+    :rtype: list[Any]
+    :raises ConfigError: If there is no non-empty `models` list.
+    """
+    entries = document.get("models")
     if not isinstance(entries, list) or not entries:
         raise ConfigError(f"{path}: 'models' must be a non-empty list")
     return entries
@@ -135,6 +236,7 @@ def build_spec(path: Path, position: int, entry: Any) -> ModelSpec:
     where = f"{path}: entry {position}"
     if not isinstance(entry, dict):
         raise ConfigError(f"{where}: must be a mapping")
+    check_keys(where, entry, ENTRY_KEYS)
     alias = entry.get("alias")
     runtime_id = entry.get("id")
     if not isinstance(alias, str):
@@ -144,7 +246,16 @@ def build_spec(path: Path, position: int, entry: Any) -> ModelSpec:
     roles = parse_roles(where, entry.get("roles"))
     context_length = parse_context_length(where, entry.get("context_length"))
     try:
-        return ModelSpec(alias, runtime_id, roles, context_length)
+        return ModelSpec(
+            alias,
+            runtime_id,
+            roles,
+            context_length,
+            file=parse_file(where, entry.get("file")),
+            source=parse_source(where, entry.get("source")),
+            flags=parse_flags(where, entry.get("flags")),
+            presets=parse_presets(where, runtime_id, entry.get("presets")),
+        )
     except ValueError as error:
         raise ConfigError(f"{where}: {error}") from error
 

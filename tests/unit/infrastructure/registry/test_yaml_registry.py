@@ -11,7 +11,15 @@ from pathlib import Path
 import pytest
 
 from crisol.config.settings import ConfigError
-from crisol.domain.models import ModelRole, ModelSpec
+from crisol.domain.errors import ModelNotFound
+from crisol.domain.model_files import ModelSource
+from crisol.domain.model_ids import ModelId
+from crisol.domain.models import (
+    ModelRole,
+    ModelSpec,
+    Preset,
+    SharedSettings,
+)
 from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
 )
@@ -21,6 +29,28 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 REPO_MODELS = REPO_ROOT / "config" / "models.yaml"
 REPO_LLAMA_SWAP = REPO_ROOT / "deploy" / "runtime" / "llama-swap.yaml"
 VALID_ENTRY = "  - {alias: a, id: id-a, roles: [chat]}\n"
+FULL_FILE = """\
+shared:
+  base: "llama-server --port ${PORT}"
+  health_check_timeout: 120
+  ttl: 300
+models:
+  - alias: a
+    id: id-a
+    roles: [chat]
+    context_length: 8192
+    file: a-q4_k_m.gguf
+    source: {repo: Org/A-GGUF, file: A-Q4_K_M.gguf, revision: v1}
+    flags: [--flash-attn, "on"]
+    presets:
+      long:
+        context_length: 32768
+        flags: [--cache-type-k, q8_0]
+      plain: {}
+  - alias: b
+    id: id-b
+    roles: [code]
+"""
 
 
 def load(tmp_path: Path, text: str) -> YamlModelRegistry:
@@ -209,3 +239,246 @@ def test_the_repository_models_match_the_llama_swap_file() -> None:
     assert {spec.runtime_id for spec in specs} == served
     for spec in specs:
         assert registry.get(spec.alias) is spec
+
+
+def test_a_full_entry_loads_file_source_flags_and_presets(
+    tmp_path: Path,
+) -> None:
+    """
+    The optional fields of an entry become ModelSpec fields, and the
+    listing holds base models only, with their presets attached.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when list() equals the expected specs.
+    :rtype: None
+    """
+    registry = load(tmp_path, FULL_FILE)
+    assert registry.list() == (
+        ModelSpec(
+            "a",
+            "id-a",
+            frozenset({ModelRole.CHAT}),
+            8192,
+            file="a-q4_k_m.gguf",
+            source=ModelSource("Org/A-GGUF", "A-Q4_K_M.gguf", "v1"),
+            flags=("--flash-attn", "on"),
+            presets=(
+                Preset("long", ("--cache-type-k", "q8_0"), 32768),
+                Preset("plain", (), None),
+            ),
+        ),
+        ModelSpec("b", "id-b", frozenset({ModelRole.CODE}), None),
+    )
+
+
+def test_the_shared_block_is_exposed_and_optional(tmp_path: Path) -> None:
+    """
+    `shared` becomes SharedSettings; without it every value is None.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when both registries report their settings.
+    :rtype: None
+    """
+    assert load(tmp_path, FULL_FILE).shared == SharedSettings(
+        base="llama-server --port ${PORT}",
+        health_check_timeout=120,
+        ttl=300,
+    )
+    plain = load(tmp_path, "models:\n" + VALID_ENTRY)
+    assert plain.shared == SharedSettings()
+
+
+def test_resolve_returns_the_base_or_the_merged_preset(
+    tmp_path: Path,
+) -> None:
+    """
+    `resolve` of a bare id gives the base spec; of `base:preset` the
+    effective spec with the preset merged in. Ids are runtime ids.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when both resolve as expected.
+    :rtype: None
+    """
+    registry = load(tmp_path, FULL_FILE)
+    assert registry.resolve(ModelId.parse("id-a")) is registry.get("a")
+    merged = registry.resolve(ModelId.parse("id-a:long"))
+    assert merged.runtime_id == "id-a:long"
+    assert merged.context_length == 32768
+    assert merged.flags == (
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+    )
+
+
+@pytest.mark.parametrize("text", ["id-zzz", "id-a:nope", "id-b:long"])
+def test_resolve_of_an_unknown_id_raises_model_not_found(
+    tmp_path: Path, text: str
+) -> None:
+    """
+    An unknown base or preset is ModelNotFound naming the whole id.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :param str text: An id text, supplied by the parametrize table.
+    :returns: Nothing. Passes when ModelNotFound names the id.
+    :rtype: None
+    """
+    registry = load(tmp_path, FULL_FILE)
+    with pytest.raises(ModelNotFound) as raised:
+        registry.resolve(ModelId.parse(text))
+    assert raised.value.model == text
+
+
+def test_get_does_not_find_a_preset(tmp_path: Path) -> None:
+    """
+    `get` is by base alias only; presets are reached through `resolve`.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when `a:long` is not found.
+    :rtype: None
+    """
+    with pytest.raises(ModelNotFound):
+        load(tmp_path, FULL_FILE).get("a:long")
+
+
+@pytest.mark.parametrize(
+    ("text", "where", "problem"),
+    [
+        ("models:\n" + VALID_ENTRY + "extra: 1\n", "", "unknown key 'extra'"),
+        (
+            "shared: {ttl: 1, colour: red}\nmodels:\n" + VALID_ENTRY,
+            "shared: ",
+            "unknown key 'colour'",
+        ),
+        (
+            "models:\n  - {alias: a, id: x, roles: [chat], gpu: 1}\n",
+            "entry 1: ",
+            "unknown key 'gpu'",
+        ),
+        (
+            "models:\n  - {alias: a, id: x, roles: [chat], "
+            "source: {repo: r, file: f, branch: x}}\n",
+            "entry 1: source: ",
+            "unknown key 'branch'",
+        ),
+        (
+            "models:\n  - {alias: a, id: x, roles: [chat], "
+            "presets: {p: {ttl: 1}}}\n",
+            "entry 1: preset 'p': ",
+            "unknown key 'ttl'",
+        ),
+    ],
+)
+def test_an_unknown_key_is_a_config_error_naming_file_and_key(
+    tmp_path: Path, text: str, where: str, problem: str
+) -> None:
+    """
+    A misspelled or unsupported key anywhere is rejected, never ignored.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :param str text: A file body, supplied by the parametrize table.
+    :param str where: The place the message must name.
+    :param str problem: The words the message must contain.
+    :returns: Nothing. Passes when ConfigError has file, place and key.
+    :rtype: None
+    """
+    with pytest.raises(ConfigError) as raised:
+        load(tmp_path, text)
+    message = str(raised.value)
+    assert "models.yaml" in message
+    assert where in message
+    assert problem in message
+
+
+@pytest.mark.parametrize(
+    ("fields", "problem"),
+    [
+        ("file: /abs/a.gguf", "file must be a name under the models dir"),
+        ("file: ../a.gguf", "file must be a name under the models dir"),
+        ("file: 3", "file must be text"),
+        ("source: text", "source must be a mapping"),
+        ("source: {repo: r}", "source: file must be text"),
+        ("source: {repo: ' ', file: f}", "source: repo must not be blank"),
+        ("flags: --x", "flags must be a list of text"),
+        ("flags: [1]", "flags must be a list of text"),
+        ("flags: [' ']", "flags must not hold a blank item"),
+        ("flags: [--ctx-size, '1']", "use context_length"),
+        ("flags: [-c, '1']", "use context_length"),
+        ("presets: [a]", "presets must be a mapping"),
+        ("presets: {'a b': {}}", "preset 'a b': name"),
+        ("presets: {p: 3}", "preset 'p': must be a mapping"),
+        ("presets: {p: {flags: x}}", "preset 'p': flags must be a list"),
+        (
+            "presets: {p: {flags: [--ctx-size, '1']}}",
+            "preset 'p': flags: use context_length",
+        ),
+        (
+            "presets: {p: {context_length: 0}}",
+            "preset 'p': context_length must be at least 1",
+        ),
+    ],
+)
+def test_a_bad_optional_field_is_a_config_error(
+    tmp_path: Path, fields: str, problem: str
+) -> None:
+    """
+    Invalid file, source, flags or presets are reported with file, entry
+    and cause.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :param str fields: Extra YAML fields of the entry, from the table.
+    :param str problem: The words the message must contain.
+    :returns: Nothing. Passes when ConfigError has file, entry and cause.
+    :rtype: None
+    """
+    text = f"models:\n  - {{alias: a, id: x, roles: [chat], {fields}}}\n"
+    with pytest.raises(ConfigError) as raised:
+        load(tmp_path, text)
+    message = str(raised.value)
+    assert "models.yaml" in message
+    assert "entry 1" in message
+    assert problem in message
+
+
+@pytest.mark.parametrize(
+    ("shared", "problem"),
+    [
+        ("text", "shared must be a mapping"),
+        ("{ttl: 0}", "ttl must be at least 1"),
+        ("{ttl: soon}", "ttl must be int"),
+        ("{health_check_timeout: true}", "health_check_timeout must be int"),
+        ("{base: 3}", "base must be text"),
+    ],
+)
+def test_a_bad_shared_block_is_a_config_error(
+    tmp_path: Path, shared: str, problem: str
+) -> None:
+    """
+    An invalid `shared` block is reported with the file and the cause.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :param str shared: The value of `shared`, from the table.
+    :param str problem: The words the message must contain.
+    :returns: Nothing. Passes when ConfigError has file and cause.
+    :rtype: None
+    """
+    text = f"shared: {shared}\nmodels:\n" + VALID_ENTRY
+    with pytest.raises(ConfigError) as raised:
+        load(tmp_path, text)
+    assert "models.yaml" in str(raised.value)
+    assert problem in str(raised.value)
+
+
+def test_the_repository_file_has_no_presets_and_default_shared() -> None:
+    """
+    The current `config/models.yaml` still loads unchanged: no presets, no
+    shared settings, and the code-moe placeholder is there.
+
+    :returns: Nothing. Passes when the file keeps its old behavior.
+    :rtype: None
+    """
+    registry = YamlModelRegistry(REPO_MODELS)
+    assert all(spec.presets == () for spec in registry.list())
+    assert registry.shared == SharedSettings()
+    assert registry.get("code-moe").roles == {ModelRole.CODE}

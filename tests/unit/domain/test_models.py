@@ -18,10 +18,32 @@ from crisol.domain.models import (
     ConfiguredModel,
     ModelRole,
     ModelSpec,
+    Preset,
     RunningModel,
+    SharedSettings,
 )
 
 CHAT_ONLY = frozenset({ModelRole.CHAT})
+
+
+def make_spec(**extra: object) -> ModelSpec:
+    """
+    Build a spec with a base alias, a 8k context and one extra flag.
+
+    :param object extra: Fields that replace the defaults.
+    :returns: The spec.
+    :rtype: ModelSpec
+    """
+    fields: dict[str, object] = {
+        "alias": "a",
+        "runtime_id": "id-a",
+        "roles": CHAT_ONLY,
+        "context_length": 8192,
+        "file": "a.gguf",
+        "flags": ("--flash-attn", "on"),
+    }
+    fields.update(extra)
+    return ModelSpec(**fields)  # type: ignore[arg-type]
 
 
 def test_model_role_values_are_lowercase_names() -> None:
@@ -264,3 +286,86 @@ def test_configured_model_cannot_be_modified() -> None:
     model = ConfiguredModel("qwen3-8b-q4_k_m", None)
     with pytest.raises(FrozenInstanceError):
         model.id = "other"  # type: ignore[misc]
+
+
+def test_model_spec_optional_fields_default_to_empty() -> None:
+    """
+    A spec built with the four old fields has no file, source or presets.
+
+    :returns: Nothing. Passes when the new fields are empty.
+    :rtype: None
+    """
+    spec = ModelSpec("a", "id-a", CHAT_ONLY, None)
+    assert spec.file is None
+    assert spec.source is None
+    assert spec.flags == ()
+    assert spec.presets == ()
+
+
+def test_preset_rejects_a_blank_name_and_a_bad_context() -> None:
+    """
+    A preset needs a name and, when it sets one, a context of at least 1.
+
+    :returns: Nothing. Passes when both bad presets raise ValueError.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="name must not be blank"):
+        Preset(" ", (), None)
+    with pytest.raises(ValueError, match="context_length must be at least 1"):
+        Preset("long", (), 0)
+
+
+def test_with_preset_appends_flags_and_replaces_the_context() -> None:
+    """
+    The effective spec keeps the base fields, appends the preset flags
+    after the base flags and takes the preset context.
+
+    :returns: Nothing. Passes when the merged spec has the expected values.
+    :rtype: None
+    """
+    preset = Preset("long", ("--cache-type-k", "q8_0"), 32768)
+    spec = make_spec(presets=(preset,))
+    merged = spec.with_preset("long")
+    assert merged.alias == "a:long"
+    assert merged.runtime_id == "id-a:long"
+    assert merged.flags == ("--flash-attn", "on", "--cache-type-k", "q8_0")
+    assert merged.context_length == 32768
+    assert merged.file == "a.gguf"
+    assert merged.roles == CHAT_ONLY
+    assert merged.presets == ()
+
+
+def test_with_preset_inherits_the_context_when_the_preset_has_none() -> None:
+    """
+    A preset without a context keeps the base context.
+
+    :returns: Nothing. Passes when the context is the base one.
+    :rtype: None
+    """
+    spec = make_spec(presets=(Preset("cpu", ("--n-cpu-moe", "8"), None),))
+    assert spec.with_preset("cpu").context_length == 8192
+
+
+def test_with_preset_of_an_unknown_name_raises_key_error() -> None:
+    """
+    Asking for a preset the spec does not have is an error naming it.
+
+    :returns: Nothing. Passes when KeyError is raised.
+    :rtype: None
+    """
+    with pytest.raises(KeyError, match="nope"):
+        make_spec().with_preset("nope")
+
+
+def test_shared_settings_reject_non_positive_numbers() -> None:
+    """
+    The shared timeouts, when set, are at least 1 second.
+
+    :returns: Nothing. Passes when each bad value raises ValueError.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="ttl must be at least 1"):
+        SharedSettings(ttl=0)
+    with pytest.raises(ValueError, match="health_check_timeout"):
+        SharedSettings(health_check_timeout=0)
+    assert SharedSettings() == SharedSettings(None, None, None)

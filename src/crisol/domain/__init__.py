@@ -32,7 +32,7 @@ from crisol.domain.model_files import (
     RemoteFile,
 )
 from crisol.domain.model_ids import ModelId
-from crisol.domain.models import ModelRole, ModelSpec
+from crisol.domain.models import ModelRole, ModelSpec, Preset, SharedSettings
 from crisol.domain.ports import LLMProvider, ModelRegistry, ModelStore
 
 __all__ = [
@@ -55,11 +55,13 @@ __all__ = [
     "ModelStore",
     "ModelStoreError",
     "NoModelForRole",
+    "Preset",
     "Progress",
     "ProviderError",
     "ProviderUnavailable",
     "RemoteFile",
     "Role",
+    "SharedSettings",
     "SourceUnavailable",
     "Timings",
     "Usage",

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `config/models.yaml` accepts optional `file`, `source`, `flags`, `presets`
+  per model and a top-level `shared` block. Unknown keys are now an error
+  naming the file and key. Existing files load unchanged.
+
 ## [0.3.2] - 2026-12-17
 
 ### Added

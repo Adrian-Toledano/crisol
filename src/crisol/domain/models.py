@@ -1,8 +1,10 @@
 """Model entities: project-level metadata about the models in use."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from enum import StrEnum
+
+from crisol.domain.model_files import ModelSource
 
 
 class ModelRole(StrEnum):
@@ -13,6 +15,74 @@ class ModelRole(StrEnum):
     CHAT = "chat"
     CODE = "code"
     CRITIC = "critic"
+
+
+@dataclass(frozen=True, slots=True)
+class Preset:
+    """
+    A named set of launch flags for a base model (ADR-0027).
+
+    It holds only what differs from its base; everything else is inherited.
+
+    :ivar str name: The preset name, the part after `:` in a model id. Not
+        blank.
+    :ivar tuple[str, ...] flags: Extra llama-server flags, appended after
+        the base flags (a later flag wins), passed through as written.
+    :ivar int | None context_length: Replaces the base context when set, at
+        least 1; None inherits it.
+    """
+
+    name: str
+    flags: tuple[str, ...]
+    context_length: int | None
+
+    def __post_init__(self) -> None:
+        """
+        Validate the preset.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If a value is invalid. The message names the
+            field.
+        """
+        if not self.name.strip():
+            raise ValueError("name must not be blank")
+        if self.context_length is not None and self.context_length < 1:
+            raise ValueError("context_length must be at least 1")
+
+
+@dataclass(frozen=True, slots=True)
+class SharedSettings:
+    """
+    Values common to every generated runtime entry (ADR-0024).
+
+    :ivar str | None base: The launch command macro shared by all models,
+        or None when the file does not set one.
+    :ivar int | None health_check_timeout: Seconds to wait for a model to
+        load, at least 1, or None.
+    :ivar int | None ttl: The default idle seconds before unloading, at
+        least 1, or None.
+    """
+
+    base: str | None = None
+    health_check_timeout: int | None = None
+    ttl: int | None = None
+
+    def __post_init__(self) -> None:
+        """
+        Validate the settings.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If a number is below 1. The message names the
+            field.
+        """
+        if self.base is not None and not self.base.strip():
+            raise ValueError("base must not be blank")
+        for name in ("health_check_timeout", "ttl"):
+            value = getattr(self, name)
+            if value is not None and value < 1:
+                raise ValueError(f"{name} must be at least 1")
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,12 +98,24 @@ class ModelSpec:
         empty.
     :ivar int | None context_length: Tokens of context, at least 1, or None
         when unknown.
+    :ivar str | None file: The GGUF file name under the models directory,
+        or None when not set. Not blank when given.
+    :ivar ModelSource | None source: Where `pull` fetches the file from, or
+        None.
+    :ivar tuple[str, ...] flags: Raw extra llama-server flags, passed
+        through as written.
+    :ivar tuple[Preset, ...] presets: The model's presets. Empty on an
+        effective (merged) spec.
     """
 
     alias: str
     runtime_id: str
     roles: frozenset[ModelRole]
     context_length: int | None
+    file: str | None = None
+    source: ModelSource | None = None
+    flags: tuple[str, ...] = ()
+    presets: tuple[Preset, ...] = ()
 
     def __post_init__(self) -> None:
         """
@@ -52,6 +134,44 @@ class ModelSpec:
             raise ValueError("roles must not be empty")
         if self.context_length is not None and self.context_length < 1:
             raise ValueError("context_length must be at least 1")
+        if self.file is not None and not self.file.strip():
+            raise ValueError("file must not be blank")
+
+    def with_preset(self, name: str) -> "ModelSpec":
+        """
+        Build the effective spec of one preset.
+
+        The alias and runtime id get `:<name>`, the preset flags follow the
+        base flags, a preset context replaces the base one, and the rest is
+        inherited. The result has no presets.
+
+        :param str name: The preset name.
+        :returns: The merged spec.
+        :rtype: ModelSpec
+        :raises KeyError: If the spec has no preset with that name.
+        """
+        for preset in self.presets:
+            if preset.name == name:
+                return self._merged(preset)
+        raise KeyError(name)
+
+    def _merged(self, preset: Preset) -> "ModelSpec":
+        """
+        Apply one preset over this spec.
+
+        :param Preset preset: One of this spec's presets.
+        :returns: The merged spec.
+        :rtype: ModelSpec
+        """
+        context = preset.context_length or self.context_length
+        return replace(
+            self,
+            alias=f"{self.alias}:{preset.name}",
+            runtime_id=f"{self.runtime_id}:{preset.name}",
+            context_length=context,
+            flags=self.flags + preset.flags,
+            presets=(),
+        )
 
 
 @dataclass(frozen=True, slots=True)

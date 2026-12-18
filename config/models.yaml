@@ -7,6 +7,15 @@
 #                 `models` in deploy/runtime/llama-swap.yaml
 # roles:          what the model is for: chat, code or critic
 # context_length: optional, tokens (the --ctx-size in llama-swap.yaml)
+#
+# Optional fields (all absent today; see docs/adr/0024 and 0027):
+#   file:     the GGUF name under the models dir
+#   source:   {repo, file, revision} for `crisol model pull`
+#   flags:    raw extra llama-server flags, passed through (not --ctx-size)
+#   presets:  name -> {flags, context_length}, only what differs from the
+#             base; served as `<id>:<name>`
+# A top-level `shared:` block ({base, health_check_timeout, ttl}) holds the
+# values common to every generated entry. Unknown keys are rejected.
 models:
   - alias: qwen3-1.7b-q8_0
     id: qwen3-1.7b-q8_0
