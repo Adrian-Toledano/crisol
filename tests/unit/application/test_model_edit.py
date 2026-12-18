@@ -12,12 +12,14 @@ from pathlib import Path
 import pytest
 
 from crisol.application.model_edit import (
+    APPLY_HINT,
     ConfigWrite,
     EditOptions,
     EditReport,
     EditRequest,
     EditTools,
     ModelEditError,
+    Parsed,
     plan_edit,
     render_report,
     run_edit,
@@ -34,7 +36,6 @@ from crisol.domain.models import (
 BASE_ID = "qwen3-8b-q4_k_m"
 NEW_ID = "qwen3-14b-q4_k_m"
 SHARED = SharedSettings(base="llama-server --port ${PORT}")
-HINT = "docker compose -f run/compose.yaml up -d --force-recreate llama-swap"
 
 
 @dataclass
@@ -134,18 +135,6 @@ def make_tools(
         write_config=write_config,
         write_models=write_models,
     )
-
-
-def run_edit_report(created: bool, outcome: ConfigWrite) -> EditReport:
-    """
-    Build a report.
-
-    :param bool created: True for add.
-    :param ConfigWrite outcome: The config write.
-    :returns: The report.
-    :rtype: EditReport
-    """
-    return EditReport(BASE_ID, created, outcome, True)
 
 
 def test_a_new_base_gets_the_id_as_alias_and_chat_as_role() -> None:
@@ -361,21 +350,22 @@ def test_set_without_options_is_an_error() -> None:
         plan(BASE_ID, False)
 
 
-def test_the_config_is_written_before_models_yaml() -> None:
+def test_an_edit_writes_models_yaml_and_never_the_config() -> None:
     """
-    If llama-swap would reject the config, models.yaml is still untouched.
+    Editing the registry must not touch llama-swap's config file.
 
-    :returns: None; a pass means config first, then models, new text kept.
+    :returns: None; a pass means only models.yaml was written, with the
+        new text, and the config writer was never called.
     :rtype: None
     """
     disk = Disk()
     report = run_edit(make_tools(disk), request(BASE_ID, False, ctx_size=9))
-    assert disk.events == ["config", "models"]
+    assert disk.events == ["models"]
     assert disk.models == f"TEXT+{BASE_ID}:9"
-    assert disk.config is not None
-    assert f"{BASE_ID}:" in disk.config
+    assert disk.config is None
     assert report.created is False
     assert report.model_id == BASE_ID
+    assert report.models_changed is True
 
 
 def test_a_set_that_changes_nothing_does_not_write_models_yaml() -> None:
@@ -389,80 +379,61 @@ def test_a_set_that_changes_nothing_does_not_write_models_yaml() -> None:
     disk = Disk()
     tools = replace(make_tools(disk), splice=lambda text, _spec: text)
     report = run_edit(tools, request(BASE_ID, False, ctx_size=9))
-    assert "models" not in disk.events
+    assert disk.events == []
     assert report.models_changed is False
 
 
 def test_an_unchanged_edit_reports_that_nothing_changed() -> None:
     """
-    No change to either file prints one line, not "updated".
+    No change to the file prints one line, not "updated".
 
     :returns: None; a pass means "nothing changed", no "updated", no
-        recreate hint.
+        apply hint.
     :rtype: None
     """
-    report = EditReport(BASE_ID, False, ConfigWrite(False, False), False)
-    text = render_report(report, Path("m.yaml"), Path("run/c.yaml"))
+    report = EditReport(BASE_ID, False, False)
+    text = render_report(report, Path("m.yaml"))
     assert text == f"nothing changed: {BASE_ID} already has these values"
 
 
-def test_a_rejected_config_changes_nothing() -> None:
+def test_a_new_text_that_does_not_parse_is_never_written() -> None:
     """
-    A config error leaves models.yaml as it was.
+    The spliced text goes through the registry parser before any write.
 
-    :returns: None; a pass means no write happened and the error escaped.
+    :returns: None; a pass means the parse error escapes and nothing was
+        written.
     :rtype: None
     """
     disk = Disk()
-    tools = make_tools(disk, ModelEditError("llama-swap rejected it"))
-    with pytest.raises(ModelEditError, match="rejected"):
-        run_edit(tools, request(BASE_ID, False, ctx_size=9))
+    good = make_tools(disk)
+
+    def parse(text: str) -> Parsed:
+        if "+" in text:
+            raise ModelEditError("models.yaml would be invalid")
+        return good.parse(text)
+
+    with pytest.raises(ModelEditError, match="invalid"):
+        run_edit(
+            replace(good, parse=parse),
+            request(BASE_ID, False, ctx_size=9),
+        )
     assert (disk.events, disk.models) == ([], "TEXT")
 
 
-def test_a_registry_without_a_launch_macro_cannot_generate() -> None:
+def test_the_report_points_to_apply_instead_of_a_restart() -> None:
     """
-    A missing `shared.base` is an edit error and nothing is written.
+    Added and updated both say the config is not loaded until `apply`.
 
-    :returns: None; a pass means ModelEditError and no writes.
+    :returns: None; a pass means each verb, the file, and the apply line,
+        with no word about the config file or docker.
     :rtype: None
     """
-    disk = Disk()
-    tools = make_tools(disk)
-    tools = EditTools(
-        tools.read_text,
-        lambda _text: ((make_base(),), SharedSettings()),
-        tools.splice,
-        tools.write_config,
-        tools.write_models,
-    )
-    with pytest.raises(ModelEditError, match=r"shared\.base"):
-        run_edit(tools, request(BASE_ID, False, ctx_size=9))
-    assert disk.events == []
-
-
-def test_the_report_says_whether_the_config_was_validated() -> None:
-    """
-    Not validated is stated, validated is stated, unchanged is stated.
-
-    :returns: None; a pass means each case has its own wording.
-    :rtype: None
-    """
-    models, config = Path("m.yaml"), Path("run/c.yaml")
-
-    def text(created: bool, outcome: ConfigWrite) -> str:
-        report = run_edit_report(created, outcome)
-        return render_report(report, models, config)
-
-    unchecked = text(True, ConfigWrite(True, False))
-    checked = text(False, ConfigWrite(True, True))
-    same = text(False, ConfigWrite(False, False))
-    assert unchecked.startswith(f"added {BASE_ID} in m.yaml")
-    assert "NOT validated" in unchecked
-    assert HINT in unchecked
-    assert "unloads the running model" in unchecked
-    assert checked.startswith("updated")
-    assert "(validated" in checked
-    assert "NOT" not in checked
-    assert "up to date" in same
-    assert "recreate" not in same
+    models = Path("m.yaml")
+    added = render_report(EditReport(BASE_ID, True, True), models)
+    updated = render_report(EditReport(BASE_ID, False, True), models)
+    assert added.splitlines()[0] == f"added {BASE_ID} in m.yaml"
+    assert updated.splitlines()[0] == f"updated {BASE_ID} in m.yaml"
+    for text in (added, updated):
+        assert text.splitlines()[1] == APPLY_HINT
+        assert "docker" not in text
+        assert "NOT validated" not in text

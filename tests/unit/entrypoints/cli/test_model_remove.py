@@ -1,7 +1,8 @@
 """Tests for `crisol model remove`.
 
 They run on real files in a temporary directory. The runtime is a fake and
-docker is absent, so nothing touches docker, llama-swap or the network.
+docker fails the test if reached, and the llama-swap config must stay
+unchanged: `remove` edits `models.yaml` and deletes files only.
 
 The file is ordered constants, classes, functions, then tests.
 """
@@ -15,8 +16,8 @@ from typer.testing import CliRunner
 from crisol import bootstrap
 from crisol.domain.models import RunningModel
 from crisol.entrypoints.cli.main import app
-from crisol.infrastructure.exec_result import ExecResult
 from crisol.infrastructure.fakes.runtime import FakeRuntime
+from tests.unit.entrypoints.cli.docker_support import forbid_docker
 
 RUNNER = CliRunner()
 BASE_ID = "qwen3-8b-q4_k_m"
@@ -80,19 +81,6 @@ class Project:
         return self.models.read_text(), self.config.read_text(), names
 
 
-def no_docker(_argv: Sequence[str], _stdin: str) -> ExecResult:
-    """
-    Play a machine without docker.
-
-    :param Sequence[str] _argv: The command.
-    :param str _stdin: The text on standard input.
-    :returns: Never.
-    :rtype: ExecResult
-    :raises FileNotFoundError: Always.
-    """
-    raise FileNotFoundError("docker")
-
-
 def use_runtime(
     monkeypatch: pytest.MonkeyPatch,
     running: Sequence[str] = (),
@@ -115,7 +103,7 @@ def use_runtime(
 @pytest.fixture
 def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Project:
     """
-    Point the settings at temporary files; nothing is loaded, no docker.
+    Point the settings at temporary files; nothing is loaded, docker forbidden.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :param Path tmp_path: An empty directory.
@@ -128,7 +116,7 @@ def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Project:
     monkeypatch.setenv("CRISOL_MODELS_FILE", str(made.models))
     monkeypatch.setenv("CRISOL_LLAMA_SWAP_CONFIG", str(made.config))
     monkeypatch.setenv("CRISOL_MODELS_DIR", str(made.directory))
-    monkeypatch.setattr(bootstrap, "run_captured", no_docker)
+    monkeypatch.setattr(bootstrap, "run_captured", forbid_docker)
     use_runtime(monkeypatch)
     return made
 
@@ -153,10 +141,11 @@ def test_remove_presets_keeps_the_entry_and_the_file(
     project: Project,
 ) -> None:
     """
-    `--presets` drops the presets and regenerates the config.
+    `--presets` drops the presets from models.yaml, not from the config.
 
     :param Project project: The temporary files.
-    :returns: None; a pass means no `long` in either file, file kept.
+    :returns: None; a pass means no `long` in models.yaml, the entry and
+        the file kept, the config unchanged and the apply line printed.
     :rtype: None
     """
     args = ["model", "remove", BASE_ID, "--presets"]
@@ -165,19 +154,20 @@ def test_remove_presets_keeps_the_entry_and_the_file(
     models, config, names = project.snapshot()
     assert "long" not in models
     assert f"id: {BASE_ID}\n" in models
-    assert BASE_ID in config
-    assert f"{BASE_ID}:long" not in config
+    assert config == "old: config\n"
     assert len(names) == 2
-    assert "NOT validated" in result.output
+    assert "run 'crisol model apply'" in result.output
 
 
-def test_remove_all_deletes_entry_config_and_file(project: Project) -> None:
+def test_remove_all_deletes_entry_and_file_not_the_config(
+    project: Project,
+) -> None:
     """
     `--all` removes the file, the presets and the entry itself.
 
     :param Project project: The temporary files.
     :returns: None; a pass means the other model is untouched, comment
-        kept.
+        kept and the config unchanged.
     :rtype: None
     """
     result = RUNNER.invoke(app, ["model", "remove", BASE_ID, "--all"])
@@ -186,7 +176,7 @@ def test_remove_all_deletes_entry_config_and_file(project: Project) -> None:
     assert models.startswith("# Keep this comment.\n")
     assert BASE_ID not in models
     assert "qwen3-14b-q4_k_m" in models
-    assert BASE_ID not in config
+    assert config == "old: config\n"
     assert names == ["Qwen3-14B-Q4_K_M.gguf"]
 
 
@@ -219,8 +209,8 @@ def test_remove_all_with_the_file_already_gone(project: Project) -> None:
     `--all` finishes the removal and says the file was already missing.
 
     :param Project project: The temporary files.
-    :returns: None; a pass means exit 0, the entry gone from both files
-        and the output saying the file was already missing.
+    :returns: None; a pass means exit 0, the entry gone from models.yaml,
+        the config unchanged and the output saying the file was missing.
     :rtype: None
     """
     (project.directory / FILE).unlink()
@@ -228,7 +218,7 @@ def test_remove_all_with_the_file_already_gone(project: Project) -> None:
     assert result.exit_code == 0, result.output
     models, config, _ = project.snapshot()
     assert BASE_ID not in models
-    assert BASE_ID not in config
+    assert config == "old: config\n"
     assert "already missing" in result.output
 
 
@@ -237,15 +227,41 @@ def test_remove_a_preset_needs_no_flag(project: Project) -> None:
     `<base>:<preset>` deletes only that preset and never a file.
 
     :param Project project: The temporary files.
-    :returns: None; a pass means the preset is gone and both files stay.
+    :returns: None; a pass means the preset is gone from models.yaml and
+        the config and both files stay.
     :rtype: None
     """
     result = RUNNER.invoke(app, ["model", "remove", f"{BASE_ID}:long"])
     assert result.exit_code == 0, result.output
     models, config, names = project.snapshot()
     assert "long" not in models
-    assert f"{BASE_ID}:long" not in config
+    assert config == "old: config\n"
     assert len(names) == 2
+
+
+@pytest.mark.parametrize(
+    "args", [["--presets"], [f"{BASE_ID}:long"]], ids=["presets", "preset"]
+)
+def test_removing_presets_needs_no_runtime(
+    project: Project, monkeypatch: pytest.MonkeyPatch, args: list[str]
+) -> None:
+    """
+    Presets live in models.yaml only, so a loaded or unreachable
+    llama-swap does not matter.
+
+    :param Project project: The temporary files.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param list[str] args: `--presets`, or the preset id on its own.
+    :returns: None; a pass means exit 0 and the preset gone from models.yaml
+        while llama-swap is unreachable.
+    :rtype: None
+    """
+    use_runtime(monkeypatch, running=[BASE_ID], reachable=False)
+    target = BASE_ID if args[0].startswith("--") else args[0]
+    flags = args if args[0].startswith("--") else []
+    result = RUNNER.invoke(app, ["model", "remove", target, *flags])
+    assert result.exit_code == 0, result.output
+    assert "long" not in project.models.read_text()
 
 
 def test_a_loaded_preset_refuses_and_changes_nothing(

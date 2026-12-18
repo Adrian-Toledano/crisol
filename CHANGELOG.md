@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `model set` with the values a model already has says "nothing changed"
   instead of "updated" and writes nothing.
 
+### Changed
+
+- `model add|set|remove` now only edit `models.yaml`; they no longer write
+  `llama-swap.yaml` or call docker, so editing the registry never reloads
+  llama-swap or unloads the running model. They end with "models.yaml
+  updated; run 'crisol model apply' to load it into llama-swap".
+  `remove --presets` and `remove <base>:<preset>` no longer need llama-swap
+  to be reachable; `--file` and `--all` still refuse while the model is
+  loaded. The command that writes the config is added next.
+
 ### Documentation
 
 - Checkpoint B1 decisions are recorded in ADR-0024, 0025, 0026 and 0028 and

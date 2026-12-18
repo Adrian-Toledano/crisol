@@ -7,11 +7,11 @@ The file is ordered constants, classes, functions, then tests.
 """
 
 from dataclasses import dataclass, field, replace
-from pathlib import Path
 
 import pytest
 
 from crisol.application.model_edit import (
+    APPLY_HINT,
     ConfigWrite,
     EditTools,
     ModelEditError,
@@ -24,6 +24,7 @@ from crisol.application.model_remove import (
     render_remove_report,
     run_remove,
 )
+from crisol.config.settings import ConfigError
 from crisol.domain.errors import (
     ModelFileNotFound,
     ModelStoreError,
@@ -45,7 +46,6 @@ FILE_ONLY = RemoveScope(file=True)
 PRESETS_ONLY = RemoveScope(presets=True)
 EVERYTHING = RemoveScope(everything=True)
 NO_SCOPE = RemoveScope()
-CONFIG_FILE = Path("run/config.yaml")
 
 
 @dataclass
@@ -224,35 +224,36 @@ def test_file_only_deletes_the_file_and_nothing_else() -> None:
     assert disk.events == ["file"]
     assert disk.files == {"b.gguf"}
     assert disk.models == "TEXT"
-    assert report.config is None
+    assert report.models_changed is False
 
 
 def test_presets_only_drops_every_preset_and_keeps_the_file() -> None:
     """
-    `--presets` rewrites the base without presets and regenerates.
+    `--presets` rewrites the base without presets, not the config.
 
     :returns: None; a pass means the entry has no presets, the config was
-        written and the file is still there.
+        not written and the file is still there.
     :rtype: None
     """
     disk = Disk()
     remove(disk, BASE_ID, PRESETS_ONLY)
     assert disk.models == f"TEXT+{BASE_ID}[]"
-    assert disk.config is not None
+    assert disk.config is None
     assert disk.files == {FILE, "b.gguf"}
 
 
-def test_all_removes_config_then_models_then_the_file() -> None:
+def test_all_removes_models_then_the_file_and_never_the_config() -> None:
     """
-    `--all` writes in the order that leaves a consistent state on failure.
+    `--all` writes models.yaml, then deletes the file last.
 
-    :returns: None; a pass means config, models, then file, with the entry
-        deleted.
+    :returns: None; a pass means models, then file, the entry deleted and
+        the llama-swap config untouched.
     :rtype: None
     """
     disk = Disk()
     remove(disk, BASE_ID, EVERYTHING)
-    assert disk.events == ["config", "models", "file"]
+    assert disk.events == ["models", "file"]
+    assert disk.config is None
     assert disk.models == f"TEXT-{BASE_ID}"
     assert disk.files == {"b.gguf"}
 
@@ -266,7 +267,7 @@ def test_file_and_presets_can_be_combined() -> None:
     """
     disk = Disk()
     remove(disk, BASE_ID, RemoveScope(file=True, presets=True))
-    assert disk.events == ["config", "models", "file"]
+    assert disk.events == ["models", "file"]
     assert disk.models == f"TEXT+{BASE_ID}[]"
 
 
@@ -280,50 +281,40 @@ def test_a_preset_id_removes_only_that_preset() -> None:
     disk = Disk()
     remove(disk, f"{BASE_ID}:long", NO_SCOPE)
     assert disk.models == f"TEXT+{BASE_ID}[short]"
-    assert disk.events == ["config", "models"]
+    assert disk.events == ["models"]
     assert disk.files == {FILE, "b.gguf"}
 
 
-def test_a_failing_config_write_leaves_everything_unchanged() -> None:
+def test_a_new_models_text_that_does_not_parse_changes_nothing() -> None:
     """
-    A config that cannot be written stops before models.yaml and the file.
+    The edited text goes through the registry parser before any write.
 
-    :returns: None; a pass means the error propagates and nothing else was
-        written.
+    :returns: None; a pass means the error propagates and nothing was
+        written or deleted.
     :rtype: None
     """
     disk = Disk()
     tools = make_tools(disk)
 
-    def reject(_text: str) -> ConfigWrite:
-        raise ModelEditError("llama-swap rejected the generated config")
+    def parse(text: str) -> tuple[tuple[ModelSpec, ...], SharedSettings]:
+        if text != "TEXT":
+            raise ConfigError("models.yaml would be invalid")
+        return tools.edit.parse(text)
 
-    broken = RemoveTools(
-        edit=EditTools(
-            tools.edit.read_text,
-            tools.edit.parse,
-            tools.edit.splice,
-            reject,
-            tools.edit.write_models,
-        ),
-        delete_entry=tools.delete_entry,
-        running_ids=tools.running_ids,
-        file_names=tools.file_names,
-        remove_file=tools.remove_file,
-    )
+    broken = replace(tools, edit=replace(tools.edit, parse=parse))
     request = RemoveRequest(ModelId.parse(BASE_ID), EVERYTHING)
-    with pytest.raises(ModelEditError):
+    with pytest.raises(ConfigError):
         run_remove(broken, request)
     assert disk == Disk()
 
 
 @pytest.mark.parametrize("running", [BASE_ID, f"{BASE_ID}:long"])
-@pytest.mark.parametrize("scope", [FILE_ONLY, PRESETS_ONLY, EVERYTHING])
-def test_a_loaded_model_or_preset_blocks_every_base_form(
+@pytest.mark.parametrize("scope", [FILE_ONLY, EVERYTHING])
+def test_a_loaded_model_or_preset_blocks_deleting_its_file(
     running: str, scope: RemoveScope
 ) -> None:
     """
-    The base or any of its presets being loaded refuses the removal.
+    The base or any of its presets being loaded refuses a file deletion.
 
     :param str running: The loaded id.
     :param RemoveScope scope: The parts asked for.
@@ -335,17 +326,22 @@ def test_a_loaded_model_or_preset_blocks_every_base_form(
     assert "loaded" in message
 
 
-def test_a_loaded_preset_blocks_removing_that_preset() -> None:
+def test_removing_presets_does_not_ask_the_runtime() -> None:
     """
-    The preset itself being loaded refuses its removal.
+    Presets are only in models.yaml, so nothing is reloaded and nothing
+    needs to be unloaded first.
 
-    :returns: None; a pass means a refusal naming it.
+    :returns: None; a pass means `--presets` and a preset id go through
+        although the base is loaded and llama-swap cannot even be asked.
     :rtype: None
     """
-    message = refused(
-        f"{BASE_ID}:long", NO_SCOPE, running=(f"{BASE_ID}:long",)
-    )
-    assert f"{BASE_ID}:long" in message
+    for scope, text in (
+        (PRESETS_ONLY, BASE_ID),
+        (NO_SCOPE, f"{BASE_ID}:long"),
+    ):
+        disk = Disk()
+        remove(disk, text, scope, running=(BASE_ID,), reachable=False)
+        assert disk.events == ["models"]
 
 
 def test_other_loaded_models_do_not_block() -> None:
@@ -356,9 +352,9 @@ def test_other_loaded_models_do_not_block() -> None:
     :rtype: None
     """
     disk = Disk()
-    running = (OTHER_ID, f"{BASE_ID}x", f"{BASE_ID}:short")
-    remove(disk, f"{BASE_ID}:long", NO_SCOPE, running=running)
-    assert disk.events == ["config", "models"]
+    running = (OTHER_ID, f"{BASE_ID}x")
+    remove(disk, BASE_ID, EVERYTHING, running=running)
+    assert disk.events == ["models", "file"]
 
 
 def test_a_loaded_model_with_a_longer_name_does_not_block_a_base() -> None:
@@ -371,7 +367,7 @@ def test_a_loaded_model_with_a_longer_name_does_not_block_a_base() -> None:
     """
     disk = Disk()
     remove(disk, BASE_ID, EVERYTHING, running=(f"{BASE_ID}2",))
-    assert disk.events == ["config", "models", "file"]
+    assert disk.events == ["models", "file"]
 
 
 def test_a_file_that_cannot_be_deleted_says_what_already_changed() -> None:
@@ -379,7 +375,7 @@ def test_a_file_that_cannot_be_deleted_says_what_already_changed() -> None:
     The file is deleted last; if that fails the entry is already gone.
 
     :returns: None; a pass means the error is a ModelEditError that says
-        the entry and config changed and names the file to delete.
+        models.yaml changed and names the file to delete.
     :rtype: None
     """
     disk = Disk()
@@ -396,7 +392,8 @@ def test_a_file_that_cannot_be_deleted_says_what_already_changed() -> None:
     assert "permission denied" in message
     assert "already" in message
     assert f"Delete {FILE} by hand" in message
-    assert disk.events == ["config", "models"]
+    assert "models.yaml was already changed" in message
+    assert disk.events == ["models"]
 
 
 def test_a_file_that_vanished_after_the_check_says_what_changed() -> None:
@@ -423,8 +420,8 @@ def test_a_file_only_failure_says_nothing_else_changed() -> None:
     """
     With `--file` alone no yaml was touched, and the message says so.
 
-    :returns: None; a pass means the message does not claim the entry or
-        the config changed.
+    :returns: None; a pass means the message does not claim the entry
+        changed.
     :rtype: None
     """
     disk = Disk()
@@ -439,15 +436,13 @@ def test_a_file_only_failure_says_nothing_else_changed() -> None:
     assert "nothing else was changed" in str(caught.value)
 
 
-def test_a_models_file_that_cannot_be_written_says_the_config_changed() -> (
-    None
-):
+def test_a_models_file_that_cannot_be_written_says_nothing_changed() -> None:
     """
-    The config is written first; if models.yaml then fails, the config is
-    already new and the message says so.
+    models.yaml is written before the file is deleted; if it fails, the
+    file stays and the message says nothing was changed.
 
-    :returns: None; a pass means a ModelEditError that names the config
-        and the OS error, and the file was not deleted.
+    :returns: None; a pass means a ModelEditError that names the OS error
+        and says nothing was changed, and the file was not deleted.
     :rtype: None
     """
     disk = Disk()
@@ -462,8 +457,8 @@ def test_a_models_file_that_cannot_be_written_says_the_config_changed() -> (
         run_remove(broken, request)
     message = str(caught.value)
     assert "read-only file system" in message
-    assert "llama-swap config was already written" in message
-    assert disk.events == ["config"]
+    assert "nothing was changed" in message
+    assert disk.events == []
     assert disk.files == {FILE, "b.gguf"}
 
 
@@ -492,11 +487,13 @@ def test_an_unreachable_llama_swap_is_an_error_not_a_skip() -> None:
     """
     The loaded check is never skipped when llama-swap does not answer.
 
-    :returns: None; a pass means a refusal saying it cannot tell.
+    :returns: None; a pass means a refusal saying it cannot tell, for
+        both forms that delete a file.
     :rtype: None
     """
-    message = refused(BASE_ID, EVERYTHING, reachable=False)
-    assert "llama-swap is down" in message
+    for scope in (FILE_ONLY, EVERYTHING):
+        message = refused(BASE_ID, scope, reachable=False)
+        assert "llama-swap is down" in message
 
 
 def test_a_file_shared_with_another_entry_is_refused() -> None:
@@ -521,7 +518,7 @@ def test_a_shared_file_does_not_block_removing_presets() -> None:
     disk = Disk()
     specs = (*default_specs(), make_spec("qwen3-4b-q4_k_m", FILE))
     remove(disk, BASE_ID, PRESETS_ONLY, specs=specs)
-    assert disk.events == ["config", "models"]
+    assert disk.events == ["models"]
 
 
 def test_an_unknown_id_is_an_error() -> None:
@@ -557,7 +554,7 @@ def test_all_still_removes_the_entry_when_the_file_is_missing() -> None:
     """
     disk = Disk(files={"b.gguf"})
     report = remove(disk, BASE_ID, EVERYTHING)
-    assert disk.events == ["config", "models"]
+    assert disk.events == ["models"]
     assert report.parts == (
         f"file {FILE} (already missing)",
         "presets long, short",
@@ -624,24 +621,24 @@ def test_all_with_other_flags_is_an_error() -> None:
     assert "--all" in refused(BASE_ID, scope)
 
 
-def test_the_report_says_what_was_removed_and_the_config() -> None:
+def test_the_report_names_the_parts_and_points_to_apply() -> None:
     """
-    The text names the parts, the config outcome and the restart hint.
+    A removal that changed models.yaml says to run `model apply`; one that
+    only deleted a file does not.
 
-    :returns: None; a pass means the parts, the NOT validated line and the
-        restart hint are there, and a file-only report has no config line.
+    :returns: None; a pass means the parts and the apply line are there
+        for the entry removal, and a file-only report has neither the
+        apply line nor anything about the config.
     :rtype: None
     """
-    disk = Disk()
-    report = remove(disk, BASE_ID, EVERYTHING)
-    text = render_remove_report(report, CONFIG_FILE)
+    report = remove(Disk(), BASE_ID, EVERYTHING)
+    text = render_remove_report(report)
     assert BASE_ID in text
     assert FILE in text
-    assert "NOT validated" in text
-    assert "up -d --force-recreate llama-swap" in text
-    assert "-f run/compose.yaml" in text
+    assert text.splitlines()[1] == APPLY_HINT
+    assert "docker" not in text
     only = remove(Disk(), BASE_ID, FILE_ONLY)
-    assert "run/config.yaml" not in render_remove_report(only, CONFIG_FILE)
+    assert render_remove_report(only) == (f"removed file {FILE} of {BASE_ID}")
 
 
 def test_all_with_presets_is_an_error() -> None:
@@ -668,17 +665,3 @@ def test_the_all_report_lists_file_presets_and_entry_in_order() -> None:
         "presets long, short",
         f"entry {BASE_ID}",
     )
-
-
-def test_no_restart_hint_when_the_config_was_not_written() -> None:
-    """
-    An unchanged config needs no recreate.
-
-    :returns: None; a pass means the report says the config is up to date
-        and has no recreate hint.
-    :rtype: None
-    """
-    report = RemoveReport(BASE_ID, ("preset x",), ConfigWrite(False, False))
-    text = render_remove_report(report, CONFIG_FILE)
-    assert "already up to date" in text
-    assert "recreate" not in text

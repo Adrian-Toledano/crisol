@@ -1,24 +1,20 @@
 """Tests for `crisol model add` and `crisol model set`.
 
-They run on real files in a temporary directory. The docker command that
-validates the generated config is replaced by a fake runner, so nothing
-touches docker or the network.
+They run on real files in a temporary directory. They must edit
+`models.yaml` only: docker is replaced by a runner that fails the test if it
+is reached, and the llama-swap config must stay byte for byte as it was.
 
 The file is ordered constants, classes, functions, then tests.
 """
 
-import subprocess
-from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
 
 import pytest
-import yaml
 from typer.testing import CliRunner
 
 from crisol import bootstrap
 from crisol.entrypoints.cli.main import app
-from crisol.infrastructure.exec_result import ExecResult
+from tests.unit.entrypoints.cli.docker_support import forbid_docker
 
 RUNNER = CliRunner()
 BASE_ID = "qwen3-8b-q4_k_m"
@@ -43,46 +39,6 @@ ADD_BASE = [
     "--ctx-size",
     "8192",
 ]
-
-
-class Docker:
-    """
-    A fake `docker` runner.
-
-    :ivar str mode: "absent" (no docker), "stopped" (no container),
-        "valid" or "invalid".
-    :ivar list[str] stdin: The texts sent to `-validate`.
-    """
-
-    def __init__(self, mode: str) -> None:
-        """
-        Create the runner.
-
-        :param str mode: How docker behaves.
-        :returns: Nothing.
-        :rtype: None
-        """
-        self.mode = mode
-        self.stdin: list[str] = []
-
-    def __call__(self, argv: Sequence[str], stdin: str) -> ExecResult:
-        """
-        Answer the probe and the validate command.
-
-        :param Sequence[str] argv: The command.
-        :param str stdin: The text on standard input.
-        :returns: The result.
-        :rtype: ExecResult
-        :raises FileNotFoundError: In mode "absent".
-        """
-        if self.mode == "absent":
-            raise FileNotFoundError("docker")
-        if "-validate" not in argv:
-            return ExecResult(0, "" if self.mode == "stopped" else "abc\n")
-        self.stdin.append(stdin)
-        if self.mode == "invalid":
-            return ExecResult(1, "", "bad config line 3")
-        return ExecResult(0, "ok\n")
 
 
 class Project:
@@ -115,26 +71,15 @@ class Project:
         """
         return self.models.read_text(), self.config.read_text()
 
-    def config_models(self) -> dict[str, dict[str, Any]]:
-        """
-        Read the `models` of the written config.
-
-        :returns: Runtime id to entry.
-        :rtype: dict[str, dict[str, Any]]
-        """
-        loaded = yaml.safe_load(self.config.read_text())
-        assert isinstance(loaded, dict)
-        return dict(loaded["models"])
-
 
 @pytest.fixture
 def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Project:
     """
-    Point the settings at temporary files and stop docker from running.
+    Point the settings at temporary files and forbid docker.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :param Path tmp_path: An empty directory.
-    :returns: The files; docker is "stopped" until a test changes it.
+    :returns: The files; any call to docker fails the test.
     :rtype: Project
     """
     made = Project(tmp_path)
@@ -142,147 +87,79 @@ def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Project:
     (tmp_path / "none.yaml").write_text("{}\n")
     monkeypatch.setenv("CRISOL_MODELS_FILE", str(made.models))
     monkeypatch.setenv("CRISOL_LLAMA_SWAP_CONFIG", str(made.config))
-    monkeypatch.setattr(bootstrap, "run_captured", Docker("stopped"))
+    monkeypatch.setattr(bootstrap, "run_captured", forbid_docker)
     return made
 
 
-def use_docker(monkeypatch: pytest.MonkeyPatch, mode: str) -> Docker:
+def test_add_a_base_writes_models_yaml_and_not_the_config(
+    project: Project,
+) -> None:
     """
-    Replace the docker runner.
-
-    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :param str mode: How docker behaves.
-    :returns: The runner, to inspect what it received.
-    :rtype: Docker
-    """
-    docker = Docker(mode)
-    monkeypatch.setattr(bootstrap, "run_captured", docker)
-    return docker
-
-
-def test_add_a_base_writes_models_and_the_config(project: Project) -> None:
-    """
-    A new base is appended to models.yaml and appears in the config.
+    A new base is appended to models.yaml; llama-swap's config is left alone.
 
     :param Project project: The temporary files.
     :returns: None; a pass means exit 0, the comment kept, the entry in
-        both files.
+        models.yaml, the config unchanged and the apply line printed.
     :rtype: None
     """
     result = RUNNER.invoke(app, ADD_BASE)
     assert result.exit_code == 0, result.output
     text = project.models.read_text()
-    assert text.startswith("# Keep this comment.\n")
     assert text.startswith(MODELS)
-    config = project.config_models()
-    assert list(config) == [BASE_ID, "qwen3-14b-q4_k_m"]
-    assert "--ctx-size 8192" in config["qwen3-14b-q4_k_m"]["cmd"]
-    assert (
-        "--model /models/Qwen3-14B-Q4_K_M.gguf"
-        in (config["qwen3-14b-q4_k_m"]["cmd"])
-    )
+    assert "id: qwen3-14b-q4_k_m" in text
+    assert "file: Qwen3-14B-Q4_K_M.gguf" in text
+    assert "context_length: 8192" in text
+    assert project.config.read_text() == "old: config\n"
     assert "added qwen3-14b-q4_k_m" in result.output
+    assert "run 'crisol model apply'" in result.output
 
 
-def test_add_without_docker_writes_and_says_not_validated(
-    project: Project, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """
-    No docker is not a failure; the output says it was not validated.
-
-    :param Project project: The temporary files.
-    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: None; a pass means exit 0 and the NOT validated line.
-    :rtype: None
-    """
-    use_docker(monkeypatch, "absent")
-    result = RUNNER.invoke(app, ADD_BASE)
-    assert result.exit_code == 0, result.output
-    assert "NOT validated" in result.output
-    assert "qwen3-14b-q4_k_m" in project.config_models()
-
-
-def test_a_running_container_validates_the_candidate(
-    project: Project, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """
-    The candidate config goes to `llama-swap -validate` on stdin.
-
-    :param Project project: The temporary files.
-    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: None; a pass means it was validated and reported as such.
-    :rtype: None
-    """
-    docker = use_docker(monkeypatch, "valid")
-    result = RUNNER.invoke(app, ADD_BASE)
-    assert result.exit_code == 0, result.output
-    assert docker.stdin == [project.config.read_text()]
-    assert "(validated with llama-swap)" in result.output
-    assert "NOT" not in result.output
-
-
-def test_a_config_llama_swap_rejects_changes_nothing(
-    project: Project, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """
-    When validation fails, both files stay as they were and exit is 1.
-
-    :param Project project: The temporary files.
-    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: None; a pass means exit 1, the message and unchanged files.
-    :rtype: None
-    """
-    use_docker(monkeypatch, "invalid")
-    before = project.snapshot()
-    result = RUNNER.invoke(app, ADD_BASE)
-    assert result.exit_code == 1
-    assert "bad config line 3" in result.output
-    assert project.snapshot() == before
-
-
-def test_add_a_preset_changes_the_entry_and_the_config(
+def test_add_a_preset_changes_the_entry_in_models_yaml(
     project: Project,
 ) -> None:
     """
-    A preset is added to its base and served as `<base>:<name>`.
+    A preset is added to its base, with its own ctx, flag and ttl.
 
     :param Project project: The temporary files.
-    :returns: None; a pass means the preset is in both files with its ctx.
+    :returns: None; a pass means the preset is in models.yaml and the
+        config is untouched.
     :rtype: None
     """
     args = ["model", "add", f"{BASE_ID}:long", "--ctx-size", "32768"]
     args += ["--flag", "--no-mmap", "--ttl", "300"]
     result = RUNNER.invoke(app, args)
     assert result.exit_code == 0, result.output
-    config = project.config_models()
-    entry = config[f"{BASE_ID}:long"]
-    assert "--ctx-size 32768" in entry["cmd"]
-    assert "--no-mmap" in entry["cmd"]
-    assert entry["ttl"] == 300
-    assert "long:" in project.models.read_text()
+    text = project.models.read_text()
+    assert "long:" in text
+    assert "context_length: 32768" in text
+    assert "--no-mmap" in text
+    assert "ttl: 300" in text
+    assert project.config.read_text() == "old: config\n"
 
 
 def test_flags_are_repeatable_and_keep_their_spaces(project: Project) -> None:
     """
-    Several `--flag` values each become one line of the command.
+    Several `--flag` values each become one entry of the flag list.
 
     :param Project project: The temporary files.
-    :returns: None; a pass means both flags are lines in `cmd`.
+    :returns: None; a pass means both flags are in models.yaml, the first
+        with its space.
     :rtype: None
     """
     args = [*ADD_BASE, "--flag", "--n-cpu-moe 28", "--flag=--no-mmap"]
     result = RUNNER.invoke(app, args)
     assert result.exit_code == 0, result.output
-    cmd = project.config_models()["qwen3-14b-q4_k_m"]["cmd"]
-    assert "\n--n-cpu-moe 28\n--no-mmap\n" in cmd
+    text = project.models.read_text()
+    assert "--n-cpu-moe 28" in text
+    assert "--no-mmap" in text
 
 
-def test_set_changes_a_base_and_regenerates(project: Project) -> None:
+def test_set_changes_a_base_in_models_yaml_only(project: Project) -> None:
     """
-    `set` rewrites the entry and the config reflects it.
+    `set` rewrites the entry in models.yaml and leaves the config alone.
 
     :param Project project: The temporary files.
-    :returns: None; a pass means ctx changed in both files.
+    :returns: None; a pass means ctx and ttl changed in models.yaml only.
     :rtype: None
     """
     result = RUNNER.invoke(
@@ -290,10 +167,11 @@ def test_set_changes_a_base_and_regenerates(project: Project) -> None:
     )
     assert result.exit_code == 0, result.output
     assert "updated qwen3-8b-q4_k_m" in result.output
-    entry = project.config_models()[BASE_ID]
-    assert "--ctx-size 4096" in entry["cmd"]
-    assert entry["ttl"] == 60
-    assert "context_length: 4096" in project.models.read_text()
+    text = project.models.read_text()
+    assert "context_length: 4096" in text
+    assert "ttl: 60" in text
+    assert project.config.read_text() == "old: config\n"
+    assert "run 'crisol model apply'" in result.output
 
 
 def test_set_with_the_current_values_says_nothing_changed(
@@ -396,51 +274,3 @@ def test_a_missing_models_file_is_an_error(
     assert str(missing) in result.output
     assert not missing.exists()
     assert project.config.read_text() == "old: config\n"
-
-
-def test_a_models_file_without_a_launch_macro_cannot_generate(
-    project: Project,
-) -> None:
-    """
-    No `shared.base` means no config; nothing is written and exit is 1.
-
-    :param Project project: The temporary files.
-    :returns: None; a pass means the message names `shared.base`.
-    :rtype: None
-    """
-    project.models.write_text(
-        MODELS.replace(
-            "shared:\n  base: llama-server --port ${PORT}\n", ""
-        ).replace("  ttl: 900\n", "")
-    )
-    before = project.snapshot()
-    result = RUNNER.invoke(app, ADD_BASE)
-    assert result.exit_code == 1
-    assert "shared.base" in result.output
-    assert project.snapshot() == before
-
-
-def test_a_failed_docker_timeout_is_not_a_pass(
-    project: Project, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """
-    A validate command that hangs is a failure, not "validated".
-
-    :param Project project: The temporary files.
-    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: None; a pass means exit 1 and unchanged files.
-    :rtype: None
-    """
-
-    def hang(argv: Sequence[str], stdin: str) -> ExecResult:
-        del stdin
-        if "-validate" in argv:
-            raise subprocess.TimeoutExpired(list(argv), 1)
-        return ExecResult(0, "abc\n")
-
-    monkeypatch.setattr(bootstrap, "run_captured", hang)
-    before = project.snapshot()
-    result = RUNNER.invoke(app, ADD_BASE)
-    assert result.exit_code == 1
-    assert "timed out" in result.output
-    assert project.snapshot() == before

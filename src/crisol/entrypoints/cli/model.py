@@ -3,10 +3,11 @@
 `list` prints one row per base model and per preset, with whether its file
 is on disk. `show <id>` prints one model's effective parameters and the
 numbers `crisol bench` saved for it. Both only read. `pull <id>` checks
-that the model fits the VRAM, then downloads its file. `add <id>` and `set
-<id>` edit `models.yaml` and regenerate the llama-swap config. `remove
-<id>` deletes a model's file, its presets or its entry, and refuses while
-the model is loaded.
+that the model fits the VRAM, then downloads its file. `add <id>`, `set
+<id>` and `remove <id>` edit `models.yaml` only (remove can also delete a
+model's file, and refuses to while the model is loaded); none of them
+touches the llama-swap config, because writing it unloads the running
+model (ADR-0024).
 
 The file is ordered constants, then functions.
 """
@@ -391,8 +392,7 @@ def add_command(
     ttl: TtlOption = None,
 ) -> None:
     """
-    Register a new base model or preset in models.yaml, then regenerate
-    the llama-swap config.
+    Register a new base model or preset in models.yaml (not the config).
 
     :param str model: The new id.
     :param str | None alias: The short name.
@@ -404,13 +404,13 @@ def add_command(
     :param list[str] | None flag: Raw llama-server flags.
     :param list[ModelRole] | None role: The roles.
     :param int | None ttl: Idle seconds before unloading.
-    :returns: Nothing. Prints what changed; on a problem writes a message
-        to standard error, changes nothing on disk and exits with code 1.
+    :returns: Nothing. Prints what changed and says to run `crisol model
+        apply`; on a problem writes a message to standard error, changes
+        nothing on disk and exits with code 1.
     :rtype: None
     :raises typer.Exit: With code 1 when the id exists, is not canonical
         (a new base), the base is not registered (a preset), an option is
-        missing or invalid, the models file would become invalid or
-        llama-swap rejects the generated config.
+        missing or invalid, or the models file would become invalid.
     """
     options = build_options(
         (alias, file, repo, source_file, revision, ctx_size, ttl),
@@ -440,8 +440,8 @@ def set_command(
     ttl: TtlOption = None,
 ) -> None:
     """
-    Change an existing base model or preset in models.yaml, then
-    regenerate the llama-swap config.
+    Change an existing base model or preset in models.yaml (not the
+    config).
 
     :param str model: The full id; it must exist.
     :param str | None alias: The short name.
@@ -453,13 +453,13 @@ def set_command(
     :param list[str] | None flag: Raw llama-server flags.
     :param list[ModelRole] | None role: The roles.
     :param int | None ttl: Idle seconds before unloading.
-    :returns: Nothing. Prints what changed; on a problem writes a message
-        to standard error, changes nothing on disk and exits with code 1.
+    :returns: Nothing. Prints what changed and says to run `crisol model
+        apply`; on a problem writes a message to standard error, changes
+        nothing on disk and exits with code 1.
     :rtype: None
     :raises typer.Exit: With code 1 when the id is not found, no option is
-        given, an option does not apply (base-only options on a preset),
-        the models file would become invalid or llama-swap rejects the
-        generated config.
+        given, an option does not apply (base-only options on a preset) or
+        the models file would become invalid.
     """
     options = build_options(
         (alias, file, repo, source_file, revision, ctx_size, ttl),
@@ -508,7 +508,7 @@ def build_options(
 
 def edit_models(model: str, options: EditOptions, create: bool) -> None:
     """
-    Run `add` or `set`: edit the file, regenerate the config, report.
+    Run `add` or `set`: edit `models.yaml`, report.
 
     :param str model: The id as typed.
     :param EditOptions options: The options.
@@ -523,8 +523,7 @@ def edit_models(model: str, options: EditOptions, create: bool) -> None:
         report = run_edit(build_edit_tools(settings), request)
     except (ModelEditError, ValueError, ConfigError, OSError) as error:
         exit_with_error(str(error))
-    paths = (settings.models_file, settings.llama_swap_config)
-    typer.echo(render_report(report, *paths))
+    typer.echo(render_report(report, settings.models_file))
 
 
 @model_app.command(name="remove")
@@ -543,7 +542,7 @@ def remove_command(
         bool,
         typer.Option(
             "--presets",
-            help="Delete every preset of the base and regenerate the config.",
+            help="Delete every preset of the base.",
         ),
     ] = False,
     everything: Annotated[
@@ -555,20 +554,21 @@ def remove_command(
     ] = False,
 ) -> None:
     """
-    Remove a model's file, its presets or its entry, never while loaded.
+    Remove a model's file, presets or entry; no file while it is loaded.
 
     :param str model: The full id, `<base>` or `<base>:<preset>`.
     :param bool file: Delete the GGUF file.
     :param bool presets: Delete the presets of the base.
     :param bool everything: Delete the file, the presets and the entry.
     :returns: Nothing. Prints what was removed; on a problem writes a
-        message to standard error and exits with code 1. The config is
-        written first, then models.yaml, then the file is deleted.
+        message to standard error and exits with code 1. models.yaml is
+        written first, then the file is deleted; the llama-swap config is
+        not touched (run `crisol model apply`).
     :rtype: None
     :raises typer.Exit: With code 1 for an unknown id, no flag on a base,
-        a flag on a preset, a loaded model or preset, a runtime that
-        cannot be asked, a file used by another entry, a missing file, an
-        invalid models file or a config llama-swap rejects.
+        a flag on a preset, a loaded model or preset when a file is to be
+        deleted, a runtime that cannot be asked then, a file used by
+        another entry, a missing file or an invalid models file.
     """
     scope = RemoveScope(file, presets, everything)
     try:
@@ -583,4 +583,4 @@ def remove_command(
         OSError,
     ) as error:
         exit_with_error(str(error))
-    typer.echo(render_remove_report(report, settings.llama_swap_config))
+    typer.echo(render_remove_report(report))

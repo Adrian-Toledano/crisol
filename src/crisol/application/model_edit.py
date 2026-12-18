@@ -1,12 +1,14 @@
-"""Add and change models in `models.yaml`, then regenerate the config.
+"""Add and change models in `models.yaml`; apply them to llama-swap.
 
 `crisol model add` registers a base model or a preset; `crisol model set`
 changes an existing one (ADR-0027). Both go through `run_edit`: plan the new
-base spec, splice it into the file text, check the result parses, generate
-the llama-swap config, write that config (validated), and only then write
-`models.yaml`. If any step fails, the files on disk are unchanged. The
-file work is injected as plain functions in `EditTools`, so this module
-never touches the disk.
+base spec, splice it into the file text, check the result parses, and write
+`models.yaml`. They never touch the llama-swap config, because writing it
+unloads the running model (ADR-0024, update 2026-12-18); `crisol model
+apply` does that, with the helpers `generate_checked`, `config_line` and
+`recreate_hint` kept here. If any step fails, the files on disk are
+unchanged. The file work is injected as plain functions in `EditTools`, so
+this module never touches the disk.
 
 The file is ordered classes, then functions.
 """
@@ -22,6 +24,9 @@ from crisol.domain.models import ModelRole, ModelSpec, Preset, SharedSettings
 
 Parsed = tuple[tuple[ModelSpec, ...], SharedSettings]
 COMPOSE_FILE_NAME = "compose.yaml"
+APPLY_HINT = (
+    "models.yaml updated; run 'crisol model apply' to load it into llama-swap"
+)
 BASE_ONLY_OPTIONS = (
     "alias",
     "file",
@@ -100,14 +105,14 @@ class ConfigWrite:
 @dataclass(frozen=True, slots=True)
 class EditTools:
     """
-    The file work `run_edit` needs, as plain functions.
+    The file work behind `model add|set|remove|apply`, as plain functions.
 
     :ivar Callable[[], str] read_text: Reads `models.yaml`.
     :ivar Callable[[str], Parsed] parse: Parses and validates a text.
     :ivar Callable[[str, ModelSpec], str] splice: Puts a base spec into a
         text, replacing the entry with its id or appending a new one.
     :ivar Callable[[str], ConfigWrite] write_config: Validates and writes
-        the generated config text.
+        the generated config text (used by `model apply` only).
     :ivar Callable[[str], None] write_models: Writes `models.yaml`.
     """
 
@@ -125,41 +130,37 @@ class EditReport:
 
     :ivar str model_id: The full id that was added or changed.
     :ivar bool created: True for `add`.
-    :ivar ConfigWrite config: What happened to the llama-swap config.
     :ivar bool models_changed: False when the new `models.yaml` text equals
         the old one, so it was not written.
     """
 
     model_id: str
     created: bool
-    config: ConfigWrite
     models_changed: bool
 
 
 def run_edit(tools: EditTools, request: EditRequest) -> EditReport:
     """
-    Make the edit, regenerate the config and write both files.
+    Make the edit and write `models.yaml`; the config is not touched.
 
     :param EditTools tools: The file work.
     :param EditRequest request: The command.
     :returns: What was done.
     :rtype: EditReport
-    :raises ModelEditError: If the request is wrong, the generated config
-        cannot be made or llama-swap rejects it.
+    :raises ModelEditError: If the request is wrong.
     :raises ConfigError: If the current or the new `models.yaml` is
         invalid.
-    :raises OSError: If a file cannot be read or written.
+    :raises OSError: If the file cannot be read or written.
     """
     text = tools.read_text()
     specs, _ = tools.parse(text)
     base = plan_edit(specs, request)
     new_text = splice_checked(tools, text, base)
-    new_specs, shared = tools.parse(new_text)
-    config = tools.write_config(generate_checked(new_specs, shared))
+    tools.parse(new_text)
     changed = new_text != text
     if changed:
         tools.write_models(new_text)
-    return EditReport(str(request.model_id), request.create, config, changed)
+    return EditReport(str(request.model_id), request.create, changed)
 
 
 def plan_edit(specs: tuple[ModelSpec, ...], request: EditRequest) -> ModelSpec:
@@ -477,26 +478,19 @@ def generate_checked(
         ) from error
 
 
-def render_report(
-    report: EditReport, models_file: Path, config_file: Path
-) -> str:
+def render_report(report: EditReport, models_file: Path) -> str:
     """
     Describe the outcome for the terminal.
 
     :param EditReport report: The outcome.
     :param Path models_file: The edited models file.
-    :param Path config_file: The llama-swap config file.
     :returns: The text, without a trailing newline.
     :rtype: str
     """
-    if not report.models_changed and not report.config.written:
+    if not report.models_changed:
         return f"nothing changed: {report.model_id} already has these values"
     verb = "added" if report.created else "updated"
-    lines = [f"{verb} {report.model_id} in {models_file}"]
-    lines.append(config_line(report.config, config_file))
-    if report.config.written:
-        lines.append(recreate_hint(config_file))
-    return "\n".join(lines)
+    return f"{verb} {report.model_id} in {models_file}\n{APPLY_HINT}"
 
 
 def recreate_hint(config_file: Path) -> str:
