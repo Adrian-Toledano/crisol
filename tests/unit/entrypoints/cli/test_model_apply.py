@@ -234,11 +234,11 @@ def test_a_failed_docker_timeout_is_not_a_pass(
 
 def test_a_second_apply_says_already_up_to_date(project: Project) -> None:
     """
-    An unchanged config is not rewritten and gets no recreate hint.
+    An unchanged config is not rewritten; it only hints at recreating.
 
     :param Project project: The temporary files.
-    :returns: None; a pass means exit 0, "already up to date", no hint and
-        the same modification time.
+    :returns: None; a pass means exit 0, "already up to date", the conditional
+        recreate hint and the same modification time.
     :rtype: None
     """
     RUNNER.invoke(app, APPLY)
@@ -246,7 +246,8 @@ def test_a_second_apply_says_already_up_to_date(project: Project) -> None:
     result = RUNNER.invoke(app, APPLY)
     assert result.exit_code == 0, result.output
     assert "already up to date" in result.output
-    assert "recreate" not in result.output
+    assert "if llama-swap still serves an older config" in result.output
+    assert "wrote " not in result.output
     assert project.config.stat().st_mtime_ns == before
 
 

@@ -288,10 +288,11 @@ def test_a_rejected_config_is_an_error_and_writes_nothing() -> None:
 
 def test_the_report_says_validated_unvalidated_or_up_to_date() -> None:
     """
-    Each outcome has its own wording; the hint only comes with a write.
+    Each outcome has its own wording; all carry a recreate hint.
 
-    :returns: None; a pass means the three lines differ as expected, and
-        the recreate hint, naming the unload, is only in the written ones.
+    :returns: None; a pass means the three outcomes differ as expected,
+        the written ones carry the recreate hint naming the unload, and
+        the up-to-date one adds the conditional hint on its second line.
     :rtype: None
     """
 
@@ -306,7 +307,10 @@ def test_the_report_says_validated_unvalidated_or_up_to_date() -> None:
     for written in (checked, unchecked):
         assert "docker compose -f run/compose.yaml up -d" in written
         assert "unloads the running model" in written
-    assert same == "run/llama-swap.yaml is already up to date"
+    first, second = same.split("\n", 1)
+    assert first == "run/llama-swap.yaml is already up to date"
+    assert "if llama-swap still serves an older config" in second
+    assert "docker compose -f run/compose.yaml up -d" in second
 
 
 def test_config_state_compares_the_generated_text_with_the_file() -> None:

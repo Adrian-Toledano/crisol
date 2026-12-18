@@ -54,7 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unload a running model it asks "this unloads <model>; continue? [y/N]"
   (also when llama-swap cannot be asked which model is loaded); `--yes`
   skips the question and declining exits 1 without writing. It prints the
-  compose recreate hint only after a write.
+  compose recreate hint after a write; when nothing changed it adds the
+  same hint as a condition ("if llama-swap still serves an older config"),
+  because an earlier apply may not have reached the container yet.
 - `crisol model remove <id>` deletes a model's file, presets or entry, in
   independent parts: `<base> --file` deletes only the GGUF (the entry
   stays and shows as missing), `<base> --presets` deletes the presets,

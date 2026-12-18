@@ -27,6 +27,11 @@ from crisol.application.model_edit import (
 )
 from crisol.domain.errors import ProviderError
 
+UP_TO_DATE_HINT = (
+    "if llama-swap still serves an older config (written by an earlier "
+    "apply): "
+)
+
 
 class ConfigState(Enum):
     """
@@ -157,13 +162,16 @@ def render_apply_report(report: ApplyReport, config_file: Path) -> str:
     :param ApplyReport report: The outcome.
     :param Path config_file: The llama-swap config file.
     :returns: The text, without a trailing newline. The recreate hint is
-        there only when the config was written; it goes away when the
-        Compose file mounts the config directory (plan commit 71).
+        always there (conditional when nothing was written, because an
+        earlier apply may not have reached the container); it goes away
+        when the Compose file mounts the config directory (plan commit 71).
     :rtype: str
     """
     lines = [config_line(report.config, config_file)]
     if report.config.written:
         lines.append(recreate_hint(config_file))
+    else:
+        lines.append(UP_TO_DATE_HINT + recreate_hint(config_file))
     return "\n".join(lines)
 
 
