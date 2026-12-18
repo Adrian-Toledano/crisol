@@ -69,9 +69,9 @@ this overrides the image ENTRYPOINT). This is a one-time container recreate:
 
 ## Consequences
 
-- One file to edit; ids cannot drift. `crisol model add|set|remove` can
-  regenerate safely. `add` and `set` both regenerate the config; there is no
-  separate regenerate command (ADR-0027).
+- One file to edit; ids cannot drift. `crisol model add|set|remove` only
+  edit `models.yaml`; `crisol model apply` generates the config from it (see
+  "Update 2026-12-18").
 - Hand edits to `llama-swap.yaml` are overwritten. The header of the
   generated file says so.
 - A change to the config unloads the running model and cuts in-flight
@@ -79,10 +79,9 @@ this overrides the image ENTRYPOINT). This is a one-time container recreate:
   only replaces CMD), so a rewritten config reloads within about 2 s and
   unloads the running model. While compose bind-mounts the single file, our
   atomic rename gives the host path a new inode that the container's watcher
-  never sees (the "rename trap"), so until commit 71 the restart hint that
-  `model add|set|remove` print is still accurate. After commit 71 the config
-  reloads by itself and the CLI wording must change (B2). The commands do not
-  ask first. A confirm prompt or `--yes` is deferred to B2 or later.
+  never sees (the "rename trap"), so until commit 71 the recreate hint that
+  `model apply` prints is still accurate. After commit 71 the config reloads
+  by itself and that hint must go (B2).
 - The mount change needs one container recreate. A test on the real container
   must confirm the reload fires after a rename (open item in the plan).
 - Without a running container, validation is skipped with a visible notice;
@@ -91,3 +90,37 @@ this overrides the image ENTRYPOINT). This is a one-time container recreate:
 - The `code-moe` entry keeps the placeholder file
   `moe-30b-a3b-Q4_K_M.gguf` (no angle brackets, so the file name stays
   plain) until a real MoE GGUF is downloaded.
+
+## Update 2026-12-18: editing is split from applying
+
+Status of this part: Accepted. It supersedes the earlier decision that
+`model add` and `model set` regenerate the config and that there is no
+separate regenerate command (also stated in ADR-0027 and plan commit 67).
+
+Why: any write to `llama-swap.yaml` makes llama-swap reload and unload the
+running model (watcher, about 2 s). Registering a model or changing a flag
+in the registry should not cut a running chat or disturb the GPU, and the
+user may want to edit `models.yaml` several times and load the result once.
+
+New rule:
+
+- `crisol model add|set|remove` edit `models.yaml` only (the new text is
+  still parsed through the registry, so an invalid file is never written).
+  They never generate, validate or write `llama-swap.yaml`.
+- `crisol model apply` generates the config from `models.yaml`, validates
+  it as before (`write_validated`, `-validate` through `docker exec`,
+  `allow_unvalidated`) and writes it atomically only when it changed. When
+  it would change the file and a model is running, it asks first
+  ("this unloads <model>; continue? [y/N]"); `--yes` skips the question and
+  declining exits 1 and writes nothing. When llama-swap cannot be asked
+  which model is loaded it says so and asks the same way. The recreate hint
+  is printed only while it applies (single-file mount, until commit 71).
+- `crisol model list` says when the generated config is out of date, by
+  comparing the text the generator would write now with the file on disk.
+- `remove --file` and `--all` keep the loaded check (they delete a GGUF a
+  running server may be reading, and need llama-swap reachable); presets
+  and preset removal no longer need it, because nothing is reloaded.
+
+Consequence: `models.yaml` and `llama-swap.yaml` can differ until the user
+runs `apply`; `model list` makes that visible. A failure of `apply` leaves
+`models.yaml` untouched, since `apply` never writes it.

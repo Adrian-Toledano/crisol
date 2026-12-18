@@ -11,9 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `model add|set|remove` keep CRLF line endings in `models.yaml`; the file was
   read with universal newlines, so a CRLF file was rewritten as LF.
-- The hint printed by `model add|set|remove` now gives the command that
-  works with the single-file config mount, `docker compose -f <config dir>/compose.yaml up -d --force-recreate llama-swap`
-  (a plain `restart` kept the old file); it unloads the running model.
 - `model remove <base> --all` removes the presets and the entry when the GGUF
   is already gone from disk, and says the file was already missing; `--file`
   alone on a missing file is still an error.
@@ -23,10 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Documentation
 
 - Checkpoint B1 decisions are recorded in ADR-0024, 0025, 0026 and 0028 and
-  in the Phase 4 section of the plan: the image entrypoint enables `-watch-config` but the single-file mount hides
-  our rename write until commit 71 (so the restart hint stays),
-  the `pull` fit-check traffic and exit codes, `remove` semantics, the
-  `models.yaml` writer, and the known limits.
+  in the Phase 4 section of the plan: the image entrypoint enables
+  `-watch-config` but the single-file mount hides our rename write until
+  commit 71, the `pull` fit-check traffic and exit codes, `remove`
+  semantics, the `models.yaml` writer, and the known limits.
+- Editing `models.yaml` is split from applying it to llama-swap (ADR-0024,
+  update 2026-12-18; plan commits 68a-68c): `model add|set|remove` will only
+  edit the registry, and a new `crisol model apply` will generate the
+  llama-swap config, because any write to that file unloads the running
+  model. The stale doctor `RESTART_HINT` is noted as a B2 item.
 
 ### Added
 

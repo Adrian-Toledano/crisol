@@ -44,10 +44,14 @@ mount change that makes config reloads reliable is recorded in ADR-0024.
 
 - The doctor hint becomes true.
 - An unknown model id raises as ADR-0019 says; the CLI shows the error.
-- To apply a config change the user changes `models.yaml`. The watcher is on
-  through the image ENTRYPOINT, but while the single file is bind-mounted the
-  rename-based write is not seen (ADR-0024), so until commit 71 the CLI
-  prints a restart hint and warns that the model unloads. After commit 71 the
-  config reloads by itself and the wording changes (B2).
+- To apply a config change the user edits `models.yaml` (`model add|set|
+  remove`) and then runs `crisol model apply` (ADR-0024, update 2026-12-18).
+  The watcher is on through the image ENTRYPOINT, but while the single file
+  is bind-mounted the rename-based write is not seen (ADR-0024), so until
+  commit 71 `apply` prints a recreate hint and warns that the model
+  unloads. After commit 71 the config reloads by itself, so the hint goes
+  (B2), and `apply` still asks before a write that unloads a running model.
+- The doctor hint `RESTART_HINT` (`docker compose ... restart`) predates
+  this and is a B2 item (commit 70).
 - A user who wants a clean slate uses `unload --all`; a stuck container is
   restarted with `docker compose`, outside Crisol.

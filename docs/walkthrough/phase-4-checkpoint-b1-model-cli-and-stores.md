@@ -135,15 +135,17 @@ stores, with support files `http_model_store_support.py` and
   with fixed field order. `join_lines` keeps CRLF if the file has it (fix
   `82b9b13`). `parse_models_text` validates a candidate text by parsing it
   with the real `YamlModelRegistry` in a scratch directory.
-- **Write order is config first, then `models.yaml`.** `run_edit` parses the
-  new text, generates the llama-swap config, writes it through
-  `write_validated`, and only then writes `models.yaml`. If llama-swap
-  rejects the config, `models.yaml` is untouched, so the two never disagree
-  in the dangerous direction. The cost: a failure of the second write leaves
-  a config that is newer than `models.yaml`; rerunning the command fixes it.
-  The commands print a restart hint, because the single-file mount hides
-  our rename write from the watcher that the image entrypoint enables, until
-  commit 71 (ADR-0024, ADR-0028).
+- **`add|set|remove` only edit `models.yaml`; `model apply` writes the
+  llama-swap config (commits 68a-68c, ADR-0024 update 2026-12-18).** Any
+  write to `llama-swap.yaml` makes llama-swap reload and unload the running
+  model, so editing the registry must not do it. `run_edit` parses the new
+  text through the registry (an invalid file is never written) and writes
+  `models.yaml` only. `model apply` generates the config, validates it
+  through `write_validated`, writes it atomically only if it changed, and
+  asks first when a model is running. `model list` says when the config is
+  out of date. Until commit 71 `apply` prints a recreate hint, because the
+  single-file mount hides our rename write from the watcher that the image
+  entrypoint enables (ADR-0024, ADR-0028).
 - **`remove` has explicit scope.** `--file` deletes the GGUF, `--presets`
   drops all presets, `--all` does file, presets and the entry. `check_scope`
   rejects no flag at all (so a bare `remove` never deletes anything) and
@@ -154,10 +156,10 @@ stores, with support files `http_model_store_support.py` and
   base, any of its presets is loaded (`check_not_loaded`: if the runtime
   cannot be asked, that is a refusal too, never skipped); the file is not on
   disk (`check_file_present`).
-- **`remove` write order: config, `models.yaml`, then the file.** The GGUF is
+- **`remove` write order: `models.yaml`, then the file.** The GGUF is
   deleted last because it is the only irreversible step. Each later failure
   says what already changed (fix `e72e9a9`; `write_models_checked`,
-  `delete_file`): for example "the llama-swap config was already written" or
+  `delete_file`): for example "models.yaml was already changed" or
   "delete X by hand". Deleting an entry also removes the comment block right
   above it (`bf7b358`).
 - **`ModelSource` validates for URLs (`4c6323e`).** `repo` must be
@@ -180,8 +182,7 @@ stores, with support files `http_model_store_support.py` and
 - Which function compares `spec.file` with `source.file`, and what does the
   message tell you to run?
 - Where does `splice_entry` decide between replacing and appending?
-- In `run_edit`, which line would you swap to get the wrong write order, and
-  which test would fail?
+- Why does `run_edit` no longer call `write_config`, and which command does?
 - Which function refuses `remove --all --file`? And one that is a preset id
   with `--file`?
 - What does `delete_file` say when the file cannot be deleted after both
@@ -196,8 +197,9 @@ stores, with support files `http_model_store_support.py` and
   library error becomes `SourceUnavailable`.
 - Splice editing relies on `models:` being a block list; a flow list or
   odd layout raises "cannot edit models.yaml", it is not rewritten.
-- There is no confirm prompt before `add|set|remove` (deferred to B2 or
-  later). The commands only print a restart hint.
+- `model apply` asks before a write that unloads a running model; the
+  recreate hint it prints goes away after commit 71 (B2). The doctor
+  `RESTART_HINT` is stale in the same way (B2, commit 70 area).
 - The fit check keeps the two-point calibration of checkpoint A.
 - `remove` is not atomic across three files; it orders the steps and reports
   what changed.
@@ -220,7 +222,8 @@ stores, with support files `http_model_store_support.py` and
    happens after that?
 4. `crisol model pull X --force` on a machine without a GPU: what happens?
    And with `--force --vram 4GiB`?
-5. Why does `run_edit` write the llama-swap config before `models.yaml`?
+5. Why do `add|set|remove` not write the llama-swap config, and what does
+   `model list` show when the two files differ?
 6. Why is the GGUF file deleted last in `remove`?
 7. What does `remove X --presets` do on a model with no presets? And
    `remove X --all` on the same model?

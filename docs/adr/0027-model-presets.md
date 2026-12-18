@@ -79,8 +79,8 @@ The preset name is only checked for the allowed characters, not for shape. In
   (`set qwen3-8b-q4_k_m:long --ctx-size 32768`). It fails if the id is not found, so a typo
   does not create a stray preset.
 - A preset stores only the flags that differ from its base and inherits the rest.
-- Both commands regenerate the llama-swap config (ADR-0024); there is no separate regenerate
-  command.
+- Both commands edit `models.yaml` only; `crisol model apply` generates the llama-swap config
+  (ADR-0024, update 2026-12-18, which supersedes "both commands regenerate the config").
 
 ## Consequences
 
