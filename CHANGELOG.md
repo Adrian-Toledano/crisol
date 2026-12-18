@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   layers, attention and KV heads per layer, head dimensions, trained
   context and file size without reading tensors or tokenizer arrays. A bad
   file raises `InvalidGguf` naming the path.
+- A fit check (weights plus KV cache plus a fixed 656 MiB overhead against
+  available VRAM) for f16, q8_0 and q4_0 caches. It returns a result
+  instead of raising when a model does not fit; `--n-cpu-moe` models are
+  reported as not estimated.
 
 ## [0.3.2] - 2026-12-17
 
