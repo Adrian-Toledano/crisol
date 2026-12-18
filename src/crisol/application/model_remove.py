@@ -25,7 +25,7 @@ from crisol.application.model_edit import (
     generate_checked,
     splice_checked,
 )
-from crisol.domain.errors import ModelFileNotFound, ProviderError
+from crisol.domain.errors import ModelStoreError, ProviderError
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelSpec
 
@@ -133,12 +133,14 @@ def run_remove(tools: RemoveTools, request: RemoveRequest) -> RemoveReport:
     :returns: What was done.
     :rtype: RemoveReport
     :raises ModelEditError: If the request is wrong, the model is loaded,
-        the runtime cannot be asked, the file is shared or missing, or
-        the generated config cannot be made or is rejected.
+        the runtime cannot be asked, the file is shared or missing, the
+        generated config cannot be made or is rejected, `models.yaml`
+        cannot be written after the config was, or the file cannot be
+        deleted after both were written; those messages say what
+        already changed.
     :raises ConfigError: If the current or the new `models.yaml` is
         invalid.
     :raises OSError: If a file cannot be read or written.
-    :raises ModelStoreError: If the file cannot be deleted.
     """
     text = tools.edit.read_text()
     specs, _ = tools.edit.parse(text)
@@ -146,7 +148,7 @@ def run_remove(tools: RemoveTools, request: RemoveRequest) -> RemoveReport:
     check_not_loaded(tools.running_ids, request.model_id)
     check_file_present(tools.file_names, plan.file)
     config = write_yaml_parts(tools, plan, text)
-    delete_file(tools.remove_file, plan.file)
+    delete_file(tools.remove_file, plan.file, config)
     return RemoveReport(str(request.model_id), plan.parts, config)
 
 
@@ -388,8 +390,9 @@ def write_yaml_parts(
     :param str text: The current `models.yaml` text.
     :returns: What happened to the config, or None for a file-only plan.
     :rtype: ConfigWrite | None
-    :raises ModelEditError: If the layout cannot be edited or the config
-        cannot be made or is rejected.
+    :raises ModelEditError: If the layout cannot be edited, the config
+        cannot be made or is rejected, or `models.yaml` cannot be
+        written once the config was.
     :raises ConfigError: If the new `models.yaml` is invalid.
     """
     if not (plan.preset or plan.drop_presets or plan.drop_entry):
@@ -397,8 +400,36 @@ def write_yaml_parts(
     new_text = new_models_text(tools, plan, text)
     new_specs, shared = tools.edit.parse(new_text)
     config = tools.edit.write_config(generate_checked(new_specs, shared))
-    tools.edit.write_models(new_text)
+    write_models_checked(tools.edit, new_text, config)
     return config
+
+
+def write_models_checked(
+    edit: EditTools, new_text: str, config: ConfigWrite
+) -> None:
+    """
+    Write `models.yaml`, saying what changed already if it fails.
+
+    :param EditTools edit: Supplies `write_models`.
+    :param str new_text: The new `models.yaml` text.
+    :param ConfigWrite config: What the config write did.
+    :returns: Nothing.
+    :rtype: None
+    :raises ModelEditError: If the file cannot be written; the message
+        says whether the llama-swap config was already written.
+    """
+    try:
+        edit.write_models(new_text)
+    except OSError as error:
+        state = (
+            "the llama-swap config was already written"
+            if config.written
+            else "the llama-swap config is unchanged"
+        )
+        raise ModelEditError(
+            f"cannot write models.yaml: {error}; {state}. Fix the problem "
+            "and run the command again"
+        ) from error
 
 
 def new_models_text(tools: RemoveTools, plan: RemovePlan, text: str) -> str:
@@ -437,23 +468,36 @@ def delete_checked(tools: RemoveTools, text: str, runtime_id: str) -> str:
         raise ModelEditError(f"cannot edit models.yaml: {error}") from error
 
 
-def delete_file(remove_file: Callable[[str], None], file: str | None) -> None:
+def delete_file(
+    remove_file: Callable[[str], None],
+    file: str | None,
+    config: ConfigWrite | None,
+) -> None:
     """
     Delete the file, the last step.
 
     :param Callable[[str], None] remove_file: Deletes a model file.
     :param str | None file: The file, if any.
+    :param ConfigWrite | None config: What the config write did, or None
+        when `models.yaml` and the config were not touched.
     :returns: Nothing.
     :rtype: None
-    :raises ModelEditError: If the file vanished since the check.
-    :raises ModelStoreError: If the deletion fails.
+    :raises ModelEditError: If the file cannot be deleted; the message
+        says what already changed and to delete the file by hand.
     """
     if file is None:
         return
     try:
         remove_file(file)
-    except ModelFileNotFound as error:
-        raise ModelEditError(f"{file} is not on disk") from error
+    except ModelStoreError as error:
+        done = (
+            "nothing else was changed"
+            if config is None
+            else "models.yaml and the llama-swap config were already changed"
+        )
+        raise ModelEditError(
+            f"cannot delete {file}: {error}; {done}. Delete {file} by hand"
+        ) from error
 
 
 def render_remove_report(report: RemoveReport, config_file: Path) -> str:

@@ -6,7 +6,7 @@ tested in `test_yaml_writer.py`.
 The file is ordered constants, classes, functions, then tests.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pytest
@@ -24,7 +24,11 @@ from crisol.application.model_remove import (
     render_remove_report,
     run_remove,
 )
-from crisol.domain.errors import ModelFileNotFound, ProviderUnavailable
+from crisol.domain.errors import (
+    ModelFileNotFound,
+    ModelStoreError,
+    ProviderUnavailable,
+)
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import (
     ModelRole,
@@ -355,6 +359,133 @@ def test_other_loaded_models_do_not_block() -> None:
     running = (OTHER_ID, f"{BASE_ID}x", f"{BASE_ID}:short")
     remove(disk, f"{BASE_ID}:long", NO_SCOPE, running=running)
     assert disk.events == ["config", "models"]
+
+
+def test_a_loaded_model_with_a_longer_name_does_not_block_a_base() -> None:
+    """
+    Only the base itself and `<base>:<preset>` count as loaded.
+
+    :returns: None; a pass means a loaded id that starts with the base
+        name, without a colon, did not stop the removal.
+    :rtype: None
+    """
+    disk = Disk()
+    remove(disk, BASE_ID, EVERYTHING, running=(f"{BASE_ID}2",))
+    assert disk.events == ["config", "models", "file"]
+
+
+def test_a_file_that_cannot_be_deleted_says_what_already_changed() -> None:
+    """
+    The file is deleted last; if that fails the entry is already gone.
+
+    :returns: None; a pass means the error is a ModelEditError that says
+        the entry and config changed and names the file to delete.
+    :rtype: None
+    """
+    disk = Disk()
+    tools = make_tools(disk)
+
+    def fail(_name: str) -> None:
+        raise ModelStoreError("permission denied")
+
+    broken = replace(tools, remove_file=fail)
+    request = RemoveRequest(ModelId.parse(BASE_ID), EVERYTHING)
+    with pytest.raises(ModelEditError) as caught:
+        run_remove(broken, request)
+    message = str(caught.value)
+    assert "permission denied" in message
+    assert "already" in message
+    assert f"Delete {FILE} by hand" in message
+    assert disk.events == ["config", "models"]
+
+
+def test_a_file_that_vanished_after_the_check_says_what_changed() -> None:
+    """
+    A file that disappears between the check and the delete is reported
+    like any other delete failure.
+
+    :returns: None; a pass means a ModelEditError that names the file and
+        says the entry already changed.
+    :rtype: None
+    """
+    disk = Disk()
+    tools = make_tools(disk)
+
+    def vanish(name: str) -> None:
+        raise ModelFileNotFound(name)
+
+    request = RemoveRequest(ModelId.parse(BASE_ID), EVERYTHING)
+    with pytest.raises(ModelEditError, match="already"):
+        run_remove(replace(tools, remove_file=vanish), request)
+
+
+def test_a_file_only_failure_says_nothing_else_changed() -> None:
+    """
+    With `--file` alone no yaml was touched, and the message says so.
+
+    :returns: None; a pass means the message does not claim the entry or
+        the config changed.
+    :rtype: None
+    """
+    disk = Disk()
+    tools = make_tools(disk)
+
+    def fail(_name: str) -> None:
+        raise ModelStoreError("disk error")
+
+    request = RemoveRequest(ModelId.parse(BASE_ID), FILE_ONLY)
+    with pytest.raises(ModelEditError) as caught:
+        run_remove(replace(tools, remove_file=fail), request)
+    assert "nothing else was changed" in str(caught.value)
+
+
+def test_a_models_file_that_cannot_be_written_says_the_config_changed() -> (
+    None
+):
+    """
+    The config is written first; if models.yaml then fails, the config is
+    already new and the message says so.
+
+    :returns: None; a pass means a ModelEditError that names the config
+        and the OS error, and the file was not deleted.
+    :rtype: None
+    """
+    disk = Disk()
+    tools = make_tools(disk)
+
+    def fail(_text: str) -> None:
+        raise OSError("read-only file system")
+
+    broken = replace(tools, edit=replace(tools.edit, write_models=fail))
+    request = RemoveRequest(ModelId.parse(BASE_ID), EVERYTHING)
+    with pytest.raises(ModelEditError) as caught:
+        run_remove(broken, request)
+    message = str(caught.value)
+    assert "read-only file system" in message
+    assert "llama-swap config was already written" in message
+    assert disk.events == ["config"]
+    assert disk.files == {FILE, "b.gguf"}
+
+
+def test_a_layout_that_cannot_be_edited_is_an_edit_error() -> None:
+    """
+    A `ValueError` from the entry deletion becomes a ModelEditError, and
+    nothing is written.
+
+    :returns: None; a pass means ModelEditError with the reason and an
+        untouched disk.
+    :rtype: None
+    """
+    disk = Disk()
+    tools = make_tools(disk)
+
+    def cannot(_text: str, _runtime_id: str) -> str:
+        raise ValueError("models is not a block list")
+
+    request = RemoveRequest(ModelId.parse(BASE_ID), EVERYTHING)
+    with pytest.raises(ModelEditError, match="block list"):
+        run_remove(replace(tools, delete_entry=cannot), request)
+    assert disk == Disk()
 
 
 def test_an_unreachable_llama_swap_is_an_error_not_a_skip() -> None:
