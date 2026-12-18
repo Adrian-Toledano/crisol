@@ -33,9 +33,12 @@ MEASURED_1_7B_Q8 = int(3.4 * GIB)
 MEASURED_8B_Q4 = int(6.4 * GIB)
 
 
-def test_measured_1_7b_fits_and_matches_measurement() -> None:
+def test_calibration_check_1_7b_q8_matches_measurement() -> None:
     """
-    Check the 1.7B-Q8 estimate against the measured VRAM.
+    Calibration check: the 1.7B-Q8 estimate against the measured VRAM.
+
+    The overhead constant was fitted to this model and the 8B-Q4, so
+    this is not an independent validation.
 
     :returns: None; a pass means it fits and is within tolerance.
     :rtype: None
@@ -47,9 +50,12 @@ def test_measured_1_7b_fits_and_matches_measurement() -> None:
     assert abs(result.required_bytes - MEASURED_1_7B_Q8) <= TOLERANCE_BYTES
 
 
-def test_measured_8b_fits_and_matches_measurement() -> None:
+def test_calibration_check_8b_q4_matches_measurement() -> None:
     """
-    Check the 8B-Q4 estimate against the measured VRAM.
+    Calibration check: the 8B-Q4 estimate against the measured VRAM.
+
+    The overhead constant was fitted to this model and the 1.7B-Q8, so
+    this is not an independent validation.
 
     :returns: None; a pass means it fits and is within tolerance.
     :rtype: None
@@ -256,3 +262,119 @@ def test_uses_cpu_moe() -> None:
     assert uses_cpu_moe("--n-cpu-moe=20 -ngl 99")
     assert uses_cpu_moe("--cpu-moe")
     assert not uses_cpu_moe("-ngl 99 --ctx-size 4096")
+
+
+def test_exact_boundary_fits_with_zero_spare() -> None:
+    """
+    Check that required equal to available fits.
+
+    :returns: None; a pass means fits is True and the message is exact.
+    :rtype: None
+    """
+    required = (100 + 1 + 656) * MIB
+    result = check_fit(100 * MIB, 512, 1024, CacheType.F16, required)
+    assert result.required_bytes == required
+    assert result.margin_bytes == 0
+    assert result.fits
+    assert result.message == (
+        "fits: needs about 757 MiB of 757 MiB, 0 MiB to spare"
+    )
+
+
+def test_one_byte_short_does_not_fit() -> None:
+    """
+    Check that one byte less than required does not fit.
+
+    :returns: None; a pass means fits is False and margin is -1.
+    :rtype: None
+    """
+    required = (100 + 1 + 656) * MIB
+    result = check_fit(100 * MIB, 512, 1024, CacheType.F16, required - 1)
+    assert result.margin_bytes == -1
+    assert not result.fits
+
+
+def test_does_not_fit_message_is_exact() -> None:
+    """
+    Check the full text of the does-not-fit message.
+
+    :returns: None; a pass means short-by is positive and rounded down.
+    :rtype: None
+    """
+    required = (100 + 1 + 656) * MIB
+    available = required - 3 * MIB - 5
+    result = check_fit(100 * MIB, 512, 1024, CacheType.F16, available)
+    assert result.message == (
+        "does not fit: needs about 757 MiB of 753 MiB, short by 3 MiB"
+    )
+
+
+def test_fits_message_rounds_down_to_whole_mib() -> None:
+    """
+    Check the spare space is rounded down in the fits message.
+
+    :returns: None; a pass means 2 MiB plus 5 bytes reads as 2 MiB.
+    :rtype: None
+    """
+    required = (100 + 1 + 656) * MIB
+    available = required + 2 * MIB + 5
+    result = check_fit(100 * MIB, 512, 1024, CacheType.F16, available)
+    assert result.message == (
+        "fits: needs about 757 MiB of 759 MiB, 2 MiB to spare"
+    )
+
+
+def test_q8_0_kv_bytes_round_down() -> None:
+    """
+    Check a non-divisible q8_0 size is the floor, not rounded.
+
+    :returns: None; a pass means 31 * 34 / 32 = 32.9 gives 32.
+    :rtype: None
+    """
+    result = check_fit(1, 1, 31, CacheType.Q8_0, MIB)
+    assert result.kv_bytes == 32
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["--no--cpu-moe", "--cpu-moe-foo", "x--n-cpu-moe 3", "--n-cpu-moes"],
+)
+def test_uses_cpu_moe_rejects_lookalikes(text: str) -> None:
+    """
+    Check that look-alike flags are not read as cpu-moe.
+
+    :param str text: Flag text.
+    :returns: None; a pass means the result is False.
+    :rtype: None
+    """
+    assert not uses_cpu_moe(text)
+
+
+def test_cache_type_flag_must_start_a_token() -> None:
+    """
+    Check that `x--cache-type-k` is not read as the K flag.
+
+    :returns: None; a pass means the default f16 is returned.
+    :rtype: None
+    """
+    assert cache_type_from_flags("x--cache-type-k q4_0") is CacheType.F16
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "--cache-type-k q4_0 --cache-type-k q8_0 -ctv q8_0",
+        "-ctk q4_0 --cache-type-k q8_0 -ctv q8_0",
+        "--cache-type-k q4_0 -ctk q8_0 -ctv q8_0",
+        "-ctk q8_0 --cache-type-v q4_0 -ctv q8_0",
+    ],
+)
+def test_last_cache_flag_wins_across_spellings(text: str) -> None:
+    """
+    Check the last occurrence overall wins, whatever the spelling.
+
+    :param str text: Flag text.
+    :returns: None; a pass means the type is q8_0.
+    :rtype: None
+    """
+    assert cache_type_from_flags(text) is CacheType.Q8_0

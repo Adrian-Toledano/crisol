@@ -5,6 +5,7 @@ The file is ordered constants, then tests.
 
 import os
 import stat
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -113,3 +114,95 @@ def test_directory_holds_only_the_target_after_a_write(
     target = tmp_path / "llama-swap.yaml"
     write_if_changed(target, NEW)
     assert list(tmp_path.iterdir()) == [target]
+
+
+def test_new_file_gets_mode_0644(tmp_path: Path) -> None:
+    """
+    A new file is created with the default mode.
+
+    :param Path tmp_path: Temporary directory.
+    :returns: None; a pass means the mode is 0o644.
+    :rtype: None
+    """
+    target = tmp_path / "llama-swap.yaml"
+    write_if_changed(target, NEW)
+    assert stat.S_IMODE(target.stat().st_mode) == 0o644
+
+
+def test_temp_file_is_created_next_to_the_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The temp file lives in the target's directory (same filesystem).
+
+    :param Path tmp_path: Temporary directory.
+    :param pytest.MonkeyPatch monkeypatch: Wraps `tempfile.mkstemp`.
+    :returns: None; a pass means mkstemp got `dir=target.parent`.
+    :rtype: None
+    """
+    seen: list[object] = []
+    real = tempfile.mkstemp
+
+    def spy(
+        suffix: str | None = None,
+        prefix: str | None = None,
+        dir: Path | None = None,
+    ) -> tuple[int, str]:
+        seen.append(dir)
+        return real(suffix=suffix, prefix=prefix, dir=dir)
+
+    monkeypatch.setattr(tempfile, "mkstemp", spy)
+    target = tmp_path / "sub" / "llama-swap.yaml"
+    target.parent.mkdir()
+    write_if_changed(target, NEW)
+    assert seen == [target.parent]
+
+
+def test_failed_write_propagates_and_leaves_no_temp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A failure while writing the temp file removes it and keeps the old.
+
+    :param Path tmp_path: Temporary directory.
+    :param pytest.MonkeyPatch monkeypatch: Patches `os.fsync`.
+    :returns: None; a pass means error raised, old text, no temp file.
+    :rtype: None
+    """
+    target = tmp_path / "llama-swap.yaml"
+    target.write_text(OLD)
+
+    def boom(_fd: int) -> None:
+        raise OSError("sync failed")
+
+    monkeypatch.setattr(os, "fsync", boom)
+    with pytest.raises(OSError, match="sync failed"):
+        write_if_changed(target, NEW)
+    assert target.read_text() == OLD
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_replace_error_wins_when_cleanup_also_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    If the replace and the temp cleanup both fail, the first is seen.
+
+    :param Path tmp_path: Temporary directory.
+    :param pytest.MonkeyPatch monkeypatch: Patches replace and unlink.
+    :returns: None; a pass means the replace error is the one raised.
+    :rtype: None
+    """
+    target = tmp_path / "llama-swap.yaml"
+    target.write_text(OLD)
+
+    def replace_boom(*_args: object) -> None:
+        raise OSError("replace failed")
+
+    def unlink_boom(*_args: object, **_kwargs: object) -> None:
+        raise OSError("unlink failed")
+
+    monkeypatch.setattr(os, "replace", replace_boom)
+    monkeypatch.setattr(Path, "unlink", unlink_boom)
+    with pytest.raises(OSError, match="replace failed"):
+        write_if_changed(target, NEW)

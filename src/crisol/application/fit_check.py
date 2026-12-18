@@ -5,6 +5,11 @@ and never raises for "does not fit"; it returns `fits=False` and the
 caller warns (`--force` overrides later, plan Phase 4).
 
 The file is ordered constants, classes, then functions.
+
+Calibration note: `OVERHEAD_BYTES` was fitted to exactly two measured
+models (1.7B-Q8 and 8B-Q4), so those tests are calibration checks, not
+independent validation. A third data point is needed before trusting the
+estimate on other architectures.
 """
 
 import re
@@ -260,9 +265,7 @@ def _flag_value(text: str, names: tuple[str, ...]) -> str:
     :returns: The value, or `f16` when the flag is absent.
     :rtype: str
     """
-    found = "f16"
-    for name in names:
-        pattern = rf"(?<!\S){re.escape(name)}(?:=|\s+)(\S+)"
-        for match in re.finditer(pattern, text):
-            found = match.group(1)
-    return found
+    spellings = "|".join(re.escape(name) for name in names)
+    pattern = rf"(?<!\S)(?:{spellings})(?:=|\s+)(\S+)"
+    matches = re.findall(pattern, text)
+    return matches[-1] if matches else "f16"
