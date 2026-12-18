@@ -216,6 +216,13 @@ GpuInfo(index: int, name: str, vram_total_mb: int, vram_used_mb: int, driver: st
         compute_processes: tuple[str, ...])
 HardwareProfile(gpus: tuple[GpuInfo, ...], ram_total_mb: int)  # gpus may be empty; that is not an error
 
+ModelSource(repo: str, file: str, revision: str = "main")
+          # none blank; file is a plain name (letters, digits, . _ -; no path, no leading . or -)
+RemoteFile(source: ModelSource, size_bytes: int, sha256: str)   # size >= 1; sha256 = 64 lowercase hex
+ModelFile(name: str, size_bytes: int)       # a finished file; name not blank, size >= 0
+Progress(name: str, downloaded_bytes: int, total_bytes: int)    # total >= 1; .done when all bytes arrived
+          # all four are Phase 4 (ADR-0025), frozen and slotted like every entity
+
 BenchCase(name: str, prompt: str, max_tokens: int)          # as shipped in v0.2.0
 BenchResult(model: str, case: str, timings: Timings, peak_vram_mb: int | None,
             flags_fingerprint: str, at: datetime)   # as shipped in v0.2.0
@@ -274,14 +281,23 @@ class ModelStore(Protocol):
     - A finished download has the size and SHA-256 of the source; a partial one is never
       visible under the final name (written as a part file, then renamed).
     - download() is resumable and yields Progress; an interrupted call can be repeated.
-    - Unreachable source -> a domain error, never raw httpx or hub errors.
-    - remove(name) of a name that is not present RAISES a domain error (consistent with
-      ADR-0019): failures must not be silent.
+    - The last Progress is `done` BEFORE the checksum is verified, so ChecksumMismatch can
+      still be raised after it. A file is present only once the iterator ends without error;
+      a consumer must not treat a done Progress as a finished file.
+    - files() lists finished files only, sorted by name.
+    - File names are plain names (is_plain_file_name). remove(name) of a name that is not
+      present, a path such as `../x` included, RAISES ModelFileNotFound (ADR-0019): failures
+      must not be silent.
+    - Unreachable source -> SourceUnavailable, never raw httpx or hub errors.
+
+    Errors (domain/errors.py): ModelStoreError is the base; SourceUnavailable,
+    ModelFileNotFound(name), ChecksumMismatch(name, expected, actual) and InvalidGguf (a file
+    that is not a readable GGUF, raised by the GGUF reader) derive from it.
     """
     def files(self) -> tuple[ModelFile, ...]: ...
     def inspect(self, source: ModelSource) -> RemoteFile: ...    # size + sha256, no download
     def download(self, source: ModelSource) -> Iterator[Progress]: ...
-    def remove(self, name: str) -> None: ...   # unknown name raises a domain error (ADR-0019, ADR-0025)
+    def remove(self, name: str) -> None: ...   # unknown name raises ModelFileNotFound (ADR-0019, ADR-0025)
 
 class ModelConfigSource(Protocol):
     """Which models the engine is configured to serve. Since 0.2 (added in v0.2.0).
@@ -466,17 +482,27 @@ checkpoint A, 62-68 are checkpoint B1, 69-73 are checkpoint B2.
 **Checkpoint A: ports, fakes, generator, fit check**
 51. `feat(domain): ModelStore port, model file entities and errors` (`remove` of an unknown name
     raises a domain error, consistent with ADR-0019; failures must not be silent)
-52. `test(contracts): ModelStore contract`
-53. `feat(infra): FakeModelStore` (passes the contract)
+52. `test(contracts): ModelStore contract` (lands with an empty `MODEL_STORE_FACTORIES` list,
+    the precedent of commit 7, so the suite is collected and runs nothing yet)
+53. `feat(infra): FakeModelStore` (passes the contract; registers the fake in the factory list)
 54. `test(slow): preset id with ':' routes through real llama-swap` (first preset commit;
     the end-to-end routing of `:` ids is untested, see open items)
 55. `feat(domain): model id grammar with optional preset (<family>-<size>-<quant>[:<preset>])`
 56. `feat(infra): YamlModelRegistry reads presets, GGUF file, raw extra flags and shared settings from config/models.yaml` (registry contract reused)
+56b. `feat(infra): optional ttl per model and per preset in models.yaml` (extra commit, added
+    between 56 and 57: the generator needs the per-entry ttl; see "models.yaml schema")
 57. `feat(app): generate llama-swap.yaml from models.yaml (one entry per model and preset, no comments in cmd, explicit --ctx-size, no groups)`
 58. `feat(infra): write the generated config atomically, only when the content changed`
 59. `feat(infra): validate the candidate with llama-swap -validate through docker exec when available`
 60. `feat(infra): GGUF header reader (layers, KV heads, head dimensions)`
 61. `feat(app): fit check, weights plus KV cache against VRAM`
+
+Review-fix commits of checkpoint A (added after the review, `git log main..phase-4`):
+`0cca310` (registry: duplicate runtime ids, `--ctx-size` and model flags, unsafe file names),
+`c277527` (probe the container on stdout only, timeouts map to not validated, shared
+`ExecResult`), `c54d265` (GGUF reader raises `InvalidGguf` for every malformed input),
+`b4b1fb7` (ModelStore file names are plain names), `af09a2f` (fit check boundaries and flag
+parsing), `4504356` (file ordering and stepdown; flags check every token).
 
 **Checkpoint B1: download, model CLI**
 62. `feat(infra): HttpModelStore (HEAD for size and SHA-256, ranged resume, verify, atomic rename)` (passes the contract, respx)
@@ -498,23 +524,103 @@ The legend table in `docs/runtime.md` explains every letter and symbol of the id
 (family, size such as `8b` or `30b-a3b`, quant such as `q4_k_m`, the `:<preset>` suffix) so the
 strongest model is easy to spot at a glance.
 
+**`models.yaml` schema (as implemented in commits 56 and 56b)**
+
+Unknown keys are rejected everywhere, naming the file and key.
+- Per model: `alias`, `id`, `roles`, `context_length`, plus the optional `file` (a plain
+  relative path under the models dir: segments of letters, digits, `.`, `_`, `-` joined by `/`;
+  no leading `-`, no `.` or `..` segment), `source` (`repo`, `file`, `revision`; for `model
+  pull`), `flags` (raw llama-server flags, one list item per line of `cmd`), `ttl` (seconds,
+  at least 1) and `presets`.
+- `flags` may not contain `--ctx-size`/`-c` or `--model`/`-m` in any spelling (`-c 5`,
+  `--ctx-size=5`, `-c5`): `context_length` and `file` own them. Every word of an item is checked.
+- `presets`: name -> `{flags, context_length, ttl}`, only what differs from the base. Served
+  as `<id>:<name>`. The `id` of a model has no `:preset` part.
+- Top level `shared`: `base` (the command macro), `health_check_timeout`, `ttl`.
+- `ttl` precedence: preset, then model, then `shared.ttl`. A preset without a ttl inherits the
+  model's.
+- Duplicate aliases or runtime ids (presets included) are errors, and a preset id may not
+  equal any alias.
+
+```yaml
+shared:                          # values common to every generated entry
+  base: >
+    /app/llama-server --host 127.0.0.1 --port ${PORT} --n-gpu-layers 99
+  health_check_timeout: 300
+  ttl: 900                       # lowest precedence
+models:
+  - alias: qwen3-8b-q4_k_m
+    id: qwen3-8b-q4_k_m
+    file: Qwen3-8B-Q4_K_M.gguf   # plain relative path
+    source: {repo: Qwen/Qwen3-8B-GGUF, file: Qwen3-8B-Q4_K_M.gguf, revision: main}
+    roles: [chat]
+    context_length: 16384
+    ttl: 600                     # beats shared.ttl
+    flags: [--no-mmap]           # not --ctx-size or --model
+    presets:
+      long:                      # served as qwen3-8b-q4_k_m:long
+        context_length: 32768
+        ttl: 300                 # beats the model's 600
+```
+
+**Model id grammar (as implemented in commit 55)**
+
+`<base>[:<preset>]`, characters `[A-Za-z0-9._-]` in both parts, one `:`, no empty part, `@` and
+`/` rejected. Parsing is lenient (`ModelId.parse` accepts every existing id, `code-moe`
+included) and `ModelId.is_canonical()` is the strict check, used only by `model add` for new
+bases. A canonical base is lowercase `<family>-<size>-<quant>`: the family has no hyphen
+(`[a-z0-9.]+`, so `qwen3.5` yes, `qwen-coder` no); the size is `\d+(\.\d+)?b` with an optional
+MoE suffix `-a<n>b` (`8b`, `1.7b`, `30b-a3b`); the quant is lowercase letters and digits with
+groups joined by `_` (`q4_k_m`, `q8_0`, `bf16`). The preset name is never checked for shape.
+Split GGUF files (`-00001-of-0000N`) are not supported: the GGUF reader raises `InvalidGguf`.
+
+**Write, validate, replace (commits 58 and 59)**
+
+No port: plain functions in `infrastructure/` (`write_if_changed`, `write_validated`) take the
+shell runner as an injected callable. A candidate is written to a temp file beside the live
+file, validated, then renamed over it; unchanged content is never rewritten. Validation runs
+`llama-swap -config /dev/stdin -validate` in the container with the candidate on stdin,
+because the single-file mount hides temp files. Outcomes: `VALID`; `NOT_VALIDATED` when docker
+is missing, the container is not running or the probe times out; `ConfigInvalid` when
+llama-swap rejects the text or the validate command itself times out (a hung check is not a
+pass). `write_validated(..., allow_unvalidated=True)` writes even when it could not validate
+and reports `NOT_VALIDATED`. Decision pending with the user: whether the default stays True.
+The risk: with no running container a broken config is written unchecked, and llama-swap only
+logs a warning and keeps its old config when it reloads, so the failure is visible only in a
+log line.
+
+**Fit check (commit 61)**
+
+`check_fit` is pure: weights + KV cache + a fixed `OVERHEAD_BYTES` of 656 MiB, against the VRAM
+offered. The 656 MiB was calibrated on exactly two measured models (1.7B-Q8 and 8B-Q4, real
+overheads about 780 and 535 MiB; the estimate lands within 150 MiB of both), so those tests are
+calibration checks, not independent validation. A third data point is needed before trusting it
+on other architectures. A model with `--n-cpu-moe` or `--cpu-moe` is not estimated: the result
+is `NOT_ESTIMATED`, `fits` is True, the byte fields are an upper bound with all weights in
+VRAM, and the message says so. Commit 66 (`model pull`) must print that message. K and V cache
+types must be equal and one of f16, q8_0, q4_0.
+
 **Open items (honest list, none blocks the plan)**
-- Routing of a `:` model id end to end through llama-swap, Open WebUI and `crisol chat` is
-  untested. Only the loader accepting it was checked. Commit 54 tests it first; if it fails,
-  ADR-0027 changes the separator before any preset code exists.
+- RESOLVED: routing of a `:` model id through llama-swap is VERIFIED by the slow test of
+  commit 54 (`60a1d06`), and `@` also routes. `:` stays (ADR-0027). Open WebUI and `crisol
+  chat` with a `:` id have not been exercised separately.
 - The bind-mount rename trap (research A3) is inferred from Docker behavior, not tested here.
   Commit 71 verifies it once on the real container.
-- Whether a write-then-validate-then-replace flow needs its own port or stays inside one
-  infrastructure adapter is decided in commit 58 (a new port stops the work and asks).
+- RESOLVED: write-then-validate-then-replace needs NO port. It is plain functions with the
+  runner injected as a callable (see "Write, validate, replace").
 - `huggingface_hub` 2.x pulls `httpx2` and other new packages. Verify the exact dependency
   names and the install size when commit 63 starts. Pin `<3`.
 - Whether `hf_hub_download` re-checks the SHA-256 after a fresh download is unverified. The
   contract test verifies the hash for every store, so this does not matter for correctness.
-- Who edits `models.yaml` for `model add|set`: a small writer in infrastructure, or write
-  methods on `ModelRegistry`. Leaning to a small writer so `ModelRegistry` stays read-only.
-  Settled in commit 56.
+- Who edits `models.yaml` for `model add|set`: still open, settled in commit 67. Leaning to a
+  small writer in infrastructure so `ModelRegistry` stays read-only. Commit 56 left the
+  registry read-only.
 - The slow routing test (commit 54) is approved by the user to run on the GPU.
 - MoE GGUF header keys and the VRAM saved by `--n-cpu-moe` are unverified (no MoE file yet).
+  The `code-moe` model keeps the placeholder file `moe-30b-a3b-Q4_K_M.gguf`.
+- The fit-check overhead rests on two data points (see "Fit check").
+- Whether `allow_unvalidated` defaults to True is pending with the user (see "Write, validate,
+  replace").
 - A reload of the generated config unloads the running model and does not drain in-flight
   requests. Commands that change the config say so and ask first when a model is running.
 

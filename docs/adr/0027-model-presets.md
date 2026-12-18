@@ -45,9 +45,29 @@ Entries share the `base` macro and differ only in the flags the preset sets;
 Presets of a model are listed in the Open WebUI picker unless the generator
 marks them `unlisted`.
 
-The routing of a `:` id through llama-swap is untested. The first preset commit
-(plan commit 54) is a `slow` test that sends a chat request to such an id. If
-it fails, the separator changes in this ADR before any preset code exists.
+The routing of a `:` id through llama-swap was untested. The first preset commit
+(plan commit 54, `60a1d06`) is a `slow` test that sends a chat request to such an id. It
+passed: `:` routes, and `@` routes too. `:` stays because llama-swap documents it.
+
+### Id grammar
+
+Characters in both parts: ASCII letters, digits, `.`, `_` and `-`; one `:`
+separator; no empty part; `@` and `/` are rejected. Parsing is lenient so
+every id that already exists (`code-moe`) still loads. A strict check,
+`ModelId.is_canonical()`, is used only by `model add` for new base ids. A
+canonical base is lowercase `<family>-<size>-<quant>`:
+
+- family: `[a-z0-9.]+`, no hyphen (`qwen3.5` yes, `qwen-coder` no);
+- size: `\d+(\.\d+)?b`, optionally followed by `-a<n>b` for the active
+  parameters of a MoE (`8b`, `1.7b`, `30b-a3b`);
+- quant: lowercase letters and digits, groups joined by `_` (`q4_k_m`).
+
+### Preset names and ttl
+
+The preset name is only checked for the allowed characters, not for shape. In
+`config/models.yaml` a preset sets only what differs from its base: `flags`,
+`context_length` and `ttl`. The `ttl` precedence is preset, then the model's
+`ttl`, then `shared.ttl`; a preset without a `ttl` inherits the model's.
 
 ## Managing presets from the CLI
 
@@ -67,6 +87,6 @@ it fails, the separator changes in this ADR before any preset code exists.
 - Flag-level variants without a new concept in the runtime.
 - Switching preset unloads the current model and loads the other, so it is
   slow and unloads the model; it does not touch the config file.
-- Each preset has its own `ttl` and its own bench rows.
+- Each preset may have its own `ttl` (see above) and has its own bench rows.
 - `docs/runtime.md` gets a legend table for the id grammar.
 - The word "profile" is not used for this feature.

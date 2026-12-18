@@ -52,8 +52,13 @@ The write is atomic (temporary file, then `os.replace`) and happens only when
 the content changed, so an unchanged config never reloads and unloads a
 running model. Before replacing the live file, Crisol validates the
 candidate with `llama-swap -config <candidate> -validate`, run through
-`docker exec` into the running container when it is available. When it is
-not available, Crisol says so and writes without that check. Crisol also
+`docker exec` into the running container when it is available. The
+candidate is sent on stdin (`-config /dev/stdin`), because the container
+mounts the single file `llama-swap.yaml`, so a temp file beside it on the
+host is not visible inside. When it is not available (no docker, no running
+container, or the probe times out), Crisol says so and writes without that
+check by default (`allow_unvalidated`, pending the user's decision). A
+timeout of the validate command itself is an error, not a pass. Crisol also
 checks unknown keys itself, because `-validate` ignores them.
 
 Because rename-style writes break the single-file mount, compose mounts the
@@ -77,3 +82,6 @@ this overrides the image ENTRYPOINT). This is a one-time container recreate:
 - Without a running container, validation is skipped with a visible notice;
   the old config stays active if the new one is invalid, but only a log line
   shows it.
+- The `code-moe` entry keeps the placeholder file
+  `moe-30b-a3b-Q4_K_M.gguf` (no angle brackets, so the file name stays
+  plain) until a real MoE GGUF is downloaded.
