@@ -306,3 +306,84 @@ def test_write_validated_refuses_unvalidated_when_forbidden(
         )
     assert live.read_text() == OLD
     assert leftovers(tmp_path) == ["llama-swap.yaml"]
+
+
+def test_a_negative_exit_code_is_a_rejection() -> None:
+    """
+    A command killed by a signal (-9) did not accept the config.
+
+    :returns: None; a pass means ConfigInvalid is raised.
+    :rtype: None
+    """
+    runner = FakeRunner(exec_result=ExecResult(-9, "", ""))
+    with pytest.raises(ConfigInvalid):
+        validate_candidate(NEW, TARGET, runner)
+
+
+def test_the_message_may_come_from_stderr_alone() -> None:
+    """
+    When llama-swap writes only to stderr, that text is in the error.
+
+    :returns: None; a pass means the stderr text is in the message.
+    :rtype: None
+    """
+    runner = FakeRunner(exec_result=ExecResult(1, "", "bad macro on stderr\n"))
+    with pytest.raises(ConfigInvalid, match="bad macro on stderr"):
+        validate_candidate(NEW, TARGET, runner)
+
+
+def test_a_blank_probe_answer_is_not_a_running_container() -> None:
+    """
+    Whitespace on stdout is not a container id.
+
+    :returns: None; a pass means NOT_VALIDATED and no validate command.
+    :rtype: None
+    """
+    runner = FakeRunner(probe_result=ExecResult(0, "  \n\t\n"))
+    assert validate_candidate(NEW, TARGET, runner) is Validation.NOT_VALIDATED
+    assert len(runner.calls) == 1
+
+
+def test_an_unexpected_error_in_the_runner_leaves_no_temp_file(
+    tmp_path: Path,
+) -> None:
+    """
+    Any exception, not only the ones the validator knows, cleans up.
+
+    :param Path tmp_path: Temporary directory.
+    :returns: None; a pass means RuntimeError propagates, the live file
+        is unchanged and no temp file remains.
+    :rtype: None
+    """
+    live = tmp_path / "llama-swap.yaml"
+    live.write_text(OLD)
+
+    def broken(_argv: Sequence[str], _stdin: str) -> ExecResult:
+        raise RuntimeError("runner bug")
+
+    with pytest.raises(RuntimeError, match="runner bug"):
+        write_validated(live, NEW, TARGET, broken)
+    assert live.read_text() == OLD
+    assert leftovers(tmp_path) == ["llama-swap.yaml"]
+
+
+def test_a_failing_cleanup_does_not_hide_the_rejection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    If the temp file cannot be removed, ConfigInvalid is still raised.
+
+    :param Path tmp_path: Temporary directory.
+    :param pytest.MonkeyPatch monkeypatch: Makes `Path.unlink` fail.
+    :returns: None; a pass means ConfigInvalid, not OSError, comes out.
+    :rtype: None
+    """
+    live = tmp_path / "llama-swap.yaml"
+    live.write_text(OLD)
+
+    def stuck(*_args: object, **_kwargs: object) -> None:
+        raise OSError("cannot unlink")
+
+    monkeypatch.setattr(Path, "unlink", stuck)
+    with pytest.raises(ConfigInvalid):
+        write_validated(live, NEW, TARGET, FakeRunner(exec_result=BAD))

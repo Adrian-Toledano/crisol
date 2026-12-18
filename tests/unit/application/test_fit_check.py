@@ -378,3 +378,25 @@ def test_last_cache_flag_wins_across_spellings(text: str) -> None:
     :rtype: None
     """
     assert cache_type_from_flags(text) is CacheType.Q8_0
+
+
+def test_a_short_flag_with_the_value_glued_on_is_not_read() -> None:
+    """
+    `-ctkq8_0` is not the flag `-ctk`; the default f16 stays.
+
+    :returns: Nothing. Passes when the type is f16.
+    :rtype: None
+    """
+    assert cache_type_from_flags("-ctkq8_0 -ctvq8_0") is CacheType.F16
+
+
+def test_any_whitespace_may_separate_a_flag_from_its_value() -> None:
+    """
+    A tab or several spaces work like one space.
+
+    :returns: Nothing. Passes when both give q8_0.
+    :rtype: None
+    """
+    text = "--cache-type-k\tq8_0 --cache-type-v   q8_0"
+    assert cache_type_from_flags(text) is CacheType.Q8_0
+    assert cache_type_from_flags("-ctk  q4_0 -ctv\tq4_0") is CacheType.Q4_0

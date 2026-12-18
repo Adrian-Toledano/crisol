@@ -206,3 +206,36 @@ def test_replace_error_wins_when_cleanup_also_fails(
     monkeypatch.setattr(Path, "unlink", unlink_boom)
     with pytest.raises(OSError, match="replace failed"):
         write_if_changed(target, NEW)
+
+
+@pytest.mark.parametrize("error", [RuntimeError("odd"), KeyboardInterrupt()])
+@pytest.mark.parametrize("step", ["fsync", "replace"])
+def test_any_failure_cleans_up_the_temp_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    step: str,
+    error: BaseException,
+) -> None:
+    """
+    Not only OS errors: an interrupt or a bug also leaves no temp file and
+    the old content.
+
+    :param Path tmp_path: Temporary directory.
+    :param pytest.MonkeyPatch monkeypatch: Patches the failing step.
+    :param str step: `fsync` (temp write) or `replace`, from the table.
+    :param BaseException error: What the step raises, from the table.
+    :returns: None; a pass means the error propagates, the old text stays
+        and the directory holds only the target.
+    :rtype: None
+    """
+    target = tmp_path / "llama-swap.yaml"
+    target.write_text(OLD)
+
+    def boom(*_args: object, **_kwargs: object) -> None:
+        raise error
+
+    monkeypatch.setattr(os, step, boom)
+    with pytest.raises(type(error)):
+        write_if_changed(target, NEW)
+    assert target.read_text() == OLD
+    assert list(tmp_path.iterdir()) == [target]

@@ -222,3 +222,28 @@ def test_generated_config_equals_the_current_runtime_file() -> None:
     text = generate_llama_swap_config(registry.list(), registry.shared)
     current = (ROOT / "deploy/runtime/llama-swap.yaml").read_text()
     assert yaml.safe_load(text) == yaml.safe_load(current)
+
+
+def test_models_keep_the_order_of_the_registry_not_alphabetical() -> None:
+    """
+    The entries are written in file order, whatever the names are.
+
+    :returns: Nothing. Passes when `z-` comes before `a-`.
+    :rtype: None
+    """
+    document = generate(make_spec("z-1b-q4"), make_spec("a-1b-q4"))
+    assert list(document["models"]) == ["z-1b-q4", "a-1b-q4"]
+
+
+def test_a_long_shared_base_stays_on_one_line() -> None:
+    """
+    A launch macro longer than 80 characters is not folded.
+
+    :returns: Nothing. Passes when the macro is one line of the text.
+    :rtype: None
+    """
+    base = "/app/llama-server " + " ".join(f"--flag-{n}" for n in range(30))
+    text = generate_llama_swap_config(
+        (make_spec(),), SharedSettings(base=base)
+    )
+    assert f"  base: {base}\n" in text
