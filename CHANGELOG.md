@@ -11,7 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `config/models.yaml` accepts optional `file`, `source`, `flags`, `presets`
   per model and a top-level `shared` block. Unknown keys are now an error
-  naming the file and key. Existing files load unchanged.
+  naming the file and key, so an existing file loads unchanged only if it
+  has no extra keys.
+- `config/models.yaml` is stricter: a duplicate runtime id (presets
+  included), an `id` with a `:preset` part, and a preset id equal to
+  another alias are errors. `flags` may not set `--ctx-size`/`-c` or
+  `--model`/`-m` in any spelling (`-c 5`, `--ctx-size=5`), and `file` must
+  be a plain relative name (letters, digits, `.`, `_`, `-`, `/`). The
+  `code-moe` placeholder is now `moe-30b-a3b-Q4_K_M.gguf` (no angle
+  brackets) in `config/models.yaml` and `deploy/runtime/llama-swap.yaml`.
 - `config/models.yaml` accepts an optional `ttl` (seconds, at least 1) per
   model and per preset. A preset inherits the model's ttl; precedence is
   preset, then model, then `shared.ttl`.

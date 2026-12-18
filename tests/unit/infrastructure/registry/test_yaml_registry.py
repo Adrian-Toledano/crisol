@@ -23,6 +23,7 @@ from crisol.domain.models import (
 from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
 )
+from crisol.infrastructure.registry.fields import parse_file
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -212,6 +213,151 @@ def test_a_duplicate_alias_is_a_config_error(tmp_path: Path) -> None:
     assert "models.yaml" in message
     assert "entry 2" in message
     assert "duplicate alias 'a'" in message
+
+
+def test_a_duplicate_alias_with_another_id_is_a_config_error(
+    tmp_path: Path,
+) -> None:
+    """
+    Two entries with the same alias and different ids are rejected.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when ConfigError names the alias.
+    :rtype: None
+    """
+    other = "  - {alias: a, id: id-b, roles: [chat]}\n"
+    with pytest.raises(ConfigError, match="duplicate alias 'a'"):
+        load(tmp_path, "models:\n" + VALID_ENTRY + other)
+
+
+def test_a_duplicate_runtime_id_is_a_config_error(tmp_path: Path) -> None:
+    """
+    Two entries with the same id and different aliases are rejected.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when ConfigError names file, entry and id.
+    :rtype: None
+    """
+    other = "  - {alias: b, id: id-a, roles: [chat]}\n"
+    with pytest.raises(ConfigError) as raised:
+        load(tmp_path, "models:\n" + VALID_ENTRY + other)
+    message = str(raised.value)
+    assert "models.yaml" in message
+    assert "entry 2" in message
+    assert "duplicate id 'id-a'" in message
+
+
+def test_an_entry_id_with_a_preset_part_is_a_config_error(
+    tmp_path: Path,
+) -> None:
+    """
+    An entry id must be a plain base id: `m:fast` is rejected.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when ConfigError names file, entry and id.
+    :rtype: None
+    """
+    text = "models:\n  - {alias: a, id: 'm:fast', roles: [chat]}\n"
+    with pytest.raises(ConfigError) as raised:
+        load(tmp_path, text)
+    message = str(raised.value)
+    assert "models.yaml" in message
+    assert "entry 1" in message
+    assert "id must be a plain model id" in message
+
+
+def test_a_preset_id_equal_to_another_alias_is_a_config_error(
+    tmp_path: Path,
+) -> None:
+    """
+    A preset's `base:name` may not equal another model's alias.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when ConfigError names the clashing id.
+    :rtype: None
+    """
+    text = (
+        "models:\n"
+        "  - {alias: a, id: id-a, roles: [chat], presets: {fast: {}}}\n"
+        "  - {alias: 'id-a:fast', id: id-b, roles: [chat]}\n"
+    )
+    with pytest.raises(ConfigError, match="'id-a:fast'"):
+        load(tmp_path, text)
+
+
+def test_a_source_without_revision_defaults_to_main(tmp_path: Path) -> None:
+    """
+    A `source` with no `revision` pins `main`.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the revision is `main`.
+    :rtype: None
+    """
+    text = (
+        "models:\n  - {alias: a, id: x, roles: [chat], "
+        "source: {repo: r/r, file: f.gguf}}\n"
+    )
+    source = load(tmp_path, text).get("a").source
+    assert source is not None
+    assert source.revision == "main"
+
+
+def test_a_preset_with_an_empty_body_is_valid(tmp_path: Path) -> None:
+    """
+    A preset written as `fast:` (no body) is an empty preset.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the preset has no overrides.
+    :rtype: None
+    """
+    text = "models:\n  - {alias: a, id: x, roles: [chat], presets: {fast: }}\n"
+    presets = load(tmp_path, text).get("a").presets
+    assert presets == (Preset("fast", (), None, None),)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "-a.gguf",
+        "a b.gguf",
+        "a\nb.gguf",
+        "a'b.gguf",
+        'a"b.gguf',
+        "/a.gguf",
+        "../a.gguf",
+        "a/../b.gguf",
+        "a/./b.gguf",
+        "a//b.gguf",
+        "a/",
+        "",
+        "..",
+    ],
+)
+def test_parse_file_rejects_unsafe_names(name: str) -> None:
+    """
+    A file name that could add flags or leave the models dir is rejected.
+
+    :param str name: An unsafe name, from the table.
+    :returns: Nothing. Passes when ConfigError is raised.
+    :rtype: None
+    """
+    with pytest.raises(ConfigError, match="file must be a name"):
+        parse_file("where", name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["a.gguf", "moe-30b-a3b-Q4_K_M.gguf", "sub/dir/a-b_c.1.gguf"],
+)
+def test_parse_file_accepts_plain_relative_names(name: str) -> None:
+    """
+    Plain relative names pass unchanged.
+
+    :param str name: A good name, from the table.
+    :returns: Nothing. Passes when the name comes back as given.
+    :rtype: None
+    """
+    assert parse_file("where", name) == name
 
 
 def test_the_repository_models_file_loads() -> None:
@@ -406,8 +552,24 @@ def test_an_unknown_key_is_a_config_error_naming_file_and_key(
         ("flags: --x", "flags must be a list of text"),
         ("flags: [1]", "flags must be a list of text"),
         ("flags: [' ']", "flags must not hold a blank item"),
+        ("flags: [a, 3]", "flags must be a list of text"),
         ("flags: [--ctx-size, '1']", "use context_length"),
         ("flags: [-c, '1']", "use context_length"),
+        ("flags: ['--ctx-size 999']", "use context_length"),
+        ("flags: ['--ctx-size=999']", "use context_length"),
+        ("flags: ['-c 5']", "use context_length"),
+        ("flags: ['-c=5']", "use context_length"),
+        ("flags: ['--model x.gguf']", "use file, not --model"),
+        ("flags: ['--model=x.gguf']", "use file, not --model"),
+        ("flags: ['-m x.gguf']", "use file, not --model"),
+        ("flags: ['-m=x.gguf']", "use file, not --model"),
+        ("flags: ['--x \"unclosed']", "flags: cannot split"),
+        ("source: {repo: r, file: f, revision: 123}", "revision must be text"),
+        ("presets: {1: {}}", "preset '1': name must be text"),
+        (
+            "presets: {p: {flags: ['-c=5']}}",
+            "preset 'p': flags: use context_length",
+        ),
         ("ttl: soon", "ttl must be int"),
         ("ttl: 0", "ttl must be at least 1"),
         ("presets: {p: {ttl: x}}", "preset 'p': ttl must be int"),

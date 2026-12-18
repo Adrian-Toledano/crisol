@@ -6,7 +6,8 @@ for messages) and returns a domain value or raises `ConfigError`.
 The file is ordered constants, then functions.
 """
 
-from pathlib import PurePosixPath
+import re
+import shlex
 from typing import Any
 
 from crisol.config.settings import ConfigError
@@ -15,6 +16,8 @@ from crisol.domain.model_ids import ModelId
 from crisol.domain.models import Preset, SharedSettings
 
 CONTEXT_FLAGS = ("--ctx-size", "-c")
+MODEL_FLAGS = ("--model", "-m")
+FILE_PATTERN = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
 SOURCE_KEYS = frozenset({"repo", "file", "revision"})
 PRESET_KEYS = frozenset({"flags", "context_length", "ttl"})
 SHARED_KEYS = frozenset({"base", "health_check_timeout", "ttl"})
@@ -67,17 +70,32 @@ def parse_file(where: str, raw: Any) -> str | None:
     :param Any raw: The value of `file`, or None when absent.
     :returns: The name, or None.
     :rtype: str | None
-    :raises ConfigError: If it is not text, or is absolute or climbs out
-        with `..`.
+    :raises ConfigError: If it is not text, or is not made of plain
+        segments (letters, digits, `.`, `_`, `-`) joined by `/`: no
+        leading `-`, `.` or `..` segment, absolute path, space, newline
+        or quote.
     """
     if raw is None:
         return None
     if not isinstance(raw, str):
         raise ConfigError(f"{where}: file must be text")
-    path = PurePosixPath(raw)
-    if path.is_absolute() or ".." in path.parts:
+    if not is_plain_path(raw):
         raise ConfigError(f"{where}: file must be a name under the models dir")
     return raw
+
+
+def is_plain_path(text: str) -> bool:
+    """
+    Tell whether a file name is safe to put in a launch command.
+
+    :param str text: The file name.
+    :returns: True for plain relative segments that cannot add a flag or
+        leave the models directory.
+    :rtype: bool
+    """
+    if not FILE_PATTERN.fullmatch(text) or text.startswith("-"):
+        return False
+    return not any(part in (".", "..") for part in text.split("/"))
 
 
 def parse_source(where: str, raw: Any) -> ModelSource | None:
@@ -117,7 +135,8 @@ def parse_flags(where: str, raw: Any) -> tuple[str, ...]:
     :returns: The flags as written, empty when absent.
     :rtype: tuple[str, ...]
     :raises ConfigError: If it is not a list of non-blank text, or sets the
-        context size, which `context_length` owns.
+        context size or the model file, which `context_length` and `file`
+        own.
     """
     if raw is None:
         return ()
@@ -125,11 +144,36 @@ def parse_flags(where: str, raw: Any) -> tuple[str, ...]:
         raise ConfigError(f"{where}: flags must be a list of text")
     if any(not flag.strip() for flag in raw):
         raise ConfigError(f"{where}: flags must not hold a blank item")
-    if any(flag in CONTEXT_FLAGS for flag in raw):
+    for flag in raw:
+        check_owned_flag(where, flag)
+    return tuple(raw)
+
+
+def check_owned_flag(where: str, flag: str) -> None:
+    """
+    Reject a flag item that sets what the generator writes itself.
+
+    The item is split like a shell would; the first word, or the part
+    before its `=`, is compared with the owned flags.
+
+    :param str where: The file and place, for messages.
+    :param str flag: One item of `flags`.
+    :returns: Nothing.
+    :rtype: None
+    :raises ConfigError: If the item sets the context size or the model
+        file, or cannot be split.
+    """
+    try:
+        words = shlex.split(flag)
+    except ValueError as error:
+        raise ConfigError(f"{where}: flags: cannot split '{flag}'") from error
+    name = words[0].partition("=")[0] if words else ""
+    if name in CONTEXT_FLAGS:
         raise ConfigError(
             f"{where}: flags: use context_length, not --ctx-size"
         )
-    return tuple(raw)
+    if name in MODEL_FLAGS:
+        raise ConfigError(f"{where}: flags: use file, not --model")
 
 
 def parse_presets(where: str, base_id: str, raw: Any) -> tuple[Preset, ...]:

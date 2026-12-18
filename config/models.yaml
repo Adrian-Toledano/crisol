@@ -45,7 +45,7 @@ models:
   - alias: code-moe
     id: code-moe
     # Placeholder: replace with the MoE GGUF you downloaded into MODELS_DIR.
-    file: <moe-30b-a3b>-Q4_K_M.gguf
+    file: moe-30b-a3b-Q4_K_M.gguf
     flags:
       - --n-cpu-moe 28
     roles: [code]

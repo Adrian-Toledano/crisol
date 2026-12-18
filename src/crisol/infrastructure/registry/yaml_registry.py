@@ -1,23 +1,24 @@
 """A ModelRegistry that reads its specs from a YAML file.
 
 The file has `models`, a list, and optionally `shared`. Each entry has
-`alias`, `id` (the name llama-swap serves the model under), `roles` (a list
-of `chat`, `code` or `critic`) and, optionally, `context_length`, `file`
-(the GGUF under the models dir), `source` (`repo`, `file`, `revision`, for
-`pull`), `flags` (raw llama-server flags), `ttl` (idle seconds before
-unloading) and `presets` (name -> only the `flags`, `context_length` and
-`ttl` that differ). `shared` holds `base`,
+`alias`, `id` (the name llama-swap serves the model under, a plain id with
+no `:`), `roles` (a list of `chat`, `code` or `critic`) and, optionally,
+`context_length`, `file` (the GGUF under the models dir), `source` (`repo`,
+`file`, `revision`, for `pull`), `flags` (raw llama-server flags), `ttl`
+(idle seconds before unloading) and `presets` (name -> only the `flags`,
+`context_length` and `ttl` that differ). `shared` holds `base`,
 `health_check_timeout` and `ttl` (ADR-0024). An unknown key anywhere is a
-`ConfigError`. The order of the list decides each role's default: the first
-model with the role.
+`ConfigError`, and so is a duplicate alias or runtime id (presets included).
+The order of the list decides each role's default: the first model with the
+role.
 
 `list()` and `get()` see base models only, each with its presets attached.
 `resolve(ModelId)` returns the effective spec of `base:preset`; the config
 generator expands the presets into entries (ADR-0027).
 
-The file is read once, when the registry is built, and never changes while
-the process runs (the registry is read-only until Phase 4). Raw yaml and OS
-errors never leave this module.
+The file is read once, when the registry is built; this class never writes
+it or reloads it while the process runs. Raw yaml and OS errors never leave
+this module.
 
 The file is ordered classes, then functions.
 """
@@ -154,7 +155,7 @@ class YamlModelRegistry:
 
 def load_specs(path: Path) -> tuple[ModelSpec, ...]:
     """
-    Build the specs from the file, checking that aliases are unique.
+    Build the specs from the file, checking aliases and ids are unique.
 
     :param Path path: The models file.
     :returns: The specs in file order, not empty.
@@ -166,24 +167,60 @@ def load_specs(path: Path) -> tuple[ModelSpec, ...]:
 
 def build_specs(path: Path, document: dict[str, Any]) -> tuple[ModelSpec, ...]:
     """
-    Build the specs from the document, checking that aliases are unique.
+    Build the specs from the document, checking aliases and ids are unique.
 
     :param Path path: The models file, for messages.
     :param dict[str, Any] document: The parsed file.
     :returns: The specs in file order, not empty.
     :rtype: tuple[ModelSpec, ...]
-    :raises ConfigError: If an entry is invalid.
+    :raises ConfigError: If an entry is invalid, or an alias or runtime id
+        repeats.
     """
     entries = read_entries(path, document)
     specs: list[ModelSpec] = []
     for position, entry in enumerate(entries, start=1):
         spec = build_spec(path, position, entry)
-        if spec.alias in {known.alias for known in specs}:
-            raise ConfigError(
-                f"{path}: entry {position}: duplicate alias '{spec.alias}'"
-            )
+        check_unique(f"{path}: entry {position}", spec, tuple(specs))
         specs.append(spec)
     return tuple(specs)
+
+
+def check_unique(
+    where: str, spec: ModelSpec, known: tuple[ModelSpec, ...]
+) -> None:
+    """
+    Check that a spec reuses no alias or runtime id of the earlier ones.
+
+    The runtime ids of the presets (`<id>:<preset>`) count as ids, and a
+    preset id may not equal any alias.
+
+    :param str where: The file and entry, for messages.
+    :param ModelSpec spec: The new spec.
+    :param tuple[ModelSpec, ...] known: The specs read before it.
+    :returns: Nothing.
+    :rtype: None
+    :raises ConfigError: At the first repeated alias or id, naming it.
+    """
+    if spec.alias in {other.alias for other in known}:
+        raise ConfigError(f"{where}: duplicate alias '{spec.alias}'")
+    everyone = (*known, spec)
+    ids = [name for other in everyone for name in runtime_ids(other)]
+    aliases = {other.alias for other in everyone}
+    for name in ids:
+        if ids.count(name) > 1 or (":" in name and name in aliases):
+            raise ConfigError(f"{where}: duplicate id '{name}'")
+
+
+def runtime_ids(spec: ModelSpec) -> tuple[str, ...]:
+    """
+    List the runtime ids a spec serves: the base and one per preset.
+
+    :param ModelSpec spec: A base spec.
+    :returns: The base id, then `<id>:<preset>` for each preset.
+    :rtype: tuple[str, ...]
+    """
+    presets = tuple(f"{spec.runtime_id}:{p.name}" for p in spec.presets)
+    return (spec.runtime_id, *presets)
 
 
 def read_document(path: Path) -> dict[str, Any]:
@@ -246,6 +283,7 @@ def build_spec(path: Path, position: int, entry: Any) -> ModelSpec:
         raise ConfigError(f"{where}: alias must be text")
     if not isinstance(runtime_id, str):
         raise ConfigError(f"{where}: id must be text")
+    check_plain_id(where, runtime_id)
     roles = parse_roles(where, entry.get("roles"))
     context_length = parse_context_length(where, entry.get("context_length"))
     try:
@@ -262,6 +300,31 @@ def build_spec(path: Path, position: int, entry: Any) -> ModelSpec:
         )
     except ValueError as error:
         raise ConfigError(f"{where}: {error}") from error
+
+
+def check_plain_id(where: str, runtime_id: str) -> None:
+    """
+    Check that an entry id is a base id, with no preset part.
+
+    :param str where: The file and entry, for messages.
+    :param str runtime_id: The `id` value.
+    :returns: Nothing.
+    :rtype: None
+    :raises ConfigError: If it is not a valid id or has a `:preset` part.
+        A blank id is left to `ModelSpec`, which names the field.
+    """
+    if not runtime_id.strip():
+        return
+    try:
+        plain = ModelId.parse(runtime_id).preset is None
+    except ValueError as error:
+        raise ConfigError(
+            f"{where}: id must be a plain model id: {error}"
+        ) from error
+    if not plain:
+        raise ConfigError(
+            f"{where}: id must be a plain model id, got '{runtime_id}'"
+        )
 
 
 def parse_roles(where: str, raw: Any) -> frozenset[ModelRole]:

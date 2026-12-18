@@ -194,6 +194,8 @@ def test_output_starts_with_generated_header_and_is_deterministic() -> None:
     assert first == again
     assert first.startswith("# Generated from config/models.yaml")
     assert "do not edit" in first.splitlines()[0].lower()
+    assert first.splitlines()[1].startswith("# Change config/models.yaml")
+    assert "    cmd: |\n" in first
 
 
 def test_cmd_values_hold_no_comments() -> None:

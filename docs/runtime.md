@@ -65,7 +65,7 @@ Model ids are `<family>-<size>-<quant>` in lowercase. Put the files in
 `~/models` and set `MODELS_DIR=~/models` (as an absolute path) in
 `deploy/runtime/.env`. The context is 16384 tokens for both: the 8B supports
 40960, but that does not fit in 8 GB. `code-moe` still has the
-`<moe-30b-a3b>` placeholder.
+`moe-30b-a3b` placeholder.
 
 ### `qwen3-1.7b-q8_0` (first-run default)
 
@@ -252,7 +252,7 @@ file.
    ```
 
    `--n-cpu-moe 28` in the file is only a starting point. Replace the
-   `<moe-30b-a3b>` placeholder with your GGUF file name first.
+   `moe-30b-a3b` placeholder with your GGUF file name first.
 2. Pick the fastest setting that leaves about 0.8-1 GB of VRAM headroom at
    your target context. Running at the limit causes instability. Look at the
    `peak_vram_mb` column (one reading of GPU 0 after each case, so the real

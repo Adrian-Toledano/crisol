@@ -410,3 +410,29 @@ def test_shared_settings_reject_non_positive_numbers() -> None:
     with pytest.raises(ValueError, match="health_check_timeout"):
         SharedSettings(health_check_timeout=0)
     assert SharedSettings() == SharedSettings(None, None, None)
+
+
+def test_blank_shared_base_and_spec_file_are_rejected() -> None:
+    """
+    A blank shared `base` and a blank spec `file` are rejected, each alone.
+
+    :returns: Nothing. Passes when both raise ValueError naming the field.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="base must not be blank"):
+        SharedSettings(base="  ")
+    with pytest.raises(ValueError, match="file must not be blank"):
+        ModelSpec("a", "id-a", CHAT_ONLY, None, file=" ")
+
+
+def test_with_preset_matches_the_whole_preset_name() -> None:
+    """
+    A prefix of a preset name is not that preset.
+
+    :returns: Nothing. Passes when `fa` raises KeyError and `fast` works.
+    :rtype: None
+    """
+    spec = make_spec(presets=(Preset("fast", (), None),))
+    with pytest.raises(KeyError):
+        spec.with_preset("fa")
+    assert spec.with_preset("fast").runtime_id.endswith(":fast")
