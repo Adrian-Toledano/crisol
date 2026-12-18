@@ -141,8 +141,9 @@ stores, with support files `http_model_store_support.py` and
   rejects the config, `models.yaml` is untouched, so the two never disagree
   in the dangerous direction. The cost: a failure of the second write leaves
   a config that is newer than `models.yaml`; rerunning the command fixes it.
-  The commands print a restart hint, because compose runs llama-swap without
-  `-watch-config` (ADR-0024, ADR-0028).
+  The commands print a restart hint, because the single-file mount hides
+  our rename write from the watcher that the image entrypoint enables, until
+  commit 71 (ADR-0024, ADR-0028).
 - **`remove` has explicit scope.** `--file` deletes the GGUF, `--presets`
   drops all presets, `--all` does file, presets and the entry. `check_scope`
   rejects no flag at all (so a bare `remove` never deletes anything) and

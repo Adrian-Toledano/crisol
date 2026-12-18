@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Documentation
 
 - Checkpoint B1 decisions are recorded in ADR-0024, 0025, 0026 and 0028 and
-  in the Phase 4 section of the plan: no `-watch-config` and a restart hint,
+  in the Phase 4 section of the plan: the image entrypoint enables `-watch-config` but the single-file mount hides
+  our rename write until commit 71 (so the restart hint stays),
   the `pull` fit-check traffic and exit codes, `remove` semantics, the
   `models.yaml` writer, and the known limits.
 

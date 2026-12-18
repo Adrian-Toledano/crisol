@@ -11,15 +11,15 @@ has `running()`, `unload(id)` and `unload_all()` (ADR-0019). Phase 4 adds the
 CLI over them.
 
 Research A4: llama-swap reloads its config on any mtime or size change
-(`-watch-config` is on in the pinned image), and every reload stops the
+(`-watch-config` is on through the image entrypoint), and every reload stops the
 running model without draining in-flight requests. So a "restart" is not
 needed to apply a config change, and one more way to drop a model is a way to
 cut a user's reply.
 
 Alternatives considered:
 
-- `crisol runtime restart`. Rejected: llama-swap reloads by itself, and
-  restarting the container would unload the model and cut requests for no
+- `crisol runtime restart`. Rejected: llama-swap reloads by itself (once
+  the mount of commit 71 lets it see the write), and restarting the container would unload the model and cut requests for no
   gain.
 - `unload` with no argument unloading everything. Rejected: an easy
   accident; an explicit `--all` is clearer.
@@ -44,8 +44,10 @@ mount change that makes config reloads reliable is recorded in ADR-0024.
 
 - The doctor hint becomes true.
 - An unknown model id raises as ADR-0019 says; the CLI shows the error.
-- To apply a config change the user changes `models.yaml`; llama-swap runs
-  without `-watch-config`, so the user restarts it, and the CLI prints that
-  hint and warns that the model unloads (ADR-0024).
+- To apply a config change the user changes `models.yaml`. The watcher is on
+  through the image ENTRYPOINT, but while the single file is bind-mounted the
+  rename-based write is not seen (ADR-0024), so until commit 71 the CLI
+  prints a restart hint and warns that the model unloads. After commit 71 the
+  config reloads by itself and the wording changes (B2).
 - A user who wants a clean slate uses `unload --all`; a stuck container is
   restarted with `docker compose`, outside Crisol.

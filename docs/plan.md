@@ -623,8 +623,13 @@ types must be equal and one of f16, q8_0, q4_0.
 - Whether `allow_unvalidated` defaults to True is pending with the user (see "Write, validate,
   replace").
 - A reload of the generated config unloads the running model and does not drain in-flight
-  requests. The compose file has no `-watch-config`; `model add|set|remove` print a restart
-  hint instead of asking. A confirm prompt or `--yes` is deferred to B2 or later.
+  requests. The image ENTRYPOINT enables `-watch-config`, so a rewritten config reloads within
+  about 2 s and unloads the running model. While compose bind-mounts the single file
+  `./llama-swap.yaml`, our atomic rename gives the host path a new inode that the container's
+  watcher never sees (the "rename trap"), so until commit 71 (parent-directory mount, one-time
+  recreate with `crisol ui up`) the restart hint of `model add|set|remove` is accurate.
+  B2 items: after commit 71 the config reloads by itself and the CLI wording must change;
+  decide whether `add|set|remove` ask first or take `--yes` when a model is running.
 
 **Checkpoint B1 decisions (commits 62-68)**
 - `pull` fit check: the GGUF header is read with ranged requests (`ModelStore.read_head`), 4

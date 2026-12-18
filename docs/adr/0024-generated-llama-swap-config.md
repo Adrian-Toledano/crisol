@@ -75,10 +75,14 @@ this overrides the image ENTRYPOINT). This is a one-time container recreate:
 - Hand edits to `llama-swap.yaml` are overwritten. The header of the
   generated file says so.
 - A change to the config unloads the running model and cuts in-flight
-  requests. The compose file starts llama-swap WITHOUT `-watch-config`, so
-  editing the config never reloads on its own. `model add|set|remove` print a
-  restart hint (a restart unloads the running model) instead of asking
-  first. A confirm prompt or `--yes` is deferred to B2 or later.
+  requests. The image ENTRYPOINT enables `-watch-config` (compose `command:`
+  only replaces CMD), so a rewritten config reloads within about 2 s and
+  unloads the running model. While compose bind-mounts the single file, our
+  atomic rename gives the host path a new inode that the container's watcher
+  never sees (the "rename trap"), so until commit 71 the restart hint that
+  `model add|set|remove` print is still accurate. After commit 71 the config
+  reloads by itself and the CLI wording must change (B2). The commands do not
+  ask first. A confirm prompt or `--yes` is deferred to B2 or later.
 - The mount change needs one container recreate. A test on the real container
   must confirm the reload fires after a rename (open item in the plan).
 - Without a running container, validation is skipped with a visible notice;
