@@ -1,0 +1,45 @@
+# ADR-0025: A `ModelStore` port, separate from `ModelRuntime`
+
+- Status: Proposed
+- Date: 2026-12-17
+
+## Context
+
+Plan section 3 left a comment in `ModelRuntime`: "Phase 4: download(source) ->
+Iterator[Progress], remove(id)". Phase 4 is the phase that first uses that
+code (plan P4), so the port is defined now.
+
+`ModelRuntime` is the one engine-specific port: it talks to llama-swap about
+which models are available and running. Downloading and deleting GGUF files
+has nothing to do with the engine. It works on files and on remote sources
+(Hugging Face today), and a second runtime would reuse it unchanged.
+`remove` also has a rule that spans both: a model must not be removed while
+it is loaded, which needs `ModelRuntime.running()`.
+
+Alternatives considered:
+
+- Put `download` and `remove` in `ModelRuntime`, as the plan comment says.
+  Rejected: it mixes engine and file concerns, and a runtime adapter would
+  need an HTTP downloader.
+- Let the CLI call an HTTP client directly. Rejected: not testable without
+  the network, and it breaks the layers rule that only adapters do I/O.
+
+## Decision
+
+Add `ModelStore` to the domain (plan section 3): `files()`, `inspect(source)`
+(remote size and SHA-256 without downloading), `download(source)` yielding
+`Progress`, and `remove(name)`. It is a plan deviation, since section 3 has no
+such port. Every implementation passes one contract test in
+`tests/contracts/`. The fake lives in
+`src/crisol/infrastructure/fakes/`. The rule "refuse to remove a loaded
+model" lives in the application layer, which uses both ports.
+
+## Consequences
+
+- Downloads and removal are testable offline with the fake.
+- Two adapters can implement the port (plain HTTP, ADR-0026) and share one
+  contract.
+- `ModelRuntime` stays as shipped in v0.2.0, with no new methods. The plan
+  comment is updated to point here.
+- One more port to maintain; the plan allows it because Phase 4 is its first
+  user.
