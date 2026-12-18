@@ -477,15 +477,16 @@ def test_a_bad_shared_block_is_a_config_error(
     assert problem in str(raised.value)
 
 
-def test_the_repository_file_has_no_presets_and_default_shared() -> None:
+def test_the_repository_file_has_no_presets_and_its_shared_settings() -> None:
     """
-    The current `config/models.yaml` still loads unchanged: no presets, no
-    shared settings, and the code-moe placeholder is there.
+    The current `config/models.yaml` loads: no presets, the shared timeout
+    and ttl of the hand-written runtime file, and the code-moe placeholder.
 
-    :returns: Nothing. Passes when the file keeps its old behavior.
+    :returns: Nothing. Passes when the file has those values.
     :rtype: None
     """
     registry = YamlModelRegistry(REPO_MODELS)
     assert all(spec.presets == () for spec in registry.list())
-    assert registry.shared == SharedSettings()
+    assert registry.shared.health_check_timeout == 300
+    assert registry.shared.ttl == 900
     assert registry.get("code-moe").roles == {ModelRole.CODE}
