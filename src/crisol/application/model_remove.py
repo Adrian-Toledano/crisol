@@ -146,7 +146,7 @@ def run_remove(tools: RemoveTools, request: RemoveRequest) -> RemoveReport:
     specs, _ = tools.edit.parse(text)
     plan = plan_remove(specs, request)
     check_not_loaded(tools.running_ids, request.model_id)
-    check_file_present(tools.file_names, plan.file)
+    plan = settle_missing_file(tools.file_names, plan, request.scope)
     config = write_yaml_parts(tools, plan, text)
     delete_file(tools.remove_file, plan.file, config)
     return RemoveReport(str(request.model_id), plan.parts, config)
@@ -363,20 +363,34 @@ def is_affected(running: str, model_id: ModelId) -> bool:
     return running == model_id.base or running.startswith(f"{model_id.base}:")
 
 
-def check_file_present(
-    file_names: Callable[[], tuple[str, ...]], file: str | None
-) -> None:
+def settle_missing_file(
+    file_names: Callable[[], tuple[str, ...]],
+    plan: RemovePlan,
+    scope: RemoveScope,
+) -> RemovePlan:
     """
-    Refuse before any write when the file to delete is not on disk.
+    Handle a file to delete that is not on disk, before any write.
 
     :param Callable[[], tuple[str, ...]] file_names: The files on disk.
-    :param str | None file: The file to delete, if any.
-    :returns: Nothing.
-    :rtype: None
-    :raises ModelEditError: If the file is not on disk.
+    :param RemovePlan plan: The plan.
+    :param RemoveScope scope: The flags given.
+    :returns: The plan unchanged when the file is on disk or there is
+        none; for `--all`, the plan with no file to delete and the report
+        saying it was already missing.
+    :rtype: RemovePlan
+    :raises ModelEditError: If the file is not on disk and the request is
+        not `--all`: there is nothing to delete.
     """
-    if file is not None and file not in file_names():
+    file = plan.file
+    if file is None or file in file_names():
+        return plan
+    if not scope.everything:
         raise ModelEditError(f"{file} is not on disk: nothing to delete")
+    marked = tuple(
+        f"{part} (already missing)" if part == f"file {file}" else part
+        for part in plan.parts
+    )
+    return replace(plan, file=None, parts=marked)
 
 
 def write_yaml_parts(

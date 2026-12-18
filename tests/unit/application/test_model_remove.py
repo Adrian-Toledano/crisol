@@ -547,17 +547,35 @@ def test_a_base_without_a_file_cannot_remove_a_file() -> None:
         assert "no file" in refused(BASE_ID, scope, specs=specs)
 
 
-def test_a_file_missing_from_disk_is_refused_before_any_write() -> None:
+def test_all_still_removes_the_entry_when_the_file_is_missing() -> None:
     """
-    A model whose file is not on disk fails and changes nothing.
+    `--all` with the GGUF already gone removes the presets and the entry.
 
-    :returns: None; a pass means the refusal names the file.
+    :returns: None; a pass means the entry went, the report says the file
+        was already missing, and no file deletion was attempted.
+    :rtype: None
+    """
+    disk = Disk(files={"b.gguf"})
+    report = remove(disk, BASE_ID, EVERYTHING)
+    assert disk.events == ["config", "models"]
+    assert report.parts == (
+        f"file {FILE} (already missing)",
+        "presets long, short",
+        f"entry {BASE_ID}",
+    )
+
+
+def test_file_alone_is_still_refused_when_the_file_is_missing() -> None:
+    """
+    `--file` on a missing GGUF stays an error: there is nothing to do.
+
+    :returns: None; a pass means a refusal naming the file.
     :rtype: None
     """
     disk = Disk(files={"b.gguf"})
     with pytest.raises(ModelEditError) as caught:
-        remove(disk, BASE_ID, EVERYTHING)
-    assert FILE in str(caught.value)
+        remove(disk, BASE_ID, FILE_ONLY)
+    assert "not on disk" in str(caught.value)
     assert disk == Disk(files={"b.gguf"})
 
 

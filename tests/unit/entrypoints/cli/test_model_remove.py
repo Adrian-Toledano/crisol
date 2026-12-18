@@ -214,6 +214,24 @@ def test_a_crlf_models_file_stays_crlf(
     assert data.count(b"\r\n") == data.count(b"\n") > 0
 
 
+def test_remove_all_with_the_file_already_gone(project: Project) -> None:
+    """
+    `--all` finishes the removal and says the file was already missing.
+
+    :param Project project: The temporary files.
+    :returns: None; a pass means exit 0, the entry gone from both files
+        and the output saying the file was already missing.
+    :rtype: None
+    """
+    (project.directory / FILE).unlink()
+    result = RUNNER.invoke(app, ["model", "remove", BASE_ID, "--all"])
+    assert result.exit_code == 0, result.output
+    models, config, _ = project.snapshot()
+    assert BASE_ID not in models
+    assert BASE_ID not in config
+    assert "already missing" in result.output
+
+
 def test_remove_a_preset_needs_no_flag(project: Project) -> None:
     """
     `<base>:<preset>` deletes only that preset and never a file.
@@ -303,7 +321,7 @@ def test_an_unknown_id_exits_1() -> None:
 
 def test_a_file_missing_on_disk_exits_1_untouched(project: Project) -> None:
     """
-    `--all` with the GGUF already gone fails before changing anything.
+    `--file` with the GGUF already gone fails before changing anything.
 
     :param Project project: The temporary files.
     :returns: None; a pass means exit 1 and unchanged files.
@@ -311,7 +329,7 @@ def test_a_file_missing_on_disk_exits_1_untouched(project: Project) -> None:
     """
     (project.directory / FILE).unlink()
     before = project.snapshot()
-    result = RUNNER.invoke(app, ["model", "remove", BASE_ID, "--all"])
+    result = RUNNER.invoke(app, ["model", "remove", BASE_ID, "--file"])
     assert result.exit_code == 1
     assert FILE in result.output
     assert project.snapshot() == before

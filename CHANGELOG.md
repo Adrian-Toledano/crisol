@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The hint printed by `model add|set|remove` now gives the command that
   works with the single-file config mount, `docker compose -f <config dir>/compose.yaml up -d --force-recreate llama-swap`
   (a plain `restart` kept the old file); it unloads the running model.
+- `model remove <base> --all` removes the presets and the entry when the GGUF
+  is already gone from disk, and says the file was already missing; `--file`
+  alone on a missing file is still an error.
 
 ### Documentation
 
