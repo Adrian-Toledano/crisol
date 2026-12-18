@@ -1,0 +1,61 @@
+"""What a contract test needs to know about one ModelStore implementation.
+
+Each implementation describes itself with a `ModelStoreHarness` and is listed
+in `MODEL_STORE_FACTORIES` so the contract suite picks it up.
+
+The file is ordered classes, then constants.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from crisol.domain.model_files import ModelSource, RemoteFile
+from crisol.domain.ports import ModelStore
+
+
+@dataclass(frozen=True, slots=True)
+class ModelStoreHarness:
+    """
+    One implementation of `ModelStore`, ready for the contract tests.
+
+    The store starts empty. A file downloaded from a source is listed under
+    the source's `file` name. Each call to a seeding hook makes the source
+    visible to `store` only; hooks never touch the store's files.
+
+    :ivar ModelStore store: An empty store.
+    :ivar Callable[[ModelSource, bytes], RemoteFile] seed_remote: Makes the
+        source serve these bytes, with their real SHA-256 and size. Returns
+        what the source declares.
+    :ivar Callable[[ModelSource, bytes], None] seed_corrupt: Makes the
+        source declare the SHA-256 of other bytes than the ones it serves.
+        The declared size is the size of the served bytes.
+    :ivar ModelSource unreachable_source: A source that cannot be reached.
+    """
+
+    store: ModelStore
+    seed_remote: Callable[[ModelSource, bytes], RemoteFile]
+    seed_corrupt: Callable[[ModelSource, bytes], None]
+    unreachable_source: ModelSource
+
+
+@dataclass(frozen=True, slots=True)
+class ModelStoreFactory:
+    """
+    A named way to build a `ModelStoreHarness`.
+
+    :ivar str name: Label shown in the test ids, for example "fake".
+    :ivar Callable[[], ModelStoreHarness] build: Builds a fresh harness.
+    :ivar bool slow: True when the implementation needs real infrastructure.
+    """
+
+    name: str
+    build: Callable[[], ModelStoreHarness]
+    slow: bool = False
+
+
+MODEL_STORE_FACTORIES: list[ModelStoreFactory] = []
+"""Every implementation the contract suite runs against.
+
+Empty until commit 53 registers the fake. Add one entry when you add a
+`ModelStore` implementation.
+"""
