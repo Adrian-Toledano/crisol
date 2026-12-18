@@ -1,0 +1,143 @@
+"""Model file entities: sources, remote metadata, files and progress."""
+
+import string
+from dataclasses import dataclass
+
+SHA256_LENGTH = 64
+LOWER_HEX = frozenset(string.hexdigits.lower())
+
+
+@dataclass(frozen=True, slots=True)
+class ModelSource:
+    """
+    Where a GGUF file comes from.
+
+    :ivar str repo: The repository, for example `Qwen/Qwen3-8B-GGUF`. Not
+        blank.
+    :ivar str file: The file name inside the repository. Not blank.
+    :ivar str revision: The branch, tag or commit. Not blank. Defaults to
+        `main`.
+    """
+
+    repo: str
+    file: str
+    revision: str = "main"
+
+    def __post_init__(self) -> None:
+        """
+        Validate the source.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If a field is blank. The message names it.
+        """
+        for name in ("repo", "file", "revision"):
+            if not getattr(self, name).strip():
+                raise ValueError(f"{name} must not be blank")
+
+
+@dataclass(frozen=True, slots=True)
+class RemoteFile:
+    """
+    What a source says about a file, known without downloading it.
+
+    :ivar ModelSource source: The source that was inspected.
+    :ivar int size_bytes: The file size in bytes, at least 1.
+    :ivar str sha256: The SHA-256, 64 lowercase hexadecimal characters.
+    """
+
+    source: ModelSource
+    size_bytes: int
+    sha256: str
+
+    def __post_init__(self) -> None:
+        """
+        Validate the remote file.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If a value is invalid. The message names the
+            field.
+        """
+        if self.size_bytes < 1:
+            raise ValueError("size_bytes must be at least 1")
+        if not _is_sha256(self.sha256):
+            raise ValueError("sha256 must be 64 lowercase hex characters")
+
+
+@dataclass(frozen=True, slots=True)
+class ModelFile:
+    """
+    A finished model file on disk.
+
+    :ivar str name: The file name, unique in a store. Not blank.
+    :ivar int size_bytes: The size in bytes, never negative.
+    """
+
+    name: str
+    size_bytes: int
+
+    def __post_init__(self) -> None:
+        """
+        Validate the file.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If a value is invalid. The message names the
+            field.
+        """
+        if not self.name.strip():
+            raise ValueError("name must not be blank")
+        if self.size_bytes < 0:
+            raise ValueError("size_bytes must not be negative")
+
+
+@dataclass(frozen=True, slots=True)
+class Progress:
+    """
+    How far a download has got.
+
+    :ivar str name: The file being downloaded.
+    :ivar int downloaded_bytes: Bytes on disk so far, between 0 and the
+        total.
+    :ivar int total_bytes: The full size in bytes, at least 1.
+    """
+
+    name: str
+    downloaded_bytes: int
+    total_bytes: int
+
+    def __post_init__(self) -> None:
+        """
+        Validate the progress.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If a count is invalid. The message names the
+            field.
+        """
+        if self.total_bytes < 1:
+            raise ValueError("total_bytes must be at least 1")
+        if not 0 <= self.downloaded_bytes <= self.total_bytes:
+            raise ValueError("downloaded_bytes must be within total_bytes")
+
+    @property
+    def done(self) -> bool:
+        """
+        Tell whether every byte has arrived.
+
+        :returns: True when downloaded equals total.
+        :rtype: bool
+        """
+        return self.downloaded_bytes == self.total_bytes
+
+
+def _is_sha256(value: str) -> bool:
+    """
+    Check that a string looks like a SHA-256 digest.
+
+    :param str value: The text to check.
+    :returns: True for 64 lowercase hexadecimal characters.
+    :rtype: bool
+    """
+    return len(value) == SHA256_LENGTH and set(value) <= LOWER_HEX

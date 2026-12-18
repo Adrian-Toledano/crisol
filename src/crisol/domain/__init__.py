@@ -15,31 +15,50 @@ from crisol.domain.chat import (
     Usage,
 )
 from crisol.domain.errors import (
+    ChecksumMismatch,
     InvalidRequest,
+    ModelFileNotFound,
     ModelNotFound,
+    ModelStoreError,
     NoModelForRole,
     ProviderError,
     ProviderUnavailable,
+    SourceUnavailable,
+)
+from crisol.domain.model_files import (
+    ModelFile,
+    ModelSource,
+    Progress,
+    RemoteFile,
 )
 from crisol.domain.models import ModelRole, ModelSpec
-from crisol.domain.ports import LLMProvider, ModelRegistry
+from crisol.domain.ports import LLMProvider, ModelRegistry, ModelStore
 
 __all__ = [
     "ChatChunk",
     "ChatRequest",
     "ChatResult",
+    "ChecksumMismatch",
     "GenerationOptions",
     "InvalidRequest",
     "LLMProvider",
     "Message",
+    "ModelFile",
+    "ModelFileNotFound",
     "ModelNotFound",
     "ModelRegistry",
     "ModelRole",
+    "ModelSource",
     "ModelSpec",
+    "ModelStore",
+    "ModelStoreError",
     "NoModelForRole",
+    "Progress",
     "ProviderError",
     "ProviderUnavailable",
+    "RemoteFile",
     "Role",
+    "SourceUnavailable",
     "Timings",
     "Usage",
 ]

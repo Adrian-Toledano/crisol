@@ -20,6 +20,7 @@ from crisol.domain.ports import (
     ModelConfigSource,
     ModelRegistry,
     ModelRuntime,
+    ModelStore,
 )
 
 
@@ -154,7 +155,8 @@ def test_class_missing_stream_chat_is_not_an_llm_provider() -> None:
 
 
 @pytest.mark.parametrize(
-    "port", [LLMProvider, ModelRegistry, ModelRuntime, ModelConfigSource]
+    "port",
+    [LLMProvider, ModelRegistry, ModelRuntime, ModelConfigSource, ModelStore],
 )
 @pytest.mark.parametrize("required_text", ["Invariants", "Since:"])
 def test_port_documents_its_invariants_and_version(
@@ -214,3 +216,22 @@ def test_model_registry_is_exported_from_the_domain_package() -> None:
     """
     assert "ModelRegistry" in crisol.domain.__all__
     assert crisol.domain.ModelRegistry is ModelRegistry
+
+
+def test_model_store_requires_its_four_methods() -> None:
+    """
+    A class with `files`, `inspect`, `download` and `remove` is a store, and
+    one missing a method is not.
+
+    :returns: Nothing. Passes when only the class with all four matches.
+    :rtype: None
+    """
+
+    class Full:
+        files = inspect = download = remove = staticmethod(lambda: None)
+
+    class NoRemove:
+        files = inspect = download = staticmethod(lambda: None)
+
+    assert isinstance(Full(), ModelStore)
+    assert not isinstance(NoRemove(), ModelStore)

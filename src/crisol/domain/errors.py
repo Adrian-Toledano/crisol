@@ -71,3 +71,63 @@ class ModelConfigError(Exception):
 
     The message names the file, and the model when one is at fault.
     """
+
+
+class ModelStoreError(Exception):
+    """
+    Base class of every failure of a model store.
+
+    Catch this to handle any store failure without caring about the cause.
+    """
+
+
+class SourceUnavailable(ModelStoreError):
+    """
+    The remote source cannot be reached or refused the request.
+    """
+
+
+class ModelFileNotFound(ModelStoreError):
+    """
+    No model file has the requested name in the store.
+
+    :ivar str name: The file name that was requested.
+    """
+
+    def __init__(self, name: str) -> None:
+        """
+        Build the error.
+
+        :param str name: The file name that was requested.
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__(f"model file not found: {name}")
+        self.name = name
+
+
+class ChecksumMismatch(ModelStoreError):
+    """
+    A downloaded file does not have the SHA-256 the source promised.
+
+    :ivar str name: The file that failed verification.
+    :ivar str expected: The SHA-256 the source gave.
+    :ivar str actual: The SHA-256 of the downloaded bytes.
+    """
+
+    def __init__(self, name: str, expected: str, actual: str) -> None:
+        """
+        Build the error.
+
+        :param str name: The file that failed verification.
+        :param str expected: The SHA-256 the source gave.
+        :param str actual: The SHA-256 of the downloaded bytes.
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__(
+            f"checksum mismatch for {name}: expected {expected}, got {actual}"
+        )
+        self.name = name
+        self.expected = expected
+        self.actual = actual
