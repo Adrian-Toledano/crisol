@@ -1,4 +1,4 @@
-"""`crisol model list|show|pull|apply`: the models of `models.yaml`.
+"""`crisol model list|show|pull|add|set|remove|apply`: the registry.
 
 `list` prints one row per base model and per preset, with whether its file
 is on disk, and says when the llama-swap config is out of date. `show <id>`
