@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from crisol.domain.model_files import ModelSource, RemoteFile
 from crisol.domain.ports import ModelStore
 from crisol.infrastructure.fakes.model_store import FakeModelStore
+from tests.contracts.http_model_store_support import HttpStoreRig
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,8 +72,28 @@ def build_fake_harness() -> ModelStoreHarness:
     )
 
 
+def build_http_harness() -> ModelStoreHarness:
+    """
+    Describe HttpModelStore over a fake hub (respx) and a temp directory.
+
+    :returns: A harness over an empty store. Its unreachable source fails to
+        connect.
+    :rtype: ModelStoreHarness
+    """
+    rig = HttpStoreRig()
+    unreachable = ModelSource("acme/unreachable-GGUF", "missing.gguf")
+    rig.hub.make_unreachable(unreachable)
+    return ModelStoreHarness(
+        rig.store,
+        rig.seed_good,
+        rig.seed_corrupt,
+        unreachable,
+    )
+
+
 MODEL_STORE_FACTORIES: list[ModelStoreFactory] = [
     ModelStoreFactory("fake", build_fake_harness),
+    ModelStoreFactory("http", build_http_harness),
 ]
 """Every implementation the contract suite runs against.
 

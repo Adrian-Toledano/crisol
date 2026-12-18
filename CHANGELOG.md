@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `HttpModelStore`: downloads GGUF files from Hugging Face with a HEAD
+  for size and SHA-256 (`x-linked-size`, `x-linked-etag`), `Range`
+  resume of `<name>.part`, SHA-256 verification and an atomic rename. A
+  file without an LFS digest is refused. Not wired into the CLI yet.
+
 - `ModelSource.file` must be a plain file name (letters, digits, `.`,
   `_`, `-`; no path, no `..`, no leading `-` or `.`). `remove()` of a path
   raises `ModelFileNotFound`. `FakeModelStore` refuses empty content.
