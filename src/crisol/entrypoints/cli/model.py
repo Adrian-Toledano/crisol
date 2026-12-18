@@ -33,6 +33,7 @@ from crisol.application.model_pull import (
     parse_size,
     percent_of,
     plan_pull,
+    pullable_source,
     refusal,
     render_plan,
 )
@@ -194,12 +195,17 @@ def pull_command(
         typer.Option(
             "--force",
             help="Download even if the model does not fit (for example "
-            "for another machine), or if the fit cannot be checked.",
+            "for another machine), or if the fit cannot be checked. "
+            "Without --vram it skips the check and needs no GPU.",
         ),
     ] = False,
     dry_run: Annotated[
         bool,
-        typer.Option("--dry-run", help="Check the fit and download nothing."),
+        typer.Option(
+            "--dry-run",
+            help="Check the fit and download nothing. Needs a GPU or "
+            "--vram, unless --force skips the check.",
+        ),
     ] = False,
     vram: Annotated[
         str | None,
@@ -254,13 +260,29 @@ def run_pull(model: str, force: bool, dry_run: bool, vram: str | None) -> None:
     catalog = build_model_catalog(settings)
     spec = find_entry(catalog, ModelId.parse(model))
     store = build_model_store(settings)
-    available = available_bytes(settings, vram)
+    source = pullable_source(spec)
+    available = (
+        None if skips_check(force, vram) else available_bytes(settings, vram)
+    )
     plan = make_plan(store, spec, catalog.shared, available, force)
     if plan is not None:
         typer.echo(render_plan(plan))
         stop_if_refused(plan, force)
-    if not dry_run and spec.source is not None:
-        show_progress(store.download(spec.source), spec.source)
+    if not dry_run:
+        show_progress(store.download(source), source)
+
+
+def skips_check(force: bool, vram: str | None) -> bool:
+    """
+    Tell whether the fit check is skipped: --force with no --vram.
+
+    :param bool force: True when the user passed --force.
+    :param str | None vram: The --vram text, or None.
+    :returns: True when there is nothing to check against and the user
+        accepted that, so no GPU is looked for.
+    :rtype: bool
+    """
+    return force and vram is None
 
 
 def available_bytes(settings: Settings, vram: str | None) -> int:
@@ -289,7 +311,7 @@ def make_plan(
     store: ModelStore,
     spec: ModelSpec,
     shared: SharedSettings,
-    available: int,
+    available: int | None,
     force: bool,
 ) -> PullPlan | None:
     """
@@ -298,12 +320,16 @@ def make_plan(
     :param ModelStore store: Where the source is read.
     :param ModelSpec spec: The model.
     :param SharedSettings shared: The file's shared block.
-    :param int available: The VRAM to check against, in bytes.
+    :param int | None available: The VRAM to check against, in bytes;
+        None when --force skips the check without --vram.
     :param bool force: True when the user passed --force.
     :returns: The plan, or None when --force skipped the check.
     :rtype: PullPlan | None
     :raises InvalidGguf: If the header is unreadable and force is off.
     """
+    if available is None:
+        typer.echo("fit check skipped (--force without --vram)")
+        return None
     try:
         return plan_pull(store, build_header_parser(), spec, shared, available)
     except InvalidGguf as error:

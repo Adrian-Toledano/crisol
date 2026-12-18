@@ -44,7 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   type and context of the model. A model that does not fit is refused
   unless `--force`; `--dry-run` checks and downloads nothing (exit code 1
   if it does not fit, as the real pull would); `--vram 8GiB` checks
-  against other hardware instead of the detected VRAM. A model with
+  against other hardware instead of the detected VRAM; `--force` without
+  `--vram` skips the check and needs no GPU. A model with
   `--n-cpu-moe` prints "not estimated" and is not blocked. Progress is
   shown during the download. `ModelStore` gains `read_head` (ADR-0025
   amendment).

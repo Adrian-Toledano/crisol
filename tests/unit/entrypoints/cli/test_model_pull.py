@@ -42,12 +42,15 @@ ENTRIES: list[Entry] = [
 GPU_MIB = 64 * 1024
 
 
-def make_catalog(flags: tuple[str, ...], with_source: bool) -> ModelCatalog:
+def make_catalog(
+    flags: tuple[str, ...], with_source: bool, file: str = "a.gguf"
+) -> ModelCatalog:
     """
     Build a catalog with one model.
 
     :param tuple[str, ...] flags: The model's extra flags.
     :param bool with_source: Whether the model has a source.
+    :param str file: The model's file name.
     :returns: The catalog.
     :rtype: ModelCatalog
     """
@@ -56,7 +59,7 @@ def make_catalog(flags: tuple[str, ...], with_source: bool) -> ModelCatalog:
         runtime_id=MODEL_ID,
         roles=frozenset({ModelRole.CHAT}),
         context_length=16384,
-        file="a.gguf",
+        file=file,
         source=SOURCE if with_source else None,
         flags=flags,
     )
@@ -84,6 +87,7 @@ def install(
     flags: tuple[str, ...] = (),
     vram_mb: int | None = GPU_MIB,
     with_source: bool = True,
+    file: str = "a.gguf",
 ) -> FakeModelStore:
     """
     Put the catalog, a seeded fake store and a hardware fake in place.
@@ -95,6 +99,7 @@ def install(
     :param tuple[str, ...] flags: The model's extra flags.
     :param int | None vram_mb: The detected VRAM in MiB; None for no GPU.
     :param bool with_source: Whether the model has a source.
+    :param str file: The model's file name.
     :returns: The store, to look at its files.
     :rtype: FakeModelStore
     """
@@ -105,7 +110,7 @@ def install(
     store.seed_remote(SOURCE, content)
 
     def catalog(_settings: Settings) -> ModelCatalog:
-        return make_catalog(flags, with_source)
+        return make_catalog(flags, with_source, file)
 
     def build_store(_settings: Settings) -> ModelStore:
         return store
@@ -243,6 +248,62 @@ def test_dry_run_with_force_exits_with_0(
     store = install(monkeypatch, tmp_path)
     code, _ = pull("--dry-run", "--force", "--vram", "1MiB")
     assert code == 0
+    assert store.files() == ()
+
+
+def test_force_without_vram_needs_no_gpu(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    --force does not look for a GPU, so it works on a machine without one.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 0, the output says the check
+        was skipped and the file is listed.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path, vram_mb=None)
+    code, output = pull("--force")
+    assert code == 0
+    assert "skipped" in output
+    assert [f.name for f in store.files()] == ["a.gguf"]
+
+
+def test_dry_run_with_force_needs_no_gpu(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A forced dry run has nothing to check against, and says so.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 0 and nothing was downloaded.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path, vram_mb=None)
+    code, output = pull("--dry-run", "--force")
+    assert code == 0
+    assert "skipped" in output
+    assert store.files() == ()
+
+
+def test_force_does_not_skip_the_source_file_check(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A source file that is not the model file is refused even with --force.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1, `model set` is named and
+        nothing was downloaded.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path, vram_mb=None, file="b.gguf")
+    code, output = pull("--force")
+    assert code == 1
+    assert "model set" in output
     assert store.files() == ()
 
 
