@@ -28,7 +28,8 @@ Alternatives considered:
 
 Add `ModelStore` to the domain (plan section 3): `files()`, `inspect(source)`
 (remote size and SHA-256 without downloading), `download(source)` yielding
-`Progress`, and `remove(name)`. It is a plan deviation, since section 3 has no
+`Progress`, and `remove(name)`. `remove` of a name that is not present raises
+a domain error, consistent with ADR-0019: failures must not be silent. It is a plan deviation, since section 3 has no
 such port. Every implementation passes one contract test in
 `tests/contracts/`. The fake lives in
 `src/crisol/infrastructure/fakes/`. The rule "refuse to remove a loaded

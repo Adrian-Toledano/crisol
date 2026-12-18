@@ -65,7 +65,8 @@ this overrides the image ENTRYPOINT). This is a one-time container recreate:
 ## Consequences
 
 - One file to edit; ids cannot drift. `crisol model add|set|remove` can
-  regenerate safely.
+  regenerate safely. `add` and `set` both regenerate the config; there is no
+  separate regenerate command (ADR-0027).
 - Hand edits to `llama-swap.yaml` are overwritten. The header of the
   generated file says so.
 - A change to the config unloads the running model and cuts in-flight

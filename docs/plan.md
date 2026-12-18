@@ -275,11 +275,13 @@ class ModelStore(Protocol):
       visible under the final name (written as a part file, then renamed).
     - download() is resumable and yields Progress; an interrupted call can be repeated.
     - Unreachable source -> a domain error, never raw httpx or hub errors.
+    - remove(name) of a name that is not present RAISES a domain error (consistent with
+      ADR-0019): failures must not be silent.
     """
     def files(self) -> tuple[ModelFile, ...]: ...
     def inspect(self, source: ModelSource) -> RemoteFile: ...    # size + sha256, no download
     def download(self, source: ModelSource) -> Iterator[Progress]: ...
-    def remove(self, name: str) -> None: ...
+    def remove(self, name: str) -> None: ...   # unknown name raises a domain error (ADR-0019, ADR-0025)
 
 class ModelConfigSource(Protocol):
     """Which models the engine is configured to serve. Since 0.2 (added in v0.2.0).
@@ -442,6 +444,14 @@ status|unload`.
   `--vram <size>` (check against other hardware).
 - `show <id>` prints the parameters and the bench numbers read from `bench.csv`.
 - `remove` refuses while the model is loaded.
+- `add <id>`: with a base id (`qwen3-8b-q4_k_m --repo ... --file ...`) it registers a new base
+  model; with a preset id (`qwen3-8b-q4_k_m:long --ctx-size 32768`) it creates a preset on an
+  existing base and fails with an error if the base is not registered.
+- `set <id>`: changes an EXISTING base model or preset, named by its full id (`set
+  qwen3-8b-q4_k_m:long --ctx-size 32768`); it fails if the id is not found, so a typo never
+  creates a stray preset. A preset stores only the flags that differ from its base and inherits
+  the rest. Both `add` and `set` regenerate the llama-swap config; there is no separate
+  regenerate command.
 - `runtime status` shows the loaded model, its remaining TTL and GPU memory when readable.
   `runtime unload <model>` unloads one; no argument is an error with a hint and does nothing;
   `--all` unloads everything. There is no `runtime restart` (ADR-0028).
@@ -451,10 +461,11 @@ status|unload`.
   an MoE GGUF header has been read (open item).
 
 Commit order is test-first inside each commit (failing test, then code). Commits 51-61 are
-checkpoint A, 62-73 are checkpoint B.
+checkpoint A, 62-68 are checkpoint B1, 69-73 are checkpoint B2.
 
 **Checkpoint A: ports, fakes, generator, fit check**
-51. `feat(domain): ModelStore port, model file entities and errors`
+51. `feat(domain): ModelStore port, model file entities and errors` (`remove` of an unknown name
+    raises a domain error, consistent with ADR-0019; failures must not be silent)
 52. `test(contracts): ModelStore contract`
 53. `feat(infra): FakeModelStore` (passes the contract)
 54. `test(slow): preset id with ':' routes through real llama-swap` (first preset commit;
@@ -467,7 +478,7 @@ checkpoint A, 62-73 are checkpoint B.
 60. `feat(infra): GGUF header reader (layers, KV heads, head dimensions)`
 61. `feat(app): fit check, weights plus KV cache against VRAM`
 
-**Checkpoint B: download, CLI, compose, doctor, release**
+**Checkpoint B1: download, model CLI**
 62. `feat(infra): HttpModelStore (HEAD for size and SHA-256, ranged resume, verify, atomic rename)` (passes the contract, respx)
 63. `feat(infra): HubModelStore behind the crisol[hf] extra` (passes the contract; lazy import; real-download case is `slow`)
 64. `feat(config): model_download setting (http|hub), explicit choice, no fallback`
@@ -475,6 +486,8 @@ checkpoint A, 62-73 are checkpoint B.
 66. `feat(cli): 'model pull' with fit check, --force, --dry-run, --vram`
 67. `feat(cli): 'model add' and 'model set' (edit models.yaml, regenerate the config)`
 68. `feat(cli): 'model remove' (refuses while the model is loaded)`
+
+**Checkpoint B2: runtime CLI, compose, doctor, release**
 69. `feat(cli): 'runtime status', 'runtime unload <model>' and 'runtime unload --all'`
 70. `fix(doctor): orphaned GPU process hint names 'crisol runtime unload --all'`
 71. `ops: compose mounts the config's parent directory, not the single file` (one-time recreate with `crisol ui up`)
@@ -497,6 +510,10 @@ strongest model is easy to spot at a glance.
   names and the install size when commit 63 starts. Pin `<3`.
 - Whether `hf_hub_download` re-checks the SHA-256 after a fresh download is unverified. The
   contract test verifies the hash for every store, so this does not matter for correctness.
+- Who edits `models.yaml` for `model add|set`: a small writer in infrastructure, or write
+  methods on `ModelRegistry`. Leaning to a small writer so `ModelRegistry` stays read-only.
+  Settled in commit 56.
+- The slow routing test (commit 54) is approved by the user to run on the GPU.
 - MoE GGUF header keys and the VRAM saved by `--n-cpu-moe` are unverified (no MoE file yet).
 - A reload of the generated config unloads the running model and does not drain in-flight
   requests. Commands that change the config say so and ask first when a model is running.

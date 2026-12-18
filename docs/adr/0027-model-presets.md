@@ -49,6 +49,19 @@ The routing of a `:` id through llama-swap is untested. The first preset commit
 (plan commit 54) is a `slow` test that sends a chat request to such an id. If
 it fails, the separator changes in this ADR before any preset code exists.
 
+## Managing presets from the CLI
+
+- `crisol model add <id>` with a base id (`qwen3-8b-q4_k_m --repo ... --file ...`)
+  registers a new base model. With a preset id (`qwen3-8b-q4_k_m:long --ctx-size 32768`)
+  it creates a preset on an existing base, and fails with an error if the base is not
+  registered.
+- `crisol model set <id>` changes an existing base model or preset, named by its full id
+  (`set qwen3-8b-q4_k_m:long --ctx-size 32768`). It fails if the id is not found, so a typo
+  does not create a stray preset.
+- A preset stores only the flags that differ from its base and inherits the rest.
+- Both commands regenerate the llama-swap config (ADR-0024); there is no separate regenerate
+  command.
+
 ## Consequences
 
 - Flag-level variants without a new concept in the runtime.
