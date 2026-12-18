@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `model add|set|remove` keep CRLF line endings in `models.yaml`; the file was
   read with universal newlines, so a CRLF file was rewritten as LF.
+- The hint printed by `model add|set|remove` now gives the command that
+  works with the single-file config mount, `docker compose -f <config dir>/compose.yaml up -d --force-recreate llama-swap`
+  (a plain `restart` kept the old file); it unloads the running model.
 
 ### Documentation
 

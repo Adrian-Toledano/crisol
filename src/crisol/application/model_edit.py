@@ -21,11 +21,7 @@ from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelRole, ModelSpec, Preset, SharedSettings
 
 Parsed = tuple[tuple[ModelSpec, ...], SharedSettings]
-RESTART_HINT = (
-    "llama-swap reads its config at start: run "
-    "'docker compose -f deploy/runtime/compose.yaml restart' to apply it "
-    "(this unloads the running model)"
-)
+COMPOSE_FILE_NAME = "compose.yaml"
 BASE_ONLY_OPTIONS = (
     "alias",
     "file",
@@ -492,8 +488,31 @@ def render_report(
     lines = [f"{verb} {report.model_id} in {models_file}"]
     lines.append(config_line(report.config, config_file))
     if report.config.written:
-        lines.append(RESTART_HINT)
+        lines.append(recreate_hint(config_file))
     return "\n".join(lines)
+
+
+def recreate_hint(config_file: Path) -> str:
+    """
+    Tell how to make llama-swap read the config it was just given.
+
+    The config is a single file bind-mounted into the container, and the
+    atomic write gives it a new inode that the container does not see, so
+    only recreating the container applies it.
+
+    :param Path config_file: The llama-swap config file; the Compose file
+        sits next to it.
+    :returns: The hint, with the command to run.
+    :rtype: str
+    """
+    compose_file = config_file.with_name(COMPOSE_FILE_NAME)
+    return (
+        "llama-swap does not see the new config until its container is "
+        f"recreated: run 'docker compose -f {compose_file} up -d "
+        "--force-recreate llama-swap' (this unloads the running model). "
+        "This will become automatic once the Compose file mounts the "
+        "config directory"
+    )
 
 
 def config_line(config: ConfigWrite, config_file: Path) -> str:

@@ -17,12 +17,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from crisol.application.model_edit import (
-    RESTART_HINT,
     ConfigWrite,
     EditTools,
     ModelEditError,
     config_line,
     generate_checked,
+    recreate_hint,
     splice_checked,
 )
 from crisol.domain.errors import ModelStoreError, ProviderError
@@ -513,5 +513,5 @@ def render_remove_report(report: RemoveReport, config_file: Path) -> str:
     if report.config is not None:
         lines.append(config_line(report.config, config_file))
         if report.config.written:
-            lines.append(RESTART_HINT)
+            lines.append(recreate_hint(config_file))
     return "\n".join(lines)

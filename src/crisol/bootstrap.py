@@ -19,6 +19,7 @@ from crisol.application.doctor.ui_checks import (
 )
 from crisol.application.model_catalog import ModelCatalog
 from crisol.application.model_edit import (
+    COMPOSE_FILE_NAME,
     ConfigWrite,
     EditTools,
     ModelEditError,
@@ -80,7 +81,6 @@ from crisol.infrastructure.registry.yaml_writer import (
 )
 
 FAKE_RUNTIME_MODEL_ID = "fake-model"
-COMPOSE_FILE_NAME = "compose.yaml"
 LLAMA_SWAP_SERVICE = "llama-swap"
 
 

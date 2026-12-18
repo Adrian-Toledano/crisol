@@ -45,7 +45,7 @@ FILE_ONLY = RemoveScope(file=True)
 PRESETS_ONLY = RemoveScope(presets=True)
 EVERYTHING = RemoveScope(everything=True)
 NO_SCOPE = RemoveScope()
-CONFIG_FILE = Path("config.yaml")
+CONFIG_FILE = Path("run/config.yaml")
 
 
 @dataclass
@@ -620,9 +620,10 @@ def test_the_report_says_what_was_removed_and_the_config() -> None:
     assert BASE_ID in text
     assert FILE in text
     assert "NOT validated" in text
-    assert "restart" in text
+    assert "up -d --force-recreate llama-swap" in text
+    assert "-f run/compose.yaml" in text
     only = remove(Disk(), BASE_ID, FILE_ONLY)
-    assert "config.yaml" not in render_remove_report(only, CONFIG_FILE)
+    assert "run/config.yaml" not in render_remove_report(only, CONFIG_FILE)
 
 
 def test_all_with_presets_is_an_error() -> None:
@@ -653,13 +654,13 @@ def test_the_all_report_lists_file_presets_and_entry_in_order() -> None:
 
 def test_no_restart_hint_when_the_config_was_not_written() -> None:
     """
-    An unchanged config needs no restart.
+    An unchanged config needs no recreate.
 
     :returns: None; a pass means the report says the config is up to date
-        and has no restart hint.
+        and has no recreate hint.
     :rtype: None
     """
     report = RemoveReport(BASE_ID, ("preset x",), ConfigWrite(False, False))
     text = render_remove_report(report, CONFIG_FILE)
     assert "already up to date" in text
-    assert "restart" not in text
+    assert "recreate" not in text

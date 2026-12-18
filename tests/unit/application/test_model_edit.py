@@ -34,6 +34,7 @@ from crisol.domain.models import (
 BASE_ID = "qwen3-8b-q4_k_m"
 NEW_ID = "qwen3-14b-q4_k_m"
 SHARED = SharedSettings(base="llama-server --port ${PORT}")
+HINT = "docker compose -f run/compose.yaml up -d --force-recreate llama-swap"
 
 
 @dataclass
@@ -419,7 +420,7 @@ def test_the_report_says_whether_the_config_was_validated() -> None:
     :returns: None; a pass means each case has its own wording.
     :rtype: None
     """
-    models, config = Path("m.yaml"), Path("c.yaml")
+    models, config = Path("m.yaml"), Path("run/c.yaml")
 
     def text(created: bool, outcome: ConfigWrite) -> str:
         report = run_edit_report(created, outcome)
@@ -430,9 +431,10 @@ def test_the_report_says_whether_the_config_was_validated() -> None:
     same = text(False, ConfigWrite(False, False))
     assert unchecked.startswith(f"added {BASE_ID} in m.yaml")
     assert "NOT validated" in unchecked
-    assert "restart" in unchecked
+    assert HINT in unchecked
+    assert "unloads the running model" in unchecked
     assert checked.startswith("updated")
     assert "(validated" in checked
     assert "NOT" not in checked
     assert "up to date" in same
-    assert "restart" not in same
+    assert "recreate" not in same
