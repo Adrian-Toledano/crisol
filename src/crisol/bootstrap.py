@@ -80,7 +80,7 @@ from crisol.infrastructure.registry.yaml_writer import (
 )
 
 FAKE_RUNTIME_MODEL_ID = "fake-model"
-COMPOSE_FILE = Path("deploy/runtime/compose.yaml")
+COMPOSE_FILE_NAME = "compose.yaml"
 LLAMA_SWAP_SERVICE = "llama-swap"
 
 
@@ -343,14 +343,16 @@ def build_config_writer(live: Path) -> Callable[[str], ConfigWrite]:
     """
     Create the function that validates and writes the llama-swap config.
 
-    :param Path live: The config file in use.
+    :param Path live: The config file in use. The Compose file is the one
+        next to it, so the check does not depend on the working directory.
     :returns: A function from the candidate text to what happened. It
         raises `ModelEditError` when llama-swap rejects the text; the file
         is then unchanged. It writes anyway when no container can check
         it (`allow_unvalidated`).
     :rtype: Callable[[str], ConfigWrite]
     """
-    target = compose_target(COMPOSE_FILE, LLAMA_SWAP_SERVICE)
+    compose_file = live.with_name(COMPOSE_FILE_NAME)
+    target = compose_target(compose_file, LLAMA_SWAP_SERVICE)
 
     def write(text: str) -> ConfigWrite:
         try:

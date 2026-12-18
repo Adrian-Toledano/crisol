@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from crisol import bootstrap
+from crisol.application.model_edit import ConfigWrite
 from crisol.bootstrap import (
     Container,
     build_container,
@@ -49,6 +50,12 @@ from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
 )
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
+from crisol.infrastructure.llamaswap.validate import (
+    ContainerTarget,
+    ExecRunner,
+    Validation,
+    WriteOutcome,
+)
 from crisol.infrastructure.modelstore.http_store import HttpModelStore
 from crisol.infrastructure.modelstore.hub_store import HubModelStore
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
@@ -549,3 +556,37 @@ def test_model_catalog_of_the_fake_registry_has_no_shared_values() -> None:
     catalog = build_model_catalog(Settings())
     assert len(catalog.specs) == 1
     assert catalog.shared == SharedSettings()
+
+
+def test_config_writer_validates_through_the_compose_file_next_to_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    The compose file is found from the config's folder, not from the
+    directory the command runs in.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when the validation command names the
+        compose file next to the live config, though cwd is elsewhere.
+    :rtype: None
+    """
+    runtime = tmp_path / "runtime"
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    seen: list[ContainerTarget] = []
+
+    def record(
+        _live: Path,
+        _text: str,
+        target: ContainerTarget,
+        _run: ExecRunner,
+    ) -> WriteOutcome:
+        seen.append(target)
+        return WriteOutcome(True, Validation.VALID)
+
+    monkeypatch.setattr(bootstrap, "write_validated", record)
+    write = bootstrap.build_config_writer(runtime / "llama-swap.yaml")
+    assert write("text") == ConfigWrite(written=True, validated=True)
+    assert str(runtime / "compose.yaml") in seen[0].probe
