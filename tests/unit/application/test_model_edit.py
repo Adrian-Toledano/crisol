@@ -160,6 +160,18 @@ def test_a_new_base_gets_the_id_as_alias_and_chat_as_role() -> None:
     assert (spec.context_length, spec.file, spec.ttl) == (4096, "b.gguf", 60)
 
 
+def test_set_changes_the_alias_of_a_base() -> None:
+    """
+    `set --alias` replaces the alias and leaves the id alone.
+
+    :returns: Nothing. Passes when the alias is new and the id the same.
+    :rtype: None
+    """
+    changed = plan(BASE_ID, False, alias="short")
+    assert changed.alias == "short"
+    assert changed.runtime_id == BASE_ID
+
+
 def test_a_new_base_takes_roles_flags_alias_and_source() -> None:
     """
     The repeatable and source options are stored.

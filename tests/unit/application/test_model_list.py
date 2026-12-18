@@ -116,3 +116,31 @@ def test_format_size_picks_a_unit() -> None:
     """
     assert format_size(512 * 2**20) == "512.0 MiB"
     assert format_size(int(4.5 * GIB)) == "4.5 GiB"
+
+
+def test_roles_are_sorted_in_the_row() -> None:
+    """
+    Roles are listed alphabetically, whatever the set order is.
+
+    :returns: Nothing. Passes when three roles read chat,code,critic.
+    :rtype: None
+    """
+    roles = frozenset({ModelRole.CRITIC, ModelRole.CODE, ModelRole.CHAT})
+    spec = ModelSpec("m", "m", roles, None)
+    text = render_list(ModelCatalog((spec,), SharedSettings()), ())
+    assert text.splitlines()[1].split()[-2] == "chat,code,critic"
+
+
+def test_lines_have_no_trailing_spaces() -> None:
+    """
+    The last column is not padded.
+
+    :returns: Nothing. Passes when no line ends with a space, though the
+        ttl cells differ in width.
+    :rtype: None
+    """
+    catalog = ModelCatalog(make_catalog().specs, SharedSettings())
+    lines = render_list(catalog, ()).splitlines()
+    assert lines[-1].endswith("none")
+    assert lines[1].endswith("600")
+    assert all(line == line.rstrip() for line in lines)

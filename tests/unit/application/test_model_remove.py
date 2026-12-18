@@ -623,3 +623,43 @@ def test_the_report_says_what_was_removed_and_the_config() -> None:
     assert "restart" in text
     only = remove(Disk(), BASE_ID, FILE_ONLY)
     assert "config.yaml" not in render_remove_report(only, CONFIG_FILE)
+
+
+def test_all_with_presets_is_an_error() -> None:
+    """
+    `--all --presets` is as much a conflict as `--all --file`.
+
+    :returns: None; a pass means a refusal naming --all.
+    :rtype: None
+    """
+    scope = RemoveScope(presets=True, everything=True)
+    assert "--all" in refused(BASE_ID, scope)
+
+
+def test_the_all_report_lists_file_presets_and_entry_in_order() -> None:
+    """
+    The parts read file, then the presets by name, then the entry.
+
+    :returns: None; a pass means exactly those three phrases.
+    :rtype: None
+    """
+    report = remove(Disk(), BASE_ID, EVERYTHING)
+    assert report.parts == (
+        f"file {FILE}",
+        "presets long, short",
+        f"entry {BASE_ID}",
+    )
+
+
+def test_no_restart_hint_when_the_config_was_not_written() -> None:
+    """
+    An unchanged config needs no restart.
+
+    :returns: None; a pass means the report says the config is up to date
+        and has no restart hint.
+    :rtype: None
+    """
+    report = RemoveReport(BASE_ID, ("preset x",), ConfigWrite(False, False))
+    text = render_remove_report(report, CONFIG_FILE)
+    assert "already up to date" in text
+    assert "restart" not in text

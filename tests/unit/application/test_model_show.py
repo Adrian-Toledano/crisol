@@ -165,3 +165,14 @@ def test_bench_shows_the_latest_row_and_count_per_case() -> None:
     assert "2 runs," in short
     assert "5000 MiB VRAM" in short
     assert LATE.isoformat() in short
+
+
+def test_a_missing_file_shows_its_name_and_no_size() -> None:
+    """
+    A file that is not on disk is named with "missing" and no size.
+
+    :returns: Nothing. Passes when the file line is exactly that.
+    :rtype: None
+    """
+    text = render_show(make_spec(), SHARED, FileState("missing", None), ())
+    assert "file: m.gguf (missing)" in text.splitlines()

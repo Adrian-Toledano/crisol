@@ -14,7 +14,7 @@ from typer.testing import CliRunner
 from crisol.application.model_catalog import ModelCatalog
 from crisol.config.settings import Settings
 from crisol.domain.hardware import GpuInfo, HardwareProfile
-from crisol.domain.model_files import ModelSource
+from crisol.domain.model_files import ModelSource, Progress
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.domain.ports import HardwareDetector, ModelStore
 from crisol.entrypoints.cli import model as model_module
@@ -495,3 +495,31 @@ def test_a_bad_vram_size_is_an_error(
     assert code == 1
     assert "'8'" in output
     assert store.files() == ()
+
+
+def test_progress_prints_one_line_per_whole_percent(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    Several updates in the same percent print once.
+
+    :param pytest.CaptureFixture[str] capsys: The pytest fixture.
+    :returns: Nothing. Passes when updates at 0, 5, 5, 5, 10 and 100
+        percent print four progress lines and then the summary.
+    :rtype: None
+    """
+    counts = [0, 5, 5, 5, 10, 100]
+    updates = iter(Progress("a.gguf", count, 100) for count in counts)
+    model_module.show_progress(updates, SOURCE)
+    output = capsys.readouterr().out
+    lines = [part for part in output.split("\r") if part]
+    assert [
+        line.split(":")[1].split("%")[0].strip() for line in lines[:4]
+    ] == [
+        "0",
+        "5",
+        "10",
+        "100",
+    ]
+    assert len(lines) == 4
+    assert lines[-1].endswith("downloaded a.gguf\n")

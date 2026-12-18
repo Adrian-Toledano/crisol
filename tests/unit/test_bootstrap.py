@@ -7,10 +7,12 @@ The file is ordered functions, then tests.
 """
 
 import dataclasses
+import os
 import re
 import subprocess
 import sys
 import webbrowser
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -590,3 +592,55 @@ def test_config_writer_validates_through_the_compose_file_next_to_it(
     write = bootstrap.build_config_writer(runtime / "llama-swap.yaml")
     assert write("text") == ConfigWrite(written=True, validated=True)
     assert str(runtime / "compose.yaml") in seen[0].probe
+
+
+def test_both_real_stores_get_the_hf_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    `HF_TOKEN` is handed to the http store and to the hub store.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture.
+    :returns: Nothing. Passes when each constructor got the token text,
+        and a store built without a token got None.
+    :rtype: None
+    """
+    seen: dict[str, str | None] = {}
+
+    def recorder(name: str) -> Callable[..., FakeModelStore]:
+        def build(*_args: object, **kwargs: str | None) -> FakeModelStore:
+            seen[name] = kwargs.get("token")
+            return FakeModelStore()
+
+        return build
+
+    monkeypatch.setattr(bootstrap, "HttpModelStore", recorder("http"))
+    monkeypatch.setattr(bootstrap, "HubModelStore", recorder("hub"))
+    monkeypatch.setenv("HF_TOKEN", "hf_secret_value")
+    for choice in ("http", "hub"):
+        build_model_store(Settings(model_download=choice, models_dir=tmp_path))
+    assert seen == {"http": "hf_secret_value", "hub": "hf_secret_value"}
+    monkeypatch.delenv("HF_TOKEN")
+    build_model_store(Settings(model_download="http", models_dir=tmp_path))
+    assert seen["http"] is None
+
+
+def test_an_unchanged_models_file_is_not_rewritten(tmp_path: Path) -> None:
+    """
+    Writing the same text leaves the file, and its mtime, alone.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the mtime is the old one after writing
+        the same text, and a different text does change the file.
+    :rtype: None
+    """
+    path = tmp_path / "models.yaml"
+    path.write_text("models: []\n", encoding="utf-8")
+    os.utime(path, ns=(1_000_000_000, 1_000_000_000))
+    tools = bootstrap.build_edit_tools(Settings(models_file=path))
+    tools.write_models("models: []\n")
+    assert path.stat().st_mtime_ns == 1_000_000_000
+    tools.write_models("models: [a]\n")
+    assert path.read_text(encoding="utf-8") == "models: [a]\n"
+    assert path.stat().st_mtime_ns != 1_000_000_000
