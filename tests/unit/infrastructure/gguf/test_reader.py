@@ -734,3 +734,227 @@ def test_a_split_name_is_rejected_for_a_head(tmp_path: Path) -> None:
     head, size = head_of(tmp_path, FULL)
     with pytest.raises(InvalidGguf, match=r"split GGUF files are not"):
         parse_gguf_head(head, size, "m-00001-of-00003.gguf")
+
+
+def nested_array(depth: int) -> tuple[int, list[object]]:
+    """
+    Build an array value with `depth` arrays inside each other.
+
+    :param int depth: How many arrays enclose the innermost one, itself
+        included; at least 1.
+    :returns: `(element type, items)` for the writer; the innermost array
+        is empty.
+    :rtype: tuple[int, list[object]]
+    """
+    if depth == 1:
+        return (TYPE_U8, [])
+    return (TYPE_ARRAY, [nested_array(depth - 1)])
+
+
+def head_with(tmp_path: Path, body: bytes, count: int) -> tuple[bytes, int]:
+    """
+    Build a head from raw metadata bytes and a file size above it.
+
+    :param Path tmp_path: Pytest temp dir.
+    :param bytes body: The encoded key-value pairs.
+    :param int count: The entry count to declare.
+    :returns: The head and a total size that leaves room for tensors.
+    :rtype: tuple[bytes, int]
+    """
+    head = write_raw_gguf(tmp_path / "m.gguf", body, count).read_bytes()
+    return head, len(head) + TENSOR_BYTES
+
+
+def test_arrays_nested_to_the_limit_parse_and_one_more_is_rejected(
+    tmp_path: Path,
+) -> None:
+    """
+    Eight nested arrays are allowed; nine are not.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when depth 8 reads and depth 9 raises
+        InvalidGguf about nesting.
+    :rtype: None
+    """
+    deep: Entry = ("a.deep", TYPE_ARRAY, nested_array(8))
+    path = write_gguf(tmp_path / "ok.gguf", [*FULL, deep])
+    assert read_gguf_header(path).block_count == 4
+    too_deep: Entry = ("a.deep", TYPE_ARRAY, nested_array(9))
+    bad = write_gguf(tmp_path / "bad.gguf", [*FULL, too_deep])
+    with pytest.raises(InvalidGguf, match=r"nest"):
+        read_gguf_header(bad)
+
+
+@pytest.mark.parametrize("name", ["x-1-of-2.gguf.bak", "model1-of-2.gguf"])
+def test_names_that_only_look_like_shards_are_read(
+    tmp_path: Path, name: str
+) -> None:
+    """
+    A shard needs `-<n>-of-<m>.gguf` at the end, with the leading dash.
+
+    :param Path tmp_path: Pytest temp dir.
+    :param str name: A file name, from the table.
+    :returns: Nothing. Passes when the file reads like any other.
+    :rtype: None
+    """
+    path = write_gguf(tmp_path / name, FULL)
+    assert read_gguf_header(path).block_count == 4
+
+
+def test_a_float_under_a_wanted_key_is_invalid(tmp_path: Path) -> None:
+    """
+    A wanted key holds an integer, a string or an array of integers.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf is raised.
+    :rtype: None
+    """
+    entry: Entry = (LAYERS[0], TYPE_F32, 4.0)
+    path = write_gguf(tmp_path / "m.gguf", _with(entry))
+    with pytest.raises(InvalidGguf, match=r"unexpected value type"):
+        read_gguf_header(path)
+
+
+def test_an_array_under_block_count_is_invalid(tmp_path: Path) -> None:
+    """
+    The layer count is one integer, never a list.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf says it is not an int.
+    :rtype: None
+    """
+    entry: Entry = (LAYERS[0], TYPE_ARRAY, (TYPE_U32, [4]))
+    path = write_gguf(tmp_path / "m.gguf", _with(entry))
+    with pytest.raises(InvalidGguf, match=r"not an int"):
+        read_gguf_header(path)
+
+
+def test_an_embedding_that_heads_do_not_divide_is_rounded_down(
+    tmp_path: Path,
+) -> None:
+    """
+    Without explicit lengths the head size is `embedding // heads`.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when 100 over 8 heads is 12.
+    :rtype: None
+    """
+    entry: Entry = (EMBEDDING[0], TYPE_U32, 100)
+    header = read_gguf_header(
+        write_gguf(tmp_path / "m.gguf", _with(entry, BASE))
+    )
+    assert (header.key_length, header.value_length) == (12, 12)
+
+
+def test_a_head_cut_inside_a_string_value_asks_for_more_bytes(
+    tmp_path: Path,
+) -> None:
+    """
+    A string that continues past the head is short, not malformed.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when TruncatedGguf is raised.
+    :rtype: None
+    """
+    name: Entry = ("general.architecture", TYPE_STRING, "q" * 40)
+    head, size = head_of(tmp_path, [name])
+    with pytest.raises(TruncatedGguf):
+        parse_gguf_head(head[:-10], size, "m.gguf")
+
+
+def test_a_head_cut_inside_a_wanted_array_asks_for_more_bytes(
+    tmp_path: Path,
+) -> None:
+    """
+    A per-layer array that continues past the head is short.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when TruncatedGguf is raised.
+    :rtype: None
+    """
+    array: Entry = (KV_HEADS[0], TYPE_ARRAY, (TYPE_U32, [2] * 40))
+    head, size = head_of(tmp_path, [ARCH, LAYERS, array])
+    with pytest.raises(TruncatedGguf):
+        parse_gguf_head(head[:-20], size, "m.gguf")
+
+
+def test_a_head_cut_inside_the_last_skipped_array_asks_for_more_bytes(
+    tmp_path: Path,
+) -> None:
+    """
+    The tokenizer array is often last; a head inside it is short.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when TruncatedGguf is raised.
+    :rtype: None
+    """
+    scores: Entry = (
+        "tokenizer.ggml.scores",
+        TYPE_ARRAY,
+        (TYPE_F32, [0.5] * 50),
+    )
+    head, size = head_of(tmp_path, [*BASE, scores])
+    with pytest.raises(TruncatedGguf):
+        parse_gguf_head(head[:-5], size, "m.gguf")
+
+
+def test_a_string_longer_than_the_file_is_invalid_in_a_head(
+    tmp_path: Path,
+) -> None:
+    """
+    A wanted string longer than the whole file is malformed, not short,
+    even when the head ends before the string does.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf (not TruncatedGguf) is
+        raised.
+    :rtype: None
+    """
+    body = _raw_entry(ARCH[0], TYPE_STRING, struct.pack("<Q", 5000) + b"q")
+    head, size = head_with(tmp_path, body, 1)
+    with pytest.raises(InvalidGguf) as raised:
+        parse_gguf_head(head, size, "m.gguf")
+    assert not isinstance(raised.value, TruncatedGguf)
+
+
+def test_a_wanted_array_longer_than_the_file_is_invalid_in_a_head(
+    tmp_path: Path,
+) -> None:
+    """
+    An integer array with more elements than the file has bytes is
+    malformed, not short.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf (not TruncatedGguf) is
+        raised.
+    :rtype: None
+    """
+    value = struct.pack("<IQ", TYPE_U32, 5000)
+    body = _raw_entry(HEADS[0], TYPE_ARRAY, value)
+    head, size = head_with(tmp_path, body, 1)
+    with pytest.raises(InvalidGguf) as raised:
+        parse_gguf_head(head, size, "m.gguf")
+    assert not isinstance(raised.value, TruncatedGguf)
+
+
+def test_a_skipped_value_longer_than_the_file_is_invalid_in_a_head(
+    tmp_path: Path,
+) -> None:
+    """
+    A skipped string that the whole file could not hold is malformed; one
+    that the file could hold but the head does not is short.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when the first is InvalidGguf (not
+        TruncatedGguf) and the second TruncatedGguf.
+    :rtype: None
+    """
+    huge = _raw_entry("a.s", TYPE_STRING, struct.pack("<Q", 5000) + b"q")
+    head, size = head_with(tmp_path, huge, 1)
+    with pytest.raises(InvalidGguf) as raised:
+        parse_gguf_head(head, size, "m.gguf")
+    assert not isinstance(raised.value, TruncatedGguf)
+    fits = _raw_entry("a.s", TYPE_STRING, struct.pack("<Q", 500) + b"q")
+    head, size = head_with(tmp_path, fits, 1)
+    with pytest.raises(TruncatedGguf):
+        parse_gguf_head(head, size, "m.gguf")
