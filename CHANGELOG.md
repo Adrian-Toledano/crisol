@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol model list` prints one row per base model and preset (id,
+  file present or missing, size, context, roles, effective ttl), and
+  `crisol model show <id>` prints the effective parameters of a full id
+  (`base` or `base:preset`) plus the numbers `crisol bench` saved for it in
+  `bench.csv` (latest row and run count per case, or "no bench runs yet").
+  Read-only. Run with `registry: yaml` to see `config/models.yaml`; the
+  files are looked up in `models_dir`.
+
 - Settings `model_download` (`http` default, `hub`, `fake`;
   `CRISOL_MODEL_DOWNLOAD`) and `models_dir` (default `~/models`;
   `CRISOL_MODELS_DIR`), and `build_model_store` in bootstrap. The choice

@@ -19,6 +19,7 @@ from crisol import bootstrap
 from crisol.bootstrap import (
     Container,
     build_container,
+    build_model_catalog,
     build_model_store,
     build_ui_controller,
 )
@@ -27,7 +28,7 @@ from crisol.domain.chat import ChatRequest, ChatResult, Message, Role
 from crisol.domain.errors import ModelConfigError, ModelStoreError
 from crisol.domain.hardware import HardwareProfile
 from crisol.domain.model_files import ModelSource
-from crisol.domain.models import ModelRole
+from crisol.domain.models import ModelRole, SharedSettings
 from crisol.domain.ports import (
     HardwareDetector,
     LLMProvider,
@@ -515,3 +516,36 @@ def test_the_hf_token_never_appears_in_a_store_repr(
         store = build_model_store(settings)
         assert "hf_secret_value" not in repr(store)
         assert "hf_secret_value" not in str(store)
+
+
+def test_model_catalog_reads_the_yaml_file_and_its_shared_block(
+    tmp_path: Path,
+) -> None:
+    """
+    With `registry: yaml` the catalog holds the file's models and shared.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the runtime ids and shared ttl match.
+    :rtype: None
+    """
+    path = tmp_path / "models.yaml"
+    path.write_text(
+        "shared: {ttl: 77}\nmodels:\n  - {alias: a, id: a, roles: [chat]}\n",
+        encoding="utf-8",
+    )
+    settings = Settings(registry="yaml", models_file=path)
+    catalog = build_model_catalog(settings)
+    assert [spec.runtime_id for spec in catalog.specs] == ["a"]
+    assert catalog.shared.ttl == 77
+
+
+def test_model_catalog_of_the_fake_registry_has_no_shared_values() -> None:
+    """
+    With the fake registry the catalog has its one model and empty shared.
+
+    :returns: Nothing. Passes when one spec and a blank shared are built.
+    :rtype: None
+    """
+    catalog = build_model_catalog(Settings())
+    assert len(catalog.specs) == 1
+    assert catalog.shared == SharedSettings()

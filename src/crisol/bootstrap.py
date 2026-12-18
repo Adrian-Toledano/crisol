@@ -16,10 +16,16 @@ from crisol.application.doctor.ui_checks import (
     TagSource,
     UrlProbe,
 )
+from crisol.application.model_catalog import ModelCatalog
 from crisol.application.ui import UI_HOST, UI_PORT, UiController
 from crisol.config.settings import Settings
 from crisol.domain.hardware import HardwareProfile
-from crisol.domain.models import ConfiguredModel, ModelRole, ModelSpec
+from crisol.domain.models import (
+    ConfiguredModel,
+    ModelRole,
+    ModelSpec,
+    SharedSettings,
+)
 from crisol.domain.ports import (
     HardwareDetector,
     LLMProvider,
@@ -218,6 +224,24 @@ def build_model_store(settings: Settings) -> ModelStore:
     if settings.model_download == "hub":
         return HubModelStore(settings.models_dir, token=secret)
     return FakeModelStore()
+
+
+def build_model_catalog(settings: Settings) -> ModelCatalog:
+    """
+    Read the models and the shared settings the `model` commands show.
+
+    :param Settings settings: Supplies `registry` and `models_file`.
+    :returns: The models of `models_file` and its `shared` block for
+        "yaml"; for the fake registry, its one model and empty shared
+        settings.
+    :rtype: ModelCatalog
+    :raises ConfigError: If `registry` is "yaml" and the file is missing or
+        invalid.
+    """
+    if settings.registry == "yaml":
+        registry = YamlModelRegistry(settings.models_file)
+        return ModelCatalog(registry.list(), registry.shared)
+    return ModelCatalog(build_fake_registry(settings).list(), SharedSettings())
 
 
 def build_ui_controller(compose_file: Path) -> UiController:
