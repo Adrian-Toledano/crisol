@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A live smoke test for Open WebUI (`uv run pytest -m slow
+  tests/integration/test_live_open_webui.py`). It skips when port 3001 is
+  busy; see `docs/runtime.md`.
+
 ## [0.3.1] - 2026-12-17
 
 ### Changed

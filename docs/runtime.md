@@ -339,6 +339,23 @@ crisol ui down    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-
   (`docker stop open-webui`). `crisol ui` does not touch containers it
   did not create, and both want port 3001.
 
+### Smoke test
+
+`tests/integration/test_live_open_webui.py` runs the real `crisol ui up`
+and `crisol ui down` against Docker and checks that the UI answers on
+`http://127.0.0.1:3001`, listens on loopback only, and that `down` keeps
+llama-swap and the `open-webui-data` volume. Run it from the checkout:
+
+```bash
+uv run pytest -m slow tests/integration/test_live_open_webui.py
+```
+
+It skips (and touches nothing) when Docker, `deploy/runtime/.env` or
+llama-swap is missing, or when port 3001 is busy. Run `crisol ui down`
+first if your Open WebUI runs there; the test never stops a container it
+did not start. The first start can take several minutes (embedding model
+download). It creates no account and opens no browser.
+
 ## Known gap: Open WebUI background requests
 
 Open WebUI sends background requests (title and tag generation) after a
