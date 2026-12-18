@@ -11,11 +11,13 @@ The file is ordered constants, classes, then functions.
 """
 
 import contextlib
+import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from crisol.infrastructure.exec_result import ExecResult
 from crisol.infrastructure.files.atomic_write import (
     has_content,
     replace_with,
@@ -41,19 +43,6 @@ class ConfigInvalid(Exception):
     """
     The candidate was rejected, or an unchecked write was not allowed.
     """
-
-
-@dataclass(frozen=True, slots=True)
-class ExecResult:
-    """
-    The outcome of one command.
-
-    :ivar int returncode: The exit code.
-    :ivar str output: Standard output and error, as text.
-    """
-
-    returncode: int
-    output: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,20 +144,42 @@ def validate_candidate(
     :param str text: The candidate YAML.
     :param ContainerTarget target: The container to validate in.
     :param ExecRunner run: Runs a command with stdin.
-    :returns: VALID, or NOT_VALIDATED when docker or the container is
-        unavailable.
+    :returns: VALID, or NOT_VALIDATED when docker is missing, the probe
+        times out or no container runs.
     :rtype: Validation
-    :raises ConfigInvalid: With llama-swap's message when it rejects text.
+    :raises ConfigInvalid: With llama-swap's message when it rejects text,
+        or when the validate command itself times out (a hung check is
+        not trusted as a pass).
     """
     try:
         if not container_running(target, run):
             return Validation.NOT_VALIDATED
-        result = run((*target.exec_prefix, *VALIDATE_ARGS), text)
-    except FileNotFoundError:
+        result = run_validate(text, target, run)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
         return Validation.NOT_VALIDATED
     if result.returncode != 0:
         raise ConfigInvalid(result.output.strip())
     return Validation.VALID
+
+
+def run_validate(
+    text: str, target: ContainerTarget, run: ExecRunner
+) -> ExecResult:
+    """
+    Run the validate command in the container.
+
+    :param str text: The candidate YAML, sent on stdin.
+    :param ContainerTarget target: The container to validate in.
+    :param ExecRunner run: Runs a command with stdin.
+    :returns: The command result.
+    :rtype: ExecResult
+    :raises ConfigInvalid: When the command times out.
+    :raises FileNotFoundError: If docker is not installed.
+    """
+    try:
+        return run((*target.exec_prefix, *VALIDATE_ARGS), text)
+    except subprocess.TimeoutExpired as error:
+        raise ConfigInvalid("llama-swap -validate timed out") from error
 
 
 def container_running(target: ContainerTarget, run: ExecRunner) -> bool:
@@ -177,9 +188,11 @@ def container_running(target: ContainerTarget, run: ExecRunner) -> bool:
 
     :param ContainerTarget target: The container to look for.
     :param ExecRunner run: Runs a command with stdin.
-    :returns: True when the probe succeeded and printed an id.
+    :returns: True when the probe succeeded and printed an id on stdout
+        (stderr is ignored: compose prints warnings there).
     :rtype: bool
     :raises FileNotFoundError: If docker is not installed.
+    :raises subprocess.TimeoutExpired: If the probe hangs.
     """
     result = run(target.probe, "")
-    return result.returncode == 0 and bool(result.output.strip())
+    return result.returncode == 0 and bool(result.stdout.strip())

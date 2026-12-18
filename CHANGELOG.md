@@ -39,6 +39,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of raising when a model does not fit; `--n-cpu-moe` models are
   reported as not estimated.
 
+### Fixed
+
+- The llama-swap container probe reads stdout only, so Compose warnings on
+  stderr no longer make a stopped container look running (which made the
+  config write fail with docker's error). A probe timeout now gives
+  NOT_VALIDATED; a `llama-swap -validate` timeout raises `ConfigInvalid`
+  ("timed out") instead of a raw `TimeoutExpired`. `ExecResult` now has
+  separate `stdout` and `stderr` and lives in
+  `crisol.infrastructure.exec_result`.
+
 ## [0.3.2] - 2026-12-17
 
 ### Added

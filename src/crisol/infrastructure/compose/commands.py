@@ -7,7 +7,7 @@ import socket
 import subprocess
 from collections.abc import Sequence
 
-from crisol.infrastructure.llamaswap.validate import ExecResult
+from crisol.infrastructure.exec_result import ExecResult
 
 CAPTURE_TIMEOUT_SECONDS = 60
 
@@ -30,7 +30,7 @@ def run_captured(argv: Sequence[str], stdin: str) -> ExecResult:
 
     :param Sequence[str] argv: The program and its arguments.
     :param str stdin: The text to send on standard input.
-    :returns: The exit code and the combined output.
+    :returns: The exit code and both streams, kept apart.
     :rtype: ExecResult
     :raises FileNotFoundError: If the program is not installed.
     :raises subprocess.TimeoutExpired: If it runs over 60 seconds.
@@ -43,7 +43,7 @@ def run_captured(argv: Sequence[str], stdin: str) -> ExecResult:
         check=False,
         timeout=CAPTURE_TIMEOUT_SECONDS,
     )
-    return ExecResult(done.returncode, done.stdout + done.stderr)
+    return ExecResult(done.returncode, done.stdout, done.stderr)
 
 
 def port_in_use(host: str, port: int) -> bool:

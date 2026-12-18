@@ -4,16 +4,17 @@ A fake command runner stands in for docker. The file is ordered constants,
 classes, functions, then tests.
 """
 
+import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
 
+from crisol.infrastructure.exec_result import ExecResult
 from crisol.infrastructure.llamaswap.validate import (
     ConfigInvalid,
     ContainerTarget,
-    ExecResult,
     Validation,
     compose_target,
     validate_candidate,
@@ -40,12 +41,15 @@ class FakeRunner:
     :ivar ExecResult probe_result: The answer to the probe argv.
     :ivar ExecResult exec_result: The answer to the validate argv.
     :ivar bool missing: Raise `FileNotFoundError` on every call.
+    :ivar str | None timeout_on: Raise `TimeoutExpired` for the probe
+        (`"probe"`) or the validate command (`"exec"`).
     :ivar list calls: The (argv, stdin) pairs seen.
     """
 
     probe_result: ExecResult = RUNNING
     exec_result: ExecResult = OK
     missing: bool = False
+    timeout_on: str | None = None
     calls: list[tuple[tuple[str, ...], str]] = field(default_factory=list)
 
     def __call__(self, argv: Sequence[str], stdin: str) -> ExecResult:
@@ -57,11 +61,15 @@ class FakeRunner:
         :returns: The scripted result.
         :rtype: ExecResult
         :raises FileNotFoundError: When `missing` is set.
+        :raises subprocess.TimeoutExpired: When `timeout_on` matches.
         """
         self.calls.append((tuple(argv), stdin))
         if self.missing:
             raise FileNotFoundError("docker")
-        if tuple(argv) == TARGET.probe:
+        is_probe = tuple(argv) == TARGET.probe
+        if self.timeout_on == ("probe" if is_probe else "exec"):
+            raise subprocess.TimeoutExpired(tuple(argv), 60)
+        if is_probe:
             return self.probe_result
         return self.exec_result
 
@@ -85,8 +93,17 @@ def test_compose_target_names_the_service() -> None:
     :rtype: None
     """
     target = compose_target(Path("c.yaml"), "svc")
-    assert target.probe[:4] == ("docker", "compose", "-f", "c.yaml")
-    assert target.probe[-1] == "svc"
+    assert target.probe == (
+        "docker",
+        "compose",
+        "-f",
+        "c.yaml",
+        "ps",
+        "--status",
+        "running",
+        "-q",
+        "svc",
+    )
     assert target.exec_prefix[-1] == "svc"
     assert "-T" in target.exec_prefix
 
@@ -153,6 +170,47 @@ def test_validate_is_not_validated_without_a_running_container(
         Validation.NOT_VALIDATED
     )
     assert len(runner.calls) == 1
+
+
+def test_stderr_noise_without_stdout_is_not_a_running_container() -> None:
+    """
+    Compose warnings on stderr do not make a stopped container look up.
+
+    :returns: None; a pass means NOT_VALIDATED and the exec never ran.
+    :rtype: None
+    """
+    noisy = ExecResult(0, "", "warning: the variable X is not set\n")
+    runner = FakeRunner(probe_result=noisy)
+    assert validate_candidate(NEW, TARGET, runner) is (
+        Validation.NOT_VALIDATED
+    )
+    assert [argv for argv, _ in runner.calls] == [TARGET.probe]
+
+
+def test_probe_timeout_is_not_validated() -> None:
+    """
+    A probe that times out gives NOT_VALIDATED, not a raw timeout.
+
+    :returns: None; a pass means NOT_VALIDATED and one call only.
+    :rtype: None
+    """
+    runner = FakeRunner(timeout_on="probe")
+    assert validate_candidate(NEW, TARGET, runner) is (
+        Validation.NOT_VALIDATED
+    )
+    assert len(runner.calls) == 1
+
+
+def test_exec_timeout_is_rejected_with_a_clear_message() -> None:
+    """
+    A validate command that hangs is not trusted: it raises ConfigInvalid.
+
+    :returns: None; a pass means ConfigInvalid naming the timeout.
+    :rtype: None
+    """
+    runner = FakeRunner(timeout_on="exec")
+    with pytest.raises(ConfigInvalid, match="timed out"):
+        validate_candidate(NEW, TARGET, runner)
 
 
 def test_write_validated_replaces_a_valid_candidate(tmp_path: Path) -> None:

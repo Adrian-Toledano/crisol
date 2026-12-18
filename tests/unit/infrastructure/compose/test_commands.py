@@ -6,6 +6,7 @@ The file is ordered functions, then tests.
 """
 
 import socket
+import subprocess
 import sys
 
 import pytest
@@ -49,6 +50,56 @@ def test_run_captured_sends_stdin_and_returns_output() -> None:
     code = "import sys; print(sys.stdin.read()); sys.exit(4)"
     result = run_captured((sys.executable, "-c", code), "hello")
     assert (result.returncode, result.output.strip()) == (4, "hello")
+
+
+def test_run_captured_keeps_the_streams_apart() -> None:
+    """
+    Standard output and error come back separately with the exit code.
+
+    :returns: Nothing. Passes when each stream holds only its own text.
+    :rtype: None
+    """
+    code = (
+        "import sys; print('out'); print('err', file=sys.stderr); sys.exit(5)"
+    )
+    result = run_captured((sys.executable, "-c", code), "")
+    assert (result.returncode, result.stdout, result.stderr) == (
+        5,
+        "out\n",
+        "err\n",
+    )
+    assert result.output == "out\nerr\n"
+
+
+def test_run_captured_passes_a_sixty_second_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The capture runs `subprocess.run` with a 60 second timeout.
+
+    :param pytest.MonkeyPatch monkeypatch: Patches `subprocess.run`.
+    :returns: Nothing. Passes when the timeout seen is 60.
+    :rtype: None
+    """
+    seen: dict[str, object] = {}
+
+    def fake_run(
+        _argv: object, **kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        """
+        Record the keyword arguments.
+
+        :param object _argv: The command.
+        :param object kwargs: The keyword arguments.
+        :returns: An empty successful result.
+        :rtype: subprocess.CompletedProcess[str]
+        """
+        seen.update(kwargs)
+        return subprocess.CompletedProcess([], 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    run_captured(("x",), "")
+    assert seen["timeout"] == 60
 
 
 def test_run_captured_raises_when_the_program_is_missing() -> None:
