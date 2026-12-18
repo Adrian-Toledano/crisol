@@ -131,3 +131,12 @@ class ChecksumMismatch(ModelStoreError):
         self.name = name
         self.expected = expected
         self.actual = actual
+
+
+class InvalidGguf(ModelStoreError):
+    """
+    A file is not a readable GGUF: bad magic, unsupported version, cut short
+    or missing a required key.
+
+    The message names the file.
+    """

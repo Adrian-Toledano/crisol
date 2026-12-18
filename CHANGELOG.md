@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   live file. An invalid config raises with llama-swap's message and leaves
   the live file untouched. Without docker or a running container the check
   is skipped and reported as "not validated".
+- A GGUF header reader (versions 2 and 3, `struct` only) that returns
+  layers, attention and KV heads per layer, head dimensions, trained
+  context and file size without reading tensors or tokenizer arrays. A bad
+  file raises `InvalidGguf` naming the path.
 
 ## [0.3.2] - 2026-12-17
 
