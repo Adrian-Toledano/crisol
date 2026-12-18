@@ -161,44 +161,6 @@ def run_edit(tools: EditTools, request: EditRequest) -> EditReport:
     return EditReport(str(request.model_id), request.create, config)
 
 
-def splice_checked(tools: EditTools, text: str, base: ModelSpec) -> str:
-    """
-    Splice the spec into the text, turning layout problems into errors.
-
-    :param EditTools tools: Supplies `splice`.
-    :param str text: The current `models.yaml` text.
-    :param ModelSpec base: The new base spec.
-    :returns: The new text.
-    :rtype: str
-    :raises ModelEditError: If the file layout cannot be edited.
-    """
-    try:
-        return tools.splice(text, base)
-    except ValueError as error:
-        raise ModelEditError(f"cannot edit models.yaml: {error}") from error
-
-
-def generate_checked(
-    specs: tuple[ModelSpec, ...], shared: SharedSettings
-) -> str:
-    """
-    Generate the llama-swap config, turning its errors into edit errors.
-
-    :param tuple[ModelSpec, ...] specs: The base specs.
-    :param SharedSettings shared: The shared settings.
-    :returns: The config text.
-    :rtype: str
-    :raises ModelEditError: If `shared.base` or a context length is
-        missing.
-    """
-    try:
-        return generate_llama_swap_config(specs, shared)
-    except ValueError as error:
-        raise ModelEditError(
-            f"cannot generate the llama-swap config: {error}"
-        ) from error
-
-
 def plan_edit(specs: tuple[ModelSpec, ...], request: EditRequest) -> ModelSpec:
     """
     Work out the new base spec that the request leads to.
@@ -474,6 +436,44 @@ def unknown_model(model_id: ModelId) -> ModelEditError:
         "preset. Run 'crisol model list' to see the ids, or use "
         "'crisol model add' to create one"
     )
+
+
+def splice_checked(tools: EditTools, text: str, base: ModelSpec) -> str:
+    """
+    Splice the spec into the text, turning layout problems into errors.
+
+    :param EditTools tools: Supplies `splice`.
+    :param str text: The current `models.yaml` text.
+    :param ModelSpec base: The new base spec.
+    :returns: The new text.
+    :rtype: str
+    :raises ModelEditError: If the file layout cannot be edited.
+    """
+    try:
+        return tools.splice(text, base)
+    except ValueError as error:
+        raise ModelEditError(f"cannot edit models.yaml: {error}") from error
+
+
+def generate_checked(
+    specs: tuple[ModelSpec, ...], shared: SharedSettings
+) -> str:
+    """
+    Generate the llama-swap config, turning its errors into edit errors.
+
+    :param tuple[ModelSpec, ...] specs: The base specs.
+    :param SharedSettings shared: The shared settings.
+    :returns: The config text.
+    :rtype: str
+    :raises ModelEditError: If `shared.base` or a context length is
+        missing.
+    """
+    try:
+        return generate_llama_swap_config(specs, shared)
+    except ValueError as error:
+        raise ModelEditError(
+            f"cannot generate the llama-swap config: {error}"
+        ) from error
 
 
 def render_report(

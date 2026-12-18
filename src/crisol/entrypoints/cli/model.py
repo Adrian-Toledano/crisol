@@ -27,6 +27,7 @@ from crisol.application.model_edit import (
 )
 from crisol.application.model_list import render_list
 from crisol.application.model_pull import (
+    MIB,
     PullError,
     PullPlan,
     format_progress,
@@ -63,7 +64,6 @@ from crisol.entrypoints.cli.common import exit_with_error
 MODEL_HELP = (
     "List, show, pull, add, set and remove the models of config/models.yaml."
 )
-MIB = 1024**2
 
 model_app = typer.Typer(no_args_is_help=True, help=MODEL_HELP)
 
@@ -412,16 +412,10 @@ def add_command(
         missing or invalid, the models file would become invalid or
         llama-swap rejects the generated config.
     """
-    options = EditOptions(
-        alias,
-        file,
-        repo,
-        source_file,
-        revision,
-        ctx_size,
-        tuple(flag or ()),
-        tuple(role or ()),
-        ttl,
+    options = build_options(
+        (alias, file, repo, source_file, revision, ctx_size, ttl),
+        flag,
+        role,
     )
     edit_models(model, options, create=True)
 
@@ -467,7 +461,39 @@ def set_command(
         the models file would become invalid or llama-swap rejects the
         generated config.
     """
-    options = EditOptions(
+    options = build_options(
+        (alias, file, repo, source_file, revision, ctx_size, ttl),
+        flag,
+        role,
+    )
+    edit_models(model, options, create=False)
+
+
+def build_options(
+    values: tuple[
+        str | None,
+        str | None,
+        str | None,
+        str | None,
+        str | None,
+        int | None,
+        int | None,
+    ],
+    flag: list[str] | None,
+    role: list[ModelRole] | None,
+) -> EditOptions:
+    """
+    Turn the command-line values of `add` and `set` into options.
+
+    :param tuple values: The alias, file, repo, source file, revision,
+        context size and ttl, in that order; None when not given.
+    :param list[str] | None flag: The raw flags, or None.
+    :param list[ModelRole] | None role: The roles, or None.
+    :returns: The options.
+    :rtype: EditOptions
+    """
+    alias, file, repo, source_file, revision, ctx_size, ttl = values
+    return EditOptions(
         alias,
         file,
         repo,
@@ -478,7 +504,6 @@ def set_command(
         tuple(role or ()),
         ttl,
     )
-    edit_models(model, options, create=False)
 
 
 def edit_models(model: str, options: EditOptions, create: bool) -> None:

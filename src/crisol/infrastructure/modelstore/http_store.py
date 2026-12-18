@@ -21,6 +21,7 @@ import hashlib
 import os
 from collections.abc import Iterator
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from io import BufferedWriter
 from pathlib import Path
 
@@ -47,6 +48,23 @@ MODEL_SUFFIX = ".gguf"
 PART_SUFFIX = ".part"
 PARTIAL_CONTENT = 206
 FIRST_ERROR_STATUS = 400
+
+
+@dataclass(frozen=True, slots=True)
+class HttpLink:
+    """
+    How to talk to the hub.
+
+    :ivar httpx.Client client: The HTTP client.
+    :ivar str base_url: The hub URL without a trailing slash.
+    :ivar str | None token: A bearer token, or None.
+    :ivar int chunk_bytes: Bytes read and reported per update, at least 1.
+    """
+
+    client: httpx.Client
+    base_url: str
+    token: str | None
+    chunk_bytes: int
 
 
 class HttpModelStore:
@@ -83,11 +101,11 @@ class HttpModelStore:
         if chunk_bytes < 1:
             raise ValueError("chunk_bytes must be at least 1")
         self.directory = directory
-        self._base_url = base_url.rstrip("/")
-        self._token = token
-        self._chunk_bytes = chunk_bytes
-        self._client = client or httpx.Client(
-            timeout=httpx.Timeout(60.0, connect=10.0)
+        self._link = HttpLink(
+            client or httpx.Client(timeout=httpx.Timeout(60.0, connect=10.0)),
+            base_url.rstrip("/"),
+            token,
+            chunk_bytes,
         )
 
     def files(self) -> tuple[ModelFile, ...]:
@@ -118,8 +136,8 @@ class HttpModelStore:
         :raises SourceUnavailable: On a connection error or a 4xx/5xx.
         :raises ModelStoreError: If the reply has no usable SHA-256 or size.
         """
-        response = self._send("HEAD", source, follow=False)
-        self._raise_for_status(response)
+        response = send(self._link, "HEAD", source, follow=False)
+        raise_for_status(response)
         return parse_remote_file(source, response.headers)
 
     def read_head(self, source: ModelSource, length: int) -> bytes:
@@ -136,11 +154,11 @@ class HttpModelStore:
         require_length(length)
         headers = {"Range": f"bytes=0-{length - 1}"}
         try:
-            with self._open("GET", source, headers) as response:
-                self._raise_for_status(response)
+            with open_stream(self._link, "GET", source, headers) as response:
+                raise_for_status(response)
                 return read_prefix(response, length)
         except httpx.HTTPError as error:
-            raise self._unavailable(error) from None
+            raise unavailable(self._link.token, error) from None
 
     def download(self, source: ModelSource) -> Iterator[Progress]:
         """
@@ -161,11 +179,11 @@ class HttpModelStore:
         remote = self.inspect(source)
         final = self.directory / source.file
         if is_complete(final, remote):
-            yield self._done(remote)
+            yield done_progress(remote)
             verify(final, remote)
             return
         part = Path(f"{final}{PART_SUFFIX}")
-        yield from self._fetch(remote, part)
+        yield from fetch_part(self._link, remote, part)
         verify_part(part, remote)
         replace_file(part, final)
 
@@ -187,192 +205,110 @@ class HttpModelStore:
         except OSError as error:
             raise ModelStoreError(f"cannot remove {name}: {error}") from error
 
-    def _done(self, remote: RemoteFile) -> Progress:
-        """
-        Build the done update of a file already on disk.
 
-        :param RemoteFile remote: The file.
-        :returns: A Progress with every byte.
-        :rtype: Progress
-        """
-        return Progress(
-            remote.source.file, remote.size_bytes, remote.size_bytes
-        )
+def send(
+    link: HttpLink, method: str, source: ModelSource, follow: bool
+) -> httpx.Response:
+    """
+    Send a request and read its whole reply.
 
-    def _fetch(self, remote: RemoteFile, part: Path) -> Iterator[Progress]:
-        """
-        Fill the part file with the missing bytes.
-
-        :param RemoteFile remote: The file to fetch.
-        :param Path part: The part file, possibly from an earlier call.
-        :returns: Progress updates, the last one done.
-        :rtype: Iterator[Progress]
-        :raises SourceUnavailable: If the connection fails or ends early.
-        :raises ModelStoreError: On a disk failure or too many bytes.
-        """
-        offset = prepare_part(part, remote.size_bytes)
-        if offset < remote.size_bytes:
-            yield from self._stream(remote, part, offset)
-        else:
-            yield self._done(remote)
-
-    def _stream(
-        self, remote: RemoteFile, part: Path, offset: int
-    ) -> Iterator[Progress]:
-        """
-        Send the GET and append its chunks to the part file.
-
-        :param RemoteFile remote: The file to fetch.
-        :param Path part: The part file.
-        :param int offset: Bytes already in the part file.
-        :returns: One Progress per chunk.
-        :rtype: Iterator[Progress]
-        :raises SourceUnavailable: If the connection fails or ends early.
-        :raises ModelStoreError: On a disk failure or too many bytes.
-        """
-        source = remote.source
-        headers = {"Range": f"bytes={offset}-"} if offset else {}
-        try:
-            with self._open("GET", source, headers) as response:
-                self._raise_for_status(response)
-                resumed = response.status_code == PARTIAL_CONTENT
-                start = offset if resumed else 0
-                yield from self._write(remote, part, start, response)
-        except httpx.HTTPError as error:
-            raise self._unavailable(error) from None
-
-    def _write(
-        self,
-        remote: RemoteFile,
-        part: Path,
-        start: int,
-        response: httpx.Response,
-    ) -> Iterator[Progress]:
-        """
-        Write the body from `start`, truncating the part when it is 0.
-
-        :param RemoteFile remote: The file being fetched.
-        :param Path part: The part file.
-        :param int start: Where the body begins in the file.
-        :param httpx.Response response: The open reply.
-        :returns: One Progress per chunk.
-        :rtype: Iterator[Progress]
-        :raises SourceUnavailable: If the body ends before the size.
-        :raises ModelStoreError: On a disk failure or too many bytes.
-        """
-        total = remote.size_bytes
-        received = start
-        name = remote.source.file
-        try:
-            with open_part(part, start) as stream:
-                for chunk in response.iter_bytes(self._chunk_bytes):
-                    stream.write(chunk)
-                    received += len(chunk)
-                    check_not_over(part, received, total)
-                    yield Progress(name, received, total)
-                finish(stream)
-        except OSError as error:
-            message = f"cannot write {part.name}: {error}"
-            raise ModelStoreError(message) from error
-        if received < total:
-            raise SourceUnavailable(
-                f"{name}: body ended at {received} of {total} bytes"
-            )
-
-    def _send(
-        self, method: str, source: ModelSource, follow: bool
-    ) -> httpx.Response:
-        """
-        Send a request and read its whole reply.
-
-        :param str method: The HTTP method.
-        :param ModelSource source: The source to ask for.
-        :param bool follow: Whether to follow redirects.
-        :returns: The reply.
-        :rtype: httpx.Response
-        :raises SourceUnavailable: On a transport error.
-        """
-        try:
-            return self._client.request(
-                method,
-                self._url(source),
-                headers=self._headers({}),
-                follow_redirects=follow,
-            )
-        except httpx.HTTPError as error:
-            raise self._unavailable(error) from None
-
-    def _open(
-        self, method: str, source: ModelSource, extra: dict[str, str]
-    ) -> AbstractContextManager[httpx.Response]:
-        """
-        Open a streamed request that follows redirects to the CDN.
-
-        :param str method: The HTTP method.
-        :param ModelSource source: The source to ask for.
-        :param dict[str, str] extra: Headers to add.
-        :returns: A context manager yielding the reply.
-        :rtype: AbstractContextManager[httpx.Response]
-        """
-        return self._client.stream(
+    :param HttpLink link: The hub connection.
+    :param str method: The HTTP method.
+    :param ModelSource source: The source to ask for.
+    :param bool follow: Whether to follow redirects.
+    :returns: The reply.
+    :rtype: httpx.Response
+    :raises SourceUnavailable: On a transport error.
+    """
+    try:
+        return link.client.request(
             method,
-            self._url(source),
-            headers=self._headers(extra),
-            follow_redirects=True,
+            resolve_url(link.base_url, source),
+            headers=auth_headers(link.token, {}),
+            follow_redirects=follow,
+        )
+    except httpx.HTTPError as error:
+        raise unavailable(link.token, error) from None
+
+
+def open_stream(
+    link: HttpLink, method: str, source: ModelSource, extra: dict[str, str]
+) -> AbstractContextManager[httpx.Response]:
+    """
+    Open a streamed request that follows redirects to the CDN.
+
+    :param HttpLink link: The hub connection.
+    :param str method: The HTTP method.
+    :param ModelSource source: The source to ask for.
+    :param dict[str, str] extra: Headers to add.
+    :returns: A context manager yielding the reply.
+    :rtype: AbstractContextManager[httpx.Response]
+    """
+    return link.client.stream(
+        method,
+        resolve_url(link.base_url, source),
+        headers=auth_headers(link.token, extra),
+        follow_redirects=True,
+    )
+
+
+def resolve_url(base_url: str, source: ModelSource) -> str:
+    """
+    Build the `/resolve/` URL of a source.
+
+    :param str base_url: The hub URL without a trailing slash.
+    :param ModelSource source: The source.
+    :returns: The URL.
+    :rtype: str
+    """
+    return f"{base_url}/{source.repo}/resolve/{source.revision}/{source.file}"
+
+
+def auth_headers(token: str | None, extra: dict[str, str]) -> dict[str, str]:
+    """
+    Add the bearer token, when there is one, to some headers.
+
+    :param str | None token: The token, or None.
+    :param dict[str, str] extra: Headers already chosen.
+    :returns: The headers to send.
+    :rtype: dict[str, str]
+    """
+    if token is None:
+        return dict(extra)
+    return {**extra, "Authorization": f"Bearer {token}"}
+
+
+def raise_for_status(response: httpx.Response) -> None:
+    """
+    Turn an error status into SourceUnavailable naming the status.
+
+    :param httpx.Response response: The reply.
+    :returns: Nothing.
+    :rtype: None
+    :raises SourceUnavailable: For a status of 400 or more.
+    """
+    if response.status_code >= FIRST_ERROR_STATUS:
+        raise SourceUnavailable(
+            f"the hub answered HTTP {response.status_code} for "
+            f"{response.request.url.path}"
         )
 
-    def _url(self, source: ModelSource) -> str:
-        """
-        Build the `/resolve/` URL of a source.
 
-        :param ModelSource source: The source.
-        :returns: The URL.
-        :rtype: str
-        """
-        return (
-            f"{self._base_url}/{source.repo}/resolve/"
-            f"{source.revision}/{source.file}"
-        )
+def unavailable(
+    token: str | None, error: httpx.HTTPError
+) -> SourceUnavailable:
+    """
+    Describe a transport error without leaking the token.
 
-    def _headers(self, extra: dict[str, str]) -> dict[str, str]:
-        """
-        Add the bearer token, when there is one, to some headers.
-
-        :param dict[str, str] extra: Headers already chosen.
-        :returns: The headers to send.
-        :rtype: dict[str, str]
-        """
-        if self._token is None:
-            return dict(extra)
-        return {**extra, "Authorization": f"Bearer {self._token}"}
-
-    def _raise_for_status(self, response: httpx.Response) -> None:
-        """
-        Turn an error status into SourceUnavailable naming the status.
-
-        :param httpx.Response response: The reply.
-        :returns: Nothing.
-        :rtype: None
-        :raises SourceUnavailable: For a status of 400 or more.
-        """
-        if response.status_code >= FIRST_ERROR_STATUS:
-            raise SourceUnavailable(
-                f"the hub answered HTTP {response.status_code} for "
-                f"{response.request.url.path}"
-            )
-
-    def _unavailable(self, error: httpx.HTTPError) -> SourceUnavailable:
-        """
-        Describe a transport error without leaking the token.
-
-        :param httpx.HTTPError error: What httpx raised.
-        :returns: The domain error.
-        :rtype: SourceUnavailable
-        """
-        text = f"{type(error).__name__}: {error}"
-        if self._token:
-            text = text.replace(self._token, "***")
-        return SourceUnavailable(f"cannot reach the hub ({text})")
+    :param str | None token: The token to mask, or None.
+    :param httpx.HTTPError error: What httpx raised.
+    :returns: The domain error.
+    :rtype: SourceUnavailable
+    """
+    text = f"{type(error).__name__}: {error}"
+    if token:
+        text = text.replace(token, "***")
+    return SourceUnavailable(f"cannot reach the hub ({text})")
 
 
 def parse_remote_file(
@@ -430,84 +366,15 @@ def is_complete(final: Path, remote: RemoteFile) -> bool:
     return final.is_file() and final.stat().st_size == remote.size_bytes
 
 
-def prepare_part(part: Path, total: int) -> int:
+def done_progress(remote: RemoteFile) -> Progress:
     """
-    Give the resume offset, discarding a part file longer than the file.
+    Build the done update of a file already on disk.
 
-    :param Path part: The part file.
-    :param int total: The declared size.
-    :returns: Bytes to keep, 0 when there is no usable part file.
-    :rtype: int
-    :raises ModelStoreError: If the directory cannot be made or read.
+    :param RemoteFile remote: The file.
+    :returns: A Progress with every byte.
+    :rtype: Progress
     """
-    try:
-        part.parent.mkdir(parents=True, exist_ok=True)
-        size = part.stat().st_size if part.is_file() else 0
-        if size > total:
-            part.unlink()
-            return 0
-        return size
-    except OSError as error:
-        raise ModelStoreError(
-            f"cannot prepare {part.name}: {error}"
-        ) from error
-
-
-def open_part(part: Path, start: int) -> BufferedWriter:
-    """
-    Open the part file to append at `start`, or truncate it at 0.
-
-    :param Path part: The part file.
-    :param int start: Where the new bytes begin.
-    :returns: A binary stream.
-    :rtype: BufferedWriter
-    """
-    return part.open("ab" if start else "wb")
-
-
-def finish(stream: BufferedWriter) -> None:
-    """
-    Flush a part file to disk.
-
-    :param BufferedWriter stream: The open binary stream.
-    :returns: Nothing.
-    :rtype: None
-    """
-    stream.flush()
-    os.fsync(stream.fileno())
-
-
-def check_not_over(part: Path, received: int, total: int) -> None:
-    """
-    Reject a body longer than the declared size and drop the part file.
-
-    :param Path part: The part file.
-    :param int received: Bytes in the file so far.
-    :param int total: The declared size.
-    :returns: Nothing.
-    :rtype: None
-    :raises ModelStoreError: If received is more than total.
-    """
-    if received > total:
-        part.unlink(missing_ok=True)
-        raise ModelStoreError(f"{part.name}: more bytes than declared")
-
-
-def verify_part(part: Path, remote: RemoteFile) -> None:
-    """
-    Hash the part file and delete it on a mismatch.
-
-    :param Path part: The finished part file.
-    :param RemoteFile remote: The declared file.
-    :returns: Nothing.
-    :rtype: None
-    :raises ChecksumMismatch: If the SHA-256 differs; the part is deleted.
-    """
-    try:
-        verify(part, remote)
-    except ChecksumMismatch:
-        part.unlink(missing_ok=True)
-        raise
+    return Progress(remote.source.file, remote.size_bytes, remote.size_bytes)
 
 
 def verify(path: Path, remote: RemoteFile) -> None:
@@ -543,6 +410,173 @@ def hash_file(path: Path) -> str:
     except OSError as error:
         raise ModelStoreError(f"cannot read {path.name}: {error}") from error
     return digest.hexdigest()
+
+
+def fetch_part(
+    link: HttpLink, remote: RemoteFile, part: Path
+) -> Iterator[Progress]:
+    """
+    Fill the part file with the missing bytes.
+
+    :param HttpLink link: The hub connection.
+    :param RemoteFile remote: The file to fetch.
+    :param Path part: The part file, possibly from an earlier call.
+    :returns: Progress updates, the last one done.
+    :rtype: Iterator[Progress]
+    :raises SourceUnavailable: If the connection fails or ends early.
+    :raises ModelStoreError: On a disk failure or too many bytes.
+    """
+    offset = prepare_part(part, remote.size_bytes)
+    if offset < remote.size_bytes:
+        yield from stream_part(link, remote, part, offset)
+    else:
+        yield done_progress(remote)
+
+
+def prepare_part(part: Path, total: int) -> int:
+    """
+    Give the resume offset, discarding a part file longer than the file.
+
+    :param Path part: The part file.
+    :param int total: The declared size.
+    :returns: Bytes to keep, 0 when there is no usable part file.
+    :rtype: int
+    :raises ModelStoreError: If the directory cannot be made or read.
+    """
+    try:
+        part.parent.mkdir(parents=True, exist_ok=True)
+        size = part.stat().st_size if part.is_file() else 0
+        if size > total:
+            part.unlink()
+            return 0
+        return size
+    except OSError as error:
+        raise ModelStoreError(
+            f"cannot prepare {part.name}: {error}"
+        ) from error
+
+
+def stream_part(
+    link: HttpLink, remote: RemoteFile, part: Path, offset: int
+) -> Iterator[Progress]:
+    """
+    Send the GET and append its chunks to the part file.
+
+    :param HttpLink link: The hub connection.
+    :param RemoteFile remote: The file to fetch.
+    :param Path part: The part file.
+    :param int offset: Bytes already in the part file.
+    :returns: One Progress per chunk.
+    :rtype: Iterator[Progress]
+    :raises SourceUnavailable: If the connection fails or ends early.
+    :raises ModelStoreError: On a disk failure or too many bytes.
+    """
+    headers = {"Range": f"bytes={offset}-"} if offset else {}
+    try:
+        with open_stream(link, "GET", remote.source, headers) as response:
+            raise_for_status(response)
+            resumed = response.status_code == PARTIAL_CONTENT
+            start = offset if resumed else 0
+            yield from write_part(link, remote, part, start, response)
+    except httpx.HTTPError as error:
+        raise unavailable(link.token, error) from None
+
+
+def write_part(
+    link: HttpLink,
+    remote: RemoteFile,
+    part: Path,
+    start: int,
+    response: httpx.Response,
+) -> Iterator[Progress]:
+    """
+    Write the body from `start`, truncating the part when it is 0.
+
+    :param HttpLink link: The hub connection.
+    :param RemoteFile remote: The file being fetched.
+    :param Path part: The part file.
+    :param int start: Where the body begins in the file.
+    :param httpx.Response response: The open reply.
+    :returns: One Progress per chunk.
+    :rtype: Iterator[Progress]
+    :raises SourceUnavailable: If the body ends before the size.
+    :raises ModelStoreError: On a disk failure or too many bytes.
+    """
+    total = remote.size_bytes
+    received = start
+    name = remote.source.file
+    try:
+        with open_part(part, start) as stream:
+            for chunk in response.iter_bytes(link.chunk_bytes):
+                stream.write(chunk)
+                received += len(chunk)
+                check_not_over(part, received, total)
+                yield Progress(name, received, total)
+            finish(stream)
+    except OSError as error:
+        message = f"cannot write {part.name}: {error}"
+        raise ModelStoreError(message) from error
+    if received < total:
+        raise SourceUnavailable(
+            f"{name}: body ended at {received} of {total} bytes"
+        )
+
+
+def open_part(part: Path, start: int) -> BufferedWriter:
+    """
+    Open the part file to append at `start`, or truncate it at 0.
+
+    :param Path part: The part file.
+    :param int start: Where the new bytes begin.
+    :returns: A binary stream.
+    :rtype: BufferedWriter
+    """
+    return part.open("ab" if start else "wb")
+
+
+def check_not_over(part: Path, received: int, total: int) -> None:
+    """
+    Reject a body longer than the declared size and drop the part file.
+
+    :param Path part: The part file.
+    :param int received: Bytes in the file so far.
+    :param int total: The declared size.
+    :returns: Nothing.
+    :rtype: None
+    :raises ModelStoreError: If received is more than total.
+    """
+    if received > total:
+        part.unlink(missing_ok=True)
+        raise ModelStoreError(f"{part.name}: more bytes than declared")
+
+
+def finish(stream: BufferedWriter) -> None:
+    """
+    Flush a part file to disk.
+
+    :param BufferedWriter stream: The open binary stream.
+    :returns: Nothing.
+    :rtype: None
+    """
+    stream.flush()
+    os.fsync(stream.fileno())
+
+
+def verify_part(part: Path, remote: RemoteFile) -> None:
+    """
+    Hash the part file and delete it on a mismatch.
+
+    :param Path part: The finished part file.
+    :param RemoteFile remote: The declared file.
+    :returns: Nothing.
+    :rtype: None
+    :raises ChecksumMismatch: If the SHA-256 differs; the part is deleted.
+    """
+    try:
+        verify(part, remote)
+    except ChecksumMismatch:
+        part.unlink(missing_ok=True)
+        raise
 
 
 def replace_file(part: Path, final: Path) -> None:
