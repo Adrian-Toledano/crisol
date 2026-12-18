@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-17
+
+### Changed
+
+- Open WebUI now listens on `http://127.0.0.1:3001` instead of port 3000,
+  which other local projects often use. If an Open WebUI is already
+  running, run `crisol ui down` and then `crisol ui up` to move it. The
+  Open WebUI data volume and your account are kept.
+
 ## [0.3.0] - 2026-12-14
 
 Phase 3: a model registry in `config/models.yaml` and Open WebUI on
@@ -193,7 +202,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Adrian-Toledano/crisol/releases/tag/v0.1.0

@@ -209,14 +209,14 @@ for short, fast replies. `--think` sends nothing: it only cancels
 `think: false` from the settings, and the server default applies.
 
 8. Open the chat UI (2 min). This starts llama-swap (if it is not running)
-   and Open WebUI, which listens on `http://127.0.0.1:3000`:
+   and Open WebUI, which listens on `http://127.0.0.1:3001`:
 
    ```bash
    uv run crisol ui up
    uv run crisol ui open
    ```
 
-   Run `crisol ui` from the root of the checkout. Port 3000 must be free:
+   Run `crisol ui` from the root of the checkout. Port 3001 must be free:
    stop any other Open WebUI container first. The first account you create
    is the admin. `uv run crisol ui down` stops Open WebUI and keeps your
    chats. `crisol server` is deferred (ADR-0022).
@@ -248,7 +248,7 @@ uv run crisol doctor --provider fake
 | `crisol bench [--model M] [--provider P]` | Runs the fixed prompts, appends rows to `~/.local/share/crisol/bench.csv`. |
 | `crisol ui up` | Starts llama-swap and Open WebUI (`docker compose up -d`); prints the URL. |
 | `crisol ui down` | Stops and removes only the Open WebUI container; llama-swap and the chat volume stay. |
-| `crisol ui open` | Opens `http://127.0.0.1:3000` in the browser and prints it. |
+| `crisol ui open` | Opens `http://127.0.0.1:3001` in the browser and prints it. |
 
 Deferred (ADR-0022): `crisol server`, `crisol loop run`, `crisol loop eval`.
 
@@ -272,7 +272,7 @@ Each current `crisol doctor` WARN or FAIL and its fix:
 | TTL policy | WARN | The llama-swap file cannot be read. | Set `llama_swap_config` to the file in use. |
 | Multiple models running | WARN | More than one model is loaded. | Remove llama-swap groups or matrix entries. |
 | Orphaned GPU process | WARN | The GPU is held while no model runs. | `docker compose -f deploy/runtime/compose.yaml restart` |
-| Open WebUI reachable | WARN | Open WebUI does not answer on port 3000 (it is optional). | `crisol ui up`; on the first start wait a minute or two. |
+| Open WebUI reachable | WARN | Open WebUI does not answer on port 3001 (it is optional). | `crisol ui up`; on the first start wait a minute or two. |
 | Image pinned | WARN | `LLAMA_SWAP_TAG` or `OPEN_WEBUI_TAG` is missing or floating, or `.env` cannot be read. | Pin a versioned tag in `deploy/runtime/.env` ([ADR-0015](docs/adr/0015-runtime-stack-in-pinned-docker-compose.md)); run from the checkout root. |
 | Any | WARN | "skipped: server not reachable" or "no GPU detected". | Fix the server first; set `hardware: nvidia-smi` and check the driver. |
 
@@ -369,7 +369,7 @@ flowchart LR
         yaml["llama-swap.yaml (file)"]
         models["config/models.yaml (file)"]
         compose["docker compose (subprocess)"]
-        webui["Open WebUI (port 3000)"]
+        webui["Open WebUI (port 3001)"]
         db[("SQLite file (deferred)")]
     end
 

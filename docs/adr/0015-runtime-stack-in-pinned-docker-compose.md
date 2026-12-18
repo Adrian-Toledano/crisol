@@ -38,3 +38,6 @@ Open WebUI tag was run live once on 2026-12-13 (login, `chat-dense` in the
 picker, a reply from the model, started with `crisol ui up`). Not verified:
 `crisol ui down` in detail, and the effect of the background-task switches
 on the ttl.
+
+Note (2026-12-14): Open WebUI now uses port 3001 instead of 3000, so the
+port named above is historical.

@@ -341,11 +341,11 @@ def test_ui_controller_file_check_is_a_file_check(tmp_path: Path) -> None:
     assert check(tmp_path / "missing.yaml") is False
 
 
-def test_ui_controller_probes_loopback_port_3000(
+def test_ui_controller_probes_loopback_port_3001(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
-    The port probe asks `port_in_use` about 127.0.0.1:3000.
+    The port probe asks `port_in_use` about 127.0.0.1:3001.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :returns: Nothing. Passes when the probe was called once with that
@@ -361,7 +361,7 @@ def test_ui_controller_probes_loopback_port_3000(
     monkeypatch.setattr(bootstrap, "port_in_use", record)
     controller = build_ui_controller(Path("compose.yaml"))
     assert controller.port_busy() is True
-    assert calls == [("127.0.0.1", 3000)]
+    assert calls == [("127.0.0.1", 3001)]
 
 
 def test_default_container_has_no_ui_checks_inputs() -> None:
