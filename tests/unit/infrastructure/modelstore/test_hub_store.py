@@ -11,8 +11,11 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
+import httpx
 import pytest
 
 from crisol.domain.errors import (
@@ -20,9 +23,17 @@ from crisol.domain.errors import (
     ModelStoreError,
     SourceUnavailable,
 )
-from crisol.domain.model_files import ModelSource
-from crisol.infrastructure.modelstore.hub_store import HubModelStore
-from tests.contracts.hub_model_store_support import HubStoreRig
+from crisol.domain.model_files import ModelSource, Progress, RemoteFile
+from crisol.infrastructure.modelstore.hub_store import (
+    INCOMPLETE_FOLDER,
+    HubModelStore,
+    partial_bytes,
+)
+from tests.contracts.hub_model_store_support import (
+    FakeHubLibrary,
+    HubStoreRig,
+    key_of,
+)
 
 SOURCE = ModelSource("acme/models-GGUF", "a-model.gguf")
 CONTENT = bytes(range(256)) * 4
@@ -212,6 +223,167 @@ def test_read_head_does_not_leak_the_token_in_an_error() -> None:
     with pytest.raises(SourceUnavailable) as raised:
         rig.store.read_head(SOURCE, 100)
     assert TOKEN not in str(raised.value)
+
+
+def failing_download(error: Exception) -> Callable[..., str]:
+    """
+    Build a stand-in for `hf_hub_download` that raises.
+
+    :param Exception error: What it raises.
+    :returns: The function.
+    :rtype: Callable[..., str]
+    """
+
+    def fail(**_arguments: object) -> str:
+        raise error
+
+    return fail
+
+
+def test_a_failure_in_the_download_thread_is_unavailable_and_never_done() -> (
+    None
+):
+    """
+    Whatever the library raises in its thread reaches the caller.
+
+    :returns: Nothing. Passes when SourceUnavailable is raised from the
+        iterator and no update before it was done.
+    :rtype: None
+    """
+    rig = HubStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    rig.library.hf_hub_download = failing_download(  # type: ignore[method-assign]
+        RuntimeError("boom")
+    )
+    seen: list[Progress] = []
+
+    def drain() -> None:
+        for update in rig.store.download(SOURCE):
+            seen.append(update)
+
+    with pytest.raises(SourceUnavailable, match="boom"):
+        drain()
+    assert not any(update.done for update in seen)
+
+
+def test_a_store_error_from_the_library_keeps_its_type_and_message() -> None:
+    """
+    A `ModelStoreError` raised by the download is not turned into
+    SourceUnavailable.
+
+    :returns: Nothing. Passes when the same type and text come out.
+    :rtype: None
+    """
+    rig = HubStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    rig.library.hf_hub_download = failing_download(  # type: ignore[method-assign]
+        ModelStoreError("disk full")
+    )
+    with pytest.raises(ModelStoreError, match="disk full") as raised:
+        list(rig.store.download(SOURCE))
+    assert not isinstance(raised.value, SourceUnavailable)
+
+
+def test_an_uppercase_sha256_is_accepted() -> None:
+    """
+    The hub's digest is compared in lowercase.
+
+    :returns: Nothing. Passes when inspect gives the lowercase digest and
+        the download is verified.
+    :rtype: None
+    """
+    rig = HubStoreRig()
+    remote = rig.seed_good(SOURCE, CONTENT)
+    key = key_of(SOURCE)
+    served = rig.library.served[key]
+    rig.library.served[key] = replace(
+        served, declared_sha256=served.declared_sha256.upper()
+    )
+    assert rig.store.inspect(SOURCE).sha256 == remote.sha256
+    assert list(rig.store.download(SOURCE))[-1].done
+
+
+def incomplete_file(directory: Path, name: str, size: int) -> Path:
+    """
+    Write a library `.incomplete` file of the given size.
+
+    :param Path directory: The models directory.
+    :param str name: The file name it belongs to.
+    :param int size: Its size in bytes.
+    :returns: Its path.
+    :rtype: Path
+    """
+    folder = directory / INCOMPLETE_FOLDER
+    folder.mkdir(parents=True)
+    path = folder / f"{name}.0123.incomplete"
+    path.write_bytes(b"x" * size)
+    return path
+
+
+def test_partial_progress_stays_below_the_total(tmp_path: Path) -> None:
+    """
+    Only the end of the download reports every byte.
+
+    :param Path tmp_path: The models directory.
+    :returns: Nothing. Passes when an `.incomplete` file as big as, or
+        bigger than, the file reads as total minus one.
+    :rtype: None
+    """
+    remote = RemoteFile(SOURCE, 100, "ab" * 32)
+    incomplete_file(tmp_path, SOURCE.file, 250)
+    assert partial_bytes(tmp_path, remote) == 99
+
+
+def test_partial_progress_reads_the_size_so_far(tmp_path: Path) -> None:
+    """
+    The partial size is reported, 0 when there is none.
+
+    :param Path tmp_path: The models directory.
+    :returns: Nothing. Passes when 40 bytes read as 40, an unrelated
+        file is ignored and no file reads as 0.
+    :rtype: None
+    """
+    remote = RemoteFile(SOURCE, 100, "ab" * 32)
+    assert partial_bytes(tmp_path, remote) == 0
+    incomplete_file(tmp_path, SOURCE.file, 40)
+    folder = tmp_path / INCOMPLETE_FOLDER
+    (folder / "other.gguf.0123.incomplete").write_bytes(b"y" * 90)
+    assert partial_bytes(tmp_path, remote) == 40
+
+
+def test_http_400_from_the_file_server_is_an_error() -> None:
+    """
+    A ranged read answered with 400 is SourceUnavailable naming 400.
+
+    :returns: Nothing. Passes when the status is in the message.
+    :rtype: None
+    """
+    library = FakeHubLibrary()
+    library.seed_good(SOURCE, CONTENT)
+    client = httpx.Client(
+        transport=httpx.MockTransport(lambda _request: httpx.Response(400))
+    )
+    store = HubModelStore(
+        Path("unused"), hub_loader=lambda: library, client=client
+    )
+    with pytest.raises(SourceUnavailable, match="400"):
+        store.read_head(SOURCE, 10)
+
+
+@pytest.mark.parametrize("seconds", [0, -1.0])
+def test_a_poll_time_of_zero_or_less_is_refused(
+    tmp_path: Path, seconds: float
+) -> None:
+    """
+    A store that would poll without waiting is not built.
+
+    :param Path tmp_path: The models directory.
+    :param float seconds: The bad value, from the table.
+    :returns: Nothing. Passes when ValueError names poll_seconds.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="poll_seconds"):
+        HubModelStore(tmp_path, poll_seconds=seconds)
 
 
 @pytest.mark.slow
