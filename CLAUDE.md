@@ -38,7 +38,9 @@ and stop instead of improvising.
 - Work in batches (checkpoints). Do several plan commits in a row, each test-first with its own
   commit, and stop only at the checkpoint. Phase 1 is done (v0.2.0). Phase 3 checkpoints:
   commits 41, 47, 48 (checkpoint A), then 49, 50 (checkpoint B). Phase 2 and commits 42-46 are
-  deferred (ADR-0022). The user reviews the decisions and the
+  deferred (ADR-0022). Phase 4 (plan commits 51-73, v0.4.0) checkpoints: 51-61 (checkpoint A),
+  then 62-73 (checkpoint B). Phase numbers are the order of ideation, not of execution (plan §4).
+  The user reviews the decisions and the
   report; style is enforced by tools and by the conventions below. Since 2026-12-13 the user no
   longer reads the tests closely. Test quality is therefore checked by `crisol-reviewer` and
   `mutation-checker` at every checkpoint: the report lists the surviving mutants and points out the

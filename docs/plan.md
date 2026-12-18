@@ -265,7 +265,21 @@ class ModelRuntime(Protocol):
     def running(self) -> list[RunningModel]: ...
     def unload(self, model_id: str) -> None: ...
     def unload_all(self) -> None: ...
-    # Phase 4: download(source) -> Iterator[Progress], remove(id)
+    # Phase 4: download and remove live in ModelStore (ADR-0025), not here
+
+class ModelStore(Protocol):
+    """Model files on disk: inspect, download, remove. Phase 4 (ADR-0025). Since 0.4.
+    Invariants (final wording in commit 51):
+    - Independent of the engine: knows files and sources, never llama-swap.
+    - A finished download has the size and SHA-256 of the source; a partial one is never
+      visible under the final name (written as a part file, then renamed).
+    - download() is resumable and yields Progress; an interrupted call can be repeated.
+    - Unreachable source -> a domain error, never raw httpx or hub errors.
+    """
+    def files(self) -> tuple[ModelFile, ...]: ...
+    def inspect(self, source: ModelSource) -> RemoteFile: ...    # size + sha256, no download
+    def download(self, source: ModelSource) -> Iterator[Progress]: ...
+    def remove(self, name: str) -> None: ...
 
 class ModelConfigSource(Protocol):
     """Which models the engine is configured to serve. Since 0.2 (added in v0.2.0).
@@ -332,7 +346,14 @@ class AuditLog(Protocol):
 
 ---
 
-## 4. Implementation order, Phases 0–3 (one commit each, conventional-commit titles)
+## 4. Implementation order, Phases 0–4 (one commit each, conventional-commit titles)
+
+> **The phase number is the order of ideation, not of execution.** Phase 4 (model management)
+> is planned next because the runtime now needs it. Phase 6 (benchmarks) and Phase 7
+> (constrained tuning, including parameter tuning) are deferred and modular: either may run
+> before Phase 5. See `docs/research/tuning-and-benchmarks.md`. Training model weights
+> (fine-tuning) is an undecided idea and out of scope: no phase owns it. This supersedes the
+> `finetune` item in §9, risk 2 (Unsloth in its own env), which stays in the backlog.
 
 ### Phase 0: Skeleton → tag `v0.1.0`
 1. `chore: init uv project, src layout, pyproject, .gitignore, LICENSE`
@@ -403,6 +424,82 @@ keep their numbers (no renumbering).
 **STOP AND POLISH.** Phase 3 (v0.3.0) is done only when the DoD (§8) passes and the onboarding path has been timed on a clean machine (someone else's, or a fresh VM, not your working checkout): every step works from the README, the measured total is recorded in the README, and the setup excluding downloads takes under 2 minutes; downloads are reported, not capped. *User decision, 2026-12-14 (ADR-0023); it replaces the arbitrary "under 15 minutes".*
 
 Open WebUI connects to llama-swap directly (plain chat, model switching for free, because llama-swap lists its configured models on `/v1/models`). When the server is built (deferred, ADR-0022), Open WebUI will also connect to `crisol server` as a second OpenAI connection, where `reflect/qwen3` etc. appear as selectable models. Intermediate critiques stream inside a collapsible `<details>` block in the response, so no UI code is needed.
+
+### Phase 4: Model management → `v0.4.0`
+Scope: install, describe, check and remove models from the CLI, and generate the llama-swap
+config from `config/models.yaml`, so that file is the single source of truth. Facts and sources:
+[`docs/research/phase-4-model-management.md`](research/phase-4-model-management.md) (29
+sources). Decisions: ADR-0024 (generated config, compose mount), ADR-0025 (`ModelStore` port),
+ADR-0026 (optional `huggingface_hub`), ADR-0027 (presets), ADR-0028 (runtime commands). The ADRs
+are `Proposed` until reviewed. Hardware: RTX 4060 8 GB. Phase 2 (deferred, ADR-0022) would now
+ship as `v0.5.0` or later, because `v0.4.0` is taken.
+
+Commands (new): `crisol model pull|list|remove|add|set|show <id>` and `crisol runtime
+status|unload`.
+- `pull` checks that the model fits before downloading: GGUF weights size plus the KV cache
+  computed from the GGUF header. It warns (it never blocks silently). Flags: `--force`
+  (download anyway, for example for another machine), `--dry-run` (check, download nothing),
+  `--vram <size>` (check against other hardware).
+- `show <id>` prints the parameters and the bench numbers read from `bench.csv`.
+- `remove` refuses while the model is loaded.
+- `runtime status` shows the loaded model, its remaining TTL and GPU memory when readable.
+  `runtime unload <model>` unloads one; no argument is an error with a hint and does nothing;
+  `--all` unloads everything. There is no `runtime restart` (ADR-0028).
+- `--ctx-size` stays explicit in every generated entry, because llama-server `--fit` is on by
+  default and would otherwise make the result depend on free VRAM.
+- The `code-moe` placeholder stays. The fit check does not estimate `--n-cpu-moe` models until
+  an MoE GGUF header has been read (open item).
+
+Commit order is test-first inside each commit (failing test, then code). Commits 51-61 are
+checkpoint A, 62-73 are checkpoint B.
+
+**Checkpoint A: ports, fakes, generator, fit check**
+51. `feat(domain): ModelStore port, model file entities and errors`
+52. `test(contracts): ModelStore contract`
+53. `feat(infra): FakeModelStore` (passes the contract)
+54. `test(slow): preset id with ':' routes through real llama-swap` (first preset commit;
+    the end-to-end routing of `:` ids is untested, see open items)
+55. `feat(domain): model id grammar with optional preset (<family>-<size>-<quant>[:<preset>])`
+56. `feat(infra): YamlModelRegistry reads presets, GGUF file, raw extra flags and shared settings from config/models.yaml` (registry contract reused)
+57. `feat(app): generate llama-swap.yaml from models.yaml (one entry per model and preset, no comments in cmd, explicit --ctx-size, no groups)`
+58. `feat(infra): write the generated config atomically, only when the content changed`
+59. `feat(infra): validate the candidate with llama-swap -validate through docker exec when available`
+60. `feat(infra): GGUF header reader (layers, KV heads, head dimensions)`
+61. `feat(app): fit check, weights plus KV cache against VRAM`
+
+**Checkpoint B: download, CLI, compose, doctor, release**
+62. `feat(infra): HttpModelStore (HEAD for size and SHA-256, ranged resume, verify, atomic rename)` (passes the contract, respx)
+63. `feat(infra): HubModelStore behind the crisol[hf] extra` (passes the contract; lazy import; real-download case is `slow`)
+64. `feat(config): model_download setting (http|hub), explicit choice, no fallback`
+65. `feat(cli): 'model list' and 'model show' (parameters plus bench.csv numbers)`
+66. `feat(cli): 'model pull' with fit check, --force, --dry-run, --vram`
+67. `feat(cli): 'model add' and 'model set' (edit models.yaml, regenerate the config)`
+68. `feat(cli): 'model remove' (refuses while the model is loaded)`
+69. `feat(cli): 'runtime status', 'runtime unload <model>' and 'runtime unload --all'`
+70. `fix(doctor): orphaned GPU process hint names 'crisol runtime unload --all'`
+71. `ops: compose mounts the config's parent directory, not the single file` (one-time recreate with `crisol ui up`)
+72. `feat(doctor): 'Model files present' check` (it is already in the §7 table, never implemented)
+73. `docs: runtime.md id-grammar legend, presets, model management; CHANGELOG; release v0.4.0`
+
+The legend table in `docs/runtime.md` explains every letter and symbol of the id grammar
+(family, size such as `8b` or `30b-a3b`, quant such as `q4_k_m`, the `:<preset>` suffix) so the
+strongest model is easy to spot at a glance.
+
+**Open items (honest list, none blocks the plan)**
+- Routing of a `:` model id end to end through llama-swap, Open WebUI and `crisol chat` is
+  untested. Only the loader accepting it was checked. Commit 54 tests it first; if it fails,
+  ADR-0027 changes the separator before any preset code exists.
+- The bind-mount rename trap (research A3) is inferred from Docker behavior, not tested here.
+  Commit 71 verifies it once on the real container.
+- Whether a write-then-validate-then-replace flow needs its own port or stays inside one
+  infrastructure adapter is decided in commit 58 (a new port stops the work and asks).
+- `huggingface_hub` 2.x pulls `httpx2` and other new packages. Verify the exact dependency
+  names and the install size when commit 63 starts. Pin `<3`.
+- Whether `hf_hub_download` re-checks the SHA-256 after a fresh download is unverified. The
+  contract test verifies the hash for every store, so this does not matter for correctness.
+- MoE GGUF header keys and the VRAM saved by `--n-cpu-moe` are unverified (no MoE file yet).
+- A reload of the generated config unloads the running model and does not drain in-flight
+  requests. Commands that change the config say so and ask first when a model is running.
 
 ---
 
@@ -630,7 +727,7 @@ Install: `uv tool install .`, then `systemctl --user enable --now crisol-server`
 | Model files present | config reader | `--model` path missing under `MODELS_DIR` | FAIL | Download the GGUF |
 | TTL policy | config reader | any model with no `ttl` or `ttl: 0` | WARN | "Model never unloads; set ttl (ADR-0005)" |
 | Multiple running | running models | count > 1 | WARN | "Remove llama-swap groups; concurrent models block GPU idle" |
-| Orphaned GPU process | nvidia-smi compute processes vs running models | GPU process exists while nothing is running | WARN | `crisol runtime unload-all` or restart the container |
+| Orphaned GPU process | nvidia-smi compute processes vs running models | GPU process exists while nothing is running | WARN | `crisol runtime unload --all` or restart the container |
 | VRAM headroom | nvidia-smi while a model runs | free < 800 MB | WARN | Raise `--n-cpu-moe` or lower `--ctx-size` |
 | GPU visible | HardwareDetector | `gpus == ()` | WARN | Driver / nvidia-container-toolkit |
 | Image pinned | compose `.env` | floating tag | WARN | Pin a versioned tag (ADR-0015) |
