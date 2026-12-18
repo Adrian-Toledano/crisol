@@ -336,7 +336,7 @@ def check_not_loaded(
     running_ids: Callable[[], list[str]], model_id: ModelId
 ) -> None:
     """
-    Refuse while the model, or for a base any of its presets, is loaded.
+    Refuse while the base model, or any of its presets, is loaded.
 
     :param Callable[[], list[str]] running_ids: The loaded ids.
     :param ModelId model_id: The id being removed.
@@ -366,12 +366,10 @@ def is_affected(running: str, model_id: ModelId) -> bool:
 
     :param str running: A loaded id.
     :param ModelId model_id: The id being removed.
-    :returns: For a preset id, only that id; for a base, the base and any
-        id starting with `<base>:`.
+    :returns: True for the base and any id starting with `<base>:`. Only
+        base ids get here: a preset id never deletes a file.
     :rtype: bool
     """
-    if model_id.preset is not None:
-        return running == str(model_id)
     return running == model_id.base or running.startswith(f"{model_id.base}:")
 
 
