@@ -1,8 +1,9 @@
 """`crisol model list|show|pull|apply`: the models of `models.yaml`.
 
 `list` prints one row per base model and per preset, with whether its file
-is on disk. `show <id>` prints one model's effective parameters and the
-numbers `crisol bench` saved for it. Both only read. `pull <id>` checks
+is on disk, and says when the llama-swap config is out of date. `show <id>`
+prints one model's effective parameters and the numbers `crisol bench`
+saved for it. Both only read. `pull <id>` checks
 that the model fits the VRAM, then downloads its file. `add <id>`, `set
 <id>` and `remove <id>` edit `models.yaml` only (remove can also delete a
 model's file, and refuses to while the model is loaded); none of them
@@ -20,7 +21,9 @@ import typer
 
 from crisol.application.bench.results_csv import BenchCsvError, read_results
 from crisol.application.model_apply import (
+    config_state,
     render_apply_report,
+    render_config_state,
     run_apply,
 )
 from crisol.application.model_catalog import file_state, find_entry
@@ -136,7 +139,8 @@ def list_command() -> None:
     """
     List every model and preset, and whether its file is on disk.
 
-    :returns: Nothing. Prints a table; on a problem writes a message to
+    :returns: Nothing. Prints a table, then a line when the llama-swap
+        config is out of date or missing; on a problem writes a message to
         standard error and exits with code 1.
     :rtype: None
     :raises typer.Exit: With code 1 when the settings or the models file
@@ -149,6 +153,29 @@ def list_command() -> None:
     except (ConfigError, OSError) as error:
         exit_with_error(str(error))
     typer.echo(render_list(catalog, files))
+    report_config_state(settings)
+
+
+def report_config_state(settings: Settings) -> None:
+    """
+    Say when the llama-swap config does not match `models.yaml`.
+
+    A config that cannot be checked is reported on standard error and does
+    not change the exit code: the table above is still right.
+
+    :param Settings settings: Supplies the files.
+    :returns: Nothing. Prints a line, or nothing when the config is up to
+        date.
+    :rtype: None
+    """
+    try:
+        state = config_state(build_apply_tools(settings))
+    except (ModelEditError, ValueError, ConfigError, OSError) as error:
+        typer.echo(f"llama-swap config not checked: {error}", err=True)
+        return
+    line = render_config_state(state, settings.llama_swap_config)
+    if line is not None:
+        typer.echo(line)
 
 
 @model_app.command(name="show")

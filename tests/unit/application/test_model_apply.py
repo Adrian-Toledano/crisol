@@ -15,7 +15,10 @@ from crisol.application.llama_swap_config import generate_llama_swap_config
 from crisol.application.model_apply import (
     ApplyReport,
     ApplyTools,
+    ConfigState,
+    config_state,
     render_apply_report,
+    render_config_state,
     run_apply,
 )
 from crisol.application.model_edit import (
@@ -304,3 +307,38 @@ def test_the_report_says_validated_unvalidated_or_up_to_date() -> None:
         assert "docker compose -f run/compose.yaml up -d" in written
         assert "unloads the running model" in written
     assert same == "run/llama-swap.yaml is already up to date"
+
+
+def test_config_state_compares_the_generated_text_with_the_file() -> None:
+    """
+    Equal text is up to date, other text is out of date, no file is missing.
+
+    :returns: None; a pass means the three states, with no runtime call.
+    :rtype: None
+    """
+    for config, expected in (
+        (GENERATED, ConfigState.UP_TO_DATE),
+        ("old: config\n", ConfigState.OUT_OF_DATE),
+        (None, ConfigState.MISSING),
+    ):
+        rig = Rig(config=config)
+        assert config_state(rig.tools()) is expected
+        assert rig.events == []
+
+
+def test_the_config_state_has_a_line_only_when_something_is_wrong() -> None:
+    """
+    No line for an up-to-date config; the others say what to run.
+
+    :returns: None; a pass means None, then the out-of-date line, then a
+        line saying the file is missing and what to run.
+    :rtype: None
+    """
+    assert render_config_state(ConfigState.UP_TO_DATE, CONFIG_FILE) is None
+    assert render_config_state(ConfigState.OUT_OF_DATE, CONFIG_FILE) == (
+        "llama-swap config is out of date: run 'crisol model apply'"
+    )
+    missing = render_config_state(ConfigState.MISSING, CONFIG_FILE)
+    assert missing is not None
+    assert "run/llama-swap.yaml is missing" in missing
+    assert "crisol model apply" in missing

@@ -73,6 +73,9 @@ def install(
     """
     Make the commands use the catalog, the fake store and a temp CSV.
 
+    The config check of `model list` is switched off here: it reads real
+    files and has its own tests in `test_model_list_config.py`.
+
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :param Path tmp_path: An empty directory.
     :param bool present: Whether `a.gguf` is on disk.
@@ -90,6 +93,7 @@ def install(
 
     monkeypatch.setattr(model_module, "build_model_catalog", catalog)
     monkeypatch.setattr(model_module, "build_model_store", store)
+    monkeypatch.setattr(model_module, "report_config_state", lambda _s: None)
     return csv_path
 
 

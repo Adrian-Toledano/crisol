@@ -14,6 +14,7 @@ The file is ordered classes, then functions.
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 from crisol.application.model_edit import (
@@ -25,6 +26,20 @@ from crisol.application.model_edit import (
     recreate_hint,
 )
 from crisol.domain.errors import ProviderError
+
+
+class ConfigState(Enum):
+    """
+    How the llama-swap config on disk compares with `models.yaml`.
+
+    :cvar UP_TO_DATE: The text the generator writes now equals the file.
+    :cvar OUT_OF_DATE: The file differs from it.
+    :cvar MISSING: There is no file.
+    """
+
+    UP_TO_DATE = "up to date"
+    OUT_OF_DATE = "out of date"
+    MISSING = "missing"
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,13 +91,27 @@ def run_apply(
     :raises ConfigError: If `models.yaml` is invalid.
     :raises OSError: If a file cannot be read or written.
     """
-    specs, shared = tools.edit.parse(tools.edit.read_text())
-    config = generate_checked(specs, shared)
+    config = generate_current(tools)
     if tools.read_config() == config:
         return ApplyReport(ConfigWrite(False, False))
     if not assume_yes:
         agree_to_unload(tools, confirm)
     return ApplyReport(tools.edit.write_config(config))
+
+
+def generate_current(tools: ApplyTools) -> str:
+    """
+    Generate the config text that `models.yaml` leads to now.
+
+    :param ApplyTools tools: Supplies the edit tools.
+    :returns: The config text.
+    :rtype: str
+    :raises ModelEditError: If the config cannot be generated.
+    :raises ConfigError: If `models.yaml` is invalid.
+    :raises OSError: If `models.yaml` cannot be read.
+    """
+    specs, shared = tools.edit.parse(tools.edit.read_text())
+    return generate_checked(specs, shared)
 
 
 def agree_to_unload(tools: ApplyTools, confirm: Callable[[str], bool]) -> None:
@@ -136,3 +165,43 @@ def render_apply_report(report: ApplyReport, config_file: Path) -> str:
     if report.config.written:
         lines.append(recreate_hint(config_file))
     return "\n".join(lines)
+
+
+def config_state(tools: ApplyTools) -> ConfigState:
+    """
+    Compare the config the generator would write with the file on disk.
+
+    It only reads: it never calls the runtime and never writes.
+
+    :param ApplyTools tools: The work.
+    :returns: The state of the file.
+    :rtype: ConfigState
+    :raises ModelEditError: If the config cannot be generated.
+    :raises ConfigError: If `models.yaml` is invalid.
+    :raises OSError: If a file cannot be read.
+    """
+    current = tools.read_config()
+    if current is None:
+        return ConfigState.MISSING
+    if current == generate_current(tools):
+        return ConfigState.UP_TO_DATE
+    return ConfigState.OUT_OF_DATE
+
+
+def render_config_state(state: ConfigState, config_file: Path) -> str | None:
+    """
+    Word the state for `model list`.
+
+    :param ConfigState state: The state.
+    :param Path config_file: The llama-swap config file.
+    :returns: A line telling what to run, or None when it is up to date.
+    :rtype: str | None
+    """
+    if state is ConfigState.OUT_OF_DATE:
+        return "llama-swap config is out of date: run 'crisol model apply'"
+    if state is ConfigState.MISSING:
+        return (
+            f"llama-swap config {config_file} is missing: run 'crisol "
+            "model apply'"
+        )
+    return None

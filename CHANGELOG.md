@@ -42,6 +42,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol model list` ends with "llama-swap config is out of date: run
+  'crisol model apply'" when the config the generator would write now
+  differs from `llama-swap.yaml`, and says when that file is missing; it
+  prints nothing extra when they match. A registry the generator cannot use
+  is reported as "not checked" and does not fail the list.
 - `crisol model apply` generates the llama-swap config from `models.yaml`,
   validates it with `llama-swap -validate` when a container is running
   (otherwise it writes it and says it was not validated) and writes it only

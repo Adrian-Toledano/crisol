@@ -1,0 +1,149 @@
+"""Tests for the config check at the end of `crisol model list`.
+
+They run on real files in a temporary directory, with the runtime and
+docker replaced so nothing touches llama-swap or the network.
+
+The file is ordered constants, functions, then tests.
+"""
+
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from crisol import bootstrap
+from crisol.entrypoints.cli.main import app
+from crisol.infrastructure.fakes.runtime import FakeRuntime
+from tests.unit.entrypoints.cli.docker_support import Docker, forbid_docker
+
+RUNNER = CliRunner()
+OLD_CONFIG = "old: config\n"
+MODELS = """\
+shared:
+  base: llama-server --port ${PORT}
+  ttl: 900
+models:
+  - alias: qwen3-8b-q4_k_m
+    id: qwen3-8b-q4_k_m
+    file: Qwen3-8B-Q4_K_M.gguf
+    roles: [chat]
+    context_length: 16384
+"""
+
+
+@pytest.fixture
+def files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> tuple[Path, Path]:
+    """
+    Point the settings at temporary files.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: The models file and the config file; the config file does
+        not exist yet.
+    :rtype: tuple[Path, Path]
+    """
+    models = tmp_path / "models.yaml"
+    config = tmp_path / "llama-swap.yaml"
+    models.write_text(MODELS)
+    (tmp_path / "gguf").mkdir()
+    (tmp_path / "none.yaml").write_text("{}\n")
+    monkeypatch.setenv("CRISOL_CONFIG", str(tmp_path / "none.yaml"))
+    monkeypatch.setenv("CRISOL_REGISTRY", "yaml")
+    monkeypatch.setenv("CRISOL_MODELS_FILE", str(models))
+    monkeypatch.setenv("CRISOL_LLAMA_SWAP_CONFIG", str(config))
+    monkeypatch.setenv("CRISOL_MODELS_DIR", str(tmp_path / "gguf"))
+    monkeypatch.setattr(bootstrap, "run_captured", forbid_docker)
+    monkeypatch.setattr(
+        bootstrap, "build_runtime", lambda _s: FakeRuntime(available=[])
+    )
+    return models, config
+
+
+def test_list_says_when_the_config_file_is_missing(
+    files: tuple[Path, Path],
+) -> None:
+    """
+    No llama-swap config on disk is reported, with what to run.
+
+    :param tuple[Path, Path] files: The models file and the config file.
+    :returns: None; a pass means exit 0, "missing" with the path and the
+        apply command, and no file created.
+    :rtype: None
+    """
+    _, config = files
+    result = RUNNER.invoke(app, ["model", "list"])
+    assert result.exit_code == 0, result.output
+    assert f"llama-swap config {config} is missing" in result.output
+    assert "crisol model apply" in result.output
+    assert not config.exists()
+
+
+def test_list_says_when_the_config_differs_from_the_generated_one(
+    files: tuple[Path, Path],
+) -> None:
+    """
+    A config that is not what the generator writes now is out of date.
+
+    :param tuple[Path, Path] files: The models file and the config file.
+    :returns: None; a pass means the out-of-date line, and the config file
+        is untouched.
+    :rtype: None
+    """
+    _, config = files
+    config.write_text(OLD_CONFIG)
+    result = RUNNER.invoke(app, ["model", "list"])
+    assert result.exit_code == 0, result.output
+    assert (
+        "llama-swap config is out of date: run 'crisol model apply'"
+        in result.output
+    )
+    assert config.read_text() == OLD_CONFIG
+
+
+@pytest.mark.usefixtures("files")
+def test_list_says_nothing_when_the_config_is_up_to_date(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    After `apply` the config matches, so `list` adds no line.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means no mention of the config, and the table
+        is still printed.
+    :rtype: None
+    """
+    monkeypatch.setattr(bootstrap, "run_captured", Docker("absent"))
+    applied = RUNNER.invoke(app, ["model", "apply"])
+    assert applied.exit_code == 0, applied.output
+    result = RUNNER.invoke(app, ["model", "list"])
+    assert result.exit_code == 0, result.output
+    assert "qwen3-8b-q4_k_m" in result.output
+    assert "llama-swap config" not in result.output
+    assert "apply" not in result.output
+
+
+def test_a_config_that_cannot_be_checked_does_not_fail_the_list(
+    files: tuple[Path, Path],
+) -> None:
+    """
+    A registry the generator cannot use is reported, not a crash.
+
+    :param tuple[Path, Path] files: The models file and the config file.
+    :returns: None; a pass means exit 0, the table, and a line saying the
+        config was not checked and why.
+    :rtype: None
+    """
+    models, config = files
+    config.write_text(OLD_CONFIG)
+    models.write_text(
+        MODELS.replace(
+            "shared:\n  base: llama-server --port ${PORT}\n", "shared:\n"
+        )
+    )
+    result = RUNNER.invoke(app, ["model", "list"])
+    assert result.exit_code == 0, result.output
+    assert "qwen3-8b-q4_k_m" in result.output
+    assert "llama-swap config not checked" in result.output
+    assert "shared.base" in result.output

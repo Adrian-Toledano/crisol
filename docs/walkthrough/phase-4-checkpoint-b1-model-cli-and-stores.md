@@ -83,6 +83,10 @@ function in `application`, print the result and turn errors into exit code
    (`run_remove`, `check_scope`, `plan_base`, `file_to_delete`,
    `check_not_loaded`, `write_yaml_parts`, `delete_file`) and `delete_entry`
    in `yaml_writer.py`.
+10. Apply (68b, 68c): [application/model_apply.py](../../src/crisol/application/model_apply.py)
+    (`run_apply`, `agree_to_unload`, `config_state`), then `apply_command` and
+    `report_config_state` in `cli/model.py`, and `build_apply_tools` in
+    `bootstrap.py`.
 
 Tests: `tests/contracts/test_model_store.py` (now runs the fake and both real
 stores, with support files `http_model_store_support.py` and
