@@ -12,6 +12,7 @@ from crisol.config.settings import ConfigError
 from crisol.domain.model_files import ModelSource
 from crisol.domain.models import ModelRole, ModelSpec, Preset
 from crisol.infrastructure.registry.yaml_writer import (
+    delete_entry,
     parse_models_text,
     splice_entry,
 )
@@ -239,3 +240,56 @@ def test_parse_errors_name_the_real_file_not_the_scratch_one() -> None:
         parse_models_text(PATH, "models: []\n")
     assert str(PATH) in str(error.value)
     assert tempfile.gettempdir() not in str(error.value)
+
+
+def test_a_deleted_entry_leaves_every_other_line_untouched() -> None:
+    """
+    Deleting `a` removes only its lines; comments and `b` stay verbatim.
+
+    :returns: None; a pass means the new text is the old one without the
+        lines of entry `a`.
+    :rtype: None
+    """
+    new = delete_entry(HEAD, "a")
+    start = HEAD.index("  - alias: a")
+    end = HEAD.index("\n\n  # second model") + 1
+    assert new == HEAD[:start] + HEAD[end:]
+    specs, _ = parse_models_text(PATH, new)
+    assert [spec.runtime_id for spec in specs] == ["b"]
+
+
+def test_the_last_entry_can_be_deleted() -> None:
+    """
+    Deleting the last entry keeps the key that follows the list.
+
+    :returns: None; a pass means only `a` is left and the tail is intact.
+    :rtype: None
+    """
+    new = delete_entry(HEAD + TAIL, "b")
+    assert new.endswith(
+        "    # note inside a\n    flags: [--no-mmap]\n\n"
+        "  # second model\n" + TAIL
+    )
+    assert "id: b" not in new
+
+
+def test_deleting_an_unknown_id_is_refused() -> None:
+    """
+    An id that is not in the list is an error, not a silent no-op.
+
+    :returns: None; a pass means ValueError naming the id.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="zzz"):
+        delete_entry(HEAD, "zzz")
+
+
+def test_deleting_from_a_flow_list_is_refused() -> None:
+    """
+    A layout that cannot be edited line by line is refused.
+
+    :returns: None; a pass means ValueError.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="block list"):
+        delete_entry("models: [{id: a}]\n", "a")

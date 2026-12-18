@@ -2,10 +2,11 @@
 
 `YamlModelRegistry` stays read-only (ADR-0024). This module changes the
 text of one `models` entry at a time: it finds the entry's lines with the
-YAML parser's position marks, then replaces them or appends a new entry
-after the last one. Every other line, including comments, the `shared`
-block and the other entries, is kept byte for byte. The comments inside a
-replaced entry are lost, because the entry is written again from its spec.
+YAML parser's position marks, then replaces them, deletes them or appends
+a new entry after the last one. Every other line, including comments, the
+`shared` block and the other entries, is kept byte for byte. The
+comments inside a replaced entry are lost, because the entry is written
+again from its spec.
 No dependency beyond PyYAML is used (no ruamel.yaml, ADR-0024).
 
 The file is ordered constants, then functions.
@@ -66,6 +67,30 @@ def splice_entry(text: str, spec: ModelSpec) -> str:
     if position is None:
         start = end
     lines[start:end] = emit_entry(spec, indent)
+    return "\n".join(lines) + "\n"
+
+
+def delete_entry(text: str, runtime_id: str) -> str:
+    """
+    Remove the entry with the given `id` from the text.
+
+    Only the entry's own lines go; the comments around it, the other
+    entries and the rest of the file are kept byte for byte.
+
+    :param str text: The models file content.
+    :param str runtime_id: The `id` of the base entry to delete.
+    :returns: The new content.
+    :rtype: str
+    :raises ValueError: If the text has no block list `models`, or no
+        entry has that id.
+    """
+    lines = text.splitlines()
+    items = model_items(text)
+    position = matching_index(items, runtime_id)
+    if position is None:
+        raise ValueError(f"no entry with id {runtime_id!r}")
+    start, end, _ = item_span(lines, items, position)
+    del lines[start:end]
     return "\n".join(lines) + "\n"
 
 

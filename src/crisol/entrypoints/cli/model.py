@@ -4,7 +4,9 @@
 is on disk. `show <id>` prints one model's effective parameters and the
 numbers `crisol bench` saved for it. Both only read. `pull <id>` checks
 that the model fits the VRAM, then downloads its file. `add <id>` and `set
-<id>` edit `models.yaml` and regenerate the llama-swap config.
+<id>` edit `models.yaml` and regenerate the llama-swap config. `remove
+<id>` deletes a model's file, its presets or its entry, and refuses while
+the model is loaded.
 
 The file is ordered constants, then functions.
 """
@@ -34,6 +36,12 @@ from crisol.application.model_pull import (
     refusal,
     render_plan,
 )
+from crisol.application.model_remove import (
+    RemoveRequest,
+    RemoveScope,
+    render_remove_report,
+    run_remove,
+)
 from crisol.application.model_show import render_show
 from crisol.bootstrap import (
     build_edit_tools,
@@ -41,6 +49,7 @@ from crisol.bootstrap import (
     build_header_parser,
     build_model_catalog,
     build_model_store,
+    build_remove_tools,
 )
 from crisol.config.settings import ConfigError, Settings, load_settings
 from crisol.domain.errors import InvalidGguf, ModelNotFound, ModelStoreError
@@ -50,7 +59,9 @@ from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.domain.ports import ModelStore
 from crisol.entrypoints.cli.common import exit_with_error
 
-MODEL_HELP = "List, show, pull, add and set the models of config/models.yaml."
+MODEL_HELP = (
+    "List, show, pull, add, set and remove the models of config/models.yaml."
+)
 MIB = 1024**2
 
 model_app = typer.Typer(no_args_is_help=True, help=MODEL_HELP)
@@ -463,3 +474,62 @@ def edit_models(model: str, options: EditOptions, create: bool) -> None:
         exit_with_error(str(error))
     paths = (settings.models_file, settings.llama_swap_config)
     typer.echo(render_report(report, *paths))
+
+
+@model_app.command(name="remove")
+def remove_command(
+    model: Annotated[
+        str,
+        typer.Argument(
+            help="A base id (needs --file, --presets or --all) or a "
+            "preset id `<base>:<preset>` (takes no flag)."
+        ),
+    ],
+    file: Annotated[
+        bool, typer.Option("--file", help="Delete the GGUF file only.")
+    ] = False,
+    presets: Annotated[
+        bool,
+        typer.Option(
+            "--presets",
+            help="Delete every preset of the base and regenerate the config.",
+        ),
+    ] = False,
+    everything: Annotated[
+        bool,
+        typer.Option(
+            "--all",
+            help="Delete the file, the presets and the base entry.",
+        ),
+    ] = False,
+) -> None:
+    """
+    Remove a model's file, its presets or its entry, never while loaded.
+
+    :param str model: The full id, `<base>` or `<base>:<preset>`.
+    :param bool file: Delete the GGUF file.
+    :param bool presets: Delete the presets of the base.
+    :param bool everything: Delete the file, the presets and the entry.
+    :returns: Nothing. Prints what was removed; on a problem writes a
+        message to standard error and exits with code 1. The config is
+        written first, then models.yaml, then the file is deleted.
+    :rtype: None
+    :raises typer.Exit: With code 1 for an unknown id, no flag on a base,
+        a flag on a preset, a loaded model or preset, a runtime that
+        cannot be asked, a file used by another entry, a missing file, an
+        invalid models file or a config llama-swap rejects.
+    """
+    scope = RemoveScope(file, presets, everything)
+    try:
+        settings = load_settings()
+        request = RemoveRequest(ModelId.parse(model), scope)
+        report = run_remove(build_remove_tools(settings), request)
+    except (
+        ModelEditError,
+        ValueError,
+        ConfigError,
+        ModelStoreError,
+        OSError,
+    ) as error:
+        exit_with_error(str(error))
+    typer.echo(render_remove_report(report, settings.llama_swap_config))

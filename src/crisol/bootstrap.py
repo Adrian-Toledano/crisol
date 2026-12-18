@@ -24,6 +24,7 @@ from crisol.application.model_edit import (
     ModelEditError,
 )
 from crisol.application.model_pull import HeaderParser
+from crisol.application.model_remove import RemoveTools
 from crisol.application.ui import UI_HOST, UI_PORT, UiController
 from crisol.config.settings import Settings
 from crisol.domain.hardware import HardwareProfile
@@ -73,6 +74,7 @@ from crisol.infrastructure.modelstore.hub_store import HubModelStore
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 from crisol.infrastructure.registry.yaml_writer import (
+    delete_entry,
     parse_models_text,
     splice_entry,
 )
@@ -306,6 +308,34 @@ def build_edit_tools(settings: Settings) -> EditTools:
         splice=splice_entry,
         write_config=build_config_writer(settings.llama_swap_config),
         write_models=write_models,
+    )
+
+
+def build_remove_tools(settings: Settings) -> RemoveTools:
+    """
+    Wire the work behind `model remove`.
+
+    :param Settings settings: Supplies the edit tools, the runtime and
+        the model store.
+    :returns: The tools: the edit tools, the entry deleter, the loaded
+        ids of the runtime, and the files of the store.
+    :rtype: RemoveTools
+    """
+    runtime = build_runtime(settings)
+    store = build_model_store(settings)
+
+    def running_ids() -> list[str]:
+        return [model.id for model in runtime.running()]
+
+    def file_names() -> tuple[str, ...]:
+        return tuple(file.name for file in store.files())
+
+    return RemoveTools(
+        edit=build_edit_tools(settings),
+        delete_entry=delete_entry,
+        running_ids=running_ids,
+        file_names=file_names,
+        remove_file=store.remove,
     )
 
 
