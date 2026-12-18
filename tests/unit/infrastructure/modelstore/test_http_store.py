@@ -409,3 +409,263 @@ def test_read_head_refusals_are_source_unavailable_with_the_status(
     rig.hub.router.get(resolve_url(SOURCE)).respond(status)
     with pytest.raises(SourceUnavailable, match=str(status)):
         rig.store.read_head(SOURCE, 100)
+
+
+class CountingStream(httpx.SyncByteStream):
+    """
+    A body of 1 MiB blocks that counts how many blocks were read.
+
+    :ivar int blocks: How many blocks the reader asked for.
+    """
+
+    def __init__(self, total_blocks: int) -> None:
+        """
+        Build the stream.
+
+        :param int total_blocks: How many blocks it could give.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.total_blocks = total_blocks
+        self.blocks = 0
+
+    def __iter__(self) -> Iterator[bytes]:
+        """
+        Give the blocks, counting each one as it is read.
+
+        :returns: The blocks.
+        :rtype: Iterator[bytes]
+        """
+        for _ in range(self.total_blocks):
+            self.blocks += 1
+            yield b"x" * 1024**2
+
+
+def seed_head(
+    rig: HttpStoreRig, source: ModelSource, headers: dict[str, str]
+) -> None:
+    """
+    Replace the HEAD reply of a source with the given headers.
+
+    :param HttpStoreRig rig: The rig.
+    :param ModelSource source: The source.
+    :param dict[str, str] headers: The reply headers.
+    :returns: Nothing.
+    :rtype: None
+    """
+    reply = httpx.Response(302, headers=headers)
+    rig.hub.router.head(resolve_url(source)).mock(return_value=reply)
+
+
+def cdn_gets(rig: HttpStoreRig) -> list[httpx.Request]:
+    """
+    List the requests that reached the CDN.
+
+    :param HttpStoreRig rig: The rig.
+    :returns: The requests, in order.
+    :rtype: list[httpx.Request]
+    """
+    return [r for r in rig.hub.requests if r.url.host == "cdn.test"]
+
+
+def test_read_head_stops_reading_a_server_that_ignores_range() -> None:
+    """
+    A 200 with a huge body is not read to the end.
+
+    :returns: Nothing. Passes when at most two 1 MiB blocks of a
+        ten-block body were read.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    body = CountingStream(10)
+    cdn = f"{CDN_URL}/{SOURCE.file}"
+    rig.hub.router.get(cdn).mock(return_value=httpx.Response(200, stream=body))
+    assert len(rig.store.read_head(SOURCE, 100)) == 100
+    assert body.blocks <= 2
+
+
+def test_http_400_is_an_error() -> None:
+    """
+    The first error status is 400 itself, not 401.
+
+    :returns: Nothing. Passes when a 400 reply to inspect and to a ranged
+        read are both SourceUnavailable naming 400.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.hub.router.head(resolve_url(SOURCE)).respond(400)
+    rig.hub.router.get(resolve_url(SOURCE)).respond(400)
+    with pytest.raises(SourceUnavailable, match="400"):
+        rig.store.inspect(SOURCE)
+    with pytest.raises(SourceUnavailable, match="400"):
+        rig.store.read_head(SOURCE, 10)
+
+
+def test_a_resumed_get_still_sends_the_range_and_the_token() -> None:
+    """
+    With a token set, the GET that resumes carries both headers.
+
+    :returns: Nothing. Passes when the GET to the hub has the range from
+        the part size and the bearer token.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    part_of(rig).write_bytes(CONTENT[:100])
+    store = HttpModelStore(
+        rig.directory,
+        base_url=BASE_URL,
+        token=TOKEN,
+        client=rig.hub.client(),
+    )
+    list(store.download(SOURCE))
+    gets = [
+        r
+        for r in rig.hub.requests
+        if r.method == "GET" and r.url.host == "hub.test"
+    ]
+    assert gets[0].headers["range"] == "bytes=100-"
+    assert gets[0].headers["authorization"] == f"Bearer {TOKEN}"
+
+
+def test_a_trailing_slash_in_the_base_url_is_ignored() -> None:
+    """
+    `https://hub.test/` and `https://hub.test` give the same URLs.
+
+    :returns: Nothing. Passes when the request URL has no double slash.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    store = HttpModelStore(
+        rig.directory, base_url=BASE_URL + "/", client=rig.hub.client()
+    )
+    store.inspect(SOURCE)
+    assert str(rig.hub.requests[0].url) == resolve_url(SOURCE)
+
+
+def test_the_revision_is_part_of_the_url() -> None:
+    """
+    A revision other than `main` is requested, not `main`.
+
+    :returns: Nothing. Passes when the HEAD went to `/resolve/v2/`.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    source = ModelSource("acme/models-GGUF", "a-model.gguf", "v2")
+    rig.seed_good(source, CONTENT)
+    rig.store.inspect(source)
+    assert "/resolve/v2/a-model.gguf" in str(rig.hub.requests[0].url)
+
+
+def test_a_part_file_larger_than_the_file_is_downloaded_again() -> None:
+    """
+    A part file that cannot belong to this file is discarded.
+
+    :returns: Nothing. Passes when no Range was sent and the final file
+        equals the content.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    part_of(rig).write_bytes(CONTENT + b"extra")
+    list(rig.store.download(SOURCE))
+    assert [r.headers.get("range") for r in cdn_gets(rig)] == [None]
+    assert (rig.directory / SOURCE.file).read_bytes() == CONTENT
+
+
+def test_a_part_file_of_the_full_size_needs_no_get() -> None:
+    """
+    A part file with every byte is verified and renamed.
+
+    :returns: Nothing. Passes when no request reached the CDN, the final
+        file exists and the part is gone.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    part_of(rig).write_bytes(CONTENT)
+    updates = list(rig.store.download(SOURCE))
+    assert updates[-1].done
+    assert cdn_gets(rig) == []
+    assert (rig.directory / SOURCE.file).read_bytes() == CONTENT
+    assert not part_of(rig).exists()
+
+
+def test_a_body_longer_than_declared_deletes_the_part() -> None:
+    """
+    Too many bytes are an error and leave no part file behind.
+
+    :returns: Nothing. Passes when ModelStoreError is raised and the part
+        file does not exist.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    cdn = f"{CDN_URL}/{SOURCE.file}"
+    rig.hub.router.get(cdn).mock(
+        return_value=httpx.Response(200, content=CONTENT + b"more")
+    )
+    with pytest.raises(ModelStoreError, match="more bytes"):
+        list(rig.store.download(SOURCE))
+    assert not part_of(rig).exists()
+
+
+def test_a_finished_file_of_the_wrong_size_is_downloaded_again() -> None:
+    """
+    Only a file of the declared size counts as finished.
+
+    :returns: Nothing. Passes when no ChecksumMismatch is raised and the
+        file now holds the content.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    (rig.directory / SOURCE.file).write_bytes(b"short")
+    list(rig.store.download(SOURCE))
+    assert (rig.directory / SOURCE.file).read_bytes() == CONTENT
+
+
+def test_the_digest_loses_a_weak_prefix_and_its_case() -> None:
+    """
+    `W/"ABC..."` is read as the lowercase digest.
+
+    :returns: Nothing. Passes when inspect gives the lowercase digest.
+    :rtype: None
+    """
+    digest = "ab" * 32
+    headers = {
+        "location": f"{CDN_URL}/{SOURCE.file}",
+        "x-linked-size": "10",
+        "x-linked-etag": f'W/"{digest.upper()}"',
+    }
+    rig = HttpStoreRig()
+    seed_head(rig, SOURCE, headers)
+    assert rig.store.inspect(SOURCE).sha256 == digest
+
+
+def test_an_etag_without_a_size_is_a_store_error() -> None:
+    """
+    Both `x-linked-*` headers are needed.
+
+    :returns: Nothing. Passes when ModelStoreError says the SHA-256 cannot
+        be obtained.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    seed_head(rig, SOURCE, {"x-linked-etag": f'"{"ab" * 32}"'})
+    with pytest.raises(ModelStoreError, match="SHA-256"):
+        rig.store.inspect(SOURCE)
+
+
+def test_a_chunk_size_below_one_is_refused(tmp_path: Path) -> None:
+    """
+    A store that could not read a byte is not built.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when chunk_bytes=0 raises ValueError.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="chunk_bytes"):
+        HttpModelStore(tmp_path, chunk_bytes=0)
