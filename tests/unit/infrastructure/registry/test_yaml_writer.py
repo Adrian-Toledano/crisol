@@ -345,3 +345,108 @@ def test_a_crlf_file_keeps_its_line_endings_when_an_entry_is_deleted() -> None:
     new = delete_entry(crlf, "a")
     assert new == delete_entry(HEAD + TAIL, "a").replace("\n", "\r\n")
     assert "\n" not in new.replace("\r\n", "")
+
+
+DEEPER = (
+    "models:\n"
+    "  - alias: a\n"
+    "    id: a\n"
+    "    roles: [chat]\n"
+    "    # note deeper than the dash\n"
+    "\n"
+    "  - alias: b\n"
+    "    id: b\n"
+    "    roles: [chat]\n"
+)
+ALIASED = (
+    "models:\n"
+    "  - alias: friendly\n"
+    "    id: x\n"
+    "    roles: [chat]\n"
+    "  - alias: b\n"
+    "    id: b\n"
+    "    roles: [chat]\n"
+)
+
+
+def test_a_comment_deeper_than_the_dash_belongs_to_the_entry() -> None:
+    """
+    A comment indented under the entry's fields goes with the entry, when
+    it is replaced and when it is deleted.
+
+    :returns: None; a pass means the note is gone in both results and `b`
+        is untouched.
+    :rtype: None
+    """
+    replaced = splice_entry(DEEPER, make_spec("a", context_length=7))
+    deleted = delete_entry(DEEPER, "a")
+    assert "deeper than the dash" not in replaced
+    assert "deeper than the dash" not in deleted
+    assert replaced.endswith(
+        "\n\n  - alias: b\n    id: b\n    roles: [chat]\n"
+    )
+    assert deleted == "models:\n\n  - alias: b\n    id: b\n    roles: [chat]\n"
+
+
+def test_a_last_entry_without_a_final_newline_can_be_edited() -> None:
+    """
+    A file that does not end with a newline is replaced and deleted, and
+    the result ends with one.
+
+    :returns: None; a pass means both results parse and end with a newline.
+    :rtype: None
+    """
+    text = HEAD.rstrip("\n")
+    replaced = splice_entry(text, make_spec("b", context_length=7))
+    deleted = delete_entry(text, "b")
+    assert replaced.endswith("\n")
+    assert deleted.endswith("\n")
+    specs, _ = parse_models_text(PATH, replaced)
+    assert [s.context_length for s in specs] == [4096, 7]
+    specs, _ = parse_models_text(PATH, deleted)
+    assert [s.runtime_id for s in specs] == ["a"]
+
+
+def test_an_entry_is_found_by_its_id_not_its_alias() -> None:
+    """
+    An entry whose alias differs from its id is replaced and deleted by id.
+
+    :returns: None; a pass means `x` is edited, `friendly` is not an id.
+    :rtype: None
+    """
+    spec = make_spec("x", alias="renamed", context_length=7)
+    replaced = splice_entry(ALIASED, spec)
+    specs, _ = parse_models_text(PATH, replaced)
+    assert [(s.alias, s.runtime_id) for s in specs] == [
+        ("renamed", "x"),
+        ("b", "b"),
+    ]
+    deleted = delete_entry(ALIASED, "x")
+    assert "friendly" not in deleted
+    with pytest.raises(ValueError, match="friendly"):
+        delete_entry(ALIASED, "friendly")
+
+
+def test_several_roles_are_written_sorted_in_one_flow_list() -> None:
+    """
+    The roles line is exactly `roles: [chat, code]`.
+
+    :returns: None; a pass means that line is in the text.
+    :rtype: None
+    """
+    spec = make_spec("c", roles=frozenset({ModelRole.CODE, ModelRole.CHAT}))
+    assert "    roles: [chat, code]\n" in splice_entry(HEAD, spec)
+
+
+def test_a_preset_with_no_fields_is_written_and_read_back() -> None:
+    """
+    A preset that changes nothing is written as an empty mapping.
+
+    :returns: None; a pass means the parsed spec equals the written one.
+    :rtype: None
+    """
+    spec = make_spec("c", presets=(Preset("plain", (), None, None),))
+    new = splice_entry(HEAD, spec)
+    assert "plain: {}" in new
+    specs, _ = parse_models_text(PATH, new)
+    assert specs[-1] == spec
