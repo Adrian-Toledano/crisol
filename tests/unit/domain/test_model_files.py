@@ -24,6 +24,7 @@ from crisol.domain.model_files import (
     ModelSource,
     Progress,
     RemoteFile,
+    is_plain_file_name,
 )
 
 SHA = "a" * 64
@@ -55,6 +56,76 @@ def test_model_source_rejects_a_blank_field(field: str) -> None:
     values[field] = "  "
     with pytest.raises(ValueError, match=field):
         ModelSource(**values)
+
+
+UNSAFE_FILE_NAMES = (
+    "../x.gguf",
+    "..",
+    ".",
+    "a/b.gguf",
+    "/etc/passwd",
+    "sub/../x.gguf",
+    "a\\b.gguf",
+    "a b.gguf",
+    "a\n.gguf",
+    'a"b.gguf',
+    "a'b.gguf",
+    "-rf.gguf",
+    ".hidden.gguf",
+    "caf\u00e9.gguf",
+)
+PLAIN_FILE_NAMES = ("q4.gguf", "Qwen3-8B_Q4_K_M.v2.gguf", "a..b.gguf")
+
+
+@pytest.mark.parametrize("name", UNSAFE_FILE_NAMES)
+def test_model_source_rejects_a_file_that_is_not_a_plain_name(
+    name: str,
+) -> None:
+    """
+    A source file is one plain name, never a path.
+
+    :param str name: An unsafe file name, from the parametrize table.
+    :returns: Nothing. Passes when ValueError names the file field.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="file must be a plain file name"):
+        ModelSource(repo="a/b", file=name)
+
+
+@pytest.mark.parametrize("name", PLAIN_FILE_NAMES)
+def test_model_source_accepts_a_plain_file_name(name: str) -> None:
+    """
+    Letters, digits, dot, underscore and hyphen make a valid file name.
+
+    :param str name: A plain file name, from the parametrize table.
+    :returns: Nothing. Passes when the source keeps the name.
+    :rtype: None
+    """
+    assert ModelSource(repo="a/b", file=name).file == name
+
+
+@pytest.mark.parametrize("name", PLAIN_FILE_NAMES)
+def test_is_plain_file_name_accepts_plain_names(name: str) -> None:
+    """
+    The shared check agrees with the source.
+
+    :param str name: A plain file name, from the parametrize table.
+    :returns: Nothing. Passes when the check is true.
+    :rtype: None
+    """
+    assert is_plain_file_name(name)
+
+
+@pytest.mark.parametrize("name", [*UNSAFE_FILE_NAMES, ""])
+def test_is_plain_file_name_rejects_unsafe_names(name: str) -> None:
+    """
+    The shared check rejects paths, traversal and odd characters.
+
+    :param str name: An unsafe file name, from the parametrize table.
+    :returns: Nothing. Passes when the check is false.
+    :rtype: None
+    """
+    assert not is_plain_file_name(name)
 
 
 def test_model_source_is_frozen() -> None:
@@ -133,6 +204,27 @@ def test_model_file_rejects_blank_name_and_negative_size() -> None:
         ModelFile(name="a.gguf", size_bytes=-1)
 
 
+def test_progress_can_start_at_zero_bytes() -> None:
+    """
+    A download that has not received a byte is valid and not done.
+
+    :returns: Nothing. Passes when 0 of 5 builds and is not done.
+    :rtype: None
+    """
+    progress = Progress("a.gguf", downloaded_bytes=0, total_bytes=5)
+    assert not progress.done
+
+
+def test_progress_one_byte_short_is_not_done() -> None:
+    """
+    Progress is done only at the total, not one byte before it.
+
+    :returns: Nothing. Passes when total - 1 of total is not done.
+    :rtype: None
+    """
+    assert not Progress("a.gguf", downloaded_bytes=9, total_bytes=10).done
+
+
 def test_progress_reports_when_it_is_done() -> None:
     """
     Progress is done exactly when every byte has arrived.
@@ -177,7 +269,7 @@ def test_model_file_not_found_remembers_the_name() -> None:
     """
     error = ModelFileNotFound("x.gguf")
     assert error.name == "x.gguf"
-    assert "x.gguf" in str(error)
+    assert str(error) == "model file not found: x.gguf"
 
 
 def test_checksum_mismatch_remembers_both_digests() -> None:
@@ -189,6 +281,10 @@ def test_checksum_mismatch_remembers_both_digests() -> None:
     """
     error = ChecksumMismatch("a.gguf", expected=SHA, actual="b" * 64)
     assert (error.expected, error.actual) == (SHA, "b" * 64)
+    assert error.name == "a.gguf"
+    assert str(error) == (
+        f"checksum mismatch for a.gguf: expected {SHA}, got {'b' * 64}"
+    )
 
 
 @pytest.mark.parametrize(

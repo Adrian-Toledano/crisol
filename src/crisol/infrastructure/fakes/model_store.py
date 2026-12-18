@@ -63,6 +63,7 @@ class FakeModelStore:
         :param bytes content: The bytes it serves, not empty.
         :returns: What the source declares.
         :rtype: RemoteFile
+        :raises ValueError: If content is empty.
         """
         return self._seed(source, content, content)
 
@@ -74,6 +75,7 @@ class FakeModelStore:
         :param bytes content: The bytes it serves, not empty.
         :returns: Nothing.
         :rtype: None
+        :raises ValueError: If content is empty.
         """
         self._seed(source, content, content + b"\x00")
 
@@ -140,7 +142,10 @@ class FakeModelStore:
         :param bytes declared_for: The bytes whose SHA-256 is declared.
         :returns: What the source declares.
         :rtype: RemoteFile
+        :raises ValueError: If content is empty.
         """
+        if not content:
+            raise ValueError("content must not be empty")
         digest = hashlib.sha256(declared_for).hexdigest()
         self._remotes[source] = _Remote(content, digest)
         return RemoteFile(source, len(content), digest)

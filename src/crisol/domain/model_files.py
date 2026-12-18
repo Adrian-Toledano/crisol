@@ -1,10 +1,12 @@
 """Model file entities: sources, remote metadata, files and progress."""
 
+import re
 import string
 from dataclasses import dataclass
 
 SHA256_LENGTH = 64
 LOWER_HEX = frozenset(string.hexdigits.lower())
+PLAIN_FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,7 +16,9 @@ class ModelSource:
 
     :ivar str repo: The repository, for example `Qwen/Qwen3-8B-GGUF`. Not
         blank.
-    :ivar str file: The file name inside the repository. Not blank.
+    :ivar str file: The file name inside the repository: a plain name of
+        ASCII letters, digits, `.`, `_` and `-`, not starting with `.` or
+        `-`. No path, no subfolder.
     :ivar str revision: The branch, tag or commit. Not blank. Defaults to
         `main`.
     """
@@ -29,11 +33,14 @@ class ModelSource:
 
         :returns: Nothing.
         :rtype: None
-        :raises ValueError: If a field is blank. The message names it.
+        :raises ValueError: If a field is blank or the file is not a
+            plain file name. The message names it.
         """
         for name in ("repo", "file", "revision"):
             if not getattr(self, name).strip():
                 raise ValueError(f"{name} must not be blank")
+        if not is_plain_file_name(self.file):
+            raise ValueError(f"file must be a plain file name: {self.file!r}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,3 +148,18 @@ def _is_sha256(value: str) -> bool:
     :rtype: bool
     """
     return len(value) == SHA256_LENGTH and set(value) <= LOWER_HEX
+
+
+def is_plain_file_name(name: str) -> bool:
+    """
+    Check that a name is one file name, never a path.
+
+    A plain name uses ASCII letters, digits, `.`, `_` and `-` only, and
+    starts with a letter, a digit or `_`. So `..`, `/`, absolute paths,
+    whitespace, quotes and a leading `-` or `.` are all rejected.
+
+    :param str name: The name to check.
+    :returns: True for a plain file name.
+    :rtype: bool
+    """
+    return PLAIN_FILE_NAME.fullmatch(name) is not None

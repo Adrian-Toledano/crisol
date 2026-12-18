@@ -268,11 +268,17 @@ class ModelStore(Protocol):
       file and renamed when verified.
     - `download()` is resumable and yields `Progress`. An interrupted call
       can be repeated and continues from the bytes already on disk.
+    - `Progress` reports bytes received, so the last update is `done`
+      before the checksum is verified. `ChecksumMismatch` may still be
+      raised after it: a file is present only once the iterator ends
+      without error, and consumers must not treat a done `Progress` as a
+      finished file.
     - `files()` lists finished files only, sorted by name.
     - An unreachable source raises `SourceUnavailable`. Raw httpx or hub
       errors never escape.
-    - `remove(name)` of a name that is not present raises
-      `ModelFileNotFound`: failures are never silent (ADR-0019).
+    - A file name is a plain name (`is_plain_file_name`). `remove(name)`
+      of a name that is not present, including a path such as `../x`,
+      raises `ModelFileNotFound`: failures are never silent (ADR-0019).
     """
 
     def files(self) -> tuple[ModelFile, ...]:

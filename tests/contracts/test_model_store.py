@@ -6,6 +6,8 @@ implementation in `MODEL_STORE_FACTORIES`.
 The file is ordered constants, functions, then tests.
 """
 
+import hashlib
+
 import pytest
 
 from crisol.domain.errors import (
@@ -254,3 +256,41 @@ def test_remove_raises_model_file_not_found_for_an_unknown_name(
     with pytest.raises(ModelFileNotFound) as raised:
         harness_store.store.remove("not-a-file.gguf")
     assert raised.value.name == "not-a-file.gguf"
+
+
+@pytest.mark.parametrize("name", ["../x.gguf", "a/b.gguf", "/etc/passwd"])
+def test_remove_raises_model_file_not_found_for_a_path(
+    harness_store: ModelStoreHarness, name: str
+) -> None:
+    """
+    remove() never treats a path as a file name.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :param str name: A traversal or absolute path, from the table.
+    :returns: Nothing. Passes when ModelFileNotFound names the path and the
+        listed file is untouched.
+    :rtype: None
+    """
+    harness_store.seed_remote(SOURCE_A, CONTENT_A)
+    download_all(harness_store, SOURCE_A)
+    with pytest.raises(ModelFileNotFound) as raised:
+        harness_store.store.remove(name)
+    assert raised.value.name == name
+    assert [f.name for f in harness_store.store.files()] == [SOURCE_A.file]
+
+
+def test_inspect_after_a_corrupt_seed_reports_the_declared_hash(
+    harness_store: ModelStoreHarness,
+) -> None:
+    """
+    A corrupt source declares one digest and serves other bytes.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :returns: Nothing. Passes when inspect() gives the size of the served
+        bytes and a digest that is not theirs.
+    :rtype: None
+    """
+    harness_store.seed_corrupt(SOURCE_A, CONTENT_A)
+    remote = harness_store.store.inspect(SOURCE_A)
+    assert remote.size_bytes == len(CONTENT_A)
+    assert remote.sha256 != hashlib.sha256(CONTENT_A).hexdigest()

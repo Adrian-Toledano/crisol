@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ModelSource.file` must be a plain file name (letters, digits, `.`,
+  `_`, `-`; no path, no `..`, no leading `-` or `.`). `remove()` of a path
+  raises `ModelFileNotFound`. `FakeModelStore` refuses empty content.
+
 - The GGUF reader raises `InvalidGguf` (naming the file) for every
   malformed input: huge skipped lengths, nested arrays, zero or negative
   head counts. Split GGUF files (`-00001-of-0000N`) are rejected.

@@ -38,6 +38,7 @@ CANONICAL_BASES = (
     "llama3.1-70b-iq4_xs",
     "gemma3-27b-bf16",
     "qwen3-30b-a3b-q4_k_m",
+    "x-30b-a1.5b-q4_k_m",
 )
 NON_CANONICAL_BASES = (
     "code-moe",
@@ -49,6 +50,10 @@ NON_CANONICAL_BASES = (
     "Qwen3-8b-q4_k_m",
     "-8b-q4_k_m",
     "qwen3-8b-",
+    "x-30b-a3b-a3b-q4_k_m",
+    "x-8b-q4__k",
+    "x-8b-_q4",
+    "x-8b-q4_",
 )
 
 
