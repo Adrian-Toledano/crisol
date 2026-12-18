@@ -20,8 +20,8 @@ class GgufHeader:
     :ivar int head_count: The attention heads (the largest value when the
         file gives one per layer), at least 1.
     :ivar tuple[int, ...] kv_heads_per_layer: KV heads of each layer, one
-        entry per layer. A scalar in the file is repeated. A layer without
-        attention (hybrid models) has 0.
+        entry per layer, none negative. A scalar in the file is repeated.
+        A layer without attention (hybrid models) has 0.
     :ivar int key_length: The K head dimension, at least 1.
     :ivar int value_length: The V head dimension, at least 1.
     :ivar int context_length: The trained context length from the file.
@@ -51,6 +51,8 @@ class GgufHeader:
                 raise ValueError(f"{name} must be at least 1")
         if len(self.kv_heads_per_layer) != self.block_count:
             raise ValueError("kv_heads_per_layer must have one per layer")
+        if min(self.kv_heads_per_layer) < 0:
+            raise ValueError("kv_heads_per_layer must not be negative")
 
     @property
     def kv_elements_per_token(self) -> int:

@@ -15,6 +15,7 @@ missing `head_count_kv` means multi-head attention (llama.cpp uses
 The file is ordered constants, classes, functions.
 """
 
+import re
 import struct
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,6 +39,8 @@ INTEGER_FORMATS = {
     11: "<q",
 }
 OTHER_SIZES = {6: 4, 7: 1, 12: 8}
+MAX_ARRAY_DEPTH = 8
+SPLIT_NAME = re.compile(r"-\d+-of-\d+\.gguf$")
 ARCHITECTURE_KEY = "general.architecture"
 WANTED_SUFFIXES = (
     "block_count",
@@ -119,9 +122,9 @@ class _Reader:
         :rtype: None
         :raises InvalidGguf: If that goes past the end of the file.
         """
-        position = self.file.seek(count, 1)
-        if position > self.size:
+        if count > self.size - self.file.tell():
             raise self.fail("file is truncated")
+        self.file.seek(count, 1)
 
     def string(self) -> str:
         """
@@ -170,6 +173,8 @@ def read_gguf_header(path: Path) -> GgufHeader:
     :raises InvalidGguf: If the file is not a readable GGUF; the message
         names the path.
     """
+    if SPLIT_NAME.search(path.name):
+        raise InvalidGguf(f"{path}: split GGUF files are not supported")
     try:
         with path.open("rb") as file:
             size = path.stat().st_size
@@ -215,7 +220,7 @@ def _read_metadata(reader: _Reader, count: int) -> dict[str, Value]:
         if _is_wanted(key):
             found[key] = _read_value(reader, kind)
         else:
-            _skip_value(reader, kind)
+            _skip_value(reader, kind, 0)
     return found
 
 
@@ -269,20 +274,22 @@ def _read_int_array(reader: _Reader) -> list[int]:
     return [reader.unpack(INTEGER_FORMATS[kind]) for _ in range(count)]
 
 
-def _skip_value(reader: _Reader, kind: int) -> None:
+def _skip_value(reader: _Reader, kind: int, depth: int) -> None:
     """
     Step over a value of any type without loading it.
 
     :param _Reader reader: The cursor at the value.
     :param int kind: The GGUF value type code.
+    :param int depth: How many arrays enclose this value.
     :returns: Nothing.
     :rtype: None
-    :raises InvalidGguf: If the type is unknown or the file is cut short.
+    :raises InvalidGguf: If the type is unknown, the file is cut short or
+        arrays nest too deep.
     """
     if kind == TYPE_STRING:
         reader.skip(reader.unpack("<Q"))
     elif kind == TYPE_ARRAY:
-        _skip_array(reader)
+        _skip_array(reader, depth + 1)
     else:
         reader.skip(_fixed_size(reader, kind))
 
@@ -304,20 +311,24 @@ def _fixed_size(reader: _Reader, kind: int) -> int:
     raise reader.fail(f"unknown value type {kind}")
 
 
-def _skip_array(reader: _Reader) -> None:
+def _skip_array(reader: _Reader, depth: int) -> None:
     """
     Step over an array: one seek for fixed-size elements, else walk it.
 
     :param _Reader reader: The cursor after the array's type code.
+    :param int depth: How many arrays enclose this one, itself included.
     :returns: Nothing.
     :rtype: None
-    :raises InvalidGguf: If the file is cut short or the type is unknown.
+    :raises InvalidGguf: If the file is cut short, the type is unknown or
+        arrays nest too deep.
     """
+    if depth > MAX_ARRAY_DEPTH:
+        raise reader.fail("arrays are nested too deeply")
     kind = reader.unpack("<I")
     count = reader.unpack("<Q")
     if kind in (TYPE_STRING, TYPE_ARRAY):
         for _ in range(count):
-            _skip_value(reader, kind)
+            _skip_value(reader, kind, depth)
     else:
         reader.skip(count * _fixed_size(reader, kind))
 
@@ -333,7 +344,8 @@ def _build_header(
     :param int size: The file size in bytes.
     :returns: The header.
     :rtype: GgufHeader
-    :raises InvalidGguf: If a required key is missing or malformed.
+    :raises InvalidGguf: If a required key is missing or malformed, or the
+        values do not make a valid header.
     """
     architecture = found.get(ARCHITECTURE_KEY)
     if not isinstance(architecture, str):
@@ -342,16 +354,23 @@ def _build_header(
     layers = _required(reader, fields, "block_count")
     heads = _present(reader, fields, "attention.head_count")
     head_count = _largest(reader, heads)
-    return GgufHeader(
-        architecture=architecture,
-        block_count=layers,
-        head_count=head_count,
-        kv_heads_per_layer=_per_layer(reader, fields, heads, layers),
-        key_length=_dimension(reader, fields, "key_length", head_count),
-        value_length=_dimension(reader, fields, "value_length", head_count),
-        context_length=_required(reader, fields, "context_length"),
-        file_size_bytes=size,
-    )
+    if head_count < 1:
+        raise reader.fail("attention.head_count must be at least 1")
+    try:
+        return GgufHeader(
+            architecture=architecture,
+            block_count=layers,
+            head_count=head_count,
+            kv_heads_per_layer=_per_layer(reader, fields, heads, layers),
+            key_length=_dimension(reader, fields, "key_length", head_count),
+            value_length=_dimension(
+                reader, fields, "value_length", head_count
+            ),
+            context_length=_required(reader, fields, "context_length"),
+            file_size_bytes=size,
+        )
+    except ValueError as error:
+        raise reader.fail(f"invalid header: {error}") from error
 
 
 def _present(reader: _Reader, fields: _Fields, suffix: str) -> Value:

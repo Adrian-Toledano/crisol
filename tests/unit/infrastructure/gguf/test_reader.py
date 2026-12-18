@@ -6,6 +6,7 @@ return the attention geometry and never touch tensor data.
 The file is ordered constants, functions, then tests.
 """
 
+import struct
 from pathlib import Path
 
 import pytest
@@ -17,11 +18,20 @@ from tests.unit.infrastructure.gguf.writer import (
     TYPE_ARRAY,
     TYPE_BOOL,
     TYPE_F32,
+    TYPE_F64,
+    TYPE_I8,
+    TYPE_I16,
+    TYPE_I32,
+    TYPE_I64,
     TYPE_STRING,
     TYPE_U8,
+    TYPE_U16,
     TYPE_U32,
+    TYPE_U64,
     Entry,
+    raw_string,
     write_gguf,
+    write_raw_gguf,
 )
 
 ARCH: Entry = ("general.architecture", TYPE_STRING, "qwen3")
@@ -34,6 +44,8 @@ KEY_LENGTH: Entry = ("qwen3.attention.key_length", TYPE_U32, 128)
 VALUE_LENGTH: Entry = ("qwen3.attention.value_length", TYPE_U32, 96)
 BASE = [ARCH, LAYERS, CONTEXT, EMBEDDING, HEADS, KV_HEADS]
 FULL = [*BASE, KEY_LENGTH, VALUE_LENGTH]
+HUGE = 2**64 - 1
+MAX_NESTING = 5000
 
 
 def test_reads_the_attention_geometry(tmp_path: Path) -> None:
@@ -236,3 +248,354 @@ def test_missing_file_is_a_store_error(tmp_path: Path) -> None:
     """
     with pytest.raises(ModelStoreError, match=r"nope.gguf"):
         read_gguf_header(tmp_path / "nope.gguf")
+
+
+def _with(entry: Entry, base: list[Entry] = FULL) -> list[Entry]:
+    """
+    Replace the entry of the same key in a list of entries.
+
+    :param Entry entry: The replacement.
+    :param list[Entry] base: The entries to start from.
+    :returns: The new list.
+    :rtype: list[Entry]
+    """
+    return [entry if e[0] == entry[0] else e for e in base]
+
+
+def _raw_entry(key: str, kind: int, value: bytes) -> bytes:
+    """
+    Encode a key-value pair from raw value bytes.
+
+    :param str key: The key.
+    :param int kind: The value type code.
+    :param bytes value: The encoded value.
+    :returns: The encoded pair.
+    :rtype: bytes
+    """
+    return raw_string(key) + struct.pack("<I", kind) + value
+
+
+@pytest.mark.parametrize(
+    ("kind", "value"),
+    [
+        (TYPE_U8, 200),
+        (TYPE_I8, -1),
+        (TYPE_U16, 60000),
+        (TYPE_I16, -1),
+        (TYPE_U32, 2**31 + 5),
+        (TYPE_I32, -1),
+        (TYPE_U64, 2**63),
+        (TYPE_I64, -1),
+    ],
+)
+def test_every_integer_type_keeps_its_sign(
+    tmp_path: Path, kind: int, value: int
+) -> None:
+    """
+    Each integer type decodes with its own width and signedness.
+
+    :param Path tmp_path: Pytest temp dir.
+    :param int kind: The GGUF integer type code.
+    :param int value: A value past the sign boundary of that type.
+    :returns: Nothing. Passes when the context length equals the value.
+    :rtype: None
+    """
+    entries = _with(("qwen3.context_length", kind, value))
+    header = read_gguf_header(write_gguf(tmp_path / "m.gguf", entries))
+    assert header.context_length == value
+
+
+def test_an_unwanted_f64_is_stepped_over(tmp_path: Path) -> None:
+    """
+    A skipped f64 advances eight bytes.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when the key after it is read.
+    :rtype: None
+    """
+    junk: Entry = ("a.f64", TYPE_F64, 1.5)
+    path = write_gguf(tmp_path / "m.gguf", [ARCH, junk, *FULL[1:]])
+    assert read_gguf_header(path).block_count == 4
+
+
+def test_unwanted_floats_and_string_arrays_are_not_parsed(
+    tmp_path: Path,
+) -> None:
+    """
+    Only wanted keys are decoded; others are skipped by type.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when an f32 and a string array between wanted
+        keys do not raise.
+    :rtype: None
+    """
+    f32: Entry = ("a.f32", TYPE_F32, 0.5)
+    words: Entry = ("a.words", TYPE_ARRAY, (TYPE_STRING, ["q", "rr"]))
+    entries = [ARCH, f32, LAYERS, words, *FULL[2:]]
+    path = write_gguf(tmp_path / "m.gguf", entries)
+    assert read_gguf_header(path).head_count == 8
+
+
+def test_a_value_ending_exactly_at_the_end_is_allowed(
+    tmp_path: Path,
+) -> None:
+    """
+    Skipping to the last byte of the file is not a truncation.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when a trailing skipped value parses.
+    :rtype: None
+    """
+    last: Entry = ("a.last", TYPE_U32, 7)
+    path = write_gguf(tmp_path / "m.gguf", [*FULL, last])
+    assert read_gguf_header(path).block_count == 4
+
+
+def test_a_skip_one_byte_past_the_end_is_rejected(tmp_path: Path) -> None:
+    """
+    A skipped value that needs one more byte than exists is truncated.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf says the file is truncated.
+    :rtype: None
+    """
+    last: Entry = ("a.last", TYPE_U32, 7)
+    path = write_gguf(tmp_path / "m.gguf", [*FULL, last])
+    path.write_bytes(path.read_bytes()[:-1])
+    with pytest.raises(InvalidGguf, match=r"truncated"):
+        read_gguf_header(path)
+
+
+@pytest.mark.parametrize("length", [HUGE, 2**40])
+def test_a_skipped_string_longer_than_the_file_is_rejected(
+    tmp_path: Path, length: int
+) -> None:
+    """
+    A huge skipped string length fails before any seek or big read.
+
+    :param Path tmp_path: Pytest temp dir.
+    :param int length: The declared string length.
+    :returns: Nothing. Passes when InvalidGguf says truncated.
+    :rtype: None
+    """
+    body = _raw_entry("a.s", TYPE_STRING, struct.pack("<Q", length))
+    path = write_raw_gguf(tmp_path / "m.gguf", body, 1)
+    with pytest.raises(InvalidGguf, match=r"truncated"):
+        read_gguf_header(path)
+
+
+def test_a_huge_key_length_is_rejected(tmp_path: Path) -> None:
+    """
+    A key whose length exceeds the file is truncated, with no big read.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf says truncated.
+    :rtype: None
+    """
+    body = struct.pack("<Q", 2**40) + b"abc"
+    path = write_raw_gguf(tmp_path / "m.gguf", body, 1)
+    with pytest.raises(InvalidGguf, match=r"truncated"):
+        read_gguf_header(path)
+
+
+def test_a_huge_skipped_array_is_rejected(tmp_path: Path) -> None:
+    """
+    A skipped fixed-size array longer than the file is truncated.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf says truncated.
+    :rtype: None
+    """
+    value = struct.pack("<IQ", TYPE_U32, HUGE)
+    body = _raw_entry("a.arr", TYPE_ARRAY, value)
+    path = write_raw_gguf(tmp_path / "m.gguf", body, 1)
+    with pytest.raises(InvalidGguf, match=r"truncated"):
+        read_gguf_header(path)
+
+
+def test_a_huge_wanted_array_is_rejected(tmp_path: Path) -> None:
+    """
+    A wanted array with more elements than the file has bytes is truncated.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf says truncated.
+    :rtype: None
+    """
+    value = struct.pack("<IQ", TYPE_U32, 2**40)
+    body = _raw_entry(HEADS[0], TYPE_ARRAY, value)
+    path = write_raw_gguf(tmp_path / "m.gguf", body, 1)
+    with pytest.raises(InvalidGguf, match=r"truncated"):
+        read_gguf_header(path)
+
+
+def test_deeply_nested_arrays_are_rejected(tmp_path: Path) -> None:
+    """
+    A crafted nested array raises InvalidGguf, not RecursionError.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf mentions nesting.
+    :rtype: None
+    """
+    level = struct.pack("<IQ", TYPE_ARRAY, 1)
+    body = _raw_entry("a.deep", TYPE_ARRAY, level * MAX_NESTING)
+    path = write_raw_gguf(tmp_path / "m.gguf", body, 1)
+    with pytest.raises(InvalidGguf, match=r"nest"):
+        read_gguf_header(path)
+
+
+def test_invalid_utf8_in_a_key_still_parses(tmp_path: Path) -> None:
+    """
+    Undecodable key bytes are replaced, not fatal.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when keys after the bad one are read.
+    :rtype: None
+    """
+    junk: Entry = ("a.\udcff", TYPE_U32, 1)
+    path = write_gguf(tmp_path / "m.gguf", [ARCH, junk, *FULL[1:]])
+    assert read_gguf_header(path).block_count == 4
+
+
+def test_an_unknown_type_for_an_unwanted_value_is_rejected(
+    tmp_path: Path,
+) -> None:
+    """
+    An unknown value type code cannot be stepped over.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf names the type.
+    :rtype: None
+    """
+    body = _raw_entry("a.odd", 99, b"\x00" * 8)
+    path = write_raw_gguf(tmp_path / "m.gguf", body, 1)
+    with pytest.raises(InvalidGguf, match=r"unknown value type 99"):
+        read_gguf_header(path)
+
+
+def test_a_missing_architecture_names_the_key(tmp_path: Path) -> None:
+    """
+    Without general.architecture the message names that key.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when the key is in the message.
+    :rtype: None
+    """
+    path = write_gguf(tmp_path / "m.gguf", FULL[1:])
+    with pytest.raises(InvalidGguf, match=r"general\.architecture"):
+        read_gguf_header(path)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        ("qwen3.block_count", TYPE_F32, 4.0),
+        ("qwen3.block_count", TYPE_STRING, "4"),
+        ("qwen3.block_count", TYPE_ARRAY, (TYPE_STRING, ["a"])),
+        ("qwen3.attention.head_count", TYPE_STRING, "8"),
+        ("qwen3.attention.head_count_kv", TYPE_STRING, "2"),
+    ],
+)
+def test_a_wanted_key_of_the_wrong_type_is_rejected(
+    tmp_path: Path, bad: Entry
+) -> None:
+    """
+    A wanted key must be an integer (or an integer array where allowed).
+
+    :param Path tmp_path: Pytest temp dir.
+    :param Entry bad: A wanted key written with an unusable type.
+    :returns: Nothing. Passes when InvalidGguf names the path.
+    :rtype: None
+    """
+    path = write_gguf(tmp_path / "m.gguf", _with(bad))
+    with pytest.raises(InvalidGguf, match=r"m.gguf"):
+        read_gguf_header(path)
+
+
+def test_head_count_array_uses_the_largest(tmp_path: Path) -> None:
+    """
+    A per-layer head_count collapses to its maximum, wherever it sits.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when head_count is 8 and the fallback
+        dimension is 512 / 8.
+    :rtype: None
+    """
+    heads: Entry = (HEADS[0], TYPE_ARRAY, (TYPE_U32, [2, 8, 4, 1]))
+    entries = _with(heads, BASE)
+    header = read_gguf_header(write_gguf(tmp_path / "m.gguf", entries))
+    assert (header.head_count, header.key_length) == (8, 64)
+
+
+def test_an_empty_head_count_array_is_rejected(tmp_path: Path) -> None:
+    """
+    A head_count array with no entries is invalid.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf is raised.
+    :rtype: None
+    """
+    heads: Entry = (HEADS[0], TYPE_ARRAY, (TYPE_U32, []))
+    path = write_gguf(tmp_path / "m.gguf", _with(heads))
+    with pytest.raises(InvalidGguf, match=r"head_count"):
+        read_gguf_header(path)
+
+
+@pytest.mark.parametrize("heads", [0, -1])
+def test_a_head_count_below_one_is_rejected(
+    tmp_path: Path, heads: int
+) -> None:
+    """
+    Zero or negative heads cannot divide the embedding.
+
+    :param Path tmp_path: Pytest temp dir.
+    :param int heads: The head count written (as i32).
+    :returns: Nothing. Passes when InvalidGguf (not ZeroDivisionError).
+    :rtype: None
+    """
+    entry: Entry = (HEADS[0], TYPE_I32, heads)
+    path = write_gguf(tmp_path / "m.gguf", _with(entry, BASE))
+    with pytest.raises(InvalidGguf, match=r"m.gguf"):
+        read_gguf_header(path)
+
+
+def test_a_negative_kv_head_count_is_rejected(tmp_path: Path) -> None:
+    """
+    KV heads cannot be negative.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf names the path.
+    :rtype: None
+    """
+    entry: Entry = (KV_HEADS[0], TYPE_I32, -2)
+    path = write_gguf(tmp_path / "m.gguf", _with(entry))
+    with pytest.raises(InvalidGguf, match=r"m.gguf"):
+        read_gguf_header(path)
+
+
+def test_a_header_the_domain_refuses_is_invalid_gguf(
+    tmp_path: Path,
+) -> None:
+    """
+    A zero layer count is reported as InvalidGguf naming the path.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf (not ValueError) is raised.
+    :rtype: None
+    """
+    entry: Entry = (LAYERS[0], TYPE_U32, 0)
+    path = write_gguf(tmp_path / "m.gguf", _with(entry))
+    with pytest.raises(InvalidGguf, match=r"m.gguf"):
+        read_gguf_header(path)
+
+
+def test_a_split_gguf_is_rejected(tmp_path: Path) -> None:
+    """
+    A shard of a split model would underestimate the size, so it fails.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when InvalidGguf says splits are unsupported.
+    :rtype: None
+    """
+    path = write_gguf(tmp_path / "m-00001-of-00003.gguf", FULL)
+    with pytest.raises(InvalidGguf, match=r"split GGUF files are not"):
+        read_gguf_header(path)

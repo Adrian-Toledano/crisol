@@ -43,6 +43,16 @@ def test_kv_elements_per_token_sums_the_layers() -> None:
     assert HEADER.kv_elements_per_token == 1024
 
 
+def test_kv_elements_use_both_dimensions() -> None:
+    """
+    Key and value lengths are added, not assumed equal.
+
+    :returns: Nothing. Passes when 4 * (128 + 64) = 768.
+    :rtype: None
+    """
+    assert replace(HEADER, value_length=64).kv_elements_per_token == 768
+
+
 def test_kv_heads_must_match_the_layer_count() -> None:
     """
     One KV head count per layer.
@@ -52,6 +62,28 @@ def test_kv_heads_must_match_the_layer_count() -> None:
     """
     with pytest.raises(ValueError, match="kv_heads_per_layer"):
         replace(HEADER, kv_heads_per_layer=(2,))
+
+
+def test_more_kv_entries_than_layers_are_rejected() -> None:
+    """
+    Too many KV entries is as wrong as too few.
+
+    :returns: Nothing. Passes when ValueError names the field.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="kv_heads_per_layer"):
+        replace(HEADER, kv_heads_per_layer=(2, 2, 2))
+
+
+def test_negative_kv_heads_are_rejected() -> None:
+    """
+    A layer cannot have a negative number of KV heads.
+
+    :returns: Nothing. Passes when ValueError names the field.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="kv_heads_per_layer"):
+        replace(HEADER, kv_heads_per_layer=(2, -1))
 
 
 @pytest.mark.parametrize(
