@@ -766,6 +766,7 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
 | 0025 ModelStore port | File download/remove is a port separate from `ModelRuntime`, with a fake and a contract test (plan deviation: §3 lacked it). |
 | 0026 Plain HTTP download, optional `crisol[hf]` | Default `http` over httpx (HEAD for SHA-256, ranged resume); `huggingface_hub` only as an explicit optional extra, lazy import, no automatic fallback. |
 | 0027 Presets | Named flag sets per model = extra llama-swap entries on the same GGUF, id `<family>-<size>-<quant>[:<preset>]`; routing of `:` ids untested. |
+| 0028 Runtime commands | `crisol runtime status` and `unload [--all]`; no `restart` because llama-swap reloads on config change. |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model (5b); DOM automation before pixels (5b). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)
