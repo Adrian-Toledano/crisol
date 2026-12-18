@@ -1,0 +1,78 @@
+# ADR-0024: Generate the llama-swap config from `config/models.yaml`
+
+- Status: Proposed
+- Date: 2026-12-17
+
+## Context
+
+Today two files describe the same models: `config/models.yaml` (aliases,
+roles, context length) and `deploy/runtime/llama-swap.yaml` (launch flags).
+Their ids must match by hand, and every model change edits both. Phase 4
+adds `crisol model add|set|remove`, which would have to edit YAML that a
+person also edits.
+
+Facts from the research (`docs/research/phase-4-model-management.md`):
+
+- llama-swap polls the config path every 2 s and reloads when mtime or size
+  changes (A1, A2). Every reload unloads the running model and does not drain
+  in-flight requests (A4). An invalid new file only logs a warning and the old
+  config stays (A5).
+- The compose file mounts the single file `llama-swap.yaml`. A write by
+  rename gives the host path a new inode, and the container keeps the old
+  one, so the reload never fires (A3). Inferred from Docker behavior, not
+  yet tested here.
+- `llama-swap -config X -validate` checks syntax and some semantics, but not
+  unknown keys, GGUF paths or flags (B4, A5).
+- The schema has many keys Crisol does not model (B).
+
+Alternatives considered:
+
+- Keep two hand-edited files. Rejected: ids drift, and the CLI cannot edit a
+  file a person owns.
+- Edit the existing file in place with `ruamel.yaml` (keeps comments).
+  Rejected: a new dependency, and a round-trip editor is fragile with block
+  scalars.
+- A generated file in a `-config-dir` merged next to a hand-written one.
+  Rejected: two sources again, and a model id defined twice is a hard error.
+- Write in place (same inode) instead of changing the mount. Rejected as the
+  main fix: it works, but it is not atomic, so a reader can see a half file.
+
+## Decision
+
+`config/models.yaml` is the single source of truth. Crisol generates
+`deploy/runtime/llama-swap.yaml` from it; the generated file is not edited by
+hand. `models.yaml` keeps what the generator cannot derive: the GGUF file, the
+raw extra llama-server flags of each model, and the shared settings (the
+`base` macro, `healthCheckTimeout`, default `ttl`). The generator is a pure
+function from the registry to YAML text; it uses PyYAML (already a
+dependency), emits no comments inside `cmd`, always writes an explicit
+`--ctx-size`, and never writes `groups`. No `ruamel.yaml`.
+
+The write is atomic (temporary file, then `os.replace`) and happens only when
+the content changed, so an unchanged config never reloads and unloads a
+running model. Before replacing the live file, Crisol validates the
+candidate with `llama-swap -config <candidate> -validate`, run through
+`docker exec` into the running container when it is available. When it is
+not available, Crisol says so and writes without that check. Crisol also
+checks unknown keys itself, because `-validate` ignores them.
+
+Because rename-style writes break the single-file mount, compose mounts the
+config's parent directory (for example `./config:/app/cfg:ro`) and passes
+`--config /app/cfg/llama-swap.yaml` (a repeated flag takes the last value, so
+this overrides the image ENTRYPOINT). This is a one-time container recreate:
+`crisol ui up` does it.
+
+## Consequences
+
+- One file to edit; ids cannot drift. `crisol model add|set|remove` can
+  regenerate safely.
+- Hand edits to `llama-swap.yaml` are overwritten. The header of the
+  generated file says so.
+- A change to the config unloads the running model and cuts in-flight
+  requests. Commands that change it say so and ask first when a model is
+  running.
+- The mount change needs one container recreate. A test on the real container
+  must confirm the reload fires after a rename (open item in the plan).
+- Without a running container, validation is skipped with a visible notice;
+  the old config stays active if the new one is invalid, but only a log line
+  shows it.

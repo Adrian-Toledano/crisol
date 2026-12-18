@@ -762,6 +762,7 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
 | 0018 Development workflow | Test-first per layer (§11); Claude writes tests and code, Adrian reviews tests before code; one behavior per commit; `make check` gates every commit and CI. |
 | 0022 Defer the reflection loop and the server | Phase 2 and the server wait for a measured value; Phase 3 without them ships as v0.3.0. |
 | 0023 Onboarding goal: setup time excluding downloads | The arbitrary 15 minutes depended on network speed; downloads are reported, not capped (user decision, 2026-12-14). |
+| 0024 Generated llama-swap config | `config/models.yaml` is the single source of truth; `deploy/runtime/llama-swap.yaml` is generated (atomic write, validated with `-validate`, no ruamel.yaml); compose mounts the config's parent directory (rename trap). |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model (5b); DOM automation before pixels (5b). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)
