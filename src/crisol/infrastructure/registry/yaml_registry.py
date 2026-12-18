@@ -4,8 +4,9 @@ The file has `models`, a list, and optionally `shared`. Each entry has
 `alias`, `id` (the name llama-swap serves the model under), `roles` (a list
 of `chat`, `code` or `critic`) and, optionally, `context_length`, `file`
 (the GGUF under the models dir), `source` (`repo`, `file`, `revision`, for
-`pull`), `flags` (raw llama-server flags) and `presets` (name -> only the
-`flags` and `context_length` that differ). `shared` holds `base`,
+`pull`), `flags` (raw llama-server flags), `ttl` (idle seconds before
+unloading) and `presets` (name -> only the `flags`, `context_length` and
+`ttl` that differ). `shared` holds `base`,
 `health_check_timeout` and `ttl` (ADR-0024). An unknown key anywhere is a
 `ConfigError`. The order of the list decides each role's default: the first
 model with the role.
@@ -34,6 +35,7 @@ from crisol.infrastructure.registry.fields import (
     check_keys,
     parse_file,
     parse_flags,
+    parse_int,
     parse_presets,
     parse_shared,
     parse_source,
@@ -50,6 +52,7 @@ ENTRY_KEYS = frozenset(
         "source",
         "flags",
         "presets",
+        "ttl",
     }
 )
 
@@ -255,6 +258,7 @@ def build_spec(path: Path, position: int, entry: Any) -> ModelSpec:
             source=parse_source(where, entry.get("source")),
             flags=parse_flags(where, entry.get("flags")),
             presets=parse_presets(where, runtime_id, entry.get("presets")),
+            ttl=parse_int(where, "ttl", entry.get("ttl")),
         )
     except ValueError as error:
         raise ConfigError(f"{where}: {error}") from error

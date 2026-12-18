@@ -357,6 +357,47 @@ def test_with_preset_of_an_unknown_name_raises_key_error() -> None:
         make_spec().with_preset("nope")
 
 
+def test_ttl_defaults_to_none_and_must_be_at_least_one() -> None:
+    """
+    A spec and a preset have no ttl unless given, and reject a ttl below 1.
+
+    :returns: Nothing. Passes when the default is None and bad values raise.
+    :rtype: None
+    """
+    assert ModelSpec("a", "id-a", CHAT_ONLY, None).ttl is None
+    assert Preset("long", (), None).ttl is None
+    with pytest.raises(ValueError, match="ttl must be at least 1"):
+        ModelSpec("a", "id-a", CHAT_ONLY, None, ttl=0)
+    with pytest.raises(ValueError, match="ttl must be at least 1"):
+        Preset("long", (), None, ttl=0)
+
+
+def test_with_preset_takes_the_preset_ttl_or_inherits_the_base_one() -> None:
+    """
+    A preset ttl replaces the base ttl; without one the base ttl is kept.
+
+    :returns: Nothing. Passes when both merged specs carry the right ttl.
+    :rtype: None
+    """
+    presets = (Preset("short", (), None, ttl=60), Preset("same", (), None))
+    spec = make_spec(ttl=900, presets=presets)
+    assert spec.with_preset("short").ttl == 60
+    assert spec.with_preset("same").ttl == 900
+
+
+def test_effective_ttl_prefers_the_spec_over_the_shared_default() -> None:
+    """
+    The ttl of a spec (already merged with its preset) wins over the shared
+    default, which applies only when the spec has none.
+
+    :returns: Nothing. Passes when each case gives the expected value.
+    :rtype: None
+    """
+    assert make_spec(ttl=900).effective_ttl(300) == 900
+    assert make_spec().effective_ttl(300) == 300
+    assert make_spec().effective_ttl(None) is None
+
+
 def test_shared_settings_reject_non_positive_numbers() -> None:
     """
     The shared timeouts, when set, are at least 1 second.

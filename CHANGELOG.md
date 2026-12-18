@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `config/models.yaml` accepts optional `file`, `source`, `flags`, `presets`
   per model and a top-level `shared` block. Unknown keys are now an error
   naming the file and key. Existing files load unchanged.
+- `config/models.yaml` accepts an optional `ttl` (seconds, at least 1) per
+  model and per preset. A preset inherits the model's ttl; precedence is
+  preset, then model, then `shared.ttl`.
 
 ## [0.3.2] - 2026-12-17
 

@@ -30,11 +30,14 @@ class Preset:
         the base flags (a later flag wins), passed through as written.
     :ivar int | None context_length: Replaces the base context when set, at
         least 1; None inherits it.
+    :ivar int | None ttl: Replaces the base ttl (idle seconds before
+        unloading) when set, at least 1; None inherits it.
     """
 
     name: str
     flags: tuple[str, ...]
     context_length: int | None
+    ttl: int | None = None
 
     def __post_init__(self) -> None:
         """
@@ -49,6 +52,8 @@ class Preset:
             raise ValueError("name must not be blank")
         if self.context_length is not None and self.context_length < 1:
             raise ValueError("context_length must be at least 1")
+        if self.ttl is not None and self.ttl < 1:
+            raise ValueError("ttl must be at least 1")
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +111,9 @@ class ModelSpec:
         through as written.
     :ivar tuple[Preset, ...] presets: The model's presets. Empty on an
         effective (merged) spec.
+    :ivar int | None ttl: Idle seconds before the engine unloads the model,
+        at least 1, or None to use the shared default. Precedence: preset
+        ttl, then model ttl, then `shared.ttl`.
     """
 
     alias: str
@@ -116,6 +124,7 @@ class ModelSpec:
     source: ModelSource | None = None
     flags: tuple[str, ...] = ()
     presets: tuple[Preset, ...] = ()
+    ttl: int | None = None
 
     def __post_init__(self) -> None:
         """
@@ -136,14 +145,29 @@ class ModelSpec:
             raise ValueError("context_length must be at least 1")
         if self.file is not None and not self.file.strip():
             raise ValueError("file must not be blank")
+        if self.ttl is not None and self.ttl < 1:
+            raise ValueError("ttl must be at least 1")
+
+    def effective_ttl(self, shared_ttl: int | None) -> int | None:
+        """
+        Pick the ttl to write for this spec.
+
+        On a merged spec the preset ttl already replaced the model one, so
+        the order is preset, then model, then the shared default.
+
+        :param int | None shared_ttl: The `shared.ttl` default, or None.
+        :returns: The spec ttl, else the shared one, else None.
+        :rtype: int | None
+        """
+        return self.ttl if self.ttl is not None else shared_ttl
 
     def with_preset(self, name: str) -> "ModelSpec":
         """
         Build the effective spec of one preset.
 
         The alias and runtime id get `:<name>`, the preset flags follow the
-        base flags, a preset context replaces the base one, and the rest is
-        inherited. The result has no presets.
+        base flags, a preset context and ttl replace the base ones, and the
+        rest is inherited. The result has no presets.
 
         :param str name: The preset name.
         :returns: The merged spec.
@@ -164,12 +188,14 @@ class ModelSpec:
         :rtype: ModelSpec
         """
         context = preset.context_length or self.context_length
+        ttl = preset.ttl if preset.ttl is not None else self.ttl
         return replace(
             self,
             alias=f"{self.alias}:{preset.name}",
             runtime_id=f"{self.runtime_id}:{preset.name}",
             context_length=context,
             flags=self.flags + preset.flags,
+            ttl=ttl,
             presets=(),
         )
 

@@ -12,8 +12,10 @@
 #   file:     the GGUF name under the models dir
 #   source:   {repo, file, revision} for `crisol model pull`
 #   flags:    raw extra llama-server flags, passed through (not --ctx-size)
-#   presets:  name -> {flags, context_length}, only what differs from the
-#             base; served as `<id>:<name>`
+#   ttl:      idle seconds before llama-swap unloads the model (>= 1)
+#   presets:  name -> {flags, context_length, ttl}, only what differs from
+#             the base; served as `<id>:<name>`
+# ttl precedence: preset ttl, then the model's ttl, then `shared.ttl`.
 # A top-level `shared:` block ({base, health_check_timeout, ttl}) holds the
 # values common to every generated entry. Unknown keys are rejected.
 models:

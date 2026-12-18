@@ -16,7 +16,7 @@ from crisol.domain.models import Preset, SharedSettings
 
 CONTEXT_FLAGS = ("--ctx-size", "-c")
 SOURCE_KEYS = frozenset({"repo", "file", "revision"})
-PRESET_KEYS = frozenset({"flags", "context_length"})
+PRESET_KEYS = frozenset({"flags", "context_length", "ttl"})
 SHARED_KEYS = frozenset({"base", "health_check_timeout", "ttl"})
 
 
@@ -172,8 +172,9 @@ def parse_preset(where: str, base_id: str, name: Any, raw: Any) -> Preset:
     check_name(where, base_id, name)
     context = parse_int(where, "context_length", body.get("context_length"))
     flags = parse_flags(where, body.get("flags"))
+    ttl = parse_int(where, "ttl", body.get("ttl"))
     try:
-        return Preset(name, flags, context)
+        return Preset(name, flags, context, ttl)
     except ValueError as error:
         raise ConfigError(f"{where}: {error}") from error
 

@@ -39,12 +39,14 @@ models:
     id: id-a
     roles: [chat]
     context_length: 8192
+    ttl: 900
     file: a-q4_k_m.gguf
     source: {repo: Org/A-GGUF, file: A-Q4_K_M.gguf, revision: v1}
     flags: [--flash-attn, "on"]
     presets:
       long:
         context_length: 32768
+        ttl: 60
         flags: [--cache-type-k, q8_0]
       plain: {}
   - alias: b
@@ -259,11 +261,12 @@ def test_a_full_entry_loads_file_source_flags_and_presets(
             "id-a",
             frozenset({ModelRole.CHAT}),
             8192,
+            ttl=900,
             file="a-q4_k_m.gguf",
             source=ModelSource("Org/A-GGUF", "A-Q4_K_M.gguf", "v1"),
             flags=("--flash-attn", "on"),
             presets=(
-                Preset("long", ("--cache-type-k", "q8_0"), 32768),
+                Preset("long", ("--cache-type-k", "q8_0"), 32768, ttl=60),
                 Preset("plain", (), None),
             ),
         ),
@@ -364,9 +367,9 @@ def test_get_does_not_find_a_preset(tmp_path: Path) -> None:
         ),
         (
             "models:\n  - {alias: a, id: x, roles: [chat], "
-            "presets: {p: {ttl: 1}}}\n",
+            "presets: {p: {ttl: 1, gpu: 1}}}\n",
             "entry 1: preset 'p': ",
-            "unknown key 'ttl'",
+            "unknown key 'gpu'",
         ),
     ],
 )
@@ -405,6 +408,10 @@ def test_an_unknown_key_is_a_config_error_naming_file_and_key(
         ("flags: [' ']", "flags must not hold a blank item"),
         ("flags: [--ctx-size, '1']", "use context_length"),
         ("flags: [-c, '1']", "use context_length"),
+        ("ttl: soon", "ttl must be int"),
+        ("ttl: 0", "ttl must be at least 1"),
+        ("presets: {p: {ttl: x}}", "preset 'p': ttl must be int"),
+        ("presets: {p: {ttl: 0}}", "preset 'p': ttl must be at least 1"),
         ("presets: [a]", "presets must be a mapping"),
         ("presets: {'a b': {}}", "preset 'a b': name"),
         ("presets: {p: 3}", "preset 'p': must be a mapping"),
