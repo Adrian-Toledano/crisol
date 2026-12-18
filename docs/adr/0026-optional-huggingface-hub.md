@@ -52,7 +52,8 @@ command.
 - Both adapters must pass the same contract, including the SHA-256 check, so
   the unverified hub behavior does not affect correctness.
 - The hub adapter's real download is a `slow` test.
-- Open items: verify the exact dependency names (for example `httpx2`) and
-  the install size when the adapter commit starts; handle the `.cache/`
-  folder in the models directory.
+- Open items: handle the `.cache/` folder in the models directory.
+  Dependency names VERIFIED (commit 63): `huggingface-hub` 2.8.0 requires
+  `httpx2>=2`, `hf-xet`, `click`, `filelock`, `fsspec`, `packaging`,
+  `pyyaml`, `tomli<3.11`, `tqdm` and `typing-extensions`; no torch.
 - Plain HTTP is a single stream; its speed against xet is not measured.

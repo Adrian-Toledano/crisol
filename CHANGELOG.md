@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Settings `model_download` (`http` default, `hub`, `fake`;
+  `CRISOL_MODEL_DOWNLOAD`) and `models_dir` (default `~/models`;
+  `CRISOL_MODELS_DIR`), and `build_model_store` in bootstrap. The choice
+  is explicit: there is no fallback, and `hub` without the extra fails at
+  first use with the install command. `HF_TOKEN` is read from the
+  environment, kept secret and never shown in repr or logs. Not wired into
+  the CLI yet.
+
 - `HubModelStore`: an optional downloader over `huggingface_hub`, installed
   with `pip install 'crisol-ai[hf]'` (ADR-0026). The library is imported
   on first use; without it the error gives the install command. Size and

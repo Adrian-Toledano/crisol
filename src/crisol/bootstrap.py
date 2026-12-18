@@ -26,6 +26,7 @@ from crisol.domain.ports import (
     ModelConfigSource,
     ModelRegistry,
     ModelRuntime,
+    ModelStore,
 )
 from crisol.infrastructure.compose.commands import port_in_use, run_command
 from crisol.infrastructure.compose.probes import http_status, read_env_file
@@ -36,11 +37,14 @@ from crisol.infrastructure.fakes import (
     FakeRuntime,
     InMemoryRegistry,
 )
+from crisol.infrastructure.fakes.model_store import FakeModelStore
 from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
 )
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
+from crisol.infrastructure.modelstore.http_store import HttpModelStore
+from crisol.infrastructure.modelstore.hub_store import HubModelStore
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 
@@ -192,6 +196,28 @@ def build_model_config_source(settings: Settings) -> ModelConfigSource:
     fake_ttl = timedelta(seconds=900)
     fake_model = ConfiguredModel(FAKE_RUNTIME_MODEL_ID, fake_ttl)
     return FakeModelConfigSource([fake_model])
+
+
+def build_model_store(settings: Settings) -> ModelStore:
+    """
+    Create the `ModelStore` the settings ask for. There is no fallback.
+
+    Building the hub store does not import `huggingface_hub`; if the library
+    is missing, the first use raises an error with the install command.
+
+    :param Settings settings: Supplies `model_download`, `models_dir` and
+        `hf_token`.
+    :returns: `HttpModelStore` for "http", `HubModelStore` for "hub", else
+        the in-memory fake.
+    :rtype: ModelStore
+    """
+    token = settings.hf_token
+    secret = token.get_secret_value() if token else None
+    if settings.model_download == "http":
+        return HttpModelStore(settings.models_dir, token=secret)
+    if settings.model_download == "hub":
+        return HubModelStore(settings.models_dir, token=secret)
+    return FakeModelStore()
 
 
 def build_ui_controller(compose_file: Path) -> UiController:

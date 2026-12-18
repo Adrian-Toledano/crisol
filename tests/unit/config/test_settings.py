@@ -33,6 +33,9 @@ ENV_VARIABLES_TO_CLEAR = (
     "CRISOL_BENCH_CSV",
     "CRISOL_BENCH_PROMPTS",
     "CRISOL_THINK",
+    "CRISOL_MODEL_DOWNLOAD",
+    "CRISOL_MODELS_DIR",
+    "HF_TOKEN",
     "XDG_CONFIG_HOME",
 )
 
@@ -470,3 +473,80 @@ def test_models_file_expands_a_home_prefix_from_yaml_and_env(
     assert load_settings(path).models_file == tmp_path / "from-file.yaml"
     monkeypatch.setenv("CRISOL_MODELS_FILE", "~/from-env.yaml")
     assert load_settings(path).models_file == tmp_path / "from-env.yaml"
+
+
+def test_model_download_defaults_to_http_in_the_models_directory() -> None:
+    """
+    The downloader is plain HTTP and models live in `~/models`.
+
+    :returns: Nothing. Passes when both defaults are as documented.
+    :rtype: None
+    """
+    settings = Settings()
+    assert settings.model_download == "http"
+    assert settings.models_dir == Path.home() / "models"
+
+
+def test_model_download_rejects_an_unknown_value_and_lists_valid_ones(
+    tmp_path: Path,
+) -> None:
+    """
+    An unknown downloader is a ConfigError that names the field and lists
+    every valid value.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the message has the field and the values.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "model_download: ftp\n")
+    with pytest.raises(ConfigError) as caught:
+        load_settings(path)
+    message = str(caught.value)
+    assert "model_download" in message
+    for valid in ("http", "hub", "fake"):
+        assert valid in message
+
+
+def test_model_download_and_models_dir_come_from_yaml_and_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The environment wins over the file, and `~` in the models directory is
+    the home directory.
+
+    :param Path tmp_path: Pytest fixture, used as HOME.
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture.
+    :returns: Nothing. Passes when file and environment values are read.
+    :rtype: None
+    """
+    path = write_config(
+        tmp_path, "model_download: hub\nmodels_dir: ~/from-file\n"
+    )
+    from_file = load_settings(path)
+    assert from_file.model_download == "hub"
+    assert from_file.models_dir == tmp_path / "from-file"
+    monkeypatch.setenv("CRISOL_MODEL_DOWNLOAD", "fake")
+    monkeypatch.setenv("CRISOL_MODELS_DIR", "~/from-env")
+    from_env = load_settings(path)
+    assert from_env.model_download == "fake"
+    assert from_env.models_dir == tmp_path / "from-env"
+
+
+def test_hf_token_is_read_from_the_environment_and_never_shown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `HF_TOKEN` is kept as a secret: absent by default, readable only on
+    purpose, and missing from repr and str.
+
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture.
+    :returns: Nothing. Passes when the token is usable but never printed.
+    :rtype: None
+    """
+    assert Settings().hf_token is None
+    monkeypatch.setenv("HF_TOKEN", "hf_secret_value")
+    settings = load_settings()
+    assert settings.hf_token is not None
+    assert settings.hf_token.get_secret_value() == "hf_secret_value"
+    assert "hf_secret_value" not in repr(settings)
+    assert "hf_secret_value" not in str(settings)

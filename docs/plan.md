@@ -608,8 +608,9 @@ types must be equal and one of f16, q8_0, q4_0.
   Commit 71 verifies it once on the real container.
 - RESOLVED: write-then-validate-then-replace needs NO port. It is plain functions with the
   runner injected as a callable (see "Write, validate, replace").
-- `huggingface_hub` 2.x pulls `httpx2` and other new packages. Verify the exact dependency
-  names and the install size when commit 63 starts. Pin `<3`.
+- RESOLVED: `huggingface-hub` 2.8.0 requires `httpx2>=2`, `hf-xet`, `click`, `filelock`,
+  `fsspec`, `packaging`, `pyyaml`, `tomli<3.11`, `tqdm`, `typing-extensions`; no torch. Pinned
+  `>=2.8,<3` (ADR-0026).
 - Whether `hf_hub_download` re-checks the SHA-256 after a fresh download is unverified. The
   contract test verifies the hash for every store, so this does not matter for correctness.
 - Who edits `models.yaml` for `model add|set`: still open, settled in commit 67. Leaning to a
