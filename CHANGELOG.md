@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- Checkpoint B1 decisions are recorded in ADR-0024, 0025, 0026 and 0028 and
+  in the Phase 4 section of the plan: no `-watch-config` and a restart hint,
+  the `pull` fit-check traffic and exit codes, `remove` semantics, the
+  `models.yaml` writer, and the known limits.
+
 ### Added
 
 - `crisol model remove <id>` deletes a model's file, presets or entry, in

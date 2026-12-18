@@ -58,3 +58,6 @@ fake slices its seeded bytes. The contract tests cover all three. The
 caller asks for 4 MiB and doubles up to 64 MiB until the metadata is
 complete (`TruncatedGguf`), then fails with a message that suggests
 `--force`. It is a small addition, not a new port.
+
+Traffic note: each retry re-fetches the prefix, so the ranged requests total
+about 124 MiB in the worst case (4 + 8 + 16 + 32 + 64 MiB).

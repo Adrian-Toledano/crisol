@@ -57,3 +57,5 @@ command.
   `httpx2>=2`, `hf-xet`, `click`, `filelock`, `fsspec`, `packaging`,
   `pyyaml`, `tomli<3.11`, `tqdm` and `typing-extensions`; no torch.
 - Plain HTTP is a single stream; its speed against xet is not measured.
+- The hub store maps every library error to `SourceUnavailable`, and its
+  progress reporting depends on the `.incomplete` file layout of the cache.

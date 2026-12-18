@@ -44,8 +44,8 @@ mount change that makes config reloads reliable is recorded in ADR-0024.
 
 - The doctor hint becomes true.
 - An unknown model id raises as ADR-0019 says; the CLI shows the error.
-- To apply a config change the user changes `models.yaml`; the generated
-  file reloads by itself (after the mount change), and the CLI warns that the
-  model unloads.
+- To apply a config change the user changes `models.yaml`; llama-swap runs
+  without `-watch-config`, so the user restarts it, and the CLI prints that
+  hint and warns that the model unloads (ADR-0024).
 - A user who wants a clean slate uses `unload --all`; a stuck container is
   restarted with `docker compose`, outside Crisol.

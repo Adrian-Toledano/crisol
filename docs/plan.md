@@ -623,7 +623,30 @@ types must be equal and one of f16, q8_0, q4_0.
 - Whether `allow_unvalidated` defaults to True is pending with the user (see "Write, validate,
   replace").
 - A reload of the generated config unloads the running model and does not drain in-flight
-  requests. Commands that change the config say so and ask first when a model is running.
+  requests. The compose file has no `-watch-config`; `model add|set|remove` print a restart
+  hint instead of asking. A confirm prompt or `--yes` is deferred to B2 or later.
+
+**Checkpoint B1 decisions (commits 62-68)**
+- `pull` fit check: the GGUF header is read with ranged requests (`ModelStore.read_head`), 4
+  MiB doubling to 64 MiB, about 124 MiB in total in the worst case because each retry
+  re-fetches the prefix. `--dry-run` exits 1 when the model does not fit without `--force`.
+  `--force` without `--vram` skips the fit check and needs no GPU. `pull` refuses when
+  `spec.file` differs from `source.file`. The `hardware` setting defaults to `fake`, so `pull`
+  needs `--vram` unless `hardware=nvidia-smi`.
+- `remove`: `<base> --file|--presets|--all` (`--file` and `--presets` combine; `--all` stands
+  alone); `<base>:<preset>` removes that preset; there is no entry-only flag. It refuses while
+  the model is loaded or when llama-swap is unreachable, and refuses a file shared with another
+  entry. Write order: config, `models.yaml`, file last. Deleting an entry also deletes the
+  comment lines glued directly above it; comments inside a re-emitted entry (`add`, `set`,
+  `--presets`) are lost.
+- `add|set` edit `models_file` even when `registry=fake`. The `models.yaml` writer is text
+  splicing (PyYAML only, no ruamel), keeps CRLF, and refuses flow-style `models: [...]`.
+  This settles the "who edits `models.yaml`" item above.
+- Known limits: `models_dir` (`CRISOL_MODELS_DIR`) can drift from the compose `MODELS_DIR`
+  (doctor will check it in B2); a spec `file` in a subfolder always shows as missing;
+  `bench.csv` can hold old ids that `model show` rejects; the fit-check overhead is calibrated
+  on two models and MoE is not estimated; `crisol model list|show` show repo models only with
+  `CRISOL_REGISTRY=yaml`.
 
 ---
 
