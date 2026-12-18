@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `config/models.yaml` accepts an optional `ttl` (seconds, at least 1) per
   model and per preset. A preset inherits the model's ttl; precedence is
   preset, then model, then `shared.ttl`.
+- An atomic, change-only file write for the generated llama-swap config:
+  identical content is not rewritten, so it never triggers a reload.
 
 ## [0.3.2] - 2026-12-17
 
