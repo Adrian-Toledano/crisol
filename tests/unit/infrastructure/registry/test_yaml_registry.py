@@ -285,6 +285,25 @@ def test_a_preset_id_equal_to_another_alias_is_a_config_error(
         load(tmp_path, text)
 
 
+def test_a_preset_id_equal_to_an_earlier_alias_is_a_config_error(
+    tmp_path: Path,
+) -> None:
+    """
+    The clash is found when the preset comes after the alias it equals.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when ConfigError names the clashing id.
+    :rtype: None
+    """
+    text = (
+        "models:\n"
+        "  - {alias: 'id-b:fast', id: id-a, roles: [chat]}\n"
+        "  - {alias: b, id: id-b, roles: [chat], presets: {fast: {}}}\n"
+    )
+    with pytest.raises(ConfigError, match="'id-b:fast'"):
+        load(tmp_path, text)
+
+
 def test_a_source_without_revision_defaults_to_main(tmp_path: Path) -> None:
     """
     A `source` with no `revision` pins `main`.
@@ -495,6 +514,7 @@ def test_resolve_of_an_unknown_id_raises_model_not_found(
     with pytest.raises(ModelNotFound) as raised:
         registry.resolve(ModelId.parse(text))
     assert raised.value.model == text
+    assert text in str(raised.value)
 
 
 def test_get_does_not_find_a_preset(tmp_path: Path) -> None:
@@ -591,6 +611,17 @@ def test_an_unknown_key_is_a_config_error_naming_file_and_key(
         ("flags: ['-m=x.gguf']", "use file, not --model"),
         ("flags: ['--x \"unclosed']", "flags: cannot split"),
         ("source: {repo: r, file: f, revision: 123}", "revision must be text"),
+        ("source: {repo: o/r, file: f, revision: ''}", "revision must not"),
+        ("source: {repo: o/r, file: f, revision: null}", "revision must be"),
+        ("source: {file: f}", "source: repo must be text"),
+        ("source: {repo: 3, file: f}", "source: repo must be text"),
+        ("source: {repo: r, file: f}", "repo must be owner/name"),
+        ("flags: [' ', --x]", "flags must not hold a blank item"),
+        ("flags: [--x, ' ']", "flags must not hold a blank item"),
+        ("presets: {p: []}", "preset 'p': must be a mapping"),
+        ("presets: {p: ''}", "preset 'p': must be a mapping"),
+        ("presets: {p: 0}", "preset 'p': must be a mapping"),
+        ("presets: {'a:b': {}}", "preset 'a:b': name"),
         ("presets: {1: {}}", "preset '1': name must be text"),
         (
             "presets: {p: {flags: ['-c=5']}}",
