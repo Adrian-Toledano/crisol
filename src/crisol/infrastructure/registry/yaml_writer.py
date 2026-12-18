@@ -4,9 +4,9 @@
 text of one `models` entry at a time: it finds the entry's lines with the
 YAML parser's position marks, then replaces them, deletes them or appends
 a new entry after the last one. Every other line, including comments, the
-`shared` block and the other entries, is kept byte for byte. The
-comments inside a replaced entry are lost, because the entry is written
-again from its spec.
+`shared` block and the other entries, is kept byte for byte, line endings
+included (CRLF files stay CRLF). The comments inside a replaced entry
+are lost, because the entry is written again from its spec.
 No dependency beyond PyYAML is used (no ruamel.yaml, ADR-0024).
 
 The file is ordered constants, then functions.
@@ -67,7 +67,7 @@ def splice_entry(text: str, spec: ModelSpec) -> str:
     if position is None:
         start = end
     lines[start:end] = emit_entry(spec, indent)
-    return "\n".join(lines) + "\n"
+    return join_lines(lines, text)
 
 
 def delete_entry(text: str, runtime_id: str) -> str:
@@ -91,7 +91,7 @@ def delete_entry(text: str, runtime_id: str) -> str:
         raise ValueError(f"no entry with id {runtime_id!r}")
     start, end, _ = item_span(lines, items, position)
     del lines[start:end]
-    return "\n".join(lines) + "\n"
+    return join_lines(lines, text)
 
 
 def model_items(text: str) -> list[yaml.Node]:
@@ -334,3 +334,17 @@ def flow(value: object) -> str:
         allow_unicode=True,
     )
     return text.strip()
+
+
+def join_lines(lines: list[str], original: str) -> str:
+    """
+    Join lines with the line ending the original text uses.
+
+    :param list[str] lines: The lines, without line endings.
+    :param str original: The text the lines came from.
+    :returns: The text, ending with one line ending. It uses CRLF when
+        the original has CRLF, else LF.
+    :rtype: str
+    """
+    ending = "\r\n" if "\r\n" in original else "\n"
+    return ending.join(lines) + ending

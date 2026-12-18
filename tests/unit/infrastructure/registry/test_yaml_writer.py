@@ -293,3 +293,32 @@ def test_deleting_from_a_flow_list_is_refused() -> None:
     """
     with pytest.raises(ValueError, match="block list"):
         delete_entry("models: [{id: a}]\n", "a")
+
+
+def test_a_crlf_file_keeps_its_line_endings_when_spliced() -> None:
+    """
+    Replacing and appending in a CRLF file writes CRLF, never a bare LF.
+
+    :returns: None; a pass means the result is the LF result with every
+        line ending turned into CRLF.
+    :rtype: None
+    """
+    crlf = HEAD.replace("\n", "\r\n")
+    for spec in (make_spec("a", context_length=999), make_spec("c")):
+        new = splice_entry(crlf, spec)
+        assert new == splice_entry(HEAD, spec).replace("\n", "\r\n")
+        assert "\n" not in new.replace("\r\n", "")
+
+
+def test_a_crlf_file_keeps_its_line_endings_when_an_entry_is_deleted() -> None:
+    """
+    Deleting from a CRLF file writes CRLF, never a bare LF.
+
+    :returns: None; a pass means the result is the LF result with every
+        line ending turned into CRLF.
+    :rtype: None
+    """
+    crlf = (HEAD + TAIL).replace("\n", "\r\n")
+    new = delete_entry(crlf, "a")
+    assert new == delete_entry(HEAD + TAIL, "a").replace("\n", "\r\n")
+    assert "\n" not in new.replace("\r\n", "")
