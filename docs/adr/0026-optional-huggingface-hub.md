@@ -1,6 +1,6 @@
 # ADR-0026: Plain HTTP download by default, `huggingface_hub` as an optional extra
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 
 ## Context

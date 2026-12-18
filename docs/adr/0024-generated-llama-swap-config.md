@@ -1,6 +1,6 @@
 # ADR-0024: Generate the llama-swap config from `config/models.yaml`
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 
 ## Context

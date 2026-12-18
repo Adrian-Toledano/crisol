@@ -433,7 +433,7 @@ config from `config/models.yaml`, so that file is the single source of truth. Fa
 [`docs/research/phase-4-model-management.md`](research/phase-4-model-management.md) (29
 sources). Decisions: ADR-0024 (generated config, compose mount), ADR-0025 (`ModelStore` port),
 ADR-0026 (optional `huggingface_hub`), ADR-0027 (presets), ADR-0028 (runtime commands). The ADRs
-are `Proposed` until reviewed. Hardware: RTX 4060 8 GB. Phase 2 (deferred, ADR-0022) would now
+are `Accepted`. Hardware: RTX 4060 8 GB. Phase 2 (deferred, ADR-0022) would now
 ship as `v0.5.0` or later, because `v0.4.0` is taken.
 
 Commands (new): `crisol model pull|list|remove|add|set|show <id>` and `crisol runtime

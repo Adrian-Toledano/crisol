@@ -1,6 +1,6 @@
 # ADR-0027: Presets, named flag sets per model
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 
 ## Context

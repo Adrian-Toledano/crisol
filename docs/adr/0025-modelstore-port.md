@@ -1,6 +1,6 @@
 # ADR-0025: A `ModelStore` port, separate from `ModelRuntime`
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 
 ## Context

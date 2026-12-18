@@ -1,6 +1,6 @@
 # ADR-0028: `crisol runtime` commands, no `restart`
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 
 ## Context
