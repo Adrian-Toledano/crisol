@@ -9,6 +9,7 @@ file.
 The file is ordered constants, then functions.
 """
 
+from collections.abc import Callable
 from typing import Annotated
 
 import typer
@@ -24,7 +25,7 @@ from crisol.application.editor_entries import (
     editor_entries,
 )
 from crisol.bootstrap import build_editor_source
-from crisol.config.settings import ConfigError, Settings, load_settings
+from crisol.config.settings import ConfigError, load_settings
 from crisol.domain.errors import ModelNotFound
 from crisol.entrypoints.cli.common import exit_with_error
 
@@ -52,6 +53,8 @@ INVALID_HINT = (
     "length with 'crisol model set <id> --ctx-size N'"
 )
 
+Renderer = Callable[[tuple[EditorEntry, ...], str, str], str]
+
 connect_app = typer.Typer(no_args_is_help=True, help=CONNECT_HELP)
 
 ModelOption = Annotated[
@@ -76,16 +79,7 @@ def continue_command(
     :raises typer.Exit: With code 1 on a bad setting, an unknown model, an
         empty registry or a model without a context length.
     """
-    try:
-        settings = load_settings()
-        source = build_editor_source(settings)
-        text = render_text(settings, source, tuple(model or ()), presets)
-    except ModelNotFound as error:
-        exit_with_error(f"unknown model: {error.model}; {NOT_FOUND_HINT}")
-    except ValueError as error:
-        exit_with_error(f"{error}; {INVALID_HINT}")
-    except (ConfigError, OSError) as error:
-        exit_with_error(str(error))
+    text = rendered(tuple(model or ()), presets, render_continue_config)
     typer.echo(text, nl=False)
 
 
@@ -105,42 +99,37 @@ def copilot_command(
     :raises typer.Exit: With code 1 on a bad setting, an unknown model, an
         empty registry or a model without a context length.
     """
+    text = rendered(tuple(model or ()), presets, render_copilot_config)
+    typer.echo(text, nl=False)
+    typer.echo(copilot_instructions(), nl=False, err=True)
+
+
+def rendered(
+    models: tuple[str, ...], include_presets: bool, render: Renderer
+) -> str:
+    """
+    Load the settings, build the entries and render them, or exit 1.
+
+    :param tuple[str, ...] models: Names to keep; empty keeps all.
+    :param bool include_presets: Whether to list presets.
+    :param Renderer render: Turns entries, the server URL and a key into
+        text.
+    :returns: The document text.
+    :rtype: str
+    :raises typer.Exit: With code 1 on a bad setting, an unknown model, an
+        empty registry or a model without a context length.
+    """
     try:
         settings = load_settings()
         source = build_editor_source(settings)
-        entries = build_entries(source, tuple(model or ()), presets)
-        text = render_copilot_config(entries, settings.base_url, DUMMY_API_KEY)
+        entries = build_entries(source, models, include_presets)
+        return render(entries, settings.base_url, DUMMY_API_KEY)
     except ModelNotFound as error:
         exit_with_error(f"unknown model: {error.model}; {NOT_FOUND_HINT}")
     except ValueError as error:
         exit_with_error(f"{error}; {INVALID_HINT}")
     except (ConfigError, OSError) as error:
         exit_with_error(str(error))
-    typer.echo(text, nl=False)
-    typer.echo(copilot_instructions(), nl=False, err=True)
-
-
-def render_text(
-    settings: Settings,
-    source: EditorSource,
-    models: tuple[str, ...],
-    include_presets: bool,
-) -> str:
-    """
-    Build the entries and render them as a Continue document.
-
-    :param Settings settings: Supplies the server URL.
-    :param EditorSource source: The registry and shared settings.
-    :param tuple[str, ...] models: Names to keep; empty keeps all.
-    :param bool include_presets: Whether to list presets.
-    :returns: The document text.
-    :rtype: str
-    :raises ModelNotFound: If a name is unknown.
-    :raises ValueError: If the registry is empty or a model has no context
-        length.
-    """
-    entries = build_entries(source, models, include_presets)
-    return render_continue_config(entries, settings.base_url, DUMMY_API_KEY)
 
 
 def build_entries(

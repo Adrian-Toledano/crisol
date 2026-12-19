@@ -12,6 +12,7 @@ from typing import Any
 import yaml
 
 from crisol.application.editor_entries import EditorEntry
+from crisol.application.server_url import normalise_base_url
 
 HEADER = (
     "# Paste these entries under `models:` in ~/.continue/config.yaml\n"
@@ -20,7 +21,6 @@ HEADER = (
     "# apiKey 'unused' is a placeholder: llama-swap does not check it.\n"
     "# `autocomplete` appears only for models marked in config/models.yaml.\n"
 )
-API_SUFFIX = "/v1"
 
 
 def render_continue_config(
@@ -48,18 +48,6 @@ def render_continue_config(
         document, sort_keys=False, allow_unicode=True, width=1000
     )
     return HEADER + body
-
-
-def normalise_base_url(base_url: str) -> str:
-    """
-    Give the URL exactly one `/v1` and no trailing slash.
-
-    :param str base_url: The configured URL.
-    :returns: For example "http://127.0.0.1:8080/v1".
-    :rtype: str
-    """
-    root = base_url.rstrip("/").removesuffix(API_SUFFIX).rstrip("/")
-    return f"{root}{API_SUFFIX}"
 
 
 def model_item(

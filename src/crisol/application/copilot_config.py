@@ -10,8 +10,8 @@ The file is ordered constants, classes, then functions.
 import json
 from typing import Any
 
-from crisol.application.continue_config import normalise_base_url
 from crisol.application.editor_entries import EditorEntry
+from crisol.application.server_url import normalise_base_url
 from crisol.domain.models import ModelCapability
 
 API_TYPE = "chat-completions"
