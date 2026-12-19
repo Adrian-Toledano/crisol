@@ -1,0 +1,295 @@
+"""Tests for `crisol connect continue`.
+
+They put an in-memory registry in place of `models.yaml`; no server and no
+file is involved.
+
+The file is ordered constants, functions, then tests.
+"""
+
+from pathlib import Path
+
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from crisol.application.continue_config import render_continue_config
+from crisol.application.editor_entries import EditorSource, editor_entries
+from crisol.config.settings import Settings
+from crisol.domain.models import ModelRole, ModelSpec, Preset, SharedSettings
+from crisol.entrypoints.cli import connect as connect_module
+from crisol.entrypoints.cli.main import app
+from crisol.infrastructure.fakes.registry import InMemoryRegistry
+
+RUNNER = CliRunner()
+BASE_ID = "qwen3-8b-q4_k_m"
+OTHER_ID = "qwen3-1.7b-q8_0"
+BASE_URL = "http://127.0.0.1:8080/v1"
+BASE_COMMAND = SharedSettings(base="llama-server --jinja")
+
+
+def make_spec(runtime_id: str, presets: tuple[Preset, ...]) -> ModelSpec:
+    """
+    Build a model with a context length.
+
+    :param str runtime_id: Its alias and runtime id.
+    :param tuple[Preset, ...] presets: Its presets.
+    :returns: The spec.
+    :rtype: ModelSpec
+    """
+    return ModelSpec(
+        alias=runtime_id,
+        runtime_id=runtime_id,
+        roles=frozenset({ModelRole.CHAT}),
+        context_length=8192,
+        presets=presets,
+    )
+
+
+def make_source(specs: tuple[ModelSpec, ...] | None = None) -> EditorSource:
+    """
+    Build the registry and shared settings the command reads.
+
+    :param tuple[ModelSpec, ...] | None specs: The models; by default two,
+        the first with a preset.
+    :returns: The source.
+    :rtype: EditorSource
+    """
+    if specs is None:
+        long = Preset("long", (), 32768, 300)
+        specs = (make_spec(BASE_ID, (long,)), make_spec(OTHER_ID, ()))
+    return EditorSource(InMemoryRegistry(specs), BASE_COMMAND)
+
+
+def install(
+    monkeypatch: pytest.MonkeyPatch, source: EditorSource | None = None
+) -> None:
+    """
+    Make the command read an in-memory source and default settings.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param EditorSource | None source: What to read; default two models.
+    :returns: Nothing.
+    :rtype: None
+    """
+    chosen = source or make_source()
+
+    def build(_settings: Settings) -> EditorSource:
+        return chosen
+
+    monkeypatch.setattr(connect_module, "build_editor_source", build)
+    monkeypatch.setattr(connect_module, "load_settings", lambda: Settings())
+
+
+def expected_text(
+    models: tuple[str, ...] = (), include_presets: bool = False
+) -> str:
+    """
+    Render what the command should print.
+
+    :param tuple[str, ...] models: The `--model` names.
+    :param bool include_presets: Whether `--presets` is given.
+    :returns: The text.
+    :rtype: str
+    """
+    source = make_source()
+    entries = editor_entries(
+        source.registry, source.shared, models, include_presets
+    )
+    return render_continue_config(entries, BASE_URL, "unused")
+
+
+def listed_ids(output: str) -> list[str]:
+    """
+    Read the model ids of a printed document.
+
+    :param str output: Standard output of the command.
+    :returns: The `model` values, in order.
+    :rtype: list[str]
+    """
+    document = yaml.safe_load(output)
+    return [item["model"] for item in document["models"]]
+
+
+def test_prints_a_yaml_document_with_the_models(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check the output is a Continue config with every base model.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means both models are listed and no preset.
+    :rtype: None
+    """
+    install(monkeypatch)
+    result = RUNNER.invoke(app, ["connect", "continue"])
+    assert result.exit_code == 0
+    assert listed_ids(result.stdout) == [BASE_ID, OTHER_ID]
+
+
+def test_stdout_is_only_the_document(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check standard output equals the rendered text, byte for byte.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means nothing else was printed there.
+    :rtype: None
+    """
+    install(monkeypatch)
+    result = RUNNER.invoke(app, ["connect", "continue"])
+    assert result.stdout == expected_text()
+
+
+@pytest.mark.parametrize("name", [BASE_ID, OTHER_ID])
+def test_model_filters_by_name(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """
+    Check `--model` keeps only the named model.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param str name: The alias or runtime id given.
+    :returns: Nothing; a pass means only that model is listed.
+    :rtype: None
+    """
+    install(monkeypatch)
+    result = RUNNER.invoke(app, ["connect", "continue", "-m", name])
+    assert listed_ids(result.stdout) == [name]
+
+
+def test_model_can_be_repeated(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Check two `--model` options keep both models.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means both are listed.
+    :rtype: None
+    """
+    install(monkeypatch)
+    args = ["connect", "continue", "--model", OTHER_ID, "--model", BASE_ID]
+    result = RUNNER.invoke(app, args)
+    assert listed_ids(result.stdout) == [BASE_ID, OTHER_ID]
+
+
+def test_presets_adds_the_preset_after_its_base(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check `--presets` lists each preset right after its base.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means the preset sits between the models.
+    :rtype: None
+    """
+    install(monkeypatch)
+    result = RUNNER.invoke(app, ["connect", "continue", "--presets"])
+    expected = [BASE_ID, f"{BASE_ID}:long", OTHER_ID]
+    assert listed_ids(result.stdout) == expected
+
+
+def test_model_can_name_a_preset(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Check `--model base:preset` selects just that preset.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means only the preset is listed.
+    :rtype: None
+    """
+    install(monkeypatch)
+    name = f"{BASE_ID}:long"
+    result = RUNNER.invoke(app, ["connect", "continue", "-m", name])
+    assert listed_ids(result.stdout) == [name]
+
+
+def test_unknown_model_exits_1_with_a_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check an unknown name gives a hint on stderr and nothing on stdout.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means exit 1, the hint, an empty stdout.
+    :rtype: None
+    """
+    install(monkeypatch)
+    result = RUNNER.invoke(app, ["connect", "continue", "-m", "nope"])
+    assert result.exit_code == 1
+    assert "crisol model list" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert result.stdout == ""
+
+
+def test_empty_registry_exits_1(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Check a registry with no models is an error with a hint.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means exit 1 and an empty stdout.
+    :rtype: None
+    """
+    install(monkeypatch, make_source(()))
+    result = RUNNER.invoke(app, ["connect", "continue"])
+    assert result.exit_code == 1
+    assert "crisol model add" in result.stderr
+    assert result.stdout == ""
+
+
+def test_missing_context_length_exits_1(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check a model without a context length is an error with a hint.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means exit 1 and an empty stdout.
+    :rtype: None
+    """
+    bare = ModelSpec("a", "a", frozenset({ModelRole.CHAT}), None)
+    install(monkeypatch, make_source((bare,)))
+    result = RUNNER.invoke(app, ["connect", "continue"])
+    assert result.exit_code == 1
+    assert "--ctx-size" in result.stderr
+    assert result.stdout == ""
+
+
+def test_writes_no_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check the command creates nothing in the working directory or home.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing; a pass means the directory is still empty.
+    :rtype: None
+    """
+    install(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    RUNNER.invoke(app, ["connect", "continue", "--presets"])
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_root_help_lists_connect() -> None:
+    """
+    Check `crisol --help` names the `connect` group.
+
+    :returns: Nothing; a pass means the group and its help are listed.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["--help"])
+    assert "connect" in result.stdout
+    assert "connect other programs" in result.stdout
+
+
+def test_connect_help_lists_continue() -> None:
+    """
+    Check `crisol connect --help` names `continue` without reST fields.
+
+    :returns: Nothing; a pass means the command is listed.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["connect", "--help"])
+    assert "continue" in result.stdout
+    assert ":param" not in result.stdout

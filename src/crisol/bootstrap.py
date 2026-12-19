@@ -18,6 +18,7 @@ from crisol.application.doctor.ui_checks import (
     TagSource,
     UrlProbe,
 )
+from crisol.application.editor_entries import EditorSource
 from crisol.application.model_apply import ApplyTools
 from crisol.application.model_catalog import ModelCatalog
 from crisol.application.model_edit import (
@@ -311,6 +312,24 @@ def build_model_catalog(settings: Settings) -> ModelCatalog:
         registry = YamlModelRegistry(settings.models_file)
         return ModelCatalog(registry.list(), registry.shared)
     return ModelCatalog(build_fake_registry(settings).list(), SharedSettings())
+
+
+def build_editor_source(settings: Settings) -> EditorSource:
+    """
+    Read the models and shared settings the editor configs are made from.
+
+    :param Settings settings: Supplies `registry` and `models_file`.
+    :returns: The registry and the shared settings of `models_file` for
+        "yaml"; for the fake registry, its one model and empty shared
+        settings.
+    :rtype: EditorSource
+    :raises ConfigError: If `registry` is "yaml" and the file is missing or
+        invalid.
+    """
+    if settings.registry == "yaml":
+        registry = YamlModelRegistry(settings.models_file)
+        return EditorSource(registry, registry.shared)
+    return EditorSource(build_fake_registry(settings), SharedSettings())
 
 
 def build_edit_tools(settings: Settings) -> EditTools:

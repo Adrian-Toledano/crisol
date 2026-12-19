@@ -37,6 +37,19 @@ JINJA_FLAG = "--jinja"
 
 
 @dataclass(frozen=True, slots=True)
+class EditorSource:
+    """
+    What the entries are built from.
+
+    :ivar ModelRegistry registry: The model catalog.
+    :ivar SharedSettings shared: The shared settings (the base command).
+    """
+
+    registry: ModelRegistry
+    shared: SharedSettings
+
+
+@dataclass(frozen=True, slots=True)
 class EditorEntry:
     """
     One model as an editor client lists it.

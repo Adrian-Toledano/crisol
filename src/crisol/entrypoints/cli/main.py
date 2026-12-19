@@ -8,6 +8,7 @@ import typer
 import crisol
 from crisol.entrypoints.cli.bench import BENCH_HELP, bench_command
 from crisol.entrypoints.cli.chat import CHAT_HELP, chat_command
+from crisol.entrypoints.cli.connect import CONNECT_HELP, connect_app
 from crisol.entrypoints.cli.doctor import DOCTOR_HELP, doctor_command
 from crisol.entrypoints.cli.model import MODEL_HELP, model_app
 from crisol.entrypoints.cli.runtime import RUNTIME_HELP, runtime_app
@@ -22,6 +23,7 @@ app = typer.Typer(
 app.command(name="bench", help=BENCH_HELP)(bench_command)
 app.command(name="chat", help=CHAT_HELP)(chat_command)
 app.command(name="doctor", help=DOCTOR_HELP)(doctor_command)
+app.add_typer(connect_app, name="connect", help=CONNECT_HELP)
 app.add_typer(model_app, name="model", help=MODEL_HELP)
 app.add_typer(runtime_app, name="runtime", help=RUNTIME_HELP)
 app.add_typer(ui_app, name="ui", help=UI_HELP)

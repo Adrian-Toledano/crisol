@@ -307,6 +307,21 @@ Known limits:
   the rest is covered by fakes, recorded responses and one throwaway
   container for the mount.
 
+## Connect VS Code (Continue)
+
+```bash
+uv run crisol connect continue                       # every model
+uv run crisol connect continue -m qwen3-8b-q4_k_m    # only this one
+uv run crisol connect continue --presets             # presets too
+```
+
+`--model/-m` (repeatable) takes an alias, a runtime id or `base:preset`;
+`--presets` lists each preset after its model. The text goes to standard
+output only and nothing is written to disk. Paste the entries under
+`models:` in `~/.continue/config.yaml`, or redirect the output to that file
+if you have none. An unknown name, an empty `models.yaml` or a model
+without `ctx_size` exits 1 with a hint on standard error.
+
 ## Troubleshooting
 
 - `apply` validates the new config in the running container of the

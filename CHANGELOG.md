@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol connect continue [--model M]... [--presets]` prints a Continue
+  `config.yaml` for the local models to standard output (nothing is
+  written).
 - `config/models.yaml` accepts the optional `editor_roles` (chat, edit, apply,
   autocomplete) and `capabilities` (tool_use) on a model; `model set` keeps
   them. Without `capabilities`, `tool_use` is derived from `--jinja`;
