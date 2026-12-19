@@ -32,3 +32,8 @@ empty `id`. It was rebuilt from that recorded shape, not copied byte for byte
 from a user's file. `continue_config_existing.yaml` is a hand-written, realistic
 `~/.continue/config.yaml` of a user who already has models, context providers,
 rules and prompts. Both feed `tests/integration/test_connect_end_to_end.py`.
+
+`llamaswap_models.json` is also the recorded input of
+`tests/unit/infrastructure/llamaswap/test_served_models.py`: its first entry
+advertises `capabilities.function_calling` and `context_length`, its second
+(`code-moe`, an unloaded model) shows neither.

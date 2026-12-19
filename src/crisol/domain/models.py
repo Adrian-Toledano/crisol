@@ -285,6 +285,34 @@ class RunningModel:
 
 
 @dataclass(frozen=True, slots=True)
+class ServedModel:
+    """
+    One entry of the engine's model list, as the engine advertises it.
+
+    :ivar str id: The id clients send as `model`. Not blank.
+    :ivar frozenset[str] capabilities: The names the engine marks true, for
+        example "function_calling". Empty when the entry shows none.
+    :ivar int | None context_length: The advertised context window in
+        tokens, or None when the entry does not show one.
+    """
+
+    id: str
+    capabilities: frozenset[str]
+    context_length: int | None
+
+    def __post_init__(self) -> None:
+        """
+        Validate the entry.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If the id is blank.
+        """
+        if not self.id.strip():
+            raise ValueError("id must not be blank")
+
+
+@dataclass(frozen=True, slots=True)
 class ConfiguredModel:
     """
     A model as the engine's configuration file declares it.
