@@ -15,8 +15,8 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   Phase 4 (v0.4.0) shipped only the fit check of `model pull`; recommending
   models for the detected GPU is still open.
 - **AMD/Intel GPU detection.** No such hardware yet.
-- **Pixel-level desktop automation.** DOM automation covers the job-form use
-  case first.
+- **Pixel-level desktop automation.** DOM automation covers the web-UI-testing
+  use case first.
 - **`doctor` check for `#` in compose `cmd` blocks.** A comment inside a YAML
   block scalar leaks into the `llama-server` launch arguments.
 - **Choose a license.** Deferred by the owner; there is no LICENSE file yet.
@@ -104,26 +104,16 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **A two-level model/preset dropdown in the editor.** Continue is not known
   to offer one (unverified); 5a prints one flat list with names such as
   "Qwen3 8B · long".
-- **Job-application assistant (separate project; check existing tools
-  first).** Moved out of Crisol (ADR-0031). It would use Crisol only through
-  the OpenAI-compatible endpoint and bring its own tool loop, Playwright MCP
-  (Node.js), approvals, audit and applicant data. First check whether an
+- **Web-UI-testing project (separate; check existing tools first).**
+  Moved out of Crisol (ADR-0031). QA automation for web apps, built on
+  Crisol. It would use Crisol only through the OpenAI-compatible endpoint
+  (`http://127.0.0.1:8080/v1`) and bring its own tool loop, Playwright MCP
+  (Node.js), approvals, audit and test data. Security and human oversight
+  apply to that project: an allowlist, a human approving irreversible
+  actions, an audit log, and personal or test data kept local. First check whether an
   existing agent or browser-automation tool (Open WebUI tools, an open-source
   browser agent) already works with Crisol as the model server (UNVERIFIED).
   Reference: `docs/research/phase-5b-tool-loop.md`.
-- **Reword the job-application example for the portfolio.** This project will
-  also be a professional portfolio, and a stated goal of automating job
-  applications may look bad to a reader. Next: right after Phase 5 (after PR
-  #22 is merged), before Phase 6 starts, as its own small docs PR (user,
-  2026-12-19), change that use case to a more nuanced, harmless one (for example a neutral
-  pipeline built on local AI) everywhere it appears. Not done yet. Places
-  found 2026-12-19 (README.md, CHANGELOG.md and `config/` have none):
-  `docs/plan.md` lines 30, 45, 50, 185, 243, 945-966, 1302, 1358-1359, 1412;
-  `docs/backlog.md` lines 18 and 107-113; `docs/research/phase-5b-tool-loop.md`
-  lines 3-4, 162-163, 192, 197, 218 (file name and title included);
-  `docs/adr/0031-job-automation-lives-outside-crisol.md` lines 1 and 9-11, the
-  Decision paragraph, the use-case section and the Consequences (file name
-  included).
 - **Tool-call support in `LLMProvider` (only when a Crisol feature needs
   it).** Not built (P4, ADR-0031); the endpoint already passes tool calls
   through to clients.

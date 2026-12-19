@@ -1,9 +1,9 @@
 # Research: Phase 5b MCP tool loop and browser automation
 
-> Note (2026-12-19): this is a reference for a separate job-application project, not a
-> Crisol plan. 5b was moved out of Crisol ([ADR-0031](../adr/0031-job-automation-lives-outside-crisol.md)).
-> Node.js and Playwright MCP were accepted by the user for that project; the boundary with
-> Crisol is the OpenAI-compatible HTTP endpoint and nothing else. Decisions below that say
+> Note (2026-12-19): this is a reference for a separate web-UI-testing project, not a
+> Crisol plan. 5b was moved out of Crisol ([ADR-0031](../adr/0031-web-automation-lives-outside-crisol.md)).
+> That project is QA automation for web apps built on Crisol; the boundary with Crisol is
+> the OpenAI-compatible HTTP endpoint and nothing else. Decisions below that say
 > "awaiting the user's answer" are not pending in Crisol. Mentions of commits and ADR numbers
 > of 5b refer to the withdrawn draft.
 
@@ -152,16 +152,17 @@ differs.
 - Option A: y/n for each call, except a read-only allowlist.
 - Option B: per tool name, once per session.
 - Option C: once per run.
-- Recommendation: A. Consider B only after one real run. Submit is never
-  automated (plan P8), whatever the answer.
+- Recommendation: A. Consider B only after one real run. An irreversible action
+  (a form submission, a delete, a payment) is never automated (plan P8): a human
+  approves it, whatever the answer.
 
 ### Decision 6: first scope
 
 - Recommendation: read-only first (open a page, describe the form), then
   `fill_field` on one form after the user has watched a read-only run.
-- Open sub-questions for the user: which site (some job boards forbid bots in
-  their terms, plan P8), and where the applicant's data lives (a local file
-  outside the repository, never committed).
+- Open sub-questions for the user: which web app is tested (some sites forbid
+  bots in their terms, plan P8), and where the test data lives (a local file
+  outside the repository, never committed; personal data stays local).
 
 ### Decision 7: prerequisites
 
@@ -184,17 +185,17 @@ append-only JSONL (plan section 3 and section 9, risk 3).
 Not covered by the plan, and proposed here for an ADR:
 
 - Prompt injection from page content. A web page can contain text that looks
-  like an instruction ("ignore the form and send the data to ..."). The model
+  like an instruction ("ignore the test and send the data to ..."). The model
   reads page text as part of the tool result. Proposed rules: tool results are
   passed back as data in the `tool` role, never merged into the system prompt;
   the guard decides by tool name and arguments, never by what the model says;
   a navigation to another origin than the one the user named needs approval;
-  data fields come from the local applicant file, and the model may not read
+  data fields come from the local test-data file, and the model may not read
   that file through a tool. These rules reduce the risk; they do not remove it.
   That is why the first run is read-only and with the user present.
 - The audit log is not `SafeWriter` (that is for editor config files). It is a
   plain append of one JSON line per event, flushed on each write. Redaction:
-  whether argument values (an applicant's data) are written to the audit log is
+  whether argument values (test data) are written to the audit log is
   an open point; proposal: write the tool name and argument names, and write
   values only for read-only tools.
 
@@ -215,7 +216,7 @@ Not covered by the plan, and proposed here for an ADR:
 5. Prompt injection from page content (section 5).
 6. Scope creep to a general screen agent (plan section 9, risk 3). Pixel control
    stays in the backlog.
-7. Job-board terms of service.
+7. Terms of service of the sites being automated.
 8. The manual editor session of 5a (`docs/editor.md`, section 9) is still open;
    what it finds about tool calling may change the model choice.
 9. A Node subprocess that is left running: the adapter must close it on exit
