@@ -85,6 +85,9 @@ class ModelRegistry(Protocol):
     - `default_for(role)` returns a listed spec whose roles contain `role`,
       the first one in `list()` order. If no spec has the role, it raises
       `NoModelForRole`.
+    - Every listed spec has at least one editor role, none repeated, and
+      its `capabilities` is either None (derive them) or a tuple with no
+      repeats (an empty tuple opts out).
     """
 
     def get(self, alias: str) -> ModelSpec:

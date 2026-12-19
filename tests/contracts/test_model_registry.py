@@ -9,7 +9,7 @@ The file is ordered functions, then tests.
 import pytest
 
 from crisol.domain.errors import ModelNotFound, NoModelForRole
-from crisol.domain.models import ModelRole
+from crisol.domain.models import DEFAULT_EDITOR_ROLES, ModelRole
 from tests.contracts.model_registry_harness import RegistryHarness
 
 pytestmark = pytest.mark.contract
@@ -121,3 +121,59 @@ def test_default_for_raises_when_no_spec_has_the_role(
     with pytest.raises(NoModelForRole) as raised:
         registry_harness.registry.default_for(role)
     assert raised.value.role is role
+
+
+def test_editor_roles_are_never_empty_or_repeated(
+    registry_harness: RegistryHarness,
+) -> None:
+    """
+    Every listed spec has at least one editor role and no repeats.
+
+    :param RegistryHarness registry_harness: The implementation under test.
+    :returns: Nothing. Passes when each spec's editor roles are unique and
+        not empty.
+    :rtype: None
+    """
+    for spec in registry_harness.registry.list():
+        assert spec.editor_roles
+        assert len(set(spec.editor_roles)) == len(spec.editor_roles)
+
+
+def test_capabilities_are_unset_or_a_tuple_without_repeats(
+    registry_harness: RegistryHarness,
+) -> None:
+    """
+    Every listed spec has capabilities that are None or a unique tuple.
+
+    :param RegistryHarness registry_harness: The implementation under test.
+    :returns: Nothing. Passes when each spec's capabilities are None or a
+        tuple with no repeated value.
+    :rtype: None
+    """
+    for spec in registry_harness.registry.list():
+        found = spec.capabilities
+        if found is not None:
+            assert isinstance(found, tuple)
+            assert len(set(found)) == len(found)
+
+
+def test_declared_editor_roles_and_capabilities_are_kept(
+    registry_harness: RegistryHarness,
+) -> None:
+    """
+    A spec that declares editor roles and no capabilities keeps both, and
+    one that declares nothing gets the default roles and no capabilities.
+
+    :param RegistryHarness registry_harness: The implementation under test.
+    :returns: Nothing. Passes when the declared spec returns its roles and
+        an empty capability tuple, and the plain one returns the defaults
+        and None.
+    :rtype: None
+    """
+    registry = registry_harness.registry
+    declared = registry.get(registry_harness.editor_alias)
+    assert declared.editor_roles == registry_harness.editor_roles
+    assert declared.capabilities == ()
+    plain = registry.list()[0]
+    assert plain.editor_roles == DEFAULT_EDITOR_ROLES
+    assert plain.capabilities is None
