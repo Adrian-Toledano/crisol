@@ -458,8 +458,7 @@ crisol ui stop    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-
   HTTP on `http://127.0.0.1:3001` (2xx, asked once per second, up to 30 s)
   and prints "Waiting for Open WebUI to start (up to 30 s)..." once, then
   "Open WebUI is ready at http://127.0.0.1:3001". If it answers at once
-  there is no waiting message. This wait was added after v0.4.0 (CHANGELOG
-  `[Unreleased]`). On the timeout it says Open WebUI is
+  there is no waiting message. This wait was released in v0.4.1. On the timeout it says Open WebUI is
   still starting and exits 0 (the containers are up); bare `crisol ui` then
   does not open the browser. Check again with `crisol ui open` or
   `docker compose -f deploy/runtime/compose.yaml logs open-webui`.

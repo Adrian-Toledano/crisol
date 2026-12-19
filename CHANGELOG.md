@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-18
+
+`crisol ui` and `crisol ui start` now wait for Open WebUI before opening the
+browser, and the docs and diagrams are refreshed.
+
 ### Changed
 
 - Documentation: the README, architecture and walkthrough diagrams are cut
@@ -397,7 +402,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/Adrian-Toledano/crisol/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.3.0...v0.3.1
