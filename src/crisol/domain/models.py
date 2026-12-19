@@ -312,6 +312,35 @@ class ServedModel:
             raise ValueError("id must not be blank")
 
 
+class ProbeOutcome(StrEnum):
+    """
+    How one deep probe of the engine ended.
+
+    :cvar PASS: The engine answered as the editor needs.
+    :cvar UNSUPPORTED: The engine said clearly it does not offer this.
+    :cvar FAIL: Anything else: wrong status, wrong shape, no answer.
+    """
+
+    PASS = "pass"
+    UNSUPPORTED = "unsupported"
+    FAIL = "fail"
+
+
+@dataclass(frozen=True, slots=True)
+class ProbeResult:
+    """
+    The result of one deep probe.
+
+    :ivar str name: The probe name, for example "chat-stream".
+    :ivar ProbeOutcome outcome: How it ended.
+    :ivar str detail: A short reason: a status code or what was missing.
+    """
+
+    name: str
+    outcome: ProbeOutcome
+    detail: str
+
+
 @dataclass(frozen=True, slots=True)
 class ConfiguredModel:
     """
