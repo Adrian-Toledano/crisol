@@ -13,7 +13,11 @@ import typer
 from rich.console import Console
 
 from crisol.application.bench.results_csv import append_results
-from crisol.application.bench.runner import DEFAULT_REPEATS, BenchRunner
+from crisol.application.bench.runner import (
+    DEFAULT_REPEATS,
+    PRESET_SEPARATOR,
+    BenchRunner,
+)
 from crisol.application.model_names import resolve_runtime_id
 from crisol.bootstrap import Container, build_container
 from crisol.config.bench_cases import load_bench_cases
@@ -185,16 +189,22 @@ def resolve_model_id(registry: ModelRegistry, name: str) -> str:
     Turn an alias into its runtime id, or take the name as the id.
 
     llama-swap ids are the keys of its file, such as `code-moe`, and the
-    registry does not list them all, so an unknown name is used as given.
+    registry does not list them all, so an unknown plain name is used as
+    given. A name with a preset (`<base>:<preset>`) is checked: the base
+    and the preset must exist, so a typo fails before any request.
 
     :param ModelRegistry registry: The model catalog.
     :param str name: An alias or a runtime model id.
     :returns: The runtime model id.
     :rtype: str
+    :raises ModelNotFound: If a name with a preset names an unknown base
+        or preset; the message lists the known presets.
     """
     try:
         return resolve_runtime_id(registry, name)
     except ModelNotFound:
+        if PRESET_SEPARATOR in name:
+            raise
         return name
 
 

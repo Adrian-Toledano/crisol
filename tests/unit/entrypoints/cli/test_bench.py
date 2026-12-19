@@ -748,26 +748,83 @@ def test_help_lists_repeat_and_think() -> None:
     assert "--no-think" in text
 
 
-def test_a_model_with_a_known_preset_resolves_to_its_runtime_id() -> None:
+def preset_container(
+    runtime: FakeRuntime, provider: FakeLLMProvider
+) -> Container:
     """
-    `<alias>:<preset>` becomes `<runtime id>:<preset>`.
+    Build a container whose one model `qwen3-1.7b-q8_0` has a preset.
 
-    :returns: Nothing. Passes when a known preset gives the runtime id with
-        the preset, and an unknown preset falls back to the raw name.
-    :rtype: None
+    :param FakeRuntime runtime: The runtime to wire in.
+    :param FakeLLMProvider provider: The provider to wire in.
+    :returns: The container; the preset is `long`.
+    :rtype: Container
     """
-    preset = Preset("long", (), None)
     spec = ModelSpec(
         "qwen3-1.7b-q8_0",
         "id-a",
         frozenset(ModelRole),
         None,
-        presets=(preset,),
+        presets=(Preset("long", (), None),),
     )
-    registry = InMemoryRegistry([spec])
-    assert (
-        bench_module.resolve_model_id(registry, "qwen3-1.7b-q8_0:long")
-        == "id-a:long"
+    return replace(
+        make_container(runtime, ["id-a"]),
+        registry=InMemoryRegistry([spec]),
+        provider=provider,
     )
-    unknown = "qwen3-1.7b-q8_0:nope"
-    assert bench_module.resolve_model_id(registry, unknown) == unknown
+
+
+def test_a_known_preset_is_benched_under_its_runtime_id(
+    monkeypatch: pytest.MonkeyPatch, bench_files: Path
+) -> None:
+    """
+    `<alias>:<preset>` runs and the row holds `<runtime id>:<preset>`.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when exit is 0 and the row has the full id.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(known_models=["id-a:long"])
+    runtime = FakeRuntime(["id-a:long"])
+    install(monkeypatch, preset_container(runtime, provider))
+    result = RUNNER.invoke(app, ["bench", "-m", "qwen3-1.7b-q8_0:long"])
+    assert result.exit_code == 0
+    assert read_csv(bench_files)[0]["model"] == "id-a:long"
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("qwen3-1.7b-q8_0:typo", "known presets: long"),
+        ("nope:long", "unknown model 'nope'"),
+    ],
+)
+def test_a_bad_model_preset_id_fails_before_any_request(
+    monkeypatch: pytest.MonkeyPatch,
+    bench_files: Path,
+    name: str,
+    expected: str,
+) -> None:
+    """
+    An unknown preset or base stops the run before the provider is called,
+    with the id and the known presets in the message and no CSV.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path bench_files: The CSV path, from the fixture.
+    :param str name: The `--model` value, from the table.
+    :param str expected: Text the error must hold, from the table.
+    :returns: Nothing. Passes when exit is 1 with a short error that holds
+        the id and the expected text, no request was sent, nothing was
+        unloaded and no file exists.
+    :rtype: None
+    """
+    provider = RecordingProvider()
+    install(
+        monkeypatch, preset_container(FakeRuntime(["id-a:long"]), provider)
+    )
+    result = RUNNER.invoke(app, ["bench", "-m", name])
+    assert_short_failure(result)
+    assert name in result.stderr
+    assert expected in result.stderr
+    assert provider.requests == []
+    assert not bench_files.exists()

@@ -25,8 +25,12 @@ def resolve_runtime_id(registry: ModelRegistry, name: str) -> str:
     spec = _find_base(registry, base, name if separator else None)
     if not separator:
         return spec.runtime_id
-    if preset not in [item.name for item in spec.presets]:
-        raise ModelNotFound(f"{name} (unknown preset {preset!r})")
+    known = [item.name for item in spec.presets]
+    if preset not in known:
+        listing = ", ".join(known) or "none"
+        raise ModelNotFound(
+            f"{name} (unknown preset {preset!r}; known presets: {listing})"
+        )
     return f"{spec.runtime_id}:{preset}"
 
 
