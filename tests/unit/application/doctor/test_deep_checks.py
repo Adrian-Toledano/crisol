@@ -16,6 +16,7 @@ from crisol.domain.models import (
     ModelSpec,
     Preset,
     ProbeOutcome,
+    ProbeResult,
 )
 from crisol.infrastructure.fakes.deep_probes import FakeDeepProbes
 from crisol.infrastructure.fakes.registry import InMemoryRegistry
@@ -152,3 +153,60 @@ def test_no_runner_is_one_skipped_warn() -> None:
     results = run_checks(checks)
     assert [r.status for r in results] == [Status.WARN]
     assert "fake runtime" in results[0].message
+
+
+def test_a_probe_missing_from_the_results_fails_only_its_check() -> None:
+    """
+    The runner returns four of the five results.
+
+    :returns: None. A pass means the check of the missing probe is a FAIL
+        and the other four stay as the runner said.
+    :rtype: None
+    """
+    full = FakeDeepProbes()
+
+    def runner(model_id: str, preset_id: str) -> tuple[ProbeResult, ...]:
+        """
+        Drop the infill result.
+
+        :param str model_id: The model id.
+        :param str preset_id: The preset id.
+        :returns: Four results.
+        :rtype: tuple[ProbeResult, ...]
+        """
+        return tuple(
+            r for r in full(model_id, preset_id) if r.name != "infill"
+        )
+
+    checks = build_deep_checks(runner, InMemoryRegistry([WITH_PRESET]))
+    results = run_checks(checks)
+    assert [r.status for r in results] == [
+        Status.PASS,
+        Status.PASS,
+        Status.PASS,
+        Status.FAIL,
+        Status.PASS,
+    ]
+    assert results[3].fix_hint is not None
+
+
+def test_with_two_presets_the_first_one_is_asked_for() -> None:
+    """
+    A model has two presets.
+
+    :returns: None. A pass means the preset id is built from the first.
+    :rtype: None
+    """
+    two = ModelSpec(
+        "tuned",
+        "tuned-id",
+        CHAT,
+        4096,
+        presets=(
+            Preset("long", ("--temp 0.1",), 8192),
+            Preset("short", ("--temp 0.9",), 2048),
+        ),
+    )
+    probes = FakeDeepProbes()
+    statuses(probes, two)
+    assert probes.calls == [("tuned-id", "tuned-id:long")]

@@ -14,7 +14,7 @@ The file is ordered constants, classes, then functions.
 
 from collections.abc import Callable, Sequence
 
-from crisol.application.doctor.check import CheckResult, Status
+from crisol.application.doctor.check import FAKE_SKIPPED, CheckResult, Status
 from crisol.application.editor_entries import EditorSource, editor_entries
 from crisol.domain.editors import EditorEntry
 from crisol.domain.errors import ProviderError, ProviderUnauthorized
@@ -23,7 +23,6 @@ from crisol.domain.models import ModelCapability, ServedModel
 ServedSource = Callable[[], list[ServedModel]]
 
 FUNCTION_CALLING = "function_calling"
-FAKE_SKIPPED = CheckResult(Status.WARN, "skipped: fake runtime", None)
 NOT_READ = CheckResult(
     Status.WARN, "skipped: the model list was not read", None
 )

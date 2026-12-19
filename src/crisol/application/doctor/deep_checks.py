@@ -14,7 +14,12 @@ The file is ordered constants, classes, then functions.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from crisol.application.doctor.check import Check, CheckResult, Status
+from crisol.application.doctor.check import (
+    FAKE_SKIPPED,
+    Check,
+    CheckResult,
+    Status,
+)
 from crisol.domain.models import ProbeOutcome, ProbeResult
 from crisol.domain.ports import ModelRegistry
 
@@ -34,7 +39,6 @@ STATUS_OF = {
     ProbeOutcome.FAIL: Status.FAIL,
 }
 DEEP_SKIPPED_NAME = "Editor deep probes"
-FAKE_SKIPPED = CheckResult(Status.WARN, "skipped: fake runtime", None)
 NO_MODEL = CheckResult(
     Status.WARN,
     "skipped: the registry has no model to probe",

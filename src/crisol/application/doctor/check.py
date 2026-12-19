@@ -40,6 +40,10 @@ class CheckResult:
     fix_hint: str | None
 
 
+# What a check reports when the container wires no real adapter for it.
+FAKE_SKIPPED = CheckResult(Status.WARN, "skipped: fake runtime", None)
+
+
 class Check(Protocol):
     """
     One doctor check. Since: 0.2.

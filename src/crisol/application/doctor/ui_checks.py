@@ -10,7 +10,7 @@ The file is ordered constants, classes, then functions.
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from crisol.application.doctor.check import CheckResult, Status
+from crisol.application.doctor.check import FAKE_SKIPPED, CheckResult, Status
 from crisol.application.ui import UI_URL
 
 UrlProbe = Callable[[str], int | None]
@@ -25,7 +25,6 @@ UP_HINT = (
     "crisol ui start (on the first start Open WebUI can take a minute or "
     "two to answer: wait, then run the doctor again)"
 )
-FAKE_SKIPPED = CheckResult(Status.WARN, "skipped: fake runtime", None)
 PIN_HINT = "Pin a versioned tag in deploy/runtime/.env (ADR-0015)"
 # Relative to the working directory, like the Compose file of `crisol ui`.
 ENV_FILE = Path("deploy/runtime/.env")

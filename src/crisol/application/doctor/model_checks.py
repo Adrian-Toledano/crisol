@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from crisol.application.doctor.check import CheckResult, Status
+from crisol.application.doctor.check import FAKE_SKIPPED, CheckResult, Status
 from crisol.domain.errors import ModelStoreError
 from crisol.domain.model_files import ModelFile, is_plain_file_name
 from crisol.domain.models import ModelSpec
@@ -21,7 +21,6 @@ from crisol.domain.ports import ModelRegistry
 FilesSource = Callable[[], tuple[ModelFile, ...]]
 EnvSource = Callable[[], Mapping[str, str] | None]
 
-FAKE_SKIPPED = CheckResult(Status.WARN, "skipped: fake runtime", None)
 NOT_CHECKED = CheckResult(Status.WARN, "not checked: fake runtime", None)
 FOLDER_HINT = (
     "Set CRISOL_MODELS_DIR and MODELS_DIR in deploy/runtime/.env to the "

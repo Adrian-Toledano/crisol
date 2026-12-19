@@ -368,3 +368,18 @@ def test_every_check_has_a_distinct_editor_name() -> None:
     names = {check.name for check in CHECK_TYPES}
     assert len(names) == len(CHECK_TYPES)
     assert all(name.startswith("Editor") for name in names)
+
+
+def test_context_and_tools_skip_an_id_the_server_does_not_list() -> None:
+    """
+    The config expects ids the server lacks: the listed check owns that.
+
+    :returns: None. A pass means the context and tool checks are PASS,
+        neither a WARN nor a raise, while the listed check is a FAIL.
+    :rtype: None
+    """
+    fake = FakeServedModels([served("something-else", frozenset(), None)])
+    listed, tools, context = checks_over(fake)
+    assert listed.run().status is Status.FAIL
+    assert tools.run().status is Status.PASS
+    assert context.run().status is Status.PASS
