@@ -1,7 +1,7 @@
 # ADR-0030: EditorIntegration port with Continue and Copilot adapters
 
 - Status: Accepted (approved by the user)
-- Date: 2026-12-18
+- Date: Accepted 2026-12-18; placement amended 2026-12-19
 
 ## Context
 
@@ -57,8 +57,8 @@ Operations: the ones the current code already has, no more.
 
 `MergeResult` is one frozen, slotted dataclass: `text`, `added`, `skipped`,
 `replaced`, `dropped` (0 for Continue) and `changed`. It replaces
-`ContinueMerge` and `CopilotMerge`. For Continue, `changed` is
-`text != existing_text`.
+`ContinueMerge` and `CopilotMerge`. For Continue, `changed` is "a model
+was added or replaced"; for Copilot, "the document differs".
 
 Where the code goes (the user's decision):
 
@@ -94,7 +94,8 @@ nothing (`changed` is false, all skipped), `replace=True` reports `replaced`;
 `merge` rejects an invalid existing file; `check` accepts a good merge result
 and rejects a text that lost a key from the original. Model-generated content is
 never asserted. A `FakeEditorIntegration` goes in
-`src/crisol/infrastructure/fakes/` if a CLI test needs one.
+`src/crisol/infrastructure/fakes/` if a CLI test needs one. No CLI test
+needed one (the CLI tests use the real adapters), so no fake was built.
 
 Layers, and why: dependencies point inward (`domain`, then `application`,
 then `infrastructure` and `entrypoints`). The CLI cannot import

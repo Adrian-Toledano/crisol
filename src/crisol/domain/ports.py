@@ -362,9 +362,11 @@ class EditorIntegration(Protocol):
     - `render` is pure: the same input gives the same text, which parses in
       the editor's format.
     - `merge` never touches the disk. It adds the rendered models, keeps
-      every other entry, and merging its own result again reports
-      `changed` false and adds nothing. A blank `existing_text` stands for
-      a new file.
+      every other entry, and merging its own result again with `replace`
+      false reports `changed` false and adds nothing. With `replace` true
+      the result of a same-name model is adapter-specific: Continue counts
+      a replacement as a change. A blank `existing_text` stands for a new
+      file.
     - `merge` and `check` raise `InvalidEditorConfig` for a file they
       cannot use; `check` also raises when the written text lost a rendered
       model or changed another entry.
