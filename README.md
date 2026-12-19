@@ -321,112 +321,111 @@ The code is split in four layers plus two wiring modules. An arrow means
 adapters through `bootstrap`, the only module that builds them.
 
 ```mermaid
-flowchart TD
+flowchart LR
     entrypoints["entrypoints (CLI)"]
     bootstrap["bootstrap.py"]
-    config["config"]
     application["application (use cases)"]
     infrastructure["infrastructure (adapters)"]
     domain["domain (entities and ports)"]
 
     entrypoints --> application
-    entrypoints --> domain
-    entrypoints --> config
-    entrypoints -->|"only way to adapters"| bootstrap
-    bootstrap --> config
-    bootstrap --> domain
+    entrypoints --> bootstrap
     bootstrap --> infrastructure
     application --> domain
     infrastructure --> domain
 ```
 
-Legend: `domain` imports nothing from the project (standard library only), and
-`config` does not import `domain`. `application` and `infrastructure` never
-import each other.
+Legend: only the arrows that carry the rule are drawn. `entrypoints` and
+`bootstrap` also import `domain` and `config` (the settings), `domain`
+imports nothing from the project (standard library only), and `config` does
+not import `domain`. `application` and `infrastructure` never import each
+other.
 
 ### Two sides
 
 The driving side is whoever starts an action; the driven side is what Crisol
 calls out to. `application` talks to ports (interfaces in `domain`), and the
-adapters in `infrastructure` implement those ports. Boxes labelled "deferred" are not built (ADR-0022); the rest exist. Every port also has a fake in
-`infrastructure/fakes`, which `bootstrap` picks when the setting says "fake".
+adapters in `infrastructure` implement those ports. Every port also has a fake
+in `infrastructure/fakes`, which `bootstrap` picks when the setting says
+"fake". The next four diagrams cut that picture into pieces. The reflection
+loop, the HTTP server and the SQLite run store are deferred (ADR-0022) and
+are not drawn.
+
+Ports and adapters: who calls whom.
 
 ```mermaid
 flowchart LR
-    subgraph driving["Driving side"]
-        chatcli["crisol chat"]
-        doctorcli["crisol doctor"]
-        benchcli["crisol bench"]
-        uicli["crisol ui start, stop, open"]
-        http["HTTP server (deferred, ADR-0022)"]
-        loop["reflection loop (deferred, ADR-0022)"]
-    end
+    cli["CLI commands<br/>chat, doctor, bench, model, runtime, ui"]
+    app["application<br/>ChatSession, doctor checks, bench runner,<br/>model use cases, runtime control, UiController"]
+    ports["domain ports<br/>LLMProvider, ModelRegistry, ModelRuntime,<br/>HardwareDetector, ModelConfigSource, ModelStore"]
+    adapters["infrastructure<br/>adapters and fakes"]
 
-    application["application: ChatSession, doctor checks incl. Open WebUI reachable and Image pinned, bench runner, UiController"]
-    ports["domain ports: LLMProvider, ModelRegistry, ModelRuntime, HardwareDetector, ModelConfigSource"]
+    cli --> app
+    app --> ports
+    adapters -.->|implements| ports
+```
 
+Adapters and what they reach (an arrow is a call out of the process or a
+file access).
+
+```mermaid
+flowchart LR
     subgraph adapters["infrastructure adapters"]
         provider["OpenAICompatProvider"]
         runtime["LlamaSwapRuntime"]
         smi["NvidiaSmiDetector"]
         reader["LlamaSwapConfigReader"]
         registry["YamlModelRegistry"]
-        composefns["infrastructure/compose: probes.py (http_status, read_env_file), commands.py (run_command, port_in_use)"]
-        fakes["fakes: FakeLLMProvider, InMemoryRegistry, FakeRuntime, FakeHardware, FakeModelConfigSource"]
-        sqlite["SQLite run store (deferred)"]
+        stores["HttpModelStore, HubModelStore"]
     end
 
-    subgraph driven["Driven side"]
+    subgraph driven["driven side"]
         swap["llama-swap (HTTP, port 8080)"]
         nvidia["nvidia-smi (subprocess)"]
-        yaml["llama-swap.yaml (file)"]
-        models["config/models.yaml (file)"]
-        compose["docker compose (subprocess)"]
-        webui["Open WebUI (port 3001)"]
-        db[("SQLite file (deferred)")]
+        swapyaml["llama-swap.yaml (file)"]
+        modelsyaml["config/models.yaml (file)"]
+        hf["Hugging Face (download)"]
     end
 
-    chatcli --> application
-    doctorcli --> application
-    benchcli --> application
-    uicli --> application
-    http -.-> application
-    loop -.-> application
-    application --> ports
-    provider --> ports
-    runtime --> ports
-    smi --> ports
-    reader --> ports
-    registry --> ports
-    fakes --> ports
-    sqlite -.-> ports
     provider --> swap
     runtime --> swap
     smi --> nvidia
-    reader --> yaml
-    registry --> models
-    composefns -->|"ui start, stop"| compose
-    composefns -->|"doctor GET"| webui
-    compose --> swap
-    compose --> webui
-    webui -->|"only model backend"| swap
-    sqlite -.-> db
+    reader --> swapyaml
+    registry --> modelsyaml
+    stores --> hf
 ```
 
-Legend: solid arrow = exists today, dashed = deferred. The `compose` and
-`webui` arrows start at the `infrastructure/compose` functions, not at
-`application`: there is no port for them, and `bootstrap` injects them as
-plain functions (docker, port check, HTTP probe, `.env` reader) into
-`UiController` and the doctor checks, so `application` never imports them
-(see [docs/architecture.md](docs/architecture.md)). The browser opener is
-`webbrowser.open` from the standard library. An arrow into `ports`
-means "implements". The `llama-swap.yaml` file is read by llama-swap and also
-by `LlamaSwapConfigReader` (the `ModelConfigSource` adapter), so `crisol
-doctor` can check each model's ttl. `bootstrap` builds `NvidiaSmiDetector`
-when the `hardware` setting is "nvidia-smi" (default "fake"), and
-`LlamaSwapConfigReader` when `runtime` is "llamaswap". It builds
-`YamlModelRegistry`, which reads `config/models.yaml`, when `registry` is
-"yaml" (default "fake").
+Open WebUI and Docker Compose. There is no port for them: `bootstrap`
+injects plain functions into `UiController` and the doctor checks, so
+`application` never imports them.
+
+```mermaid
+flowchart LR
+    ctl["application<br/>UiController, Open WebUI doctor checks"]
+    fns["infrastructure/compose<br/>run_command, port_in_use,<br/>http_status, read_env_file"]
+
+    subgraph stack["docker compose stack"]
+        webui["Open WebUI (port 3001)"]
+        swap["llama-swap (port 8080)"]
+    end
+
+    ctl -->|"functions injected by bootstrap"| fns
+    fns -->|"ui start, stop"| stack
+    fns -->|"doctor GET"| webui
+    webui -->|"only model backend"| swap
+```
+
+Legend: an arrow into `ports` means "implements". The `llama-swap.yaml`
+file is read by llama-swap and also by `LlamaSwapConfigReader` (the
+`ModelConfigSource` adapter), so `crisol doctor` can check each model's ttl.
+The browser opener is `webbrowser.open` from the standard library.
+`bootstrap` builds `NvidiaSmiDetector` when the `hardware` setting is
+"nvidia-smi" (default "fake"), and `LlamaSwapConfigReader` when `runtime` is
+"llamaswap". It builds `YamlModelRegistry`, which reads `config/models.yaml`,
+when `registry` is "yaml" (default "fake"), and the model store named by
+`model_download` ("http", "hub" or "fake"). The model files, the generated
+`llama-swap.yaml` and the runtime commands are drawn in
+[docs/architecture.md](docs/architecture.md#phase-4-how-models-are-managed).
 
 ### One `crisol chat` call
 
@@ -446,7 +445,7 @@ sequenceDiagram
     User->>Chat: crisol chat "hello"
     Chat->>Chat: load_settings()
     Chat->>Boot: build_container(settings)
-    Boot-->>Chat: Container (provider, registry, runtime, hardware, model_config)
+    Boot-->>Chat: Container (provider, registry, runtime, ...)
     Chat->>Session: ChatSession(provider, registry)
     Chat->>Session: stream(text, alias)
     Session->>Port: stream_chat(request)

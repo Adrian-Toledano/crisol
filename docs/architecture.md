@@ -6,17 +6,23 @@ the rules are ADR-0002. Parts that arrive in later phases are marked.
 ## Layers
 
 ```mermaid
-flowchart TD
-    entrypoints["entrypoints (CLI)"] --> bootstrap
+flowchart LR
+    entrypoints["entrypoints (CLI)"]
+    bootstrap["bootstrap.py"]
+    application["application"]
+    infrastructure["infrastructure"]
+    domain["domain"]
+
     entrypoints --> application
-    entrypoints --> domain
-    entrypoints --> config
-    bootstrap --> config
+    entrypoints --> bootstrap
     bootstrap --> infrastructure
-    bootstrap --> domain
     application --> domain
     infrastructure --> domain
 ```
+
+Only the arrows that carry the rule are drawn: `entrypoints` and
+`bootstrap` also import `domain` and `config`, and `application` and
+`infrastructure` never import each other.
 
 - `domain`: standard library only. Frozen, slotted dataclasses and `Protocol`
   ports.
