@@ -21,11 +21,11 @@ import typer
 
 from crisol.application.copilot_instructions import copilot_instructions
 from crisol.application.editor_entries import EditorSource, editor_entries
-from crisol.application.editor_integration import EditorIntegration
 from crisol.bootstrap import build_editor_source, build_editors
 from crisol.config.settings import ConfigError, Settings, load_settings
 from crisol.domain.editors import EditorEntry, VsCodeEdition
 from crisol.domain.errors import ModelNotFound
+from crisol.domain.ports import EditorIntegration
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.editor_write import write_editor_config
 

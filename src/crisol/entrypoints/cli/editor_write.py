@@ -10,8 +10,8 @@ The file is ordered constants, classes, then functions.
 from dataclasses import dataclass
 from pathlib import Path
 
-from crisol.application.editor_integration import EditorIntegration
 from crisol.domain.editors import MergeResult
+from crisol.domain.ports import EditorIntegration
 from crisol.entrypoints.cli.safe_edit import Labelled, edit_file, summary
 
 BLANK = ""

@@ -19,7 +19,6 @@ from crisol.application.doctor.ui_checks import (
     UrlProbe,
 )
 from crisol.application.editor_entries import EditorSource
-from crisol.application.editor_integration import EditorIntegration
 from crisol.application.model_apply import ApplyTools
 from crisol.application.model_catalog import ModelCatalog
 from crisol.application.model_edit import (
@@ -47,6 +46,7 @@ from crisol.domain.models import (
     SharedSettings,
 )
 from crisol.domain.ports import (
+    EditorIntegration,
     HardwareDetector,
     LLMProvider,
     ModelConfigSource,

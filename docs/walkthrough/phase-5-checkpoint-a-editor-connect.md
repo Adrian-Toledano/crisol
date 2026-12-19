@@ -20,7 +20,7 @@ flowchart LR
     src --> cli["entrypoints/cli/connect.py<br/>continue, copilot"]
     cli --> ee["application/editor_entries.py<br/>editor_entries"]
     ee --> lc["application/launch_command.py<br/>effective_command, has_flag"]
-    cli --> port["application/editor_integration.py<br/>EditorIntegration"]
+    cli --> port["domain/ports.py<br/>EditorIntegration"]
     boot["bootstrap.py<br/>build_editors"] --> rc["infrastructure/editors/continue_editor.py<br/>ContinueIntegration"]
     boot --> rp["infrastructure/editors/copilot_editor.py<br/>CopilotIntegration"]
     rc -.-> port
@@ -33,9 +33,9 @@ flowchart LR
 ```
 
 Layers touched: `domain` (two enums, two `ModelSpec` fields, one port
-invariant, the editor value types), `infrastructure/registry` (read and write
-the new keys), `infrastructure/editors` (the two adapters), `application`
-(entries and the `EditorIntegration` port), `entrypoints` (the `connect`
+invariant, the editor value types and the `EditorIntegration` port),
+`infrastructure/registry` (read and write the new keys), `infrastructure/editors` (the two adapters), `application`
+(entries), `entrypoints` (the `connect`
 group), and `bootstrap.py` (the builders). The editor port and the adapters
 were first free functions in `application`; plan commit 89 (ADR-0030) moved
 them behind the port. The text below says where each piece is now.
@@ -57,7 +57,7 @@ them behind the port. The text below says where each piece is now.
 5. [server_url.py](../../src/crisol/domain/server_url.py):
    `normalise_base_url`, and [editors.py](../../src/crisol/domain/editors.py):
    `EditorEntry`, `VsCodeEdition`, `MergeResult`, `InvalidEditorConfig`.
-6. [editor_integration.py](../../src/crisol/application/editor_integration.py):
+6. [ports.py](../../src/crisol/domain/ports.py):
    the `EditorIntegration` port (`name`, `render`, `locate`, `merge`,
    `check`). Then the adapters in
    [continue_editor.py](../../src/crisol/infrastructure/editors/continue_editor.py)

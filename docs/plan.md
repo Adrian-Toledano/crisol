@@ -831,11 +831,11 @@ checkpoint B is 89, 90 (ADR-0030, accepted), 80-84, 88, then 85, the release com
     UNVERIFIED in the output)
 
 **Checkpoint B: editor integration port, doctor, tab completion and release**
-89. `refactor(app): EditorIntegration port with Continue and Copilot adapters`
+89. `refactor(app): EditorIntegration port with Continue and Copilot adapters` (the port was moved to `domain/ports.py` by a follow-up, `refactor(domain): the EditorIntegration port lives in domain/ports.py with the other ports`)
     ([ADR-0030](adr/0030-editor-integration-port.md), accepted 2026-12-18. Does not change
     the behavior of `connect continue|copilot`: same options, output and exit codes; the
     CLI tests and write safety stay as they are. The `Protocol` has `name`, `render`,
-    `locate`, `merge` and `check` and lives in `application/editor_integration.py`; the
+    `locate`, `merge` and `check` and lives in `domain/ports.py` with the other ports; the
     adapters are in `infrastructure/editors/` (`continue_editor.py`, `copilot_editor.py`)
     and hold the render, path, merge and check code moved from `application`, with their
     tests; the shared value types (`EditorEntry`, `VsCodeEdition`, `MergeResult`,

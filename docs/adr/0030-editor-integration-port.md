@@ -62,8 +62,12 @@ Operations: the ones the current code already has, no more.
 
 Where the code goes (the user's decision):
 
-- The port, `EditorIntegration`, is in `application/editor_integration.py`,
-  next to `SafeWriter`.
+- The port, `EditorIntegration`, and the types it names are in the domain:
+  the `Protocol` in `domain/ports.py` and the types in `domain/editors.py`.
+  The first proposal put the port in the `application` layer, next to
+  `SafeWriter`; it was corrected because every port lives in
+  `domain/ports.py`. `application` keeps `editor_entries.py` and
+  `safe_write.py`.
 - The adapters are in `infrastructure/editors/`, one module per editor
   (`continue_editor.py`, `copilot_editor.py`; `continue` is a Python keyword).
   They hold the code that knows the outside format: render, locate the path,
@@ -94,20 +98,22 @@ never asserted. A `FakeEditorIntegration` goes in
 
 Layers, and why: dependencies point inward (`domain`, then `application`,
 then `infrastructure` and `entrypoints`). The CLI cannot import
-`infrastructure`, so it needs a type in `application` to call the editors
-through. The adapters know the outside world (the YAML and JSON formats, VS
-Code's folders), so they are infrastructure. The port is a contract between
-the two, so it sits in `application`, like `SafeWriter`, not in
-`domain/ports`.
+`infrastructure`, so it needs a type below it to call the editors through.
+The adapters know the outside world (the YAML and JSON formats, VS Code's
+folders), so they are infrastructure. The port is a contract between the
+two, and every port lives in `domain/ports.py`, so it goes there with the
+types it names. The first proposal put it in `application`, like
+`SafeWriter`; that was corrected (2026-12-19) for consistency.
 
 One consequence: the import-linter contract "Infrastructure does not reach
 up" forbids `infrastructure` from importing `application`. The adapters take
 and return shared value types, so those types go down into `domain` (stdlib
-only), and the contract stays as it is: `EditorEntry` (moved from
+only) with the port, and the contract stays as it is: `EditorEntry` (moved from
 `application/editor_entries.py`), `VsCodeEdition`, `MergeResult`, one
 `InvalidEditorConfig` error (it replaces `InvalidContinueConfig` and
 `InvalidCopilotConfig`) and `normalise_base_url` (the pure URL helper). The
-adapters satisfy the `Protocol` by shape and import nothing from
+adapters satisfy the `Protocol` by shape (the contract harness types
+them as `EditorIntegration`, so mypy checks it) and import nothing from
 `application`. The paste instructions of `connect copilot` (text only) stay
 in `application`, because the CLI prints them.
 
@@ -154,7 +160,7 @@ The user answered on 2026-12-18:
 
 1. Generic command: no. There is no `crisol connect <name>` and no new
    command or option; `connect continue|copilot` stay as they are.
-2. Layer: the port in `application`, the adapters in `infrastructure/editors/`
+2. Layer: the port in `domain/ports.py`, the adapters in `infrastructure/editors/`
    (see above).
 3. Contract test scope: narrow. `tests/contracts/test_editor_integration.py`
    runs over both adapters: `render` returns text that parses in the

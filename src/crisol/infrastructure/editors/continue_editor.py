@@ -41,7 +41,7 @@ class ContinueIntegration:
     Continue.dev, the VS Code extension: `~/.continue/config.yaml`.
 
     A thin adapter over the functions below. It satisfies
-    `application.editor_integration.EditorIntegration` by shape.
+    `domain.ports.EditorIntegration` by shape.
     """
 
     @property

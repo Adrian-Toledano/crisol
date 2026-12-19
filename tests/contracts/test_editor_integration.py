@@ -8,6 +8,7 @@ The file is ordered constants, then tests.
 
 import pytest
 
+from crisol.domain import ports
 from crisol.domain.editors import InvalidEditorConfig
 from tests.contracts.editor_harness import (
     BASE_URL,
@@ -108,3 +109,14 @@ def test_name_is_a_lowercase_word(
     name = editor_harness.editor.name
     assert name
     assert name == name.lower()
+
+
+def test_the_port_is_declared_with_the_other_ports() -> None:
+    """
+    Check that `EditorIntegration` is in `crisol.domain.ports`.
+
+    :returns: None; a pass means the port is importable from the domain and
+        its module is the ports module.
+    :rtype: None
+    """
+    assert ports.EditorIntegration.__module__ == "crisol.domain.ports"

@@ -42,7 +42,7 @@ class CopilotIntegration:
     The Copilot Chat custom endpoint: VS Code's `chatLanguageModels.json`.
 
     A thin adapter over the functions below. It satisfies
-    `application.editor_integration.EditorIntegration` by shape.
+    `domain.ports.EditorIntegration` by shape.
     """
 
     @property

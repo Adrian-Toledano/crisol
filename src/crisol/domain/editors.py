@@ -1,8 +1,8 @@
 """The types the editor integrations share (plan, Phase 5a).
 
 Stdlib only. The adapters in `infrastructure/editors` take and return these,
-and the port in `application/editor_integration.py` names them, so they sit
-below both.
+and the port in `domain/ports.py` names them, so they
+sit below both.
 
 The file is ordered classes only.
 """

@@ -20,9 +20,9 @@ import typer
 import yaml
 
 from crisol.application.editor_entries import editor_entries
-from crisol.application.editor_integration import EditorIntegration
 from crisol.bootstrap import build_editors
 from crisol.domain.editors import EditorEntry
+from crisol.domain.ports import EditorIntegration
 from crisol.entrypoints.cli.editor_write import write_editor_config
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 

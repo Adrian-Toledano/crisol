@@ -13,9 +13,9 @@ from typing import Any
 
 import yaml
 
-from crisol.application.editor_integration import EditorIntegration
 from crisol.domain.editors import EditorEntry
 from crisol.domain.models import EditorRole, ModelCapability
+from crisol.domain.ports import EditorIntegration
 from crisol.infrastructure.editors.continue_editor import ContinueIntegration
 from crisol.infrastructure.editors.copilot_editor import CopilotIntegration
 
