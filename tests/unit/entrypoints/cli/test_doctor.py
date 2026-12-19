@@ -15,10 +15,17 @@ import pytest
 from typer.testing import CliRunner
 
 from crisol.application.doctor.ui_checks import TagSource
+from crisol.application.editor_entries import EditorSource
 from crisol.bootstrap import Container
 from crisol.config.settings import Settings
 from crisol.domain.hardware import GpuInfo, HardwareProfile
-from crisol.domain.models import ModelRole, ModelSpec, RunningModel
+from crisol.domain.models import (
+    ModelRole,
+    ModelSpec,
+    RunningModel,
+    ServedModel,
+    SharedSettings,
+)
 from crisol.entrypoints.cli import doctor as doctor_module
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes import (
@@ -30,6 +37,7 @@ from crisol.infrastructure.fakes import (
     RecordingProbe,
     fake_pinned_tags,
 )
+from crisol.infrastructure.fakes.served_models import FakeServedModels
 
 RUNNER = CliRunner()
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
@@ -43,6 +51,11 @@ CHECK_NAMES = [
     "Orphaned GPU process",
     "Open WebUI reachable",
     "Image pinned",
+    "Editor endpoint answers",
+    "Editor key consistent",
+    "Editor models listed",
+    "Editor tool calling advertised",
+    "Editor context length",
 ]
 JSON_KEYS = {"name", "status", "message", "fix_hint"}
 NOT_CHECKED_FAKE = "not checked: fake runtime"
@@ -56,6 +69,11 @@ FAKE_DEFAULT_REPORT = [
     ("Orphaned GPU process", "warn", "skipped: no GPU detected"),
     ("Open WebUI reachable", "warn", "skipped: fake runtime"),
     ("Image pinned", "warn", "skipped: fake runtime"),
+    ("Editor endpoint answers", "warn", "skipped: fake runtime"),
+    ("Editor key consistent", "warn", "skipped: fake runtime"),
+    ("Editor models listed", "warn", "skipped: fake runtime"),
+    ("Editor tool calling advertised", "warn", "skipped: fake runtime"),
+    ("Editor context length", "warn", "skipped: fake runtime"),
 ]
 LONG_ALIAS = "x" * 120
 
@@ -480,7 +498,8 @@ def test_ui_warns_do_not_change_the_exit_code(
     install(monkeypatch, container)
     result = RUNNER.invoke(app, ["doctor", "--json"])
     document = json.loads(result.stdout)
-    last_two = document["checks"][-2:]
+    ui_names = ("Open WebUI reachable", "Image pinned")
+    last_two = [c for c in document["checks"] if c["name"] in ui_names]
     assert result.exit_code == 0
     assert document["ok"] is True
     assert [c["status"] for c in last_two] == ["warn", "warn"]
@@ -562,3 +581,60 @@ def test_image_pinned_names_the_env_next_to_the_config(
     checks = doctor_module.build_checks(container, settings)
     result = {c.name: c.run() for c in checks}["Image pinned"]
     assert str(config.with_name(".env")) in result.message
+
+
+def test_editor_group_runs_on_the_served_entries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    With a reader wired, the editor checks judge the served entries.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means the five editor lines are PASS or WARN
+        as the entries dictate: ids listed, no capability, no context.
+    :rtype: None
+    """
+    spec = ModelSpec("qwen3-1.7b-q8_0", "id-a", frozenset(ModelRole), 8192)
+    base = make_container(FakeRuntime(available=["id-a"]))
+    container = replace(
+        base,
+        registry=InMemoryRegistry([spec]),
+        served_models=FakeServedModels(
+            [ServedModel("id-a", frozenset(), None)]
+        ),
+        editor_source=EditorSource(
+            InMemoryRegistry([spec]),
+            SharedSettings(base="llama-server --jinja"),
+        ),
+    )
+    install(monkeypatch, container)
+    result = RUNNER.invoke(app, ["doctor", "--json"])
+    report = {
+        c["name"]: c["status"] for c in json.loads(result.stdout)["checks"]
+    }
+    assert result.exit_code == 0
+    assert report["Editor endpoint answers"] == "pass"
+    assert report["Editor key consistent"] == "pass"
+    assert report["Editor models listed"] == "pass"
+    assert report["Editor tool calling advertised"] == "warn"
+    assert report["Editor context length"] == "warn"
+
+
+def test_editor_fail_sets_the_exit_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A 401 from the model list is a FAIL and the doctor exits 1.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means exit 1 and the key line is printed.
+    :rtype: None
+    """
+    base = make_container(FakeRuntime(available=["id-a"]))
+    container = replace(
+        base, served_models=FakeServedModels(unauthorized=True)
+    )
+    install(monkeypatch, container)
+    result = RUNNER.invoke(app, ["doctor"])
+    assert result.exit_code == 1
+    assert "Editor key consistent" in plain(result.stdout)

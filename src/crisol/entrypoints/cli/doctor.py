@@ -21,6 +21,13 @@ from crisol.application.doctor.check import (
     exit_code,
     run_checks,
 )
+from crisol.application.doctor.editor_checks import (
+    EditorContextCheck,
+    EditorEndpointCheck,
+    EditorKeyCheck,
+    EditorModelsListedCheck,
+    EditorToolCallingCheck,
+)
 from crisol.application.doctor.model_checks import (
     ModelFilesCheck,
     ModelsFolderCheck,
@@ -38,8 +45,10 @@ from crisol.application.doctor.ui_checks import (
     ImagePinnedCheck,
     OpenWebUiReachableCheck,
 )
+from crisol.application.editor_entries import EditorSource
 from crisol.bootstrap import Container, build_container
 from crisol.config.settings import ConfigError, Settings, load_settings
+from crisol.domain.models import SharedSettings
 from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
@@ -122,6 +131,24 @@ def build_checks(container: Container, settings: Settings) -> list[Check]:
     :returns: The checks, in the order they are shown.
     :rtype: list[Check]
     """
+    return [
+        *build_server_checks(container, settings),
+        *build_editor_checks(container),
+    ]
+
+
+def build_server_checks(
+    container: Container, settings: Settings
+) -> list[Check]:
+    """
+    Make the server, model, residency and Open WebUI checks.
+
+    :param Container container: The wired ports.
+    :param Settings settings: Supplies the default model alias, the
+        models folder and the llama-swap config file.
+    :returns: The checks, in the order they are shown.
+    :rtype: list[Check]
+    """
     runtime = container.runtime
     config_file = settings.llama_swap_config
     return [
@@ -136,6 +163,27 @@ def build_checks(container: Container, settings: Settings) -> list[Check]:
         OrphanedGpuProcessCheck(runtime, container.hardware, config_file),
         OpenWebUiReachableCheck(container.ui_probe),
         ImagePinnedCheck(container.image_tags, config_file.with_name(".env")),
+    ]
+
+
+def build_editor_checks(container: Container) -> list[Check]:
+    """
+    Make the editor checks over the engine's `/v1/models` entries.
+
+    :param Container container: The wired ports.
+    :returns: The five checks, in the order they are shown.
+    :rtype: list[Check]
+    """
+    served = container.served_models
+    source = container.editor_source or EditorSource(
+        container.registry, SharedSettings()
+    )
+    return [
+        EditorEndpointCheck(served),
+        EditorKeyCheck(served),
+        EditorModelsListedCheck(served, source),
+        EditorToolCallingCheck(served, source),
+        EditorContextCheck(served, source),
     ]
 
 

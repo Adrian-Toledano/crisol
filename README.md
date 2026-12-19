@@ -43,8 +43,8 @@ Today:
 
 - `crisol chat` streams a reply from any OpenAI-compatible server (one
   prompt, or a conversation when you give none).
-- `crisol doctor` checks the server, the GPU idle policy, Open WebUI and
-  the pinned image tags.
+- `crisol doctor` checks the server, the GPU idle policy, Open WebUI, the
+  pinned image tags and the editor entries of `/v1/models`.
 - `crisol bench` measures speed and VRAM (one reading of GPU 0 per prompt,
   not a true peak) per model and flag set.
 - `crisol model` manages the models of `config/models.yaml` (list, show, add,
@@ -337,6 +337,11 @@ Each current `crisol doctor` WARN or FAIL and its fix:
 | Orphaned GPU process | WARN | The GPU is held while no model runs. | `crisol runtime unload --all`, then recreate the container if it stays held |
 | Open WebUI reachable | WARN | Open WebUI does not answer on port 3001 (it is optional). | `crisol ui start`; on the first start wait a minute or two. |
 | Image pinned | WARN | `LLAMA_SWAP_TAG` or `OPEN_WEBUI_TAG` is missing or floating, or `.env` cannot be read. | Pin a versioned tag in `deploy/runtime/.env` ([ADR-0015](docs/adr/0015-runtime-stack-in-pinned-docker-compose.md)); run from the checkout root. |
+| Editor endpoint answers | FAIL | `/v1/models` does not answer or is not a model list. | `docker compose -f deploy/runtime/compose.yaml up -d` |
+| Editor key consistent | FAIL | `/v1/models` answers 401: the server wants a key and crisol sends none. | Remove `apiKeys` from the llama-swap config. |
+| Editor models listed | FAIL | A generated id (base or preset) is not listed by `/v1/models`. | `crisol model apply`, then check that llama-swap loaded it. |
+| Editor tool calling advertised | WARN | A model generated with tool use does not show `function_calling` (the key name is unverified). | Informational: llama-swap may not advertise it. |
+| Editor context length | FAIL / WARN | FAIL: advertised `context_length` is below the configured window. WARN: none advertised. | Compare `--ctx-size` with the entry; `crisol model apply`. |
 | Any | WARN | "skipped: server not reachable" or "no GPU detected". | Fix the server first; set `hardware: nvidia-smi` and check the driver. |
 
 ## Extending

@@ -1177,6 +1177,12 @@ Install: `uv tool install .`, then `systemctl --user enable --now crisol-server`
 | VRAM headroom (planned, not implemented) | nvidia-smi while a model runs | free < 800 MB | WARN | Raise `--n-cpu-moe` or lower `--ctx-size` |
 | GPU visible (planned, not implemented; the orphan check says "skipped: no GPU detected") | HardwareDetector | `gpus == ()` | WARN | Driver / nvidia-container-toolkit |
 | Image pinned | compose `.env` | floating tag | WARN | Pin a versioned tag (ADR-0015) |
+| Editor endpoint answers (commit 81) | `GET /v1/models` | no answer or not a model list (a 401 counts as an answer) | FAIL | `docker compose -f deploy/runtime/compose.yaml up -d` |
+| Editor key consistent (commit 81) | `GET /v1/models`, no key sent | 401 | FAIL | Remove `apiKeys` from the llama-swap config (crisol sends no key yet) |
+| Editor models listed (commit 81) | generated config vs `/v1/models` | a generated id (presets too) is not listed | FAIL | `crisol model apply`, then check llama-swap loaded it |
+| Editor tool calling advertised (commit 81) | models generated with `tool_use` | `function_calling` not advertised (key name UNVERIFIED) | WARN | See `docs/editor.md` |
+| Editor context length (commit 81) | `--ctx-size` vs `context_length` | advertised below the window | FAIL | Compare with `config/models.yaml`; `crisol model apply` |
+| Editor context length (commit 81) | same | not advertised | WARN | Same |
 | Idle state (planned, not implemented) | running models + nvidia-smi | nothing running, no GPU process | PASS (info) | "GPU idle" |
 
 Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.

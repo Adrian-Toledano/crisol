@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol doctor` gains five editor checks over `GET /v1/models` (no model
+  is loaded): the endpoint answers, every generated id is listed, tool-use
+  models advertise `function_calling` (WARN, key name unverified),
+  `context_length` is advertised and not below the window, and a 401 is
+  reported as a key problem. They are skipped with the fake runtime.
 - `crisol connect continue [--model M]... [--presets]` prints a Continue
   `config.yaml` for the local models to standard output (nothing is
   written).

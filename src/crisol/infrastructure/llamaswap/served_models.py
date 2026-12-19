@@ -15,7 +15,11 @@ from collections.abc import Mapping
 
 import httpx
 
-from crisol.domain.errors import ProviderError, ProviderUnavailable
+from crisol.domain.errors import (
+    ProviderError,
+    ProviderUnauthorized,
+    ProviderUnavailable,
+)
 from crisol.domain.models import ServedModel
 from crisol.infrastructure.llamaswap.runtime import (
     API_SUFFIX,
@@ -25,6 +29,8 @@ from crisol.infrastructure.llamaswap.runtime import (
     read_text,
     server_root,
 )
+
+UNAUTHORIZED = 401
 
 
 def read_served_models(
@@ -41,6 +47,7 @@ def read_served_models(
     :rtype: list[ServedModel]
     :raises ProviderUnavailable: If the server cannot be reached, times
         out, or answers 502, 503 or 504.
+    :raises ProviderUnauthorized: If the server answers 401.
     :raises ProviderError: For any other error reply or a malformed body.
     """
     url = f"{server_root(base_url)}{API_SUFFIX}/models"
@@ -59,6 +66,7 @@ def fetch(client: httpx.Client, url: str) -> httpx.Response:
     :returns: The successful reply.
     :rtype: httpx.Response
     :raises ProviderUnavailable: If the server cannot be reached.
+    :raises ProviderUnauthorized: If the server answers 401.
     :raises ProviderError: For an error reply or an HTTP failure.
     """
     try:
@@ -69,6 +77,8 @@ def fetch(client: httpx.Client, url: str) -> httpx.Response:
         ) from error
     except (httpx.HTTPError, httpx.InvalidURL) as error:
         raise ProviderError(f"HTTP error: {error}") from error
+    if response.status_code == UNAUTHORIZED:
+        raise ProviderUnauthorized("llama-swap refused the key (401)")
     if response.is_error:
         raise error_from_response(response, None)
     return response

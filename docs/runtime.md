@@ -152,7 +152,7 @@ prompt), 3432 to 3436 MiB VRAM used; `qwen3-8b-q4_k_m` 49.6 and 47.4 tok/s,
 6444 to 6452 MiB. The VRAM figure is the whole GPU, so it includes about
 500 to 650 MiB used by the desktop; after the ttl or `crisol runtime unload --all` it
 returned to 506 MiB. On that day `doctor` was 7 PASS with the 1.7B as the default (it had 7
-checks then; it has 9 now, see "How `doctor` relates").
+checks then; it has 14 now, see "How `doctor` relates").
 
 ## Idle policy
 
@@ -455,7 +455,7 @@ whether the server needs a key at all; how well each local model calls tools.
 
 ## How `doctor` relates
 
-`crisol doctor` checks the policy above. The nine checks that exist today, in the order they run:
+`crisol doctor` checks the policy above. The fourteen checks that exist today, in the order they run:
 
 | Check | Looks at | Result |
 |---|---|---|
@@ -468,6 +468,11 @@ whether the server needs a key at all; how well each local model calls tools.
 | Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs |
 | Open WebUI reachable | `GET http://127.0.0.1:3001` (2 s) | WARN if it does not answer 2xx (the UI is optional) |
 | Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) |
+| Editor endpoint answers | `GET /v1/models` | FAIL if it does not answer (a 401 counts as an answer) |
+| Editor key consistent | `GET /v1/models` without a key | FAIL on a 401 (a key problem); WARN when nothing answers |
+| Editor models listed | the generated config and `/v1/models` | FAIL naming each generated id (presets too) that is not listed |
+| Editor tool calling advertised | models generated with tool use | WARN if `function_calling` is not advertised (key name unverified) |
+| Editor context length | the `--ctx-size` and `context_length` | FAIL below the window, WARN when none is advertised |
 
 Checks that depend on a running server are reported as skipped when the
 server is down. `doctor` exits with 1 when a check is a FAIL.

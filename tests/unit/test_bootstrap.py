@@ -792,3 +792,28 @@ def test_build_safe_writer_gives_the_working_routine(tmp_path: Path) -> None:
     assert target.read_text() == "new"
     assert backup is not None
     assert backup.read_text() == "old"
+
+
+def test_fake_runtime_wires_no_model_list_reader() -> None:
+    """
+    With the fake runtime nothing reads `/v1/models`.
+
+    :returns: Nothing. Passes when the reader is None (the editor checks
+        are skipped, never a healthy PASS) and the source is built.
+    :rtype: None
+    """
+    container = build_default_container()
+    assert container.served_models is None
+    assert container.editor_source is not None
+
+
+def test_llamaswap_runtime_wires_the_model_list_reader() -> None:
+    """
+    With the llama-swap runtime the reader is a callable.
+
+    :returns: Nothing. Passes when the reader is wired (it is not called:
+        that would reach the network).
+    :rtype: None
+    """
+    container = build_container(Settings(runtime="llamaswap"))
+    assert callable(container.served_models)

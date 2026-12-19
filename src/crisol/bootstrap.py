@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
+from crisol.application.doctor.editor_checks import ServedSource
 from crisol.application.doctor.model_checks import EnvSource, FilesSource
 from crisol.application.doctor.ui_checks import (
     TagSource,
@@ -79,6 +80,7 @@ from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
 )
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
+from crisol.infrastructure.llamaswap.served_models import read_served_models
 from crisol.infrastructure.llamaswap.validate import (
     ConfigInvalid,
     Validation,
@@ -120,6 +122,12 @@ class Container:
     :ivar EnvSource | None compose_env: Reads the `.env` next to the
         llama-swap config (the doctor's models-folder check). None (the
         default) means not wired.
+    :ivar ServedSource | None served_models: Reads the engine's
+        `/v1/models` entries (the doctor's editor checks). None (the
+        default) means not wired.
+    :ivar EditorSource | None editor_source: The registry and shared
+        settings the editor checks compare the entries with. None (the
+        default) means the registry with empty shared settings.
     """
 
     provider: LLMProvider
@@ -131,6 +139,8 @@ class Container:
     image_tags: TagSource | None = None
     model_files: FilesSource | None = None
     compose_env: EnvSource | None = None
+    served_models: ServedSource | None = None
+    editor_source: EditorSource | None = None
 
 
 def build_container(settings: Settings) -> Container:
@@ -151,6 +161,8 @@ def build_container(settings: Settings) -> Container:
         image_tags=build_image_tags(settings),
         model_files=build_model_files(settings),
         compose_env=build_compose_env(settings),
+        served_models=build_served_models(settings),
+        editor_source=build_editor_source(settings),
     )
 
 
@@ -569,4 +581,19 @@ def build_compose_env(settings: Settings) -> EnvSource | None:
     if settings.runtime == "llamaswap":
         env_file = settings.llama_swap_config.with_name(".env")
         return lambda: read_env_file(env_file)
+    return None
+
+
+def build_served_models(settings: Settings) -> ServedSource | None:
+    """
+    Create the reader of the engine's `/v1/models` entries.
+
+    :param Settings settings: Supplies `runtime` and `base_url`.
+    :returns: A reader against `base_url` for "llamaswap", else None (not
+        wired).
+    :rtype: ServedSource | None
+    """
+    if settings.runtime == "llamaswap":
+        base_url = settings.base_url
+        return lambda: read_served_models(base_url)
     return None

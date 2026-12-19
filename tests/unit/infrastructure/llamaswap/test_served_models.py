@@ -13,7 +13,11 @@ import httpx
 import pytest
 import respx
 
-from crisol.domain.errors import ProviderError, ProviderUnavailable
+from crisol.domain.errors import (
+    ProviderError,
+    ProviderUnauthorized,
+    ProviderUnavailable,
+)
 from crisol.domain.models import ServedModel
 from crisol.infrastructure.llamaswap.served_models import (
     read_served_models,
@@ -139,6 +143,21 @@ def test_server_error_is_a_provider_error() -> None:
     respx.get(URL).respond(500, text="boom")
     with pytest.raises(ProviderError, match="500"):
         read()
+
+
+@respx.mock
+def test_401_is_provider_unauthorized() -> None:
+    """
+    Turn a 401 into the error that names a key problem.
+
+    :returns: None. A pass means ProviderUnauthorized is raised, and it is
+        still a ProviderError.
+    :rtype: None
+    """
+    respx.get(URL).respond(401, text="no key")
+    with pytest.raises(ProviderUnauthorized) as caught:
+        read()
+    assert isinstance(caught.value, ProviderError)
 
 
 @respx.mock
