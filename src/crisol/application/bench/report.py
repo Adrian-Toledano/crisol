@@ -15,10 +15,10 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from crisol.domain.bench import BenchResult
+from crisol.domain.models import PRESET_SEPARATOR
 
 LONG_PROMPT_CASES = ("long",)
 NOISY_SPREAD_PCT = 10.0
-PRESET_SEPARATOR = ":"
 
 GroupKey = tuple[str, str, str, bool | None, str]
 BaseKey = tuple[str, bool | None, str]

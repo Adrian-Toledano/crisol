@@ -10,7 +10,6 @@ import hashlib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from itertools import pairwise
 from statistics import median
 
 from crisol.domain.bench import BenchCase, BenchResult
@@ -23,7 +22,7 @@ from crisol.domain.chat import (
     Timings,
 )
 from crisol.domain.errors import ProviderError
-from crisol.domain.models import ConfiguredModel
+from crisol.domain.models import PRESET_SEPARATOR, ConfiguredModel
 from crisol.domain.ports import (
     HardwareDetector,
     LLMProvider,
@@ -32,8 +31,11 @@ from crisol.domain.ports import (
 )
 
 UNKNOWN_FINGERPRINT = "unknown"
+# Mirrors CONTEXT_FLAGS of infrastructure/registry/fields.py; the
+# application layer cannot import it.
 CTX_FLAGS = ("--ctx-size", "-c")
-PRESET_SEPARATOR = ":"
+CTX_LONG_PREFIX = "--ctx-size="
+CTX_SHORT_PREFIX = "-c"
 DEFAULT_REPEATS = 3
 PERCENT = 100.0
 
@@ -299,7 +301,8 @@ class BenchRunner:
         """
         Stream the reply, timing it, and read the end timings and build.
 
-        The clock starts before the first chunk is asked for.
+        The clock starts before the first chunk is asked for. A clock that
+        steps back during the reply gives 0.0, never a negative time.
 
         :param str model_id: The runtime model id.
         :param BenchCase case: The prompt to run.
@@ -321,7 +324,8 @@ class BenchRunner:
         for chunk in self._provider.stream_chat(request):
             final = chunk
             if first_text_s is None and (chunk.delta or chunk.reasoning):
-                first_text_s = (self._clock() - started).total_seconds()
+                elapsed = (self._clock() - started).total_seconds()
+                first_text_s = max(0.0, elapsed)
         if final is None:
             return Measure(Timings(None, None, None), "", first_text_s)
         timings = final.timings or Timings(None, None, None)
@@ -386,15 +390,54 @@ def ctx_of(model: ConfiguredModel) -> int | None:
     """
     Read the context window from a model's launch command.
 
+    llama-server uses the last occurrence of the flag, so the last one
+    wins here too. `--ctx-size N`, `--ctx-size=N`, `-c N` and `-cN` are
+    read.
+
     :param ConfiguredModel model: The model; its cmd may be None.
-    :returns: The value after `--ctx-size` or `-c`, or None when absent
-        or not a positive number.
+    :returns: The value of the last ctx flag, or None when there is none or
+        it is not a positive number (0 means "from the model").
     :rtype: int | None
     """
     words = (model.cmd or "").split()
-    for flag, value in pairwise(words):
-        if flag in CTX_FLAGS and value.isdecimal() and int(value) > 0:
-            return int(value)
+    followers = [*words[1:], ""]
+    texts = [
+        text
+        for word, follower in zip(words, followers, strict=True)
+        if (text := ctx_text(word, follower)) is not None
+    ]
+    return positive_int(texts[-1]) if texts else None
+
+
+def ctx_text(word: str, follower: str) -> str | None:
+    """
+    Take the value text of a ctx flag.
+
+    :param str word: One word of the command.
+    :param str follower: The next word, or an empty string at the end.
+    :returns: The value text when the word is a ctx flag, else None.
+    :rtype: str | None
+    """
+    if word in CTX_FLAGS:
+        return follower
+    if word.startswith(CTX_LONG_PREFIX):
+        return word.removeprefix(CTX_LONG_PREFIX)
+    attached = word.removeprefix(CTX_SHORT_PREFIX)
+    if attached != word and attached.isdecimal():
+        return attached
+    return None
+
+
+def positive_int(text: str) -> int | None:
+    """
+    Read a whole number above zero.
+
+    :param str text: The text.
+    :returns: The number, or None when the text is not one.
+    :rtype: int | None
+    """
+    if text.isdecimal() and int(text) > 0:
+        return int(text)
     return None
 
 

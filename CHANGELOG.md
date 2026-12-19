@@ -46,6 +46,9 @@ can be read side by side. Decision record: ADR-0032.
 
 ### Fixed
 
+- `crisol bench` reads the context size from `--ctx-size=N` and `-cN` too,
+  takes the last occurrence as llama-server does, and ignores 0; a wall
+  clock that steps back during a reply no longer stops the run.
 - The chat footer and `crisol model show` call the server's prompt
   processing time "prompt eval" instead of "to first token", which it is
   not; `crisol bench` already used the right words.

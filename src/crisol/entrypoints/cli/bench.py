@@ -19,7 +19,6 @@ from rich.console import Console
 from crisol.application.bench.results_csv import append_results
 from crisol.application.bench.runner import (
     DEFAULT_REPEATS,
-    PRESET_SEPARATOR,
     BenchRunner,
 )
 from crisol.application.model_names import resolve_runtime_id
@@ -33,6 +32,7 @@ from crisol.domain.errors import (
     ProviderError,
     ProviderUnavailable,
 )
+from crisol.domain.models import PRESET_SEPARATOR
 from crisol.domain.ports import ModelRegistry
 from crisol.entrypoints.cli.bench_report import report_command
 from crisol.entrypoints.cli.common import (

@@ -553,6 +553,37 @@ def test_an_unknown_ctx_is_none(cmd: str | None) -> None:
     assert make_runner(models=models).run(MODEL, CASES)[0].ctx is None
 
 
+@pytest.mark.parametrize(
+    ("cmd", "expected"),
+    [
+        ("server --ctx-size=4096 --x 1", 4096),
+        ("server -c4096 --x 1", 4096),
+        ("server -c 2048 --ctx-size 8192", 8192),
+        ("server --ctx-size 8192 -c 2048", 2048),
+        ("server --ctx-size 8192 -c 0", None),
+        ("server -c 0", None),
+        ("server --ctx-size 0", None),
+        ("server --ctx-size=-5", None),
+        ("server -c", None),
+    ],
+)
+def test_ctx_is_read_like_llama_server_reads_it(
+    cmd: str, expected: int | None
+) -> None:
+    """
+    Both spellings of both flags work, the last one wins, and zero or a
+    negative value means no known window.
+
+    :param str cmd: The launch command to try, from the table.
+    :param int | None expected: The ctx the result should hold.
+    :returns: Nothing. Passes when the result holds the expected ctx.
+    :rtype: None
+    """
+    models = [ConfiguredModel(MODEL, None, cmd)]
+    result = make_runner(models=models).run(MODEL, CASES)[0]
+    assert result.ctx == expected
+
+
 def test_the_server_build_comes_from_the_final_chunk() -> None:
     """
     The result records the fingerprint the server sent, and no build when it
@@ -976,6 +1007,20 @@ def test_wall_ttft_is_the_median_time_to_the_first_content_chunk() -> None:
     delays = [(9.0, 9.0), (0.5, 1.5), (1.0, 3.0), (1.0, 2.0)]
     runner = make_runner(SlowProvider(clock, delays), repeats=3, clock=clock)
     assert runner.run(MODEL, CASES[:1])[0].wall_ttft_s == 3.0
+
+
+def test_a_clock_that_steps_back_gives_zero_not_an_error() -> None:
+    """
+    If the wall clock jumps back during a reply, the wait is clamped to
+    zero instead of making `BenchResult` raise.
+
+    :returns: Nothing. Passes when the run finishes with a wall time of 0.
+    :rtype: None
+    """
+    clock = StepClock()
+    provider = SlowProvider(clock, [(0.0, -5.0), (0.0, -5.0)])
+    result = make_runner(provider, clock=clock).run(MODEL, CASES[:1])[0]
+    assert result.wall_ttft_s == 0.0
 
 
 def test_a_thinking_chunk_counts_as_the_first_content() -> None:
