@@ -33,6 +33,7 @@ from crisol.domain.errors import (
     ProviderUnavailable,
 )
 from crisol.domain.ports import ModelRegistry
+from crisol.entrypoints.cli.bench_report import report_command
 from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
@@ -43,8 +44,15 @@ from crisol.entrypoints.cli.completion import complete_model
 
 BENCH_HELP = "Measure a model's speed and VRAM with fixed prompts."
 
+bench_app = typer.Typer(help=BENCH_HELP)
+bench_app.command(
+    name="report", help="Show the bench CSV as a table, read only."
+)(report_command)
 
+
+@bench_app.callback(invoke_without_command=True)
 def bench_command(
+    ctx: typer.Context,
     model: Annotated[
         list[str] | None,
         typer.Option(
@@ -88,6 +96,10 @@ def bench_command(
     """
     Run the bench, turning domain errors into a short message.
 
+    This is the callback of the `bench` group: it runs unless a
+    subcommand such as `report` was named.
+
+    :param typer.Context ctx: The Typer context.
     :param list[str] | None model: Aliases or model ids, or None for the
         default.
     :param bool presets: Whether to add the presets of each base model.
@@ -100,6 +112,8 @@ def bench_command(
     :rtype: None
     :raises typer.Exit: With code 1 when a domain error happens.
     """
+    if ctx.invoked_subcommand is not None:
+        return
     try:
         run_bench(Console(), model or (), presets, provider, repeat, think)
     except (
