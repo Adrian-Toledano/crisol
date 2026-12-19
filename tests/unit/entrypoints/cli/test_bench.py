@@ -828,3 +828,243 @@ def test_a_bad_model_preset_id_fails_before_any_request(
     assert expected in result.stderr
     assert provider.requests == []
     assert not bench_files.exists()
+
+
+MULTI_IDS = ["id-a", "id-a:long", "id-a:fast", "id-b"]
+
+
+class ModelLog(FakeLLMProvider):
+    """
+    A fake provider that logs the model of each request and can go down
+    for one model.
+
+    :ivar list[str] models: The model of every request, in order.
+    """
+
+    def __init__(self, fail_on: str | None = None) -> None:
+        """
+        Build the provider, knowing every id of `MULTI_IDS`.
+
+        :param str | None fail_on: A model id whose requests raise
+            ProviderUnavailable, or None for none.
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__(known_models=MULTI_IDS)
+        self._fail_on = fail_on
+        self.models: list[str] = []
+
+    def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
+        """
+        Log the model, then stream the scripted reply.
+
+        :param ChatRequest request: The request.
+        :returns: The chunks of the scripted reply.
+        :rtype: Iterator[ChatChunk]
+        :raises ProviderUnavailable: If the model is the failing one.
+        """
+        self.models.append(request.model)
+        if request.model == self._fail_on:
+            raise ProviderUnavailable("down")
+        return super().stream_chat(request)
+
+
+def multi_container(provider: ModelLog, runtime: FakeRuntime) -> Container:
+    """
+    Build a container with `alpha` (presets long, fast) and `beta`.
+
+    :param ModelLog provider: The provider to wire in.
+    :param FakeRuntime runtime: The runtime to wire in.
+    :returns: The container; the runtime ids are in `MULTI_IDS`.
+    :rtype: Container
+    """
+    roles = frozenset(ModelRole)
+    presets = (Preset("long", (), None), Preset("fast", (), None))
+    specs = [
+        ModelSpec("alpha", "id-a", roles, None, presets=presets),
+        ModelSpec("beta", "id-b", roles, None),
+    ]
+    return replace(
+        make_container(runtime, MULTI_IDS),
+        registry=InMemoryRegistry(specs),
+        provider=provider,
+    )
+
+
+def bench_models(
+    monkeypatch: pytest.MonkeyPatch, args: list[str], fail_on: str | None
+) -> tuple[Result, ModelLog, FakeRuntime]:
+    """
+    Run `bench` with the multi-model container.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param list[str] args: Arguments after `bench`.
+    :param str | None fail_on: A model id that fails, or None.
+    :returns: The result, the provider log and the runtime.
+    :rtype: tuple[Result, ModelLog, FakeRuntime]
+    """
+    provider = ModelLog(fail_on)
+    runtime = FakeRuntime(MULTI_IDS)
+    install(monkeypatch, multi_container(provider, runtime))
+    return RUNNER.invoke(app, ["bench", *args]), provider, runtime
+
+
+def csv_models(path: Path) -> list[str]:
+    """
+    List the model of each CSV row without repeats, in order.
+
+    :param Path path: The CSV file.
+    :returns: The distinct models, in first-seen order.
+    :rtype: list[str]
+    """
+    return list(dict.fromkeys(row["model"] for row in read_csv(path)))
+
+
+def test_several_models_run_one_after_another(
+    monkeypatch: pytest.MonkeyPatch, bench_files: Path
+) -> None:
+    """
+    Two `-m` options bench both models, in the order given.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when exit is 0, each model has both cases and
+        the models are grouped in order.
+    :rtype: None
+    """
+    args = ["-m", "beta", "-m", "alpha"]
+    result, _, _ = bench_models(monkeypatch, args, None)
+    assert result.exit_code == 0
+    rows = [(r["model"], r["case"]) for r in read_csv(bench_files)]
+    assert rows == [
+        ("id-b", "short"),
+        ("id-b", "long"),
+        ("id-a", "short"),
+        ("id-a", "long"),
+    ]
+
+
+def test_presets_flag_adds_each_preset_after_its_base(
+    monkeypatch: pytest.MonkeyPatch, bench_files: Path
+) -> None:
+    """
+    `--presets` benches every preset of each given base, after the base.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when the models are the base, then its
+        presets, then the next base (which has none).
+    :rtype: None
+    """
+    args = ["-m", "alpha", "-m", "beta", "--presets"]
+    result, _, _ = bench_models(monkeypatch, args, None)
+    assert result.exit_code == 0
+    assert csv_models(bench_files) == MULTI_IDS
+
+
+def test_presets_flag_leaves_an_explicit_preset_alone(
+    monkeypatch: pytest.MonkeyPatch, bench_files: Path
+) -> None:
+    """
+    A name that already has a preset is not expanded by `--presets`.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when only the named preset runs.
+    :rtype: None
+    """
+    args = ["-m", "alpha:long", "--presets"]
+    result, _, _ = bench_models(monkeypatch, args, None)
+    assert result.exit_code == 0
+    assert csv_models(bench_files) == ["id-a:long"]
+
+
+def test_a_repeated_entry_runs_once(
+    monkeypatch: pytest.MonkeyPatch, bench_files: Path
+) -> None:
+    """
+    The same model given twice, by alias and by id, and a preset reached
+    twice, is benched once and keeps the first position.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when each model has exactly two rows.
+    :rtype: None
+    """
+    args = ["-m", "alpha", "-m", "id-a", "-m", "alpha:long", "--presets"]
+    result, _, _ = bench_models(monkeypatch, args, None)
+    assert result.exit_code == 0
+    assert csv_models(bench_files) == ["id-a", "id-a:long", "id-a:fast"]
+    assert len(read_csv(bench_files)) == 6
+
+
+def test_a_bad_third_id_fails_before_the_first_request(
+    monkeypatch: pytest.MonkeyPatch, bench_files: Path
+) -> None:
+    """
+    One unknown preset among valid ids stops the run before any request.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when exit is 1 with the bad id in a short
+        error, no request was sent and no file exists.
+    :rtype: None
+    """
+    args = ["-m", "alpha", "-m", "beta", "-m", "alpha:typo"]
+    result, provider, _ = bench_models(monkeypatch, args, None)
+    assert_short_failure(result)
+    assert "alpha:typo" in result.stderr
+    assert provider.models == []
+    assert not bench_files.exists()
+
+
+def test_a_failing_entry_stops_the_run_and_keeps_earlier_rows(
+    monkeypatch: pytest.MonkeyPatch, bench_files: Path
+) -> None:
+    """
+    When the second entry fails, the first entry's rows stay, the third
+    is not tried, the failed id is named and the GPU is released.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when exit is 1, stderr names `id-a:long`,
+        the CSV holds only `id-a` and nothing is left running.
+    :rtype: None
+    """
+    args = ["-m", "alpha", "--presets"]
+    result, provider, runtime = bench_models(monkeypatch, args, "id-a:long")
+    assert result.exit_code == 1
+    assert "id-a:long" in result.stderr
+    assert csv_models(bench_files) == ["id-a"]
+    assert "id-a:fast" not in provider.models
+    assert runtime.running() == []
+
+
+def test_progress_names_each_entry_when_there_are_several(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Each entry gets a line with its id and position; a single entry does
+    not.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the lines show for two models and not
+        for one.
+    :rtype: None
+    """
+    many, _, _ = bench_models(monkeypatch, ["-m", "alpha", "-m", "beta"], None)
+    one, _, _ = bench_models(monkeypatch, ["-m", "alpha"], None)
+    assert "id-a (1 of 2)" in plain(many.stdout)
+    assert "id-b (2 of 2)" in plain(many.stdout)
+    assert " of " not in plain(one.stdout).split("short")[0]
+
+
+def test_help_lists_the_presets_option() -> None:
+    """
+    `bench --help` documents `--presets`.
+
+    :returns: Nothing. Passes when the flag shows.
+    :rtype: None
+    """
+    text = plain(RUNNER.invoke(app, ["bench", "--help"]).stdout)
+    assert "--presets" in text

@@ -1,12 +1,15 @@
-"""`crisol bench`: measure a model with fixed prompts.
+"""`crisol bench`: measure models with fixed prompts.
 
-It sends each prompt of the bench file to one model through the real
-server, prints the speeds and the VRAM in use, appends one CSV row per
-prompt, and releases the GPU at the end.
+It sends each prompt of the bench file to each chosen model through the
+real server, one model after another, prints the speeds and the VRAM in
+use, appends one CSV row per prompt, and releases the GPU after each
+model. `--presets` adds the presets of each base model, so they can be
+compared next to it.
 
 The file is ordered constants, then functions.
 """
 
+from collections.abc import Callable, Sequence
 from typing import Annotated, NoReturn
 
 import typer
@@ -22,7 +25,7 @@ from crisol.application.model_names import resolve_runtime_id
 from crisol.bootstrap import Container, build_container
 from crisol.config.bench_cases import load_bench_cases
 from crisol.config.settings import ConfigError, Settings, load_settings
-from crisol.domain.bench import BenchResult
+from crisol.domain.bench import BenchCase, BenchResult
 from crisol.domain.errors import (
     ModelConfigError,
     ModelNotFound,
@@ -43,15 +46,24 @@ BENCH_HELP = "Measure a model's speed and VRAM with fixed prompts."
 
 def bench_command(
     model: Annotated[
-        str | None,
+        list[str] | None,
         typer.Option(
             "--model",
             "-m",
-            help="Registry alias or llama-swap model id. Default: the "
-            "default model of the settings.",
+            help="Registry alias or llama-swap model id; repeat to bench "
+            "several, one after another. Default: the default model of "
+            "the settings.",
             autocompletion=complete_model,
         ),
     ] = None,
+    presets: Annotated[
+        bool,
+        typer.Option(
+            "--presets",
+            help="Also bench every preset of each given base model, as "
+            "`<base>:<preset>`, after the base.",
+        ),
+    ] = False,
     provider: Annotated[
         ProviderChoice | None,
         typer.Option(help="Provider for this run, instead of the settings."),
@@ -76,18 +88,20 @@ def bench_command(
     """
     Run the bench, turning domain errors into a short message.
 
-    :param str | None model: Alias or model id, or None for the default.
+    :param list[str] | None model: Aliases or model ids, or None for the
+        default.
+    :param bool presets: Whether to add the presets of each base model.
     :param ProviderChoice | None provider: Provider override, or None.
     :param int repeat: Measured requests per prompt, at least 1.
     :param bool | None think: Thinking switch, or None for the setting.
     :returns: Nothing. Prints one line per prompt and the CSV path; on a
         domain error writes a message to standard error and exits with
-        code 1.
+        code 1. A failing model stops the run; earlier rows stay.
     :rtype: None
     :raises typer.Exit: With code 1 when a domain error happens.
     """
     try:
-        run_bench(Console(), model, provider, repeat, think)
+        run_bench(Console(), model or (), presets, provider, repeat, think)
     except (
         ProviderError,
         ConfigError,
@@ -99,16 +113,25 @@ def bench_command(
 
 def run_bench(
     console: Console,
-    model: str | None,
+    models: Sequence[str],
+    presets: bool,
     provider: ProviderChoice | None,
     repeat: int = DEFAULT_REPEATS,
     think: bool | None = None,
 ) -> None:
     """
-    Load the settings, run the prompts, report and save.
+    Load the settings, run the prompts on each model, report and save.
+
+    All ids are checked before the first request. If a model fails, the
+    run stops there: the rows already written stay in the CSV, the
+    models after it are not tried, and the error is raised. Resuming
+    is the user's choice, since the cause (a crash, memory) is likely to
+    hit the next model too.
 
     :param Console console: Where output goes.
-    :param str | None model: Alias or model id, or None for the default.
+    :param Sequence[str] models: Aliases or model ids; empty means the
+        default model of the settings.
+    :param bool presets: Whether to add the presets of each base model.
     :param ProviderChoice | None provider: Provider override, or None.
     :param int repeat: Measured requests per prompt, at least 1.
     :param bool | None think: Thinking switch, or None for the setting.
@@ -117,15 +140,15 @@ def run_bench(
     :raises ProviderError: If the provider fails.
     :raises ConfigError: If the settings or the prompts are invalid.
     :raises ModelConfigError: If the llama-swap file cannot be read.
+    :raises ModelNotFound: If a name with a preset is unknown.
     :raises OSError: If the CSV cannot be written.
     """
     settings = apply_provider(load_settings(), provider)
     warn_if_runtime_is_fake(settings)
     cases = load_bench_cases(settings.bench_prompts)
     container = build_container(settings)
-    model_id = resolve_model_id(
-        container.registry, model or settings.default_model
-    )
+    names = tuple(models) or (settings.default_model,)
+    model_ids = resolve_model_ids(container.registry, names, presets)
     saved: list[BenchResult] = []
 
     def record(result: BenchResult) -> None:
@@ -135,8 +158,102 @@ def run_bench(
     if think is None:
         think = think_option(settings.think)
     runner = make_runner(container, think, repeat)
-    runner.run(model_id, cases, record)
+    for position, model_id in enumerate(model_ids, start=1):
+        announce(console, model_id, position, len(model_ids))
+        run_entry(runner, model_id, cases, record, len(model_ids))
     summarize(console, settings, saved)
+
+
+def resolve_model_ids(
+    registry: ModelRegistry, names: Sequence[str], presets: bool
+) -> tuple[str, ...]:
+    """
+    Turn the names into the runtime ids to bench, checking all of them.
+
+    :param ModelRegistry registry: The model catalog.
+    :param Sequence[str] names: Aliases or ids, in the order given.
+    :param bool presets: Whether to add each base's presets after it.
+        A name that already has a preset is not expanded.
+    :returns: The ids without repeats, in first-seen order.
+    :rtype: tuple[str, ...]
+    :raises ModelNotFound: If a name with a preset is unknown.
+    """
+    ids: list[str] = []
+    for name in names:
+        model_id = resolve_model_id(registry, name)
+        ids.append(model_id)
+        if presets and PRESET_SEPARATOR not in name:
+            ids.extend(preset_ids(registry, model_id))
+    return tuple(dict.fromkeys(ids))
+
+
+def preset_ids(registry: ModelRegistry, model_id: str) -> list[str]:
+    """
+    List the `<base>:<preset>` ids of a base model.
+
+    :param ModelRegistry registry: The model catalog.
+    :param str model_id: The runtime id of the base model.
+    :returns: The preset ids, empty when the registry does not know the
+        model (a plain llama-swap id) or it has no presets.
+    :rtype: list[str]
+    """
+    return [
+        f"{spec.runtime_id}{PRESET_SEPARATOR}{preset.name}"
+        for spec in registry.list()
+        if spec.runtime_id == model_id
+        for preset in spec.presets
+    ]
+
+
+def announce(
+    console: Console, model_id: str, position: int, total: int
+) -> None:
+    """
+    Print which model starts, when there is more than one.
+
+    :param Console console: Where output goes.
+    :param str model_id: The runtime id about to run.
+    :param int position: Its place, starting at 1.
+    :param int total: How many models will run.
+    :returns: Nothing.
+    :rtype: None
+    """
+    if total > 1:
+        line = f"{model_id} ({position} of {total})"
+        console.print(line, markup=False, highlight=False)
+
+
+def run_entry(
+    runner: BenchRunner,
+    model_id: str,
+    cases: Sequence[BenchCase],
+    record: Callable[[BenchResult], None],
+    total: int,
+) -> None:
+    """
+    Run one model; on failure name it when several were requested.
+
+    :param BenchRunner runner: The runner.
+    :param str model_id: The runtime id.
+    :param Sequence[BenchCase] cases: The prompts.
+    :param Callable[[BenchResult], None] record: Called per result.
+    :param int total: How many models were requested.
+    :returns: Nothing.
+    :rtype: None
+    :raises ProviderError: If the model fails; it is raised again after
+        a line on standard error says which model stopped the run.
+    :raises ModelConfigError: If the model config cannot be read.
+    """
+    try:
+        runner.run(model_id, cases, record)
+    except (ProviderError, ModelConfigError):
+        if total > 1:
+            typer.echo(
+                f"bench stopped at {model_id}; rows of the earlier "
+                "models are kept, the rest were not run.",
+                err=True,
+            )
+        raise
 
 
 def warn_if_runtime_is_fake(settings: Settings) -> None:
