@@ -24,7 +24,7 @@ from crisol.domain.errors import (
     NoModelForRole,
     ProviderUnavailable,
 )
-from crisol.domain.models import ModelRole, ModelSpec
+from crisol.domain.models import ModelRole, ModelSpec, Preset
 from crisol.infrastructure.fakes.llm_provider import FakeLLMProvider
 from crisol.infrastructure.fakes.registry import InMemoryRegistry
 
@@ -548,3 +548,27 @@ def test_stream_keeps_the_reasoning_out_of_the_history() -> None:
         Message(Role.USER, "one"),
         Message(Role.ASSISTANT, "reply one"),
     )
+
+
+def test_preset_id_is_sent_whole() -> None:
+    """
+    `<alias>:<preset>` is sent to the provider as the full preset id.
+
+    :returns: Nothing. Passes when the request model is the preset id.
+    :rtype: None
+    """
+    spec = ModelSpec(
+        "talker",
+        "runtime-chat",
+        frozenset({ModelRole.CHAT}),
+        None,
+        presets=(Preset("long", (), None),),
+    )
+    spy = SpyProvider(
+        FakeLLMProvider(known_models=("runtime-chat:long",), replies=REPLIES)
+    )
+    session = ChatSession(spy, InMemoryRegistry((spec,)))
+
+    session.send("one", alias="talker:long")
+
+    assert spy.requests[0].model == "runtime-chat:long"

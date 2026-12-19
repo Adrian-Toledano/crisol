@@ -13,8 +13,18 @@ services:
     restart: unless-stopped
     volumes:
       - ${MODELS_DIR}:/models:ro
-      - ./llama-swap.yaml:/app/config.yaml:ro
-    command: ["--config", "/app/config.yaml", "--listen", "127.0.0.1:8080"]
+      # The directory, not the single file: Crisol writes the config by
+      # rename (new inode), which a single-file mount never sees. The
+      # image's -watch-config then reloads it within about 2 s (ADR-0024).
+      # The whole deploy/runtime folder is mounted read-only, so .env and
+      # compose.yaml are visible to llama-swap (host network). Keep secrets
+      # out of this folder.
+      - ./:/app/cfg:ro
+    command:
+      - "--config"
+      - "/app/cfg/llama-swap.yaml"
+      - "--listen"
+      - "127.0.0.1:8080"
     deploy:
       resources:
         reservations:

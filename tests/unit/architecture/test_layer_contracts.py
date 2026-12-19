@@ -171,6 +171,8 @@ def test_real_codebase_satisfies_every_layer_contract() -> None:
         ("domain", "import torch"),
         ("infrastructure", "import transformers"),
         ("application", "import unsloth"),
+        ("infrastructure", "import huggingface_hub"),
+        ("application", "import huggingface_hub"),
     ],
 )
 def test_forbidden_import_breaks_a_contract(
@@ -269,3 +271,23 @@ def test_entrypoint_path_to_infrastructure_outside_bootstrap_breaks(
     write_extra_modules(tmp_path, extra_modules)
     outcome = run_linter_in(tmp_path)
     assert not outcome.contracts_hold, outcome.report
+
+
+def test_the_hub_adapter_may_import_huggingface_hub(tmp_path: Path) -> None:
+    """
+    Only `infrastructure/modelstore/hub_store.py` may import the hub library.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the linter keeps every contract for that
+        module importing `huggingface_hub`.
+    :rtype: None
+    """
+    write_project_with_one_import(
+        tmp_path, "application", "import crisol.domain"
+    )
+    write_extra_modules(
+        tmp_path,
+        {"infrastructure/modelstore/hub_store.py": "import huggingface_hub\n"},
+    )
+    outcome = run_linter_in(tmp_path)
+    assert outcome.contracts_hold, outcome.report

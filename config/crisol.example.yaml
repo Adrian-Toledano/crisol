@@ -1,7 +1,7 @@
 # Crisol settings. Copy to ~/.config/crisol/config.yaml and edit.
 # Every key is optional; the values shown are the defaults.
 # Any key can be overridden with an environment variable: CRISOL_<KEY>,
-# for example CRISOL_DEFAULT_MODEL=code-moe.
+# for example CRISOL_DEFAULT_MODEL=qwen3-8b-q4_k_m.
 
 # Which engine answers chat requests: "fake" (no server needed, canned
 # replies) or "openai_compat" (any OpenAI-compatible server, e.g. llama-swap).
@@ -28,6 +28,15 @@ bench_prompts: config/bench/prompts.yaml
 
 # The CSV file `crisol bench` appends its results to (~ is your home).
 bench_csv: ~/.local/share/crisol/bench.csv
+
+# How `crisol model pull` downloads: "http" (plain HTTP, default), "hub"
+# (huggingface_hub; install it with: pip install 'crisol-ai[hf]') or "fake"
+# (in memory, for tests). The choice is explicit: there is no fallback.
+# A gated repository needs a token in the HF_TOKEN environment variable.
+model_download: http
+
+# Where downloaded GGUF files live (~ is your home).
+models_dir: ~/models
 
 # Root URL of the OpenAI-compatible server.
 base_url: http://127.0.0.1:8080/v1

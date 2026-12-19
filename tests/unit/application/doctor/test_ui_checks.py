@@ -17,7 +17,7 @@ from crisol.application.doctor.ui_checks import (
 from crisol.application.ui import UI_URL
 from crisol.infrastructure.fakes import RecordingProbe
 
-UP_HINT = "crisol ui up"
+UP_HINT = "crisol ui start"
 PINNED = {"LLAMA_SWAP_TAG": "v280-cuda-b13119", "OPEN_WEBUI_TAG": "v0.14.0"}
 
 

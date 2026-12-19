@@ -3,10 +3,10 @@
 Plan commits 41, 47 and 48, plus fix and test commits that followed review
 (ADR-0015, `31ad9a5`, `614ee36`, `93de7a2`, `646ce72`, `0229727`, and the
 test commits `7b4405c`, `34d5636`, `1d716db`, `b5ada1e`, `1014916`). After
-this, models can come from `config/models.yaml`, and `crisol ui up|down|open`
+this, models can come from `config/models.yaml`, and `crisol ui start|stop|open`
 runs Open WebUI next to llama-swap. Open WebUI v0.14.0 is pinned. When this was
 written it had never been run; afterwards the user ran it live once (login,
-`chat-dense` in the picker, a reply, via `crisol ui up`). Other behavior is
+`chat-dense` in the picker, a reply, via `crisol ui start`). Other behavior is
 still unverified, see "Not verified".
 
 ## The big picture
@@ -111,7 +111,7 @@ Then the tests: `tests/contracts/test_model_registry.py` (with
 
 - Where is first-match-wins implemented, and which test in the contract
   suite would break if it returned the last match?
-- What stops `crisol ui down` from deleting chat history? Find the argv and
+- What stops `crisol ui stop` from deleting chat history? Find the argv and
   the test that pins it exactly.
 - Why does `open` not raise when no browser opens? What does it return?
 - Which test fails if someone changes `PORT` in `compose.yaml` but not
@@ -129,7 +129,7 @@ Then the tests: `tests/contracts/test_model_registry.py` (with
 ## Not verified
 
 - Open WebUI v0.14.0 starting and reaching llama-swap: later confirmed
-  live once. Still open: each env var's effect, and `crisol ui down` (run
+  live once. Still open: each env var's effect, and `crisol ui stop` (run
   by the user, result not reported in detail).
 - Whether Open WebUI makes any other background request than the six
   switched off.

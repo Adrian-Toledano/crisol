@@ -12,7 +12,12 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import Field, ValidationError, field_validator
+from pydantic import (
+    Field,
+    SecretStr,
+    ValidationError,
+    field_validator,
+)
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -51,6 +56,15 @@ class Settings(BaseSettings):
         `bench` runs. Relative paths are relative to where crisol runs.
     :ivar Path bench_csv: The CSV file `bench` appends its results to. A
         leading `~` means the home directory.
+    :ivar str model_download: Which `ModelStore` bootstrap builds: "http"
+        (plain HTTP, the default), "hub" (`huggingface_hub`, needs `pip
+        install 'crisol-ai[hf]'`) or "fake" (in memory, for tests). The
+        choice is explicit: there is no fallback from one to another.
+    :ivar Path models_dir: Where downloaded GGUF files live. A leading `~`
+        means the home directory.
+    :ivar SecretStr | None hf_token: Hugging Face token for gated
+        repositories, read from the `HF_TOKEN` environment variable only.
+        Never shown in repr or str, never logged.
     :ivar str base_url: Root URL of the OpenAI-compatible server (llama-swap).
     :ivar str default_model: Registry alias used when none is requested.
     :ivar bool think: False turns the model's thinking off for `chat` and
@@ -74,11 +88,21 @@ class Settings(BaseSettings):
         default=Path("~/.local/share/crisol/bench.csv"),
         validate_default=True,
     )
+    model_download: Literal["http", "hub", "fake"] = "http"
+    models_dir: Path = Field(
+        default=Path("~/models"),
+        validate_default=True,
+    )
+    hf_token: SecretStr | None = Field(
+        default=None,
+        validation_alias="HF_TOKEN",
+        repr=False,
+    )
     base_url: str = "http://127.0.0.1:8080/v1"
     default_model: str = "qwen3-1.7b-q8_0"
     think: bool = True
 
-    @field_validator("bench_csv", "models_file")
+    @field_validator("bench_csv", "models_file", "models_dir")
     @classmethod
     def expand_home(cls, value: Path) -> Path:
         """

@@ -44,9 +44,9 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   with the timing data.
 - **Bench CSV column for the think switch.** `bench` honors `think` but the
   CSV does not record it, so runs with and without thinking look alike.
-- **Real model for `code-moe`.** `llama-swap.yaml` keeps the
-  `<moe-30b-a3b>` placeholder; pick a GGUF (needs a model and license
-  choice) and tune it with `bench`.
+- **A real MoE model.** The `code-moe` placeholder was removed from the
+  registry; `docs/examples/models-moe.yaml` shows the entry. Pick a GGUF
+  (needs a model and license choice), add it and tune it with `bench`.
 - **Reasoning text in history.** The thinking is never sent back in later
   turns (ADR-0021); revisit if a model needs it for quality.
 - **Live check of `ttl: 0` and "/" in model ids.** Neither was verified
@@ -59,7 +59,7 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   14.5 minutes); the Docker install and the
   image pulls (llama-swap 7.19 GB, open-webui 5.75 GB on disk) were not
   timed. Still to do: the clean-machine timed run.
-- **Open WebUI follow-ups.** Check `crisol ui down` in detail, and measure
+- **Open WebUI follow-ups.** Check `crisol ui stop` in detail, and measure
   whether the background-task switches let the ttl expire (`nvidia-smi`
   after a chat). The demo GIF for the README is deferred.
 - **Reflection loop and `crisol server` (deferred).** Plan Phase 2 (commits

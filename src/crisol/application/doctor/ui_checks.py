@@ -22,7 +22,7 @@ FLOATING_TAGS = frozenset(
     {"", "latest", "main", "master", "cuda", "dev", "nightly"}
 )
 UP_HINT = (
-    "crisol ui up (on the first start Open WebUI can take a minute or "
+    "crisol ui start (on the first start Open WebUI can take a minute or "
     "two to answer: wait, then run the doctor again)"
 )
 FAKE_SKIPPED = CheckResult(Status.WARN, "skipped: fake runtime", None)

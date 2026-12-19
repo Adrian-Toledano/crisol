@@ -14,6 +14,7 @@ from rich.console import Console
 
 from crisol.application.bench.results_csv import append_results
 from crisol.application.bench.runner import BenchRunner
+from crisol.application.model_names import resolve_runtime_id
 from crisol.bootstrap import Container, build_container
 from crisol.config.bench_cases import load_bench_cases
 from crisol.config.settings import ConfigError, Settings, load_settings
@@ -160,7 +161,7 @@ def resolve_model_id(registry: ModelRegistry, name: str) -> str:
     :rtype: str
     """
     try:
-        return registry.get(name).runtime_id
+        return resolve_runtime_id(registry, name)
     except ModelNotFound:
         return name
 

@@ -7,27 +7,50 @@ The file is ordered classes, then functions.
 """
 
 import webbrowser
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
+from crisol.application.doctor.model_checks import EnvSource, FilesSource
 from crisol.application.doctor.ui_checks import (
-    ENV_FILE,
     TagSource,
     UrlProbe,
 )
+from crisol.application.model_apply import ApplyTools
+from crisol.application.model_catalog import ModelCatalog
+from crisol.application.model_edit import (
+    COMPOSE_FILE_NAME,
+    ConfigWrite,
+    EditTools,
+    ModelEditError,
+)
+from crisol.application.model_pull import HeaderParser
+from crisol.application.model_remove import RemoveTools
+from crisol.application.runtime_control import RuntimeTools
 from crisol.application.ui import UI_HOST, UI_PORT, UiController
 from crisol.config.settings import Settings
 from crisol.domain.hardware import HardwareProfile
-from crisol.domain.models import ConfiguredModel, ModelRole, ModelSpec
+from crisol.domain.models import (
+    ConfiguredModel,
+    ModelRole,
+    ModelSpec,
+    SharedSettings,
+)
 from crisol.domain.ports import (
     HardwareDetector,
     LLMProvider,
     ModelConfigSource,
     ModelRegistry,
     ModelRuntime,
+    ModelStore,
 )
-from crisol.infrastructure.compose.commands import port_in_use, run_command
+from crisol.infrastructure.compose.commands import (
+    capture_stdout,
+    port_in_use,
+    run_captured,
+    run_command,
+)
 from crisol.infrastructure.compose.probes import http_status, read_env_file
 from crisol.infrastructure.fakes import (
     FakeHardware,
@@ -36,15 +59,32 @@ from crisol.infrastructure.fakes import (
     FakeRuntime,
     InMemoryRegistry,
 )
+from crisol.infrastructure.fakes.model_store import FakeModelStore
+from crisol.infrastructure.files.atomic_write import write_if_changed
+from crisol.infrastructure.gguf.reader import parse_gguf_head
 from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
 )
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
+from crisol.infrastructure.llamaswap.validate import (
+    ConfigInvalid,
+    Validation,
+    compose_target,
+    write_validated,
+)
+from crisol.infrastructure.modelstore.http_store import HttpModelStore
+from crisol.infrastructure.modelstore.hub_store import HubModelStore
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
+from crisol.infrastructure.registry.yaml_writer import (
+    delete_entry,
+    parse_models_text,
+    splice_entry,
+)
 
 FAKE_RUNTIME_MODEL_ID = "fake-model"
+LLAMA_SWAP_SERVICE = "llama-swap"
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +103,11 @@ class Container:
         check is skipped, never a healthy PASS.
     :ivar TagSource | None image_tags: Reads the Compose `.env` values
         (the doctor's image-pinned check). None (the default) means not wired.
+    :ivar FilesSource | None model_files: Lists the model files on disk (the
+        doctor's model-files check). None (the default) means not wired.
+    :ivar EnvSource | None compose_env: Reads the `.env` next to the
+        llama-swap config (the doctor's models-folder check). None (the
+        default) means not wired.
     """
 
     provider: LLMProvider
@@ -72,6 +117,8 @@ class Container:
     model_config: ModelConfigSource
     ui_probe: UrlProbe | None = None
     image_tags: TagSource | None = None
+    model_files: FilesSource | None = None
+    compose_env: EnvSource | None = None
 
 
 def build_container(settings: Settings) -> Container:
@@ -90,6 +137,8 @@ def build_container(settings: Settings) -> Container:
         model_config=build_model_config_source(settings),
         ui_probe=build_ui_probe(settings),
         image_tags=build_image_tags(settings),
+        model_files=build_model_files(settings),
+        compose_env=build_compose_env(settings),
     )
 
 
@@ -175,6 +224,17 @@ def build_hardware(settings: Settings) -> HardwareDetector:
     return FakeHardware(HardwareProfile((), 0))
 
 
+def build_runtime_tools(settings: Settings) -> RuntimeTools:
+    """
+    Create what `crisol runtime` needs: the runtime and the hardware.
+
+    :param Settings settings: Supplies `runtime`, `base_url`, `hardware`.
+    :returns: The pair.
+    :rtype: RuntimeTools
+    """
+    return RuntimeTools(build_runtime(settings), build_hardware(settings))
+
+
 def build_model_config_source(settings: Settings) -> ModelConfigSource:
     """
     Create the `ModelConfigSource` the settings ask for.
@@ -194,6 +254,188 @@ def build_model_config_source(settings: Settings) -> ModelConfigSource:
     return FakeModelConfigSource([fake_model])
 
 
+def build_model_store(settings: Settings) -> ModelStore:
+    """
+    Create the `ModelStore` the settings ask for. There is no fallback.
+
+    Building the hub store does not import `huggingface_hub`; if the library
+    is missing, the first use raises an error with the install command.
+
+    :param Settings settings: Supplies `model_download`, `models_dir` and
+        `hf_token`.
+    :returns: `HttpModelStore` for "http", `HubModelStore` for "hub", else
+        the in-memory fake.
+    :rtype: ModelStore
+    """
+    token = settings.hf_token
+    secret = token.get_secret_value() if token else None
+    if settings.model_download == "http":
+        return HttpModelStore(settings.models_dir, token=secret)
+    if settings.model_download == "hub":
+        return HubModelStore(settings.models_dir, token=secret)
+    return FakeModelStore()
+
+
+def build_header_parser() -> HeaderParser:
+    """
+    Give the function that reads a GGUF header from a file's first bytes.
+
+    It is a plain function, not an adapter, but it lives in the
+    infrastructure layer, so entrypoints get it from here.
+
+    :returns: `parse_gguf_head`.
+    :rtype: HeaderParser
+    """
+    return parse_gguf_head
+
+
+def build_model_catalog(settings: Settings) -> ModelCatalog:
+    """
+    Read the models and the shared settings the `model` commands show.
+
+    :param Settings settings: Supplies `registry` and `models_file`.
+    :returns: The models of `models_file` and its `shared` block for
+        "yaml"; for the fake registry, its one model and empty shared
+        settings.
+    :rtype: ModelCatalog
+    :raises ConfigError: If `registry` is "yaml" and the file is missing or
+        invalid.
+    """
+    if settings.registry == "yaml":
+        registry = YamlModelRegistry(settings.models_file)
+        return ModelCatalog(registry.list(), registry.shared)
+    return ModelCatalog(build_fake_registry(settings).list(), SharedSettings())
+
+
+def build_edit_tools(settings: Settings) -> EditTools:
+    """
+    Wire the file work behind `model add` and `model set`.
+
+    The tools read and write `models_file` (whatever `registry` is) and
+    write `llama_swap_config`, validated inside the running container
+    when there is one.
+
+    :param Settings settings: Supplies `models_file` and
+        `llama_swap_config`.
+    :returns: The tools.
+    :rtype: EditTools
+    """
+    path = settings.models_file
+
+    def read_models() -> str:
+        # newline="" keeps CRLF, which `join_lines` needs to see.
+        with path.open(encoding="utf-8", newline="") as handle:
+            return handle.read()
+
+    def write_models(text: str) -> None:
+        write_if_changed(path, text)
+
+    return EditTools(
+        read_text=read_models,
+        parse=lambda text: parse_models_text(path, text),
+        splice=splice_entry,
+        write_config=build_config_writer(settings.llama_swap_config),
+        write_models=write_models,
+    )
+
+
+def build_remove_tools(settings: Settings) -> RemoveTools:
+    """
+    Wire the work behind `model remove`.
+
+    :param Settings settings: Supplies the edit tools, the runtime and
+        the model store.
+    :returns: The tools: the edit tools, the entry deleter, the loaded
+        ids of the runtime, and the files of the store.
+    :rtype: RemoveTools
+    """
+    store = build_model_store(settings)
+
+    def file_names() -> tuple[str, ...]:
+        return tuple(file.name for file in store.files())
+
+    return RemoveTools(
+        edit=build_edit_tools(settings),
+        delete_entry=delete_entry,
+        running_ids=build_running_ids(settings),
+        file_names=file_names,
+        remove_file=store.remove,
+    )
+
+
+def build_apply_tools(settings: Settings) -> ApplyTools:
+    """
+    Wire the work behind `model apply` and the check in `model list`.
+
+    :param Settings settings: Supplies the edit tools, the runtime and
+        `llama_swap_config`.
+    :returns: The tools: the edit tools, a reader of the config file and
+        the loaded ids of the runtime.
+    :rtype: ApplyTools
+    """
+    path = settings.llama_swap_config
+
+    def read_config() -> str | None:
+        try:
+            # newline="" keeps CRLF so the comparison is byte-exact.
+            with path.open(encoding="utf-8", newline="") as handle:
+                return handle.read()
+        except FileNotFoundError:
+            return None
+
+    return ApplyTools(
+        edit=build_edit_tools(settings),
+        read_config=read_config,
+        running_ids=build_running_ids(settings),
+    )
+
+
+def build_running_ids(settings: Settings) -> Callable[[], list[str]]:
+    """
+    Create the function that lists the ids loaded in the runtime.
+
+    :param Settings settings: Supplies the runtime.
+    :returns: A function that raises `ProviderError` when the runtime
+        cannot be asked.
+    :rtype: Callable[[], list[str]]
+    """
+    runtime = build_runtime(settings)
+
+    def running_ids() -> list[str]:
+        return [model.id for model in runtime.running()]
+
+    return running_ids
+
+
+def build_config_writer(live: Path) -> Callable[[str], ConfigWrite]:
+    """
+    Create the function that validates and writes the llama-swap config.
+
+    :param Path live: The config file in use. The Compose file is the one
+        next to it, so the check does not depend on the working directory.
+    :returns: A function from the candidate text to what happened. It
+        raises `ModelEditError` when llama-swap rejects the text; the file
+        is then unchanged. It writes anyway when no container can check
+        it (`allow_unvalidated`).
+    :rtype: Callable[[str], ConfigWrite]
+    """
+    compose_file = live.with_name(COMPOSE_FILE_NAME)
+    target = compose_target(compose_file, LLAMA_SWAP_SERVICE)
+
+    def write(text: str) -> ConfigWrite:
+        try:
+            outcome = write_validated(live, text, target, run_captured)
+        except ConfigInvalid as error:
+            raise ModelEditError(
+                f"llama-swap rejected the generated config: {error}. "
+                "Nothing was changed"
+            ) from error
+        validated = outcome.validation is Validation.VALID
+        return ConfigWrite(outcome.written, validated)
+
+    return write
+
+
 def build_ui_controller(compose_file: Path) -> UiController:
     """
     Create the `UiController` with the real docker, browser and probe.
@@ -208,6 +450,7 @@ def build_ui_controller(compose_file: Path) -> UiController:
         port_busy=lambda: port_in_use(UI_HOST, UI_PORT),
         compose_file=compose_file,
         file_exists=Path.is_file,
+        capture=capture_stdout,
     )
 
 
@@ -228,11 +471,37 @@ def build_image_tags(settings: Settings) -> TagSource | None:
     """
     Create the reader of the Compose image tags the settings ask for.
 
-    :param Settings settings: Supplies `runtime`.
-    :returns: A reader of `deploy/runtime/.env` for "llamaswap", else None
-        (not wired).
+    :param Settings settings: Supplies `runtime` and `llama_swap_config`.
+    :returns: A reader of the `.env` next to the llama-swap config for
+        "llamaswap", else None (not wired).
     :rtype: TagSource | None
     """
+    return build_compose_env(settings)
+
+
+def build_model_files(settings: Settings) -> FilesSource | None:
+    """
+    Create the lister of model files the settings ask for.
+
+    :param Settings settings: Supplies `runtime` and the store settings.
+    :returns: The store's `files` for "llamaswap", else None (not wired).
+    :rtype: FilesSource | None
+    """
     if settings.runtime == "llamaswap":
-        return lambda: read_env_file(ENV_FILE)
+        return build_model_store(settings).files
+    return None
+
+
+def build_compose_env(settings: Settings) -> EnvSource | None:
+    """
+    Create the reader of the `.env` next to the llama-swap config.
+
+    :param Settings settings: Supplies `runtime` and `llama_swap_config`.
+    :returns: A reader of that `.env` for "llamaswap", else None (not
+        wired).
+    :rtype: EnvSource | None
+    """
+    if settings.runtime == "llamaswap":
+        env_file = settings.llama_swap_config.with_name(".env")
+        return lambda: read_env_file(env_file)
     return None

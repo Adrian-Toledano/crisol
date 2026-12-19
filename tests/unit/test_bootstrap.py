@@ -7,23 +7,31 @@ The file is ordered functions, then tests.
 """
 
 import dataclasses
+import os
 import re
+import subprocess
+import sys
 import webbrowser
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from crisol import bootstrap
+from crisol.application.model_edit import ConfigWrite
 from crisol.bootstrap import (
     Container,
     build_container,
+    build_model_catalog,
+    build_model_store,
     build_ui_controller,
 )
 from crisol.config.settings import ConfigError, Settings
 from crisol.domain.chat import ChatRequest, ChatResult, Message, Role
-from crisol.domain.errors import ModelConfigError
+from crisol.domain.errors import ModelConfigError, ModelStoreError
 from crisol.domain.hardware import HardwareProfile
-from crisol.domain.models import ModelRole
+from crisol.domain.model_files import ModelSource
+from crisol.domain.models import ModelRole, RunningModel, SharedSettings
 from crisol.domain.ports import (
     HardwareDetector,
     LLMProvider,
@@ -38,11 +46,20 @@ from crisol.infrastructure.fakes import (
     FakeModelConfigSource,
     FakeRuntime,
 )
+from crisol.infrastructure.fakes.model_store import FakeModelStore
 from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
 )
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
+from crisol.infrastructure.llamaswap.validate import (
+    ContainerTarget,
+    ExecRunner,
+    Validation,
+    WriteOutcome,
+)
+from crisol.infrastructure.modelstore.http_store import HttpModelStore
+from crisol.infrastructure.modelstore.hub_store import HubModelStore
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 
@@ -394,6 +411,8 @@ def test_container_defaults_for_ui_checks_are_not_wired() -> None:
     )
     assert bare.ui_probe is None
     assert bare.image_tags is None
+    assert bare.model_files is None
+    assert bare.compose_env is None
 
 
 def test_llamaswap_runtime_wires_the_real_probe_and_env_reader(
@@ -416,3 +435,304 @@ def test_llamaswap_runtime_wires_the_real_probe_and_env_reader(
     assert container.ui_probe is http_status
     assert container.image_tags is not None
     assert container.image_tags() == {"OPEN_WEBUI_TAG": "v9.9.9"}
+
+
+def test_llamaswap_runtime_wires_the_model_file_sources(
+    tmp_path: Path,
+) -> None:
+    """
+    The doctor's model checks read the store and the `.env` next to the
+    configured llama-swap config.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when the listing shows the GGUF in
+        `models_dir` and the env reader returns the sibling `.env`.
+    :rtype: None
+    """
+    models = tmp_path / "models"
+    models.mkdir()
+    (models / "a.gguf").write_bytes(b"x")
+    config = tmp_path / "runtime" / "llama-swap.yaml"
+    config.parent.mkdir()
+    (config.parent / ".env").write_text("MODELS_DIR=/m\n")
+    container = build_container(
+        Settings(
+            runtime="llamaswap", models_dir=models, llama_swap_config=config
+        )
+    )
+    assert container.model_files is not None
+    assert [f.name for f in container.model_files()] == ["a.gguf"]
+    assert container.compose_env is not None
+    assert container.compose_env() == {"MODELS_DIR": "/m"}
+
+
+def test_image_tags_and_folder_check_read_the_same_env(
+    tmp_path: Path,
+) -> None:
+    """
+    The image tags and the models folder come from one `.env`: the one
+    next to the configured llama-swap config.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when both readers return the same values
+        from the sibling `.env`, not from the working directory's.
+    :rtype: None
+    """
+    config = tmp_path / "runtime" / "llama-swap.yaml"
+    config.parent.mkdir()
+    (config.parent / ".env").write_text("MODELS_DIR=/m\nLLAMA_SWAP_TAG=v1\n")
+    container = build_container(
+        Settings(runtime="llamaswap", llama_swap_config=config)
+    )
+    assert container.image_tags is not None
+    assert container.compose_env is not None
+    expected = {"MODELS_DIR": "/m", "LLAMA_SWAP_TAG": "v1"}
+    assert container.image_tags() == expected
+    assert container.compose_env() == expected
+
+
+def test_default_settings_build_the_http_model_store(tmp_path: Path) -> None:
+    """
+    With no choice made, the downloader is `HttpModelStore` on `models_dir`.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the class and directory are as expected.
+    :rtype: None
+    """
+    store = build_model_store(Settings(models_dir=tmp_path))
+    assert isinstance(store, HttpModelStore)
+    assert store.directory == tmp_path
+
+
+def test_hub_and_fake_choices_build_their_own_store(tmp_path: Path) -> None:
+    """
+    "hub" builds `HubModelStore` and "fake" builds `FakeModelStore`.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when each value builds its own class.
+    :rtype: None
+    """
+    hub = build_model_store(
+        Settings(model_download="hub", models_dir=tmp_path)
+    )
+    fake = build_model_store(Settings(model_download="fake"))
+    assert isinstance(hub, HubModelStore)
+    assert hub.directory == tmp_path
+    assert isinstance(fake, FakeModelStore)
+
+
+def test_importing_bootstrap_does_not_import_huggingface_hub() -> None:
+    """
+    The optional library is not loaded by importing bootstrap or by building
+    the hub store.
+
+    :returns: Nothing. Passes when a fresh interpreter has no such module.
+    :rtype: None
+    """
+    code = (
+        "import sys\n"
+        "from crisol.bootstrap import build_model_store\n"
+        "from crisol.config.settings import Settings\n"
+        "build_model_store(Settings(model_download='hub'))\n"
+        "raise SystemExit('huggingface_hub' in sys.modules)\n"
+    )
+    result = subprocess.run([sys.executable, "-I", "-c", code], check=False)
+    assert result.returncode == 0
+
+
+def test_hub_without_the_library_fails_with_the_hint_not_a_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    "hub" with the library missing raises the install hint at first use; it
+    never silently downloads over HTTP.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture.
+    :returns: Nothing. Passes when the first use raises the hint.
+    :rtype: None
+    """
+    monkeypatch.setitem(sys.modules, "huggingface_hub", None)
+    store = build_model_store(
+        Settings(model_download="hub", models_dir=tmp_path)
+    )
+    source = ModelSource("owner/repo", "model.gguf")
+    with pytest.raises(ModelStoreError, match=r"crisol-ai\[hf\]"):
+        store.inspect(source)
+
+
+def test_the_hf_token_never_appears_in_a_store_repr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The token reaches both real stores but not their repr or str.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture.
+    :returns: Nothing. Passes when neither text holds the token.
+    :rtype: None
+    """
+    monkeypatch.setenv("HF_TOKEN", "hf_secret_value")
+    both = (
+        Settings(model_download="http", models_dir=tmp_path),
+        Settings(model_download="hub", models_dir=tmp_path),
+    )
+    for settings in both:
+        store = build_model_store(settings)
+        assert "hf_secret_value" not in repr(store)
+        assert "hf_secret_value" not in str(store)
+
+
+def test_model_catalog_reads_the_yaml_file_and_its_shared_block(
+    tmp_path: Path,
+) -> None:
+    """
+    With `registry: yaml` the catalog holds the file's models and shared.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the runtime ids and shared ttl match.
+    :rtype: None
+    """
+    path = tmp_path / "models.yaml"
+    path.write_text(
+        "shared: {ttl: 77}\nmodels:\n  - {alias: a, id: a, roles: [chat]}\n",
+        encoding="utf-8",
+    )
+    settings = Settings(registry="yaml", models_file=path)
+    catalog = build_model_catalog(settings)
+    assert [spec.runtime_id for spec in catalog.specs] == ["a"]
+    assert catalog.shared.ttl == 77
+
+
+def test_model_catalog_of_the_fake_registry_has_no_shared_values() -> None:
+    """
+    With the fake registry the catalog has its one model and empty shared.
+
+    :returns: Nothing. Passes when one spec and a blank shared are built.
+    :rtype: None
+    """
+    catalog = build_model_catalog(Settings())
+    assert len(catalog.specs) == 1
+    assert catalog.shared == SharedSettings()
+
+
+def test_config_writer_validates_through_the_compose_file_next_to_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    The compose file is found from the config's folder, not from the
+    directory the command runs in.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when the validation command names the
+        compose file next to the live config, though cwd is elsewhere.
+    :rtype: None
+    """
+    runtime = tmp_path / "runtime"
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    seen: list[ContainerTarget] = []
+
+    def record(
+        _live: Path,
+        _text: str,
+        target: ContainerTarget,
+        _run: ExecRunner,
+    ) -> WriteOutcome:
+        seen.append(target)
+        return WriteOutcome(True, Validation.VALID)
+
+    monkeypatch.setattr(bootstrap, "write_validated", record)
+    write = bootstrap.build_config_writer(runtime / "llama-swap.yaml")
+    assert write("text") == ConfigWrite(written=True, validated=True)
+    assert str(runtime / "compose.yaml") in seen[0].probe
+
+
+def test_both_real_stores_get_the_hf_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    `HF_TOKEN` is handed to the http store and to the hub store.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture.
+    :returns: Nothing. Passes when each constructor got the token text,
+        and a store built without a token got None.
+    :rtype: None
+    """
+    seen: dict[str, str | None] = {}
+
+    def recorder(name: str) -> Callable[..., FakeModelStore]:
+        def build(*_args: object, **kwargs: str | None) -> FakeModelStore:
+            seen[name] = kwargs.get("token")
+            return FakeModelStore()
+
+        return build
+
+    monkeypatch.setattr(bootstrap, "HttpModelStore", recorder("http"))
+    monkeypatch.setattr(bootstrap, "HubModelStore", recorder("hub"))
+    monkeypatch.setenv("HF_TOKEN", "hf_secret_value")
+    for choice in ("http", "hub"):
+        build_model_store(Settings(model_download=choice, models_dir=tmp_path))
+    assert seen == {"http": "hf_secret_value", "hub": "hf_secret_value"}
+    monkeypatch.delenv("HF_TOKEN")
+    build_model_store(Settings(model_download="http", models_dir=tmp_path))
+    assert seen["http"] is None
+
+
+def test_an_unchanged_models_file_is_not_rewritten(tmp_path: Path) -> None:
+    """
+    Writing the same text leaves the file, and its mtime, alone.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the mtime is the old one after writing
+        the same text, and a different text does change the file.
+    :rtype: None
+    """
+    path = tmp_path / "models.yaml"
+    path.write_text("models: []\n", encoding="utf-8")
+    os.utime(path, ns=(1_000_000_000, 1_000_000_000))
+    tools = bootstrap.build_edit_tools(Settings(models_file=path))
+    tools.write_models("models: []\n")
+    assert path.stat().st_mtime_ns == 1_000_000_000
+    tools.write_models("models: [a]\n")
+    assert path.read_text(encoding="utf-8") == "models: [a]\n"
+    assert path.stat().st_mtime_ns != 1_000_000_000
+
+
+def test_apply_tools_read_the_config_file_as_it_is(tmp_path: Path) -> None:
+    """
+    `read_config` gives the exact text on disk, or None when it is missing.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when a missing file gives None, a file gives
+        its text with the line endings kept, and `running_ids` is empty
+        for the fake runtime.
+    :rtype: None
+    """
+    path = tmp_path / "llama-swap.yaml"
+    tools = bootstrap.build_apply_tools(Settings(llama_swap_config=path))
+    assert tools.read_config() is None
+    path.write_bytes(b"a: 1\r\nb: 2\r\n")
+    assert tools.read_config() == "a: 1\r\nb: 2\r\n"
+    assert tools.running_ids() == []
+
+
+def test_running_ids_lists_every_loaded_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `running_ids` returns the id of each model the runtime has loaded.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when two loaded models give both ids, in
+        order.
+    :rtype: None
+    """
+    loaded = [RunningModel("model-a", "ready", None)]
+    loaded.append(RunningModel("model-b", "ready", None))
+    runtime = FakeRuntime(available=["model-a", "model-b"], running=loaded)
+    monkeypatch.setattr(bootstrap, "build_runtime", lambda _s: runtime)
+    assert bootstrap.build_running_ids(Settings())() == ["model-a", "model-b"]

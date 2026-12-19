@@ -9,6 +9,12 @@ from typing import Protocol, runtime_checkable
 
 from crisol.domain.chat import ChatChunk, ChatRequest, ChatResult
 from crisol.domain.hardware import HardwareProfile
+from crisol.domain.model_files import (
+    ModelFile,
+    ModelSource,
+    Progress,
+    RemoteFile,
+)
 from crisol.domain.models import (
     ConfiguredModel,
     ModelRole,
@@ -244,5 +250,98 @@ class ModelConfigSource(Protocol):
         :returns: The models, in the order the source declares them.
         :rtype: list[ConfiguredModel]
         :raises ModelConfigError: If the source is missing or invalid.
+        """
+        ...
+
+
+@runtime_checkable
+class ModelStore(Protocol):
+    """
+    Model files on disk: inspect, read a head, download, remove. Since: 0.4
+    (`read_head` was added in the same release, by `model pull`).
+
+    Invariants:
+
+    - Independent of the engine: it knows files and sources, never the
+      inference server.
+    - A finished download has the size and SHA-256 of the source. A partial
+      one is never visible under its final name: it is written as a part
+      file and renamed when verified.
+    - `download()` is resumable and yields `Progress`. An interrupted call
+      can be repeated and continues from the bytes already on disk.
+    - `Progress` reports bytes received, so the last update is `done`
+      before the checksum is verified. `ChecksumMismatch` may still be
+      raised after it: a file is present only once the iterator ends
+      without error, and consumers must not treat a done `Progress` as a
+      finished file.
+    - `files()` lists finished files only, sorted by name.
+    - `read_head(source, length)` returns the first `min(length, size)`
+      bytes of the source file. It never downloads the rest, never
+      writes to the store and never lists a file. A length below 1 is a
+      `ValueError`. It is for reading a GGUF header before a download.
+    - An unreachable source raises `SourceUnavailable`. Raw httpx or hub
+      errors never escape.
+    - A file name is a plain name (`is_plain_file_name`). `remove(name)`
+      of a name that is not present, including a path such as `../x`,
+      raises `ModelFileNotFound`: failures are never silent (ADR-0019).
+    """
+
+    def files(self) -> tuple[ModelFile, ...]:
+        """
+        List the finished model files.
+
+        :returns: The files, sorted by name, empty when there are none.
+        :rtype: tuple[ModelFile, ...]
+        """
+        ...
+
+    def inspect(self, source: ModelSource) -> RemoteFile:
+        """
+        Read the size and SHA-256 of a source without downloading it.
+
+        :param ModelSource source: The source to inspect.
+        :returns: What the source says about the file.
+        :rtype: RemoteFile
+        :raises SourceUnavailable: If the source cannot be reached.
+        :raises ModelStoreError: For any other store failure.
+        """
+        ...
+
+    def read_head(self, source: ModelSource, length: int) -> bytes:
+        """
+        Read the first bytes of a source file without downloading it.
+
+        :param ModelSource source: The source to read.
+        :param int length: How many bytes to read, at least 1.
+        :returns: The first `min(length, size)` bytes of the file.
+        :rtype: bytes
+        :raises ValueError: If length is less than 1.
+        :raises SourceUnavailable: If the source cannot be reached.
+        :raises ModelStoreError: For any other store failure.
+        """
+        ...
+
+    def download(self, source: ModelSource) -> Iterator[Progress]:
+        """
+        Download a source into the store, resuming a partial file.
+
+        :param ModelSource source: The source to download.
+        :returns: Progress updates in order. The last one is done.
+        :rtype: Iterator[Progress]
+        :raises SourceUnavailable: If the source cannot be reached.
+        :raises ChecksumMismatch: If the bytes do not match the SHA-256.
+        :raises ModelStoreError: For any other store failure.
+        """
+        ...
+
+    def remove(self, name: str) -> None:
+        """
+        Delete one finished model file.
+
+        :param str name: The file name, as listed by `files()`.
+        :returns: Nothing.
+        :rtype: None
+        :raises ModelFileNotFound: If no file has that name.
+        :raises ModelStoreError: For any other store failure.
         """
         ...

@@ -6,6 +6,7 @@ The file is ordered constants, classes, functions, then tests.
 """
 
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
@@ -25,7 +26,7 @@ from crisol.infrastructure.fakes import (
 )
 
 FINITE = timedelta(seconds=900)
-RESTART_HINT = "docker compose -f deploy/runtime/compose.yaml restart"
+CONFIG_FILE = Path("/srv/crisol/llama-swap.yaml")
 IDS = ("a", "b", "c")
 
 
@@ -187,11 +188,14 @@ def test_orphaned_process_warns_when_nothing_runs() -> None:
     """
     A GPU process with no running model is a WARN listing the process.
 
-    :returns: None. A pass means WARN with the process and restart hint.
+    :returns: None. A pass means WARN with the processes and a hint naming the
+        unload command and the recreate command next to the config.
     :rtype: None
     """
     check = OrphanedGpuProcessCheck(
-        runtime_with(0), hardware_with("42:llama-server", "7:other")
+        runtime_with(0),
+        hardware_with("42:llama-server", "7:other"),
+        CONFIG_FILE,
     )
 
     result = check.run()
@@ -199,7 +203,12 @@ def test_orphaned_process_warns_when_nothing_runs() -> None:
     assert result.status is Status.WARN
     assert "42:llama-server" in result.message
     assert "7:other" in result.message
-    assert result.fix_hint == RESTART_HINT
+    assert result.fix_hint is not None
+    assert "crisol runtime unload --all" in result.fix_hint
+    assert "unload-all" not in result.fix_hint
+    assert "docker compose -f /srv/crisol/compose.yaml" in result.fix_hint
+    assert "--force-recreate llama-swap" in result.fix_hint
+    assert "deploy/runtime" not in result.fix_hint
 
 
 def test_orphaned_process_passes_when_a_model_is_running() -> None:
@@ -210,7 +219,7 @@ def test_orphaned_process_passes_when_a_model_is_running() -> None:
     :rtype: None
     """
     check = OrphanedGpuProcessCheck(
-        runtime_with(1), hardware_with("42:llama-server")
+        runtime_with(1), hardware_with("42:llama-server"), CONFIG_FILE
     )
 
     assert check.run().status is Status.PASS
@@ -223,7 +232,9 @@ def test_orphaned_process_passes_when_the_gpu_is_idle() -> None:
     :returns: None. A pass means PASS.
     :rtype: None
     """
-    check = OrphanedGpuProcessCheck(runtime_with(0), hardware_with())
+    check = OrphanedGpuProcessCheck(
+        runtime_with(0), hardware_with(), CONFIG_FILE
+    )
 
     assert check.run().status is Status.PASS
 
@@ -239,7 +250,9 @@ def test_orphaned_process_only_looks_at_the_first_gpu() -> None:
     second = GpuInfo(1, "GPU", 8192, 0, None, ("9:other",))
     hardware = FakeHardware(HardwareProfile((first, second), 0))
 
-    result = OrphanedGpuProcessCheck(runtime_with(0), hardware).run()
+    result = OrphanedGpuProcessCheck(
+        runtime_with(0), hardware, CONFIG_FILE
+    ).run()
 
     assert result.status is Status.PASS
 
@@ -253,7 +266,9 @@ def test_orphaned_process_is_skipped_without_a_gpu() -> None:
     """
     hardware = FakeHardware(HardwareProfile((), 1000))
 
-    result = OrphanedGpuProcessCheck(runtime_with(0), hardware).run()
+    result = OrphanedGpuProcessCheck(
+        runtime_with(0), hardware, CONFIG_FILE
+    ).run()
 
     assert result.status is Status.WARN
     assert result.message == "skipped: no GPU detected"
@@ -267,7 +282,9 @@ def test_orphaned_process_is_skipped_when_the_server_is_down() -> None:
     :rtype: None
     """
     check = OrphanedGpuProcessCheck(
-        runtime_with(0, reachable=False), hardware_with("42:x")
+        runtime_with(0, reachable=False),
+        hardware_with("42:x"),
+        CONFIG_FILE,
     )
 
     result = check.run()
@@ -283,9 +300,29 @@ def test_orphaned_process_is_skipped_when_listing_fails() -> None:
     :returns: None. A pass means WARN with "skipped".
     :rtype: None
     """
-    check = OrphanedGpuProcessCheck(FlakyRuntime(IDS), hardware_with("42:x"))
+    check = OrphanedGpuProcessCheck(
+        FlakyRuntime(IDS), hardware_with("42:x"), CONFIG_FILE
+    )
 
     result = check.run()
 
     assert result.status is Status.WARN
     assert result.message.startswith("skipped")
+
+
+def test_orphaned_warning_allows_another_instance() -> None:
+    """
+    The check cannot tell instances apart, and the message says so.
+
+    :returns: None. A pass means the WARN text says the process may belong
+        to another llama-swap instance.
+    :rtype: None
+    """
+    check = OrphanedGpuProcessCheck(
+        runtime_with(0), hardware_with("42:llama-server"), CONFIG_FILE
+    )
+
+    message = check.run().message
+
+    assert "42:llama-server" in message
+    assert "may belong to another llama-swap instance" in message

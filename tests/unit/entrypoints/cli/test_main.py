@@ -55,6 +55,16 @@ def test_help_lists_the_version_command() -> None:
     assert "version" in help_text()
 
 
+def test_help_lists_the_runtime_group() -> None:
+    """
+    `crisol --help` shows the `runtime` group.
+
+    :returns: Nothing. Passes when the help text shows "runtime".
+    :rtype: None
+    """
+    assert "runtime" in help_text()
+
+
 def test_help_offers_shell_completion() -> None:
     """
     The root command offers the options that set up shell completion.

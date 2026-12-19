@@ -113,7 +113,7 @@ Then the tests, in the same order:
   only. The cold-start run (Docker install, 5 GB model, 7 GB Open WebUI image)
   was not timed, so the 15-minute definition-of-done item stays open (also in
   `docs/backlog.md`). The demo GIF is deferred (a note, not an image). Afterwards the model download was timed at about 40 minutes, so the 15-minute item cannot be met on that connection. The
-  CHANGELOG says so too. `ui down` and the effect of Open WebUI's background
+  CHANGELOG says so too. `ui stop` and the effect of Open WebUI's background
   tasks on the ttl are listed as unverified. v0.3.0 is set in `pyproject.toml`
   and `src/crisol/__init__.py`; no tag is created (tags only on `main` after
   merge).

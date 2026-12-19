@@ -1,4 +1,4 @@
-.PHONY: check lint format typecheck imports test setup docker-setup
+.PHONY: check lint format typecheck imports test mutate setup docker-setup
 
 # Single quality gate shared by local runs and CI (plan §11).
 check: lint typecheck imports test
@@ -19,6 +19,24 @@ typecheck:
 
 test:
 	uv run pytest
+
+# First-pass mutation test of chosen files (not part of check or CI).
+# FILES="src/a.py src/b.py" (space or comma separated). mutmut runs from a
+# throwaway uv environment: it is not a project dependency and .venv,
+# pyproject dependencies and uv.lock are untouched. Results go to mutants/.
+MUTMUT = uv run --isolated --frozen --with mutmut mutmut
+MUTANT_GLOBS = $(addsuffix .*,$(subst /,.,$(patsubst src/%.py,%,$(subst $(comma), ,$(FILES)))))
+comma := ,
+
+mutate:
+	@if [ -z "$(strip $(FILES))" ]; then \
+		echo "make mutate: set FILES, e.g. make mutate FILES=src/crisol/application/runtime_control.py"; \
+		exit 2; \
+	fi
+	@$(MUTMUT) run $(MUTANT_GLOBS); status=$$?; \
+	echo; echo "List the survivors with: $(MUTMUT) results"; \
+	echo "Show one mutant with: $(MUTMUT) show <name>"; \
+	exit $$status
 
 # Python dependencies only (no sudo).
 setup:

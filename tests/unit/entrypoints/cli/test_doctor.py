@@ -8,6 +8,7 @@ The file is ordered constants, classes, functions, then tests.
 
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,7 @@ from typer.testing import CliRunner
 from crisol.application.doctor.ui_checks import TagSource
 from crisol.bootstrap import Container
 from crisol.config.settings import Settings
-from crisol.domain.hardware import HardwareProfile
+from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.models import ModelRole, ModelSpec, RunningModel
 from crisol.entrypoints.cli import doctor as doctor_module
 from crisol.entrypoints.cli.main import app
@@ -35,6 +36,8 @@ ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 CHECK_NAMES = [
     "Server reachable",
     "Default model configured",
+    "Model files present",
+    "Models folder matches the .env",
     "TTL policy",
     "Multiple models running",
     "Orphaned GPU process",
@@ -42,9 +45,12 @@ CHECK_NAMES = [
     "Image pinned",
 ]
 JSON_KEYS = {"name", "status", "message", "fix_hint"}
+NOT_CHECKED_FAKE = "not checked: fake runtime"
 FAKE_DEFAULT_REPORT = [
     ("Server reachable", "pass", "the server answers"),
     ("Default model configured", "pass", "'fake-model' is served"),
+    ("Model files present", "warn", "skipped: fake runtime"),
+    ("Models folder matches the .env", "warn", NOT_CHECKED_FAKE),
     ("TTL policy", "pass", "every model has a ttl"),
     ("Multiple models running", "pass", "at most one model is running"),
     ("Orphaned GPU process", "warn", "skipped: no GPU detected"),
@@ -296,8 +302,8 @@ def test_json_is_pure_and_has_the_fields(
     assert all(set(c) == JSON_KEYS for c in checks)
     assert checks[0]["status"] == "fail"
     assert checks[0]["fix_hint"] is not None
-    assert checks[2]["status"] == "pass"
-    assert checks[2]["fix_hint"] is None
+    assert checks[4]["status"] == "pass"
+    assert checks[4]["fix_hint"] is None
 
 
 def test_json_ok_and_exit_follow_the_fails(
@@ -488,7 +494,7 @@ def test_ui_hint_is_printed_in_text_mode(
     The text report shows the UI check's fix line.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: Nothing. Passes when the `crisol ui up` hint shows.
+    :returns: Nothing. Passes when the `crisol ui start` hint shows.
     :rtype: None
     """
     container = make_container(
@@ -496,4 +502,63 @@ def test_ui_hint_is_printed_in_text_mode(
     )
     install(monkeypatch, container)
     result = RUNNER.invoke(app, ["doctor"])
-    assert "Fix: crisol ui up" in result.stdout
+    assert "Fix: crisol ui start" in result.stdout
+
+
+def test_build_checks_wires_the_settings_paths(tmp_path: Path) -> None:
+    """
+    The folder check, the `.env` message and the orphan hint use the
+    configured folders, each the right one.
+
+    :param Path tmp_path: A folder used for the configured paths.
+    :returns: None; a pass means the folder check compares with
+        `models_dir`, the missing-MODELS_DIR message names the `.env` and
+        the orphan hint names the compose file, both next to the
+        llama-swap config.
+    :rtype: None
+    """
+    config_dir = tmp_path / "config"
+    models = tmp_path / "models"
+    settings = Settings(
+        models_dir=models, llama_swap_config=config_dir / "llama-swap.yaml"
+    )
+    gpu = GpuInfo(0, "RTX", 8000, 4000, None, ("42:python",))
+    base = make_container(FakeRuntime(available=["id-a"]))
+    hardware = FakeHardware(HardwareProfile((gpu,), 0))
+    container = replace(base, hardware=hardware, compose_env=lambda: {})
+    by_name = {
+        check.name: check.run()
+        for check in doctor_module.build_checks(container, settings)
+    }
+    folder = by_name["Models folder matches the .env"]
+    assert str(config_dir / ".env") in folder.message
+    orphan = by_name["Orphaned GPU process"]
+    assert orphan.fix_hint is not None
+    assert str(config_dir / "compose.yaml") in orphan.fix_hint
+    other = replace(container, compose_env=lambda: {"MODELS_DIR": "/else"})
+    checks = doctor_module.build_checks(other, settings)
+    message = {c.name: c.run() for c in checks}[
+        "Models folder matches the .env"
+    ].message
+    assert str(models) in message
+    assert "/else" in message
+
+
+def test_image_pinned_names_the_env_next_to_the_config(
+    tmp_path: Path,
+) -> None:
+    """
+    An unreadable `.env` is reported with the path that was read.
+
+    :param Path tmp_path: A folder used for the configured paths.
+    :returns: None; a pass means the message holds the `.env` beside the
+        llama-swap config.
+    :rtype: None
+    """
+    config = tmp_path / "config" / "llama-swap.yaml"
+    settings = Settings(llama_swap_config=config)
+    base = make_container(FakeRuntime(available=["id-a"]))
+    container = replace(base, image_tags=lambda: None)
+    checks = doctor_module.build_checks(container, settings)
+    result = {c.name: c.run() for c in checks}["Image pinned"]
+    assert str(config.with_name(".env")) in result.message

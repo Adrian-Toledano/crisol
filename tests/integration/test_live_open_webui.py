@@ -4,7 +4,7 @@ The test is `slow`: `make check` and CI skip it. Run it with
 `uv run pytest -m slow tests/integration/test_live_open_webui.py`. It uses
 the real `crisol ui` code path and real Docker. It never touches a
 container it did not start: it skips when port 3001 is busy (run
-`crisol ui down` first), and it skips when Docker, `deploy/runtime/.env`
+`crisol ui stop` first), and it skips when Docker, `deploy/runtime/.env`
 or llama-swap is missing. It does not drive the web page or create
 accounts.
 
@@ -52,11 +52,11 @@ class Stack:
     """
     The pieces of the real stack the test needs.
 
-    :ivar Callable[[], None] up: Runs `crisol ui up` (real wiring).
-    :ivar Callable[[], None] down: Runs `crisol ui down` (real wiring).
+    :ivar Callable[[], bool] up: Runs `crisol ui start` (real wiring).
+    :ivar Callable[[], None] down: Runs `crisol ui stop` (real wiring).
     """
 
-    up: Callable[[], None]
+    up: Callable[[], bool]
     down: Callable[[], None]
 
 
@@ -77,7 +77,7 @@ def stack(monkeypatch: pytest.MonkeyPatch) -> Stack:
     if port_is_busy():
         pytest.skip(
             f"port {UI_PORT} is in use (maybe your own Open WebUI); "
-            "run 'crisol ui down' first. Nothing was touched."
+            "run 'crisol ui stop' first. Nothing was touched."
         )
     monkeypatch.chdir(REPO_ROOT)
     monkeypatch.setenv("CRISOL_RUNTIME", "llamaswap")
@@ -217,7 +217,7 @@ def test_open_webui_starts_on_loopback_and_down_keeps_the_rest(
     stack: Stack,
 ) -> None:
     """
-    `ui up` gives a healthy loopback-only UI; `ui down` leaves the rest.
+    `ui start` gives a healthy loopback-only UI; `ui stop` leaves the rest.
 
     :param Stack stack: The real controller actions, from the fixture.
     :returns: Nothing. Passes when the UI answers 2xx within the timeout,

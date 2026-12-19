@@ -28,6 +28,11 @@ from tests.contracts.model_registry_harness import (
     RegistryFactory,
     RegistryHarness,
 )
+from tests.contracts.model_store_harness import (
+    MODEL_STORE_FACTORIES,
+    ModelStoreFactory,
+    ModelStoreHarness,
+)
 from tests.contracts.runtime_harness import (
     RUNTIME_FACTORIES,
     RuntimeFactory,
@@ -42,13 +47,15 @@ def parametrize_factory(
         | HardwareFactory
         | RuntimeFactory
         | ModelConfigFactory
+        | ModelStoreFactory
     ),
 ) -> pytest.ParameterSet:
     """
     Turn a factory into a pytest parameter with a readable id and marks.
 
     :param ProviderFactory | RegistryFactory | HardwareFactory | RuntimeFactory
-        | ModelConfigFactory factory: The implementation to run against.
+        | ModelConfigFactory | ModelStoreFactory factory: The
+        implementation to run against.
     :returns: A parameter whose id is the factory name, marked `slow` when the
         factory needs real infrastructure.
     :rtype: pytest.ParameterSet
@@ -156,4 +163,18 @@ def model_config_harness(request: pytest.FixtureRequest) -> ModelConfigHarness:
     :rtype: ModelConfigHarness
     """
     factory: ModelConfigFactory = request.param
+    return factory.build()
+
+
+@pytest.fixture(params=[parametrize_factory(f) for f in MODEL_STORE_FACTORIES])
+def harness_store(request: pytest.FixtureRequest) -> ModelStoreHarness:
+    """
+    A fresh harness for each implementation in MODEL_STORE_FACTORIES.
+
+    :param pytest.FixtureRequest request: Pytest's request object, holding the
+        current factory in `request.param`.
+    :returns: The harness built by that factory.
+    :rtype: ModelStoreHarness
+    """
+    factory: ModelStoreFactory = request.param
     return factory.build()

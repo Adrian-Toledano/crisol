@@ -29,7 +29,7 @@ measurement of whether the loop helps.
 Defer Phase 2 and the server. Do not remove them: the plan keeps the commit
 numbers and titles, marked "(deferred)". Phase 3 without the server ships as
 v0.3.0: `YamlModelRegistry` (41), Open WebUI on llama-swap (47), `crisol ui
-up|down|open` (48), `doctor` checks for Open WebUI (49), polish and release
+start|stop|open` (48), `doctor` checks for Open WebUI (49), polish and release
 (50). The command and files that were named `serve` are named `server`:
 `crisol server`, `cli/server.py`, `crisol-server.service`.
 

@@ -141,7 +141,9 @@ def chat_command(
     ] = None,
     model: Annotated[
         str | None,
-        typer.Option("--model", "-m", help="Registry alias of the model."),
+        typer.Option(
+            "--model", "-m", help="Model alias or id, or <id>:<preset>."
+        ),
     ] = None,
     provider: Annotated[
         ProviderChoice | None,

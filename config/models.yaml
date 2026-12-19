@@ -1,22 +1,47 @@
 # The models Crisol knows, in priority order: the first model with a role is
 # that role's default, so the small 1.7B is the first-run chat model and the
 # 8B is the opt-in upgrade (`--model qwen3-8b-q4_k_m`). Read when `registry: yaml` is set.
+# The order of this file is the priority order, and `crisol model apply`
+# keeps it in llama-swap.yaml. `crisol model list` shows `default_model`
+# (settings; what `crisol chat` uses) first, marked `(default)`.
 #
-# alias:          the short name you use (`crisol chat --model code-moe`)
+# alias:          the short name you use (`crisol chat --model qwen3-8b-q4_k_m`)
 # id:             the model name llama-swap serves; it must be a key of
 #                 `models` in deploy/runtime/llama-swap.yaml
 # roles:          what the model is for: chat, code or critic
 # context_length: optional, tokens (the --ctx-size in llama-swap.yaml)
+#
+# Optional fields (see docs/adr/0024 and 0027):
+#   file:     the GGUF name under the models dir
+#   source:   {repo, file, revision} for `crisol model pull`
+#   flags:    raw extra llama-server flags, passed through (not --ctx-size)
+#   ttl:      idle seconds before llama-swap unloads the model (>= 1)
+#   presets:  name -> {flags, context_length, ttl}, only what differs from
+#             the base; served as `<id>:<name>`
+# ttl precedence: preset ttl, then the model's ttl, then `shared.ttl`.
+# A top-level `shared:` block ({base, health_check_timeout, ttl}) holds the
+# values common to every generated entry. Unknown keys are rejected.
+#
+# Everything under `shared` and the per-model `file`, `flags` and `ttl` feed
+# the llama-swap config generator. `base` is a macro: never put a comment in
+# it or in `flags`. One `flags` item is one line of the generated `cmd`.
+shared:
+  base: >
+    /app/llama-server --host 127.0.0.1 --port ${PORT}
+    --n-gpu-layers 99 --flash-attn on
+    --cache-type-k q8_0 --cache-type-v q8_0
+    --parallel 1 --jinja
+    --threads 6
+  health_check_timeout: 300
+  ttl: 900
 models:
   - alias: qwen3-1.7b-q8_0
     id: qwen3-1.7b-q8_0
+    file: Qwen3-1.7B-Q8_0.gguf
     roles: [chat]
     context_length: 16384
   - alias: qwen3-8b-q4_k_m
     id: qwen3-8b-q4_k_m
+    file: Qwen3-8B-Q4_K_M.gguf
     roles: [chat]
     context_length: 16384
-  - alias: code-moe
-    id: code-moe
-    roles: [code]
-    context_length: 32768

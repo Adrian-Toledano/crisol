@@ -7,7 +7,14 @@ import csv
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from crisol.application.bench.results_csv import COLUMNS, append_results
+import pytest
+
+from crisol.application.bench.results_csv import (
+    COLUMNS,
+    BenchCsvError,
+    append_results,
+    read_results,
+)
 from crisol.domain.bench import BenchResult
 from crisol.domain.chat import Timings
 
@@ -135,3 +142,47 @@ def test_an_existing_empty_file_gets_the_header(tmp_path: Path) -> None:
     path.write_text("")
     append_results(path, [make_result()])
     assert path.read_text(encoding="utf-8").startswith(",".join(COLUMNS))
+
+
+def test_read_results_round_trips_what_was_written(tmp_path: Path) -> None:
+    """
+    Rows written by `append_results` read back equal, unknowns as None.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the lists are equal.
+    :rtype: None
+    """
+    path = tmp_path / "bench.csv"
+    unknown = BenchResult(
+        "m2", "x", Timings(None, None, None), None, "unknown", NOW
+    )
+    written = [make_result("a"), unknown]
+    append_results(path, written)
+    assert list(read_results(path)) == written
+
+
+def test_read_results_of_a_missing_file_is_empty(tmp_path: Path) -> None:
+    """
+    No file means no runs yet, not an error.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the result is empty.
+    :rtype: None
+    """
+    assert read_results(tmp_path / "none.csv") == ()
+
+
+def test_read_results_names_a_bad_row(tmp_path: Path) -> None:
+    """
+    A row that cannot be parsed raises `BenchCsvError` naming file and row.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the message has the path and row number.
+    :rtype: None
+    """
+    path = tmp_path / "bench.csv"
+    append_results(path, [make_result()])
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write("not-a-date,m,c,,,,,fp\n")
+    with pytest.raises(BenchCsvError, match=r"bench\.csv: row 3"):
+        read_results(path)

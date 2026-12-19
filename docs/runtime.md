@@ -5,10 +5,13 @@ your card, and how `crisol doctor` checks both. The decisions behind it are
 ADR-0003 (llama.cpp + llama-swap) and ADR-0005 (finite ttl, one resident
 model).
 
-Status: the commands below (`doctor`, `bench`) exist and are tested against
-fakes and recorded responses. They have not yet been run against a real
-llama-swap server with a real model; the first real run may adjust this
-page.
+Status: the commands below (`doctor`, `bench`, `model`, `runtime`, `ui`)
+are tested against fakes and recorded responses. They were run end to end
+on 2026-12-18 on a throwaway llama-swap with Qwen3-0.6B Q8_0: `model add`,
+`pull`, `apply`, `chat` (including a preset id), `runtime`, `doctor` and
+`remove`. Not yet verified on a real server: a gated repo with a token,
+`pull --force`, `model_download: hub`, larger models, ttl expiry, and
+`apply` against the user's own Compose stack.
 
 ## Docker setup
 
@@ -64,8 +67,8 @@ docker run --rm --gpus all ubuntu nvidia-smi
 Model ids are `<family>-<size>-<quant>` in lowercase. Put the files in
 `~/models` and set `MODELS_DIR=~/models` (as an absolute path) in
 `deploy/runtime/.env`. The context is 16384 tokens for both: the 8B supports
-40960, but that does not fit in 8 GB. `code-moe` still has the
-`<moe-30b-a3b>` placeholder.
+40960, but that does not fit in 8 GB. For an MoE model with `--n-cpu-moe`
+see `docs/examples/models-moe.yaml`.
 
 ### `qwen3-1.7b-q8_0` (first-run default)
 
@@ -106,11 +109,11 @@ sha256sum ~/models/Qwen3-8B-Q4_K_M.gguf
 
 The printed hash must match the one above.
 
-### Alternative first-run model (not configured)
+### Alternative first-run model (not registered)
 
-`qwen3-1.7b-q4_k_m` is documented only. It is NOT in
-`deploy/runtime/llama-swap.yaml` or `config/models.yaml`, and nothing here is
-applied. It could become the first-run default later (see `docs/backlog.md`).
+`qwen3-1.7b-q4_k_m` is documented only. It is NOT in `config/models.yaml` or
+the generated `deploy/runtime/llama-swap.yaml`, and nothing here is applied.
+It could become the first-run default later (see `docs/backlog.md`).
 
 - Source: https://huggingface.co/unsloth/Qwen3-1.7B-GGUF, file
   `Qwen3-1.7B-Q4_K_M.gguf`, 1,107,409,472 bytes (1.11 GB), Apache-2.0 per
@@ -122,12 +125,6 @@ applied. It could become the first-run default later (see `docs/backlog.md`).
 - Download time: not measured. At the measured 2.1 MB/s it would be about 8.8
   minutes, against about 15 for the official Q8_0 file.
 
-```bash
-mkdir -p ~/models
-curl -L -C - -o ~/models/Qwen3-1.7B-Q4_K_M.gguf https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf
-sha256sum ~/models/Qwen3-1.7B-Q4_K_M.gguf
-```
-
 Trade-offs against `qwen3-1.7b-q8_0`:
 
 - Smaller, so a faster download and a bit faster generation.
@@ -136,25 +133,15 @@ Trade-offs against `qwen3-1.7b-q8_0`:
 - Not checked: its chat template with the thinking switch
   (`enable_thinking`).
 
-To enable it (nothing applied), add this to `models` in
-`deploy/runtime/llama-swap.yaml`:
+To enable it (nothing applied), use the normal flow (see "Model
+management"): register it, download it (the fit check runs first), and
+generate the llama-swap config.
 
-```yaml
-  "qwen3-1.7b-q4_k_m":
-    cmd: |
-      ${base}
-      --model /models/Qwen3-1.7B-Q4_K_M.gguf
-      --ctx-size 16384
-    ttl: 900
-```
-
-and this to `config/models.yaml`:
-
-```yaml
-  - alias: qwen3-1.7b-q4_k_m
-    id: qwen3-1.7b-q4_k_m
-    roles: [chat]
-    context_length: 16384
+```bash
+uv run crisol model add qwen3-1.7b-q4_k_m --repo unsloth/Qwen3-1.7B-GGUF --file Qwen3-1.7B-Q4_K_M.gguf --ctx-size 16384
+uv run crisol model pull qwen3-1.7b-q4_k_m
+uv run crisol model apply
+sha256sum ~/models/Qwen3-1.7B-Q4_K_M.gguf   # compare with the hash above
 ```
 
 ### Measured on the RTX 4060 (8 GB), 2026-12-14
@@ -163,8 +150,9 @@ and this to `config/models.yaml`:
 resident: `qwen3-1.7b-q8_0` 116.6 tok/s (short) and 111.0 tok/s (long
 prompt), 3432 to 3436 MiB VRAM used; `qwen3-8b-q4_k_m` 49.6 and 47.4 tok/s,
 6444 to 6452 MiB. The VRAM figure is the whole GPU, so it includes about
-500 to 650 MiB used by the desktop; after the ttl or `unload-all` it
-returned to 506 MiB. `doctor` is 7 PASS with the 1.7B as the default.
+500 to 650 MiB used by the desktop; after the ttl or `crisol runtime unload --all` it
+returned to 506 MiB. On that day `doctor` was 7 PASS with the 1.7B as the default (it had 7
+checks then; it has 9 now, see "How `doctor` relates").
 
 ## Idle policy
 
@@ -188,14 +176,144 @@ should be listed.
 
 ## The models file
 
-`config/models.yaml` lists the models Crisol knows: an `alias` (what you type,
-`crisol chat --model code-moe`), the `id` llama-swap serves it under, its
-`roles` (`chat`, `code`, `critic`) and an optional `context_length`. The first
-model with a role is that role's default. Each `id` must be a key of `models`
-in `deploy/runtime/llama-swap.yaml`; a unit test checks it. Set
-`registry: yaml` in the settings to use it (`models_file` changes the path).
-The default `registry: fake` ignores the file. A missing or invalid file stops
-the command with an error that names the file and the entry.
+`config/models.yaml` is the source of truth for the models Crisol knows. It
+has an optional `shared` block and a `models` list. The order of the list is
+the priority order: the first model with a role is that role's default.
+`crisol model list` shows `default_model` (the model `crisol chat` uses)
+first and marks it `(default)`; the other models keep the file order, and
+`crisol model apply` writes `llama-swap.yaml` in the file order too.
+
+Each entry of `models`:
+
+| Key | Meaning |
+|---|---|
+| `alias` | What you type (`crisol chat --model qwen3-8b-q4_k_m`). |
+| `id` | The name llama-swap serves the model under. |
+| `roles` | What the model is for: `chat`, `code` or `critic`. |
+| `context_length` | Optional, tokens; becomes `--ctx-size`. |
+| `file` | Optional, the GGUF name under `models_dir`. |
+| `source` | Optional `{repo, file, revision}` for `crisol model pull`. |
+| `flags` | Optional raw `llama-server` flags (not `--ctx-size` or `--model`). |
+| `ttl` | Optional idle seconds before llama-swap unloads the model. |
+| `presets` | Optional `name -> {flags, context_length, ttl}`, served as `<id>:<name>`. |
+
+`shared` holds `base` (the launch command every entry starts from),
+`health_check_timeout` and `ttl`. Unknown keys are rejected with an error
+that names the file and the key. The header of `config/models.yaml` explains
+each field.
+
+`crisol model apply` turns this file into `deploy/runtime/llama-swap.yaml`
+(the flow is under "Model management"); the generated file is what
+llama-swap reads, and `doctor` reads it for the ttl policy. A unit test
+checks that every model of the repository's `models.yaml` is served by the
+`llama-swap.yaml` in the checkout. Set `registry: yaml` in the settings to
+use the file (`models_file` changes the path). The default `registry: fake`
+ignores it. A missing or invalid file stops the command with an error that
+names the file and the entry.
+
+## Model ids and presets
+
+An id is `<family>-<size>-<quant>` with an optional `:<preset>` suffix:
+
+| Part | Meaning | Examples |
+|---|---|---|
+| family | the model line: lowercase letters, digits and `.`, no hyphen | `qwen3`, `qwen3.5` |
+| size | parameters in billions; a MoE adds the active ones as `-a<N>b` | `8b`, `1.7b`, `30b-a3b` |
+| quant | the quantization of the weights: lowercase letters and digits, groups joined by `_` | `q4_k_m`, `q8_0`, `bf16` |
+| `:<preset>` | a variant of the base model (see below) | `qwen3-8b-q4_k_m:long` |
+
+Rules for every id: the characters are `[A-Za-z0-9._-]`, the only
+separator is one `:`, no part is empty, and `@` and `/` are rejected. Parsing
+is lenient, so old ids such as `code-moe` still work. `model add` is strict:
+a new base id must be canonical (lowercase, in the shape above); the preset
+name is never checked for shape. See ADR-0027.
+
+A preset is a variant entry of a base model. It shares the base's GGUF file
+(no second download) and has its own flags, context length and ttl, stored
+as only what differs from the base. llama-swap serves it as its own model
+`<base>:<preset>`, so switching between the base and a preset, or between
+two presets, unloads one `llama-server` and starts another: expect a reload.
+
+## Model management
+
+`config/models.yaml` is the source of truth. `deploy/runtime/llama-swap.yaml`
+is generated from it and must never be edited by hand. The "generated, do
+not edit" header appears after the first `crisol model apply` (the file in
+the checkout is the hand-written one until then); a hand edit is
+overwritten by the next `apply`.
+
+The flow for a new model:
+
+```bash
+uv run crisol model add qwen3-8b-q4_k_m --repo Qwen/Qwen3-8B-GGUF --file Qwen3-8B-Q4_K_M.gguf --ctx-size 16384
+uv run crisol model pull qwen3-8b-q4_k_m      # checks the fit, then downloads
+uv run crisol model apply                      # writes llama-swap.yaml
+uv run crisol chat "hello" --model qwen3-8b-q4_k_m
+```
+
+`add`, `set` and `remove` only edit `models.yaml`; they never touch
+llama-swap, so editing the registry does not unload the running model. Only
+`apply` writes the generated file.
+
+| Command | What it does |
+|---|---|
+| `crisol model list` | Every model and preset (the `default_model` first, marked `(default)`), whether its file is on disk, and a line when `llama-swap.yaml` is out of date or missing. |
+| `crisol model show <id>` | One model's parameters and its numbers from `bench.csv`. |
+| `crisol model add <id> [options]` | Registers a base (`--repo`, `--file`, `--source-file`, `--revision`, `--alias`, `--role`) or a preset on a registered base. `--ctx-size`, `--flag` and `--ttl` apply to both. |
+| `crisol model set <id> [options]` | Changes an existing base or preset; an unknown id is an error, so a typo creates nothing. |
+| `crisol model pull <id> [--force] [--dry-run] [--vram 8GiB]` | Checks that weights plus KV cache fit, then downloads. `--force` downloads anyway; `--dry-run` only checks. |
+| `crisol model remove <base> --file\|--presets\|--all` | Deletes the GGUF, the presets, or both and the entry. `<base>:<preset>` removes that preset and takes no flag. `--file` and `--all` refuse while the model is loaded. |
+| `crisol model apply [--yes]` | Generates the config, validates it with `llama-swap -validate` when the container runs, and writes it. |
+| `crisol runtime status` | Loaded models, state, configured idle ttl and GPU memory when `nvidia-smi` can be read. |
+| `crisol runtime unload <id>` / `--all` | Unloads one model or every model. With neither it prints a hint and unloads nothing. There is no `restart` (ADR-0028). |
+
+Any change to the generated file unloads the running model and cuts
+in-flight requests: llama-swap watches the file and reloads it within about
+2 seconds. So `apply` asks before writing when a model is running (or when
+it cannot ask llama-swap which one is); `--yes` skips the question.
+
+One-time migration: Compose now mounts the `deploy/runtime` directory
+(`./:/app/cfg:ro`) instead of the single file. If llama-swap was started
+before this change, run `crisol ui start` once to recreate the container. It
+works while Crisol's own Open WebUI is running (see `ui start` below).
+
+Downloads and folders:
+
+- `model_download: http` (default) uses plain HTTP. `model_download: hub`
+  uses `huggingface_hub` and needs `pip install 'crisol-ai[hf]'`. There is
+  no fallback from one to the other. Gated repositories need `HF_TOKEN` in
+  the environment.
+- `models_dir` (or `CRISOL_MODELS_DIR`) is where Crisol writes and looks for
+  GGUF files. Compose mounts `MODELS_DIR` from `deploy/runtime/.env`. Keep
+  them equal; `crisol doctor` warns when they differ.
+- Real use needs `registry: yaml` (the default `fake` ignores
+  `models.yaml` for `list` and `show`; `add` and `set` still edit it) and
+  `hardware: nvidia-smi` (with the default `fake`, `pull` needs `--vram`).
+
+Known limits:
+
+- The fit check is calibrated on two models and does not estimate
+  `--n-cpu-moe` (MoE) models (see `docs/examples/models-moe.yaml`).
+- A `file` in a subfolder of the models folder always shows as missing.
+- `bench.csv` can hold old ids that `model show` rejects.
+- `--force` without `--vram` skips the fit check.
+- Comments inside an entry changed by `add`, `set` or `--presets` are lost,
+  and a flow-style `models: [...]` is refused.
+- Only the path in the status note at the top was run on a real server;
+  the rest is covered by fakes, recorded responses and one throwaway
+  container for the mount.
+
+## Troubleshooting
+
+- `apply` validates the new config in the running container of the
+  Compose service `llama-swap` found through `deploy/runtime/compose.yaml`
+  (`docker compose -f ... ps llama-swap`). A container started another
+  way or under another Compose project is not found, and `apply` then
+  writes the file and says "NOT validated". The service name is not a
+  setting.
+- Crisol's stack uses host networking, so it cannot run next to another
+  llama-swap on the same host: both want the same port. Stop the other one
+  or change the port in both the Compose file and `CRISOL_BASE_URL`.
 
 ## How `doctor` relates
 
@@ -210,14 +328,15 @@ the command with an error that names the file and the entry.
 | Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs |
 | Open WebUI reachable | `GET http://127.0.0.1:3001` (2 s) | WARN if it does not answer 2xx (the UI is optional) |
 | Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) |
+| Model files present | the registered models and `models_dir` | WARN for each model whose GGUF is not in the folder (a `file` in a subfolder is "not checked") |
+| Models folder matches the .env | `CRISOL_MODELS_DIR` and `MODELS_DIR` in the `.env` | WARN if they differ; "not checked" when it cannot tell |
 
 Checks that depend on a running server are reported as skipped when the
 server is down. `doctor` exits with 1 when a check is a FAIL.
 Open WebUI is optional, so its check is never a FAIL. On the first start
 the container can take a minute or two to answer (it downloads an embedding
-model): wait, then run `crisol doctor` again. Planned checks from the plan
-(model files present, VRAM headroom) are not implemented yet, so check those
-by hand when you tune.
+model): wait, then run `crisol doctor` again. The planned VRAM headroom check from
+the plan is not implemented yet, so check it by hand when you tune.
 
 ## Thinking models (Qwen3)
 
@@ -243,16 +362,18 @@ file.
    With the fake runtime, `bench` prints a warning on standard error: the
    fingerprint is `unknown`, the VRAM is made up and nothing is unloaded.
    Run the bench for the MoE model at several `--n-cpu-moe` values. For each
-   value, edit `deploy/runtime/llama-swap.yaml`, restart the server, and
-   run the bench again:
+   value, edit the model's flags in `config/models.yaml`, run
+   `crisol model apply` (llama-swap reloads the generated config within
+   about 2 seconds and unloads the running model), and run the bench again:
 
    ```bash
-   docker compose -f deploy/runtime/compose.yaml restart
-   uv run crisol bench --model code-moe --provider openai_compat
+   uv run crisol model apply
+   uv run crisol bench --model <your-moe-id> --provider openai_compat
    ```
 
-   `--n-cpu-moe 28` in the file is only a starting point. Replace the
-   `<moe-30b-a3b>` placeholder with your GGUF file name first.
+   `--n-cpu-moe 28` is only a starting point. `docs/examples/models-moe.yaml`
+   shows an MoE entry to merge into your own `config/models.yaml` (set the
+   real GGUF `file` and `source` first).
 2. Pick the fastest setting that leaves about 0.8-1 GB of VRAM headroom at
    your target context. Running at the limit causes instability. Look at the
    `peak_vram_mb` column (one reading of GPU 0 after each case, so the real
@@ -294,7 +415,7 @@ connected to llama-swap only (ADR-0004, ADR-0015):
 - Image `ghcr.io/open-webui/open-webui:${OPEN_WEBUI_TAG}`, a pinned release
   from `.env` (`.env.example` has the pinned one, v0.14.0). Bump it on purpose. It has been run live once
   (2026-12-13): login, `qwen3-8b-q4_k_m` in the model picker and a reply from
-  the model, started with `crisol ui up`.
+  the model, started with `crisol ui start`.
 - Host networking, with `HOST=127.0.0.1` and `PORT=3001`: the UI is at
   `http://127.0.0.1:3001` and is not reachable from other machines. Host
   networking is needed because llama-swap listens on 127.0.0.1 only.
@@ -321,17 +442,22 @@ Compose file path is relative to the current directory; Compose reads
 `deploy/runtime/.env` because it sits next to the file):
 
 ```bash
-crisol ui up      # docker compose -f deploy/runtime/compose.yaml up -d llama-swap open-webui
+crisol ui         # start, then open (stops before opening if start fails)
+crisol ui start   # docker compose -f deploy/runtime/compose.yaml up -d llama-swap open-webui
 crisol ui open    # opens http://127.0.0.1:3001 and prints it
-crisol ui down    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-webui
+crisol ui stop    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-webui
 ```
 
-- `up` names both services, so one command gives a working chat. Compose
+- `start` names both services, so one command gives a working chat. Compose
   leaves a running, unchanged llama-swap alone.
-- `down` touches `open-webui` only. It never removes llama-swap or the
+- `stop` touches `open-webui` only. It never removes llama-swap or the
   `open-webui-data` volume (`rm` does not delete named volumes).
-- `up` refuses to run when port 3001 is already in use. That is also the
-  case when Crisol's Open WebUI already runs; use `crisol ui open` then.
+- `start` with port 3001 in use: if the port is held by this Compose
+  project's own `open-webui` (checked with `docker compose ps --status
+  running -q open-webui`), `start` says so and still runs `docker compose up
+  -d`, which is idempotent and recreates only the services whose Compose
+  definition changed. If something else holds the port (for example an old
+  standalone container), `start` refuses and tells you to stop it.
 - Errors are one line: docker not installed, the Compose file not found,
   or compose failing (with its exit code).
 - If you ran Open WebUI by hand before (for example a standalone
@@ -341,9 +467,9 @@ crisol ui down    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-
 
 ### Smoke test
 
-`tests/integration/test_live_open_webui.py` runs the real `crisol ui up`
-and `crisol ui down` against Docker and checks that the UI answers on
-`http://127.0.0.1:3001`, listens on loopback only, and that `down` keeps
+`tests/integration/test_live_open_webui.py` runs the real `crisol ui start`
+and `crisol ui stop` against Docker and checks that the UI answers on
+`http://127.0.0.1:3001`, listens on loopback only, and that `stop` keeps
 llama-swap and the `open-webui-data` volume. Run it from the checkout:
 
 ```bash
@@ -351,7 +477,7 @@ uv run pytest -m slow tests/integration/test_live_open_webui.py
 ```
 
 It skips (and touches nothing) when Docker, `deploy/runtime/.env` or
-llama-swap is missing, or when port 3001 is busy. Run `crisol ui down`
+llama-swap is missing, or when port 3001 is busy. Run `crisol ui stop`
 first if your Open WebUI runs there; the test never stops a container it
 did not start. The first start can take several minutes (embedding model
 download). It creates no account and opens no browser.
@@ -368,6 +494,6 @@ If you turn any of them back on in the settings, point the task model at
 `qwen3-8b-q4_k_m`.
 
 The variable names were checked in the Open WebUI source, but the effect
-on the ttl has not been measured (and `crisol ui down` was run once, but
+on the ttl has not been measured (and `crisol ui stop` was run once, but
 its result was not reported in detail): confirm with `nvidia-smi` after a chat that no
 `llama-server` process remains once the ttl has passed.
