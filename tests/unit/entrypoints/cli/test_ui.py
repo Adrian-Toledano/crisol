@@ -12,7 +12,12 @@ import pytest
 import typer.main
 from typer.testing import CliRunner
 
-from crisol.application.ui import UiController
+from crisol.application.ui import (
+    POLL_INTERVAL_SECONDS,
+    READY_TIMEOUT_SECONDS,
+    UiController,
+    UiReadiness,
+)
 from crisol.entrypoints.cli import ui as ui_module
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes import RecordingOpener, RecordingRunner
@@ -21,6 +26,10 @@ RUNNER = CliRunner()
 REPO_ROOT = Path(__file__).resolve().parents[4]
 EXPECTED_COMPOSE = Path("deploy/runtime/compose.yaml")
 URL = "http://127.0.0.1:3001"
+WAITING = "Waiting for Open WebUI to start (up to 90 s)..."
+STILL_STARTING = "Open WebUI is still starting."
+NOT_ANSWERING = "Open WebUI is not answering yet; opening anyway"
+MAX_POLLS = int(READY_TIMEOUT_SECONDS / POLL_INTERVAL_SECONDS)
 
 
 def install(
@@ -31,6 +40,8 @@ def install(
     compose_files: list[Path] | None = None,
     running: str = "",
     events: list[str] | None = None,
+    statuses: list[int | None] | None = None,
+    sleeps: list[float] | None = None,
 ) -> None:
     """
     Make the command use a controller over the fakes.
@@ -44,6 +55,9 @@ def install(
     :param str running: What `compose ps -q open-webui` prints.
     :param list[str] | None events: Receives "run" for each docker call
         and "open" for each browser call, in order.
+    :param list[int | None] | None statuses: What each probe call answers,
+        in order; the last one repeats. None means it answers 200 at once.
+    :param list[float] | None sleeps: Receives each requested pause.
     :returns: Nothing.
     :rtype: None
     """
@@ -60,7 +74,18 @@ def install(
             capture=lambda _argv: running,
         )
 
+    answers = list(statuses) if statuses else [200]
+    pauses = sleeps if sleeps is not None else []
+
+    def probe(_url: str) -> int | None:
+        return answers.pop(0) if len(answers) > 1 else answers[0]
+
     monkeypatch.setattr(ui_module, "build_ui_controller", build)
+    monkeypatch.setattr(
+        ui_module,
+        "build_ui_readiness",
+        lambda: UiReadiness(probe=probe, sleep=pauses.append),
+    )
 
 
 def recorded[**P, R](
@@ -123,6 +148,146 @@ def test_start_runs_compose_and_prints_the_url(
     assert result.exit_code == 0
     assert len(runner.calls) == 1
     assert URL in result.output
+
+
+def test_start_ready_at_once_prints_no_waiting_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `ui start` with Open WebUI already answering does not wait.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the URL shows, no waiting message
+        shows and nothing slept.
+    :rtype: None
+    """
+    sleeps: list[float] = []
+    install(monkeypatch, RecordingRunner(), RecordingOpener(), sleeps=sleeps)
+    result = RUNNER.invoke(app, ["ui", "start"])
+    assert result.exit_code == 0
+    assert URL in result.output
+    assert "Waiting" not in result.output
+    assert sleeps == []
+
+
+def test_bare_ui_waits_then_opens_after_k_polls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `ui` waits while Open WebUI does not answer, then opens the browser.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the waiting message shows once, the
+        code slept 3 times and the browser opened after the start.
+    :rtype: None
+    """
+    sleeps: list[float] = []
+    opener = RecordingOpener()
+    install(
+        monkeypatch,
+        RecordingRunner(),
+        opener,
+        statuses=[None, None, 502, 200],
+        sleeps=sleeps,
+    )
+    result = RUNNER.invoke(app, ["ui"])
+    assert result.exit_code == 0
+    assert result.output.count(WAITING) == 1
+    assert sleeps == [POLL_INTERVAL_SECONDS] * 3
+    assert opener.urls == [URL]
+
+
+def test_start_never_ready_says_still_starting_and_exits_0(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `ui start` that times out explains how to check again and exits 0.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit code is 0, the message names the
+        Compose file and the pauses add up to the limit.
+    :rtype: None
+    """
+    sleeps: list[float] = []
+    install(
+        monkeypatch,
+        RecordingRunner(),
+        RecordingOpener(),
+        statuses=[None],
+        sleeps=sleeps,
+    )
+    result = RUNNER.invoke(app, ["ui", "start"])
+    assert result.exit_code == 0
+    assert STILL_STARTING in result.output
+    assert "crisol ui open" in result.output
+    flat = " ".join(result.output.split())
+    assert f"-f {EXPECTED_COMPOSE} logs open-webui" in flat
+    assert len(sleeps) == MAX_POLLS
+    assert sum(sleeps) == READY_TIMEOUT_SECONDS
+
+
+def test_bare_ui_never_ready_does_not_open_the_browser(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `ui` that times out leaves the browser closed and exits 0.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit code is 0, the still-starting
+        message shows and the opener was never called.
+    :rtype: None
+    """
+    opener = RecordingOpener()
+    install(monkeypatch, RecordingRunner(), opener, statuses=[None])
+    result = RUNNER.invoke(app, ["ui"])
+    assert result.exit_code == 0
+    assert STILL_STARTING in result.output
+    assert opener.urls == []
+
+
+def test_open_not_answering_notes_it_and_opens_anyway(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `ui open` with no answer prints a note, opens and does not wait.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the note and the URL show, the opener
+        got the URL and nothing slept.
+    :rtype: None
+    """
+    sleeps: list[float] = []
+    opener = RecordingOpener()
+    install(
+        monkeypatch,
+        RecordingRunner(),
+        opener,
+        statuses=[None],
+        sleeps=sleeps,
+    )
+    result = RUNNER.invoke(app, ["ui", "open"])
+    assert result.exit_code == 0
+    assert NOT_ANSWERING in result.output
+    assert opener.urls == [URL]
+    assert sleeps == []
+
+
+def test_open_answering_prints_no_note(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `ui open` with Open WebUI answering prints no note.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the note is absent and the browser
+        opened.
+    :rtype: None
+    """
+    opener = RecordingOpener()
+    install(monkeypatch, RecordingRunner(), opener)
+    result = RUNNER.invoke(app, ["ui", "open"])
+    assert NOT_ANSWERING not in result.output
+    assert opener.urls == [URL]
 
 
 def test_start_with_our_own_stack_running_says_so(

@@ -6,6 +6,7 @@ nowhere else.
 The file is ordered classes, then functions.
 """
 
+import time
 import webbrowser
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -28,7 +29,12 @@ from crisol.application.model_edit import (
 from crisol.application.model_pull import HeaderParser
 from crisol.application.model_remove import RemoveTools
 from crisol.application.runtime_control import RuntimeTools
-from crisol.application.ui import UI_HOST, UI_PORT, UiController
+from crisol.application.ui import (
+    UI_HOST,
+    UI_PORT,
+    UiController,
+    UiReadiness,
+)
 from crisol.config.settings import Settings
 from crisol.domain.hardware import HardwareProfile
 from crisol.domain.models import (
@@ -452,6 +458,16 @@ def build_ui_controller(compose_file: Path) -> UiController:
         file_exists=Path.is_file,
         capture=capture_stdout,
     )
+
+
+def build_ui_readiness() -> UiReadiness:
+    """
+    Create the `UiReadiness` with the real HTTP probe and sleep.
+
+    :returns: The readiness helper.
+    :rtype: UiReadiness
+    """
+    return UiReadiness(probe=http_status, sleep=time.sleep)
 
 
 def build_ui_probe(settings: Settings) -> UrlProbe | None:

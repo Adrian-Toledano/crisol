@@ -442,14 +442,23 @@ Compose file path is relative to the current directory; Compose reads
 `deploy/runtime/.env` because it sits next to the file):
 
 ```bash
-crisol ui         # start, then open (stops before opening if start fails)
+crisol ui         # start, wait until Open WebUI answers, then open
 crisol ui start   # docker compose -f deploy/runtime/compose.yaml up -d llama-swap open-webui
-crisol ui open    # opens http://127.0.0.1:3001 and prints it
+crisol ui open    # opens http://127.0.0.1:3001 and prints it (no waiting)
 crisol ui stop    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-webui
 ```
 
 - `start` names both services, so one command gives a working chat. Compose
   leaves a running, unchanged llama-swap alone.
+- After `docker compose up -d`, `start` waits until Open WebUI answers
+  HTTP on `http://127.0.0.1:3001` (2xx, asked once per second, up to 90 s)
+  and prints "Waiting for Open WebUI to start (up to 90 s)..." once. If it
+  answers at once there is no message. On the timeout it says Open WebUI is
+  still starting and exits 0 (the containers are up); bare `crisol ui` then
+  does not open the browser. Check again with `crisol ui open` or
+  `docker compose -f deploy/runtime/compose.yaml logs open-webui`.
+- `open` does not wait: if Open WebUI does not answer it prints "Open WebUI
+  is not answering yet; opening anyway" and opens the browser.
 - `stop` touches `open-webui` only. It never removes llama-swap or the
   `open-webui-data` volume (`rm` does not delete named volumes).
 - `start` with port 3001 in use: if the port is held by this Compose

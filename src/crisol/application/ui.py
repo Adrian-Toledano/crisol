@@ -24,11 +24,19 @@ DOCKER_MISSING = (
     "(see docs/runtime.md)."
 )
 
+# Open WebUI needs a minute or two on a first start: wait up to this long,
+# asking once per interval.
+READY_TIMEOUT_SECONDS = 90
+POLL_INTERVAL_SECONDS = 1.0
+
 CommandRunner = Callable[[Sequence[str]], int]
 OutputRunner = Callable[[Sequence[str]], str | None]
 UrlOpener = Callable[[str], bool]
 PortProbe = Callable[[], bool]
 FileCheck = Callable[[Path], bool]
+UrlProbe = Callable[[str], int | None]
+Sleeper = Callable[[float], None]
+Notifier = Callable[[], None]
 
 
 class UiError(Exception):
@@ -159,6 +167,48 @@ class UiController:
             raise UiError(DOCKER_MISSING) from error
         if code != 0:
             raise UiError(f"docker compose failed with exit code {code}.")
+
+
+@dataclass(frozen=True, slots=True)
+class UiReadiness:
+    """
+    Tells whether Open WebUI answers, and waits for it to.
+
+    :ivar UrlProbe probe: Returns the HTTP status of a GET, or None when
+        nothing answered.
+    :ivar Sleeper sleep: Pauses for the given seconds.
+    """
+
+    probe: UrlProbe
+    sleep: Sleeper
+
+    def answering(self) -> bool:
+        """
+        Ask the UI's address once.
+
+        :returns: True on a 2xx answer.
+        :rtype: bool
+        """
+        status = self.probe(UI_URL)
+        return status is not None and 200 <= status < 300
+
+    def wait(self, on_wait: Notifier) -> bool:
+        """
+        Wait until Open WebUI answers, up to `READY_TIMEOUT_SECONDS`.
+
+        :param Notifier on_wait: Called once, only if it does not answer
+            at the first ask.
+        :returns: True when it answered, False on the timeout.
+        :rtype: bool
+        """
+        if self.answering():
+            return True
+        on_wait()
+        for _ in range(int(READY_TIMEOUT_SECONDS / POLL_INTERVAL_SECONDS)):
+            self.sleep(POLL_INTERVAL_SECONDS)
+            if self.answering():
+                return True
+        return False
 
 
 def busy_message() -> str:

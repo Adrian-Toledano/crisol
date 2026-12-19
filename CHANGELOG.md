@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `crisol ui` and `crisol ui start` wait (up to 90 s) until Open WebUI
+  answers before opening the browser, so the first start no longer shows a
+  connection error page. They say it is still starting on a timeout.
+  `crisol ui open` notes when Open WebUI does not answer yet.
+
 ## [0.4.0] - 2026-12-18
 
 Phase 4: model management from the CLI. `config/models.yaml` is now the
