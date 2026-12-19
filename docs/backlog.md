@@ -88,6 +88,15 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   Hugging Face repo with a token, `model pull --force`, models larger than
   the 0.6B and 1.7B used so far, and a ttl expiring. The paths run on
   2026-12-18 are listed in `docs/runtime.md`.
+- **Remote / client-server access.** Crisol is localhost-only (ADR-0029).
+  Serving other machines needs a non-loopback bind, `apiKeys` in llama-swap,
+  an `api_key` secret read by `crisol`, TLS and a firewall rule; see
+  ADR-0029 for the list. Phase 5 keeps the door open (it reads `base_url`).
+- **Other editor clients.** Copilot Chat BYOK (VS Code Custom Endpoint),
+  Cline and Roo Code were left out of Phase 5a, which uses Continue.dev only
+  (`docs/research/phase-5-editor-integration.md`).
+- **MCP tool loop and DOM automation (Phase 5b).** Needs its own plan before
+  any code (plan §4).
 
 ## Done
 

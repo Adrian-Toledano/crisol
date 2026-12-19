@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-18): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1.
+> Progress (2026-12-18): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs) is planned: 5a, VS Code through Continue.dev, is commits 74-85 and ships as `v0.5.0`; 5b (MCP tool loop and DOM automation) waits for its own plan (§4, ADR-0029).
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -238,7 +238,7 @@ LoopState(task: str, draft: str | None, iterations: tuple[Iteration, ...], verdi
 Run(id: str, task: str, config_snapshot: Mapping[str, object], iterations: tuple[Iteration, ...],
     final_output: str | None, status: RunStatus, created_at: datetime)
 
-# 5b only
+# 5b only (own plan, after 5a)
 ToolSpec(name: str, description: str, input_schema: Mapping[str, object], destructive: bool)
 ToolCall(tool: str, arguments: Mapping[str, object])
 ToolResult(ok: bool, content: str, error: str | None)
@@ -349,7 +349,7 @@ class LoopStage(Protocol):
 class StopPolicy(Protocol):
     def should_stop(self, state: LoopState) -> bool: ...
 
-class MCPClient(Protocol):            # committed in 5b, not before
+class MCPClient(Protocol):            # committed in 5b (own plan), not before
     """Invariants: list_tools() is stable within a session; call_tool() never raises for
     tool-level failures (returns ToolResult(ok=False)); transport failure -> ProviderUnavailable."""
     def list_tools(self) -> list[ToolSpec]: ...
@@ -365,14 +365,17 @@ class AuditLog(Protocol):
 
 ---
 
-## 4. Implementation order, Phases 0–4 (one commit each, conventional-commit titles)
+## 4. Implementation order, Phases 0–5 (one commit each, conventional-commit titles)
 
 > **The phase number is the order of ideation, not of execution.** Phase 4 (model management)
-> is planned next because the runtime now needs it. Phase 6 (benchmarks) and Phase 7
-> (constrained tuning, including parameter tuning) are deferred and modular: either may run
-> before Phase 5. See `docs/research/tuning-and-benchmarks.md`. Training model weights
-> (fine-tuning) is an undecided idea and out of scope: no phase owns it. This supersedes the
-> `finetune` item in §9, risk 2 (Unsloth in its own env), which stays in the backlog.
+> was planned and released first because the runtime needed it. Phase 5 (connect the local
+> models to other programs) is planned next, in two parts: 5a (VS Code) has numbered commits
+> below; 5b (MCP tool loop) does not, and needs its own plan before any code. Phase 6
+> (benchmarks) and Phase 7 (constrained tuning, including parameter tuning) are deferred and
+> modular: either may run before Phase 5, or before 5b. See
+> `docs/research/tuning-and-benchmarks.md`. Training model weights (fine-tuning) is an
+> undecided idea and out of scope: no phase owns it. This supersedes the `finetune` item in §9,
+> risk 2 (Unsloth in its own env), which stays in the backlog.
 
 ### Phase 0: Skeleton → tag `v0.1.0`
 Status: released 2026-12-08.
@@ -411,8 +414,8 @@ Status: released 2026-12-13.
 
 ### Phase 2: Reflection loop (DEFERRED on 2026-12-13, ADR-0022)
 Deferred, not removed: no measured value yet, so it does not block Phase 3. Commit numbers and
-titles stay as they are. It would ship as `v0.5.0` or later (`v0.4.0` is taken). See
-[ADR-0022](adr/0022-defer-reflection-loop-and-server.md).
+titles stay as they are. It would ship as `v0.6.0` or later (`v0.4.0` is released and `v0.5.0`
+is reserved for Phase 5a). See [ADR-0022](adr/0022-defer-reflection-loop-and-server.md).
 
 28. `feat(domain): loop entities, LoopStage + StopPolicy ports` (deferred)
 29. `test(contracts): LoopStage contract` (deferred)
@@ -459,7 +462,7 @@ config from `config/models.yaml`, so that file is the single source of truth. Fa
 sources). Decisions: ADR-0024 (generated config, compose mount), ADR-0025 (`ModelStore` port),
 ADR-0026 (optional `huggingface_hub`), ADR-0027 (presets), ADR-0028 (runtime commands). The ADRs
 are `Accepted`. Hardware: RTX 4060 8 GB. Phase 2 (deferred, ADR-0022) would now
-ship as `v0.5.0` or later, because `v0.4.0` is taken.
+ship as `v0.6.0` or later, because `v0.4.0` is released and `v0.5.0` is reserved for Phase 5a.
 
 Commands (new): `crisol model pull|list|remove|add|set|show <id>` and `crisol runtime
 status|unload`.
@@ -670,6 +673,153 @@ types must be equal and one of f16, q8_0, q4_0.
   `bench.csv` can hold old ids that `model show` rejects; the fit-check overhead is calibrated
   on two models and MoE is not estimated; `crisol model list|show` show repo models only with
   `CRISOL_REGISTRY=yaml`.
+
+### Phase 5: Connect the local models to other programs → `v0.5.0` (5a)
+Status: planned (2026-12-18). Not started. Facts and sources:
+[`docs/research/phase-5-editor-integration.md`](research/phase-5-editor-integration.md).
+Decision: [ADR-0029](adr/0029-localhost-only-client-server-kept-open.md).
+
+Goal: the models Crisol serves are usable from other programs on the same machine, without a
+new server. For now only VS Code; other programs come later. The clients talk to llama-swap's
+OpenAI-compatible API directly (`http://127.0.0.1:8080/v1`), so Crisol's job is to generate and
+check the client configuration, not to proxy requests. Crisol stays localhost-only: no server,
+no authentication, no `0.0.0.0` bind (ADR-0029). The design keeps client-server open: the
+integration reads `Settings.base_url` (never a literal `127.0.0.1`), the generated client
+config takes its `apiKey` from one place, and no check assumes there is no key. Building the
+remote setup is out of scope (backlog: remote/client-server access).
+
+**5a: VS Code through Continue.dev (first, ships as `v0.5.0`)**
+
+Continue is the only VS Code client of the researched ones that covers chat, edit and tab
+autocomplete against a local server (research B). Cline and Roo Code are agent-only (Roo's repo
+is archived); the VS Code Custom Endpoint (Copilot BYOK) cannot do inline suggestions with a
+local model. Both stay out of 5a (backlog).
+
+New command: `crisol connect continue [--model <alias>]... [--presets]`.
+- It PRINTS a complete Continue `config.yaml` (`name`, `version`, `schema: v1`, `models:`) to
+  stdout. It writes nothing by default. The user copies the `models:` entries into
+  `~/.continue/config.yaml`.
+- Each model entry: `provider: openai`, `apiBase` from `settings.base_url` (the route Continue
+  documents for OpenAI-compatible servers, with `/v1`), `model` the llama-swap id, a dummy
+  `apiKey` (`unused`, as Open WebUI uses), `roles`, `capabilities` and
+  `defaultCompletionOptions.contextLength` from the registry.
+- Roles: `chat`, `edit` and `apply` for every chat model. `autocomplete` only for a model the
+  user marks in `models.yaml` (a model must list it to be used for tab completion; research
+  A3, A4). `summarize` and `embed` are never generated, so background requests do not pick a
+  model on their own.
+- Capabilities: `tool_use` when the effective `llama-server` command has `--jinja` (the
+  `shared.base` macro has it today). A model can opt out in `models.yaml`.
+- Presets (`<base>:<preset>`) are skipped unless `--presets`, because selecting one swaps the
+  resident model (8 GB, no `groups`; research A6).
+- Optional additions to `config/models.yaml`, validated by the registry and rejected when
+  unknown (existing rule): `editor_roles` (list of `chat|edit|apply|autocomplete`, default
+  `[chat, edit, apply]`) and `capabilities` (list, default derived from `--jinja`). They are
+  separate from the existing `roles` (`chat|code|critic`, what the model is for in Crisol), so
+  nothing existing changes.
+- `--write` (merge into `~/.continue/config.yaml` with a timestamped backup) exists only if the
+  user chooses it (open decision 2). It touches a file outside the repo, so it never runs
+  without the flag.
+
+`crisol doctor` gains an editor group (all against `settings.base_url`, status codes, JSON
+shape and SSE framing only; never generated text):
+- Always on, no model load, from `GET /v1/models`: the endpoint answers; every id in the
+  generated config is listed; `function_calling` is advertised for models generated with
+  `tool_use`; `context_length` is advertised and not below the configured window; the key
+  setting is consistent (no key: 200; 401 is reported as a key problem).
+- `doctor --deep` (opt-in, loads a model, `slow` in tests): streamed chat (`stream: true`,
+  `max_tokens: 1`, SSE then `[DONE]`), a forced tool call returns `tool_calls`,
+  `/v1/completions` (what Continue autocomplete sends through the `openai` provider),
+  `/infill` (a clear "not supported by this model" is a WARN, not a FAIL), and one request to a
+  preset id.
+
+Ports: none new. The `/v1/models` read (capabilities, context) and the deep requests go
+through one small infrastructure client passed to the checks as a callable (the precedent of
+`write_validated`, plan §4 Phase 4), with a fake in `src/crisol/infrastructure/fakes/`. If
+review decides this needs a port, stop and flag it (P4). `MCPClient` stays out (5b).
+
+Commit order is test-first inside each commit (failing test, then code). Commits 74-79 are
+checkpoint A, 80-85 are checkpoint B.
+
+**Checkpoint A: registry fields and `connect continue`**
+74. `feat(domain): editor roles and capabilities on ModelSpec` (new `EditorRole` and
+    `ModelCapability` enums, optional fields with defaults, validation in `__post_init__`;
+    `domain` only; unit tests, no contract change)
+75. `feat(infra): YamlModelRegistry reads editor_roles and capabilities from models.yaml` (the
+    registry contract is reused and gains a case; unknown values and empty lists are errors;
+    `config/models.yaml` comments document the keys)
+76. `feat(app): editor model entries from the registry` (pure function: one entry per model,
+    presets only on request, `tool_use` from `--jinja` in `shared.base` plus model flags,
+    context length, id and role defaults; tested with `FakeRegistry`-style in-memory specs;
+    no I/O)
+77. `feat(app): render the Continue config.yaml fragment` (pure: entries, `base_url`, dummy
+    key as a parameter, to text; tests parse the output with PyYAML and check keys and values,
+    plus one golden file; no model-generated content involved)
+78. `feat(cli): 'connect continue' prints the fragment` (`--model` filter, `--presets`;
+    `bootstrap` wires registry and settings; tests use the fake registry and `CliRunner`;
+    exit 1 with a hint on an unknown alias or an empty registry)
+79. `feat(cli): 'connect continue --write' merges into ~/.continue/config.yaml with a backup`
+    (CONDITIONAL on open decision 2; path overridable for tests; never overwrites a model
+    entry with the same name without `--yes`; tests use a temp dir)
+
+**Checkpoint B: doctor and release**
+80. `feat(infra): read model entries from /v1/models (id, capabilities, context length)`
+    (respx tests with the recorded local response; fake in `infrastructure/fakes/`; the 8B
+    entry that shows no capability fields is a fixture)
+81. `feat(app): doctor editor checks from /v1/models` (the always-on group above; pure checks
+    over the entries; the decision table in §7 gets the new rows)
+82. `feat(infra): deep editor probes (streamed chat, tool call, /v1/completions, /infill,
+    preset id)` (status, JSON shape and SSE framing only; real-server cases are `slow`)
+83. `feat(cli): 'doctor --deep' and the editor group in the output and --json`
+84. `feat(app): the generated llama-swap config carries capabilities and context length`
+    (optional, droppable: first verify the key name that `/v1/models` reads (research A5,
+    `ModelCapConfig`, unverified) with a `slow` test against `llama-swap -validate` and a
+    throwaway server, like commit 54; if it is not accepted, drop this commit, because
+    `connect continue` reads the registry, not `/v1/models`, so nothing else depends on it)
+85. `docs: editor.md (Continue setup, roles, what loads a model), README, runtime.md, CHANGELOG;
+    release v0.5.0` (also the walkthrough and the manual session of the DoD)
+
+Definition of done for 5a (on top of §8): a real Continue session on this machine, with the
+printed config, shows chat, edit and apply working, and the llama-swap log shows the ids and
+endpoints the research expects; the manual checks of open decisions 3 and 6 are recorded in
+`docs/editor.md`, with what failed. Nothing in this phase was tested in a real editor yet.
+
+**Decisions needed before coding** (from research section E; each has a recommended default,
+which the plan follows unless the user says otherwise)
+1. Autocomplete model, yes or no, and which. Default: no autocomplete model in 5a. Tab
+   completion fires on nearly every pause and, with one resident model on 8 GB and no
+   `groups`, interleaving it with chat swaps the model each time. Qwen2.5-Coder 1.5B/7B are the
+   documented picks, but a model needs the user's choice (size, license) and a download. The
+   `autocomplete` role is supported in `models.yaml` so the user can try one (the same chat
+   model works if FIM quality is acceptable: untested). Measure one swap on this GPU first. A
+   `groups` entry would need its own ADR.
+2. Print or write. Default: print only (74-78); commit 79 is built only if the user asks.
+   Writing touches `~/.continue/`, outside the repo, and printing is enough for a one-time
+   copy.
+3. Dummy `apiKey`. Default: `unused`, the value Open WebUI already uses. Whether Continue's
+   `openai` provider starts with an empty key is unverified; check in the real session.
+4. Enable `apiKeys` in llama-swap now. Default: no (ADR-0029). It is cheap but Open WebUI and
+   the probes would need the key, and there is no remote client to protect against.
+5. Copilot Chat BYOK (VS Code Custom Endpoint) next to Continue. Default: Continue only. It
+   cannot do inline suggestions with a local model, and the exact `url` rule (with or without
+   `/v1`) is untested. Revisit for backlog.
+6. Qwen3 tool-call quality in Continue Agent mode. Default: generate `tool_use` when `--jinja`
+   is on, say in `docs/editor.md` that agent quality with an 8B Q4 model is unverified, and
+   test it in the manual session. The capability can be turned off per model.
+7. Presets as Continue entries. Default: off unless `--presets`, because choosing one swaps the
+   resident model.
+8. A model with the `think` switch (ADR-0021): how Continue shows reasoning output is
+   unverified. Default: no special handling in 5a; record what the manual session shows.
+
+**5b: MCP tool loop and DOM automation (later, own checkpoint)**
+
+Unchanged intent: `MCPClient` and its companions (§3), the guarded tool loop, and Playwright
+MCP (DOM/accessibility tree, one site, one form, `fill_field` only; Submit is never automated).
+The safety model of §3 and §9 (risk 3) stays exactly as written: allowlist, approval, audit,
+`GuardedMCPClient` as the only thing `bootstrap` builds. 5b needs its own plan (commits,
+checkpoints, ADRs for the MCP SDK dependency and the approval and audit mechanism) before any
+code, and the first port (`MCPClient`) is committed only then (P4). It does not block 5a and
+may be scheduled after Phase 6 or 7. Version: `v0.6.0` or later, shared with the deferred Phase 2
+by order of execution.
 
 ---
 
@@ -938,6 +1088,7 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
 | 0026 Plain HTTP download, optional `crisol[hf]` | Default `http` over httpx (HEAD for SHA-256, ranged resume); `huggingface_hub` only as an explicit optional extra, lazy import, no automatic fallback. |
 | 0027 Presets | Named flag sets per model = extra llama-swap entries on the same GGUF, id `<family>-<size>-<quant>[:<preset>]`; routing of `:` ids untested. |
 | 0028 Runtime commands | `crisol runtime status` and `unload [--all]`; no `restart` because llama-swap reloads on config change. |
+| 0029 Localhost only, client-server kept open | llama-swap stays on loopback with no API key; Phase 5 adds no server or auth, reads `base_url` and leaves room for an `api_key` secret and `apiKeys`; what a remote bind needs is listed. |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model (5b); DOM automation before pixels (5b). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)
@@ -993,7 +1144,7 @@ New provider · new loop stage · new stop policy · new model (registry entry) 
 - Guard: `import-linter` forbids `torch`, `transformers`, `unsloth` anywhere in `crisol`.
 
 **3. Fully general screen agent.** It starts as "fill one field" and ends with a planner, vision grounding, arbitrary clicks, and a tool that can submit applications under your name with wrong data.
-- Mitigation: 5b scope is one site, one form, the `fill_field(selector, value)` tool only, via Playwright MCP (DOM/accessibility tree). **Submit is never automated** in 5b. All tools default to `destructive=True` unless allowlisted. Every call passes through `GuardedMCPClient` (allowlist → approval → audit), and `bootstrap` is the only place an `MCPClient` is built, so unguarded use can't happen by accident.
+- Mitigation: 5b (needs its own plan before code) scope is one site, one form, the `fill_field(selector, value)` tool only, via Playwright MCP (DOM/accessibility tree). **Submit is never automated** in 5b. All tools default to `destructive=True` unless allowlisted. Every call passes through `GuardedMCPClient` (allowlist → approval → audit), and `bootstrap` is the only place an `MCPClient` is built, so unguarded use can't happen by accident.
 - Guard: a contract test asserts `bootstrap` returns a `GuardedMCPClient`. The audit log is append-only JSONL.
 
 ---
