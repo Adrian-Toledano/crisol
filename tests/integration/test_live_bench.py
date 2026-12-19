@@ -37,6 +37,11 @@ pytestmark = pytest.mark.slow
 
 MODEL_ID = "qwen3-1.7b-q8_0"
 REPEATS = 2
+LONG_CASE = "long"
+# With two repeats the spread is (max - min) / median, so below 100 percent
+# means the slower repeat is within a factor of 3 of the faster one. A cached
+# repeat is about 100 times faster, far above this.
+MAX_PROMPT_SPREAD_PCT = 100.0
 WIDE_TERMINAL = "120"
 BENCH_CONTAINER_PREFIX = f"{CONTAINER_PREFIX}-bench"
 CONFIG_TEXT = f"""\
@@ -138,3 +143,33 @@ def test_bench_writes_a_current_schema_row_and_reports_it(
     )
     assert report.exit_code == 0, report.output
     assert MODEL_ID in report.output
+
+
+def test_repeats_keep_measuring_prompt_eval(
+    throwaway: Throwaway,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    With the prompt cache off, repeats of the long case do not report a
+    cached (near-zero) prompt eval.
+
+    :param Throwaway throwaway: The running throwaway server.
+    :param Path tmp_path: Holds the CSV.
+    :param pytest.MonkeyPatch monkeypatch: Sets the `CRISOL_*` settings.
+    :returns: Nothing. Passes when the long case has a stored prompt speed
+        and the spread of its prompt speed over the repeats is under
+        `MAX_PROMPT_SPREAD_PCT`. The generated text is not read.
+    :rtype: None
+    """
+    csv_path = tmp_path / "bench.csv"
+    for key, value in bench_environment(throwaway, csv_path).items():
+        monkeypatch.setenv(key, value)
+    run = CliRunner().invoke(app, ["bench", "--repeat", str(REPEATS)])
+    assert run.exit_code == 0, run.output
+    long_rows = [r for r in read_results(csv_path) if r.case == LONG_CASE]
+    assert long_rows
+    for row in long_rows:
+        assert (row.timings.prompt_tps or 0) > 0
+        assert row.prompt_spread_pct is not None
+        assert row.prompt_spread_pct < MAX_PROMPT_SPREAD_PCT
