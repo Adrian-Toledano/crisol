@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-18): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs) is in progress: 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and ships as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-78, 86, 87; 79 is not built), checkpoint B is not started; 5b (MCP tool loop and DOM automation) waits for its own plan, and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029).
+> Progress (2026-12-18): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs) is in progress: 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and ships as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is not started; 5b (MCP tool loop and DOM automation) waits for its own plan, and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029).
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -676,13 +676,17 @@ types must be equal and one of f16, q8_0, q4_0.
   `CRISOL_REGISTRY=yaml`.
 
 ### Phase 5: Connect the local models to other programs → `v0.5.0` (5a)
-Status: in progress (2026-12-18). Checkpoint A is built: commits 74-78, 86 and 87 (79,
-`--write`, is not built, as decided). Two additions to the plan: `40628dd` (`fix(domain):
+Status: in progress (2026-12-18). Checkpoint A is built: commits 74-79, 86 and 87. Commit 79
+(`connect continue --write`) was built after the user asked for it, and `connect copilot
+--write` with `--editor` was added on top of the plan at the same request (the plan listed no
+Copilot `--write`). Both writes share one safe-write routine (a backup that never overwrites an
+older one, a checked temp file in the same directory, an mtime and size guard, an atomic swap;
+see commit 79 below). Further additions to the plan: `40628dd` (`fix(domain):
 capabilities can opt out of the derived tool_use`: `capabilities` is None when absent and `[]`
 opts out) and the extraction of the pure launch command helpers (`expand`, `build_cmd`,
 `effective_command`, `has_flag`) from the llama-swap config generator into
 `application/launch_command.py`, so the generator and the editor entries read the same command.
-The Copilot item also carries the keys `id`, `name` and `vision` besides the five listed below.
+The Copilot item is as VS Code writes it (see the Copilot item below).
 Checkpoint B (80-85, 88) is not started. Facts and sources:
 [`docs/research/phase-5-editor-integration.md`](research/phase-5-editor-integration.md).
 Decision: [ADR-0029](adr/0029-localhost-only-client-server-kept-open.md).
@@ -706,7 +710,7 @@ of 5a too (decision 5): `crisol connect copilot` below. Cline and Roo Code are a
 
 New command: `crisol connect continue [--model <alias>]... [--presets]`.
 - It PRINTS a complete Continue `config.yaml` (`name`, `version`, `schema: v1`, `models:`) to
-  stdout. It writes nothing by default. The printed output includes instructions on what to copy
+  stdout. It writes nothing unless `--write` is passed. The printed output includes instructions on what to copy
   and where, as leading YAML comments so the text stays valid YAML (for example "paste the
   entries under `models:` in `~/.continue/config.yaml`") (decision 2).
 - Each model entry: `provider: openai`, `apiBase` from `settings.base_url` (the route Continue
@@ -730,23 +734,34 @@ New command: `crisol connect continue [--model <alias>]... [--presets]`.
   `[chat, edit, apply]`) and `capabilities` (list, default derived from `--jinja`). They are
   separate from the existing `roles` (`chat|code|critic`, what the model is for in Crisol), so
   nothing existing changes.
-- `--write` (merge into `~/.continue/config.yaml` with a timestamped backup) is a possible later
-  step, built only if the user asks (decision 2). It touches a file outside the repo, so it
-  never runs without the flag.
+- `--write` (commit 79, built at the user's request, decision 2) merges into
+  `~/.continue/config.yaml` (or `--path`) with a timestamped backup. It touches a file outside
+  the repo, so it never runs without the flag. YAML comments of the file are lost on rewrite (the
+  backup keeps them).
 
 New command: `crisol connect copilot [--model <alias>]... [--presets]` (decision 5).
 - It PRINTS the `chatLanguageModels.json` fragment of the VS Code Custom Endpoint (Copilot Chat
-  BYOK; keys `url`, `apiKey`, `apiType`, `toolCalling`, `maxInputTokens`; research S16), and
-  tells the user where to paste it (open it from "Chat: Manage Language Models", Add Models,
-  Custom Endpoint). Instructions go to stderr so stdout is the fragment only (JSON takes no
-  comments, unverified). It writes nothing.
+  BYOK) and tells the user where to paste it (open it from "Chat: Manage Language Models", Add
+  Models, Custom Endpoint). Instructions go to stderr so stdout is the fragment only. As built,
+  and checked against a file VS Code 1.150.0 wrote, the fragment is an array with one
+  `customendpoint` group named Crisol (`apiType` `chat-completions`, one model per entry with
+  `id`, `name`, `url`, `toolCalling`, `vision`, `maxInputTokens`) and no `apiKey`: VS Code keeps
+  the key in its own secret storage. The URL rule (VS Code appends `/chat/completions`, so the
+  `url` ends in `/v1`) was verified against that file. It writes nothing unless `--write`.
+- `--write [--editor code|insiders|vscodium] [--path P] [--yes]` (added on top of the plan)
+  merges the group into VS Code's `chatLanguageModels.json`. Default paths per platform come from
+  `application/copilot_paths.py`; named VS Code profiles are not detected (use `--path`). A file
+  with `//` comments (JSONC) is refused on purpose, because `--write` is strict JSON and a rewrite
+  would drop the comments.
 - It reuses the entries of commit 76 (same `--model` and `--presets` rules, flat names as for
-  Continue), `url` from `settings.base_url`, the dummy key `unused` (from `${input:...}` if
-  VS Code needs it), `toolCalling` from the same capability as `tool_use`.
+  Continue), `url` from `settings.base_url`, `toolCalling` from the same capability as
+  `tool_use`. The dummy key is not written (see above).
 - It gives chat and agent mode only. No inline suggestions: Copilot tab completion cannot use
   llama-swap (research).
-- UNVERIFIED until the first real editor session: the whole flow, and the URL rule (with or
-  without `/v1`). The printed text says so, and `docs/editor.md` records the result.
+- UNVERIFIED until the first real editor session: the whole flow and tool-calling quality.
+  The URL rule and the file layout were verified against a file VS Code 1.150.0 wrote.
+  `maxOutputTokens` is left out. The printed text says so, and `docs/editor.md` records the
+  result.
 
 New shell completion (commit 88, decision 1b): `crisol ... --model <TAB>` completes model ids
 (aliases and runtime ids) and, after `:`, the presets of that model (two steps). It uses Typer
@@ -783,7 +798,7 @@ review decides this needs a port, stop and flag it (P4). `MCPClient` stays out (
 
 Commit order is test-first inside each commit (failing test, then code). Numbers are
 identifiers: 86-88 were appended after the first plan (decisions of 2026-12-18) and nothing was
-renumbered. Execution order: checkpoint A is 74-78, 86, 87 (79 only if the user asks);
+renumbered. Execution order: checkpoint A is 74-79, 86, 87 (79 was built at the user's request);
 checkpoint B is 80-84, 88, then 85, the release commit, last.
 
 **Checkpoint A: registry fields, `connect continue` and `connect copilot`**
@@ -804,8 +819,10 @@ checkpoint B is 80-84, 88, then 85, the release commit, last.
     `bootstrap` wires registry and settings; tests use the fake registry and `CliRunner`;
     exit 1 with a hint on an unknown alias or an empty registry)
 79. `feat(cli): 'connect continue --write' merges into ~/.continue/config.yaml with a backup`
-    (CONDITIONAL: built only if the user asks, decision 2; path overridable for tests; never
-    overwrites a model entry with the same name without `--yes`; tests use a temp dir)
+    (BUILT at the user's request, decision 2; path overridable for tests; never overwrites a
+    model entry with the same name without `--yes`; tests use a temp dir). Its follow-ups, not
+    in the plan: `connect copilot --write` and `--editor`, and one shared safe write for both
+    (`infrastructure/files/safe_write.py`, injected through `bootstrap.build_safe_writer`)
 86. `feat(app): render the Copilot chatLanguageModels.json fragment` (pure: the entries of
     commit 76, `base_url`, dummy key as a parameter, to JSON text and the paste instructions;
     tests parse the output with `json` and check keys and values, plus one golden file)
@@ -860,9 +877,9 @@ phase was tested in a real editor yet.
    and `<id>:<preset>` names are long, and the registry already knows them.
 2. Print only. The printed output includes instructions on what to copy and where (for
    Continue: paste under `models:` in `~/.continue/config.yaml`; for Copilot: where to open
-   `chatLanguageModels.json`). `--write` stays a possible later step; commit 79 is built only
-   if the user asks. Rationale: writing touches `~/.continue/`, outside the repo, and printing
-   is enough for a one-time copy.
+   `chatLanguageModels.json`). Answered as print only; later the user asked for `--write`
+   (commit 79 and the Copilot `--write`), which is opt-in and never runs without the flag.
+   Rationale: writing touches files outside the repo, so printing stays the default.
 3. Dummy `apiKey` `unused`: accepted (the value Open WebUI already uses). Whether Continue's
    `openai` provider starts with an empty key is unverified; checked in the real session.
 4. API keys: deferred. No `apiKeys` in llama-swap now (ADR-0029). Rationale: Open WebUI and
@@ -870,8 +887,8 @@ phase was tested in a real editor yet.
    is the placeholder Phase 8 (below) and a backlog entry.
 5. Copilot Chat custom endpoint (VS Code BYOK): YES, a goal of 5a next to Continue (commits
    86, 87). It gives chat and agent mode, not inline suggestions (research). The URL rule
-   (with or without `/v1`) and the whole flow are UNVERIFIED until the first real editor
-   session.
+   (`/v1` at the end of the url) was verified against a file VS Code 1.150.0 wrote; the whole
+   flow is UNVERIFIED until the first real editor session.
 6. `tool_use` capability generated when `--jinja` is on: accepted. `docs/editor.md` says agent
    quality with an 8B Q4 model is unverified, and the manual session tests it. The capability
    can be turned off per model.

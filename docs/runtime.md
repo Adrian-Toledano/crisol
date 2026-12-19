@@ -347,8 +347,17 @@ uv run crisol connect continue --write --yes        # replace same-name models
 - The file is rewritten with PyYAML, so **its YAML comments are lost** (the
   backup keeps them). The instruction comment header is not written into an
   existing file.
-- A file that is not valid YAML, is not a mapping, or has a `models` that is
-  not a list exits 1 with a message; nothing is changed and no backup is made.
+- A file that is not valid YAML, is not a mapping, has a `models` that is
+  not a list, or is not UTF-8 exits 1 with a message; nothing is changed
+  and no backup is made. An empty or blank file is filled like a new one.
+- Safe write (the same routine as the Copilot one): the old file is copied
+  to the backup; the new text goes to a temp file in the same directory;
+  that file is read back and checked (a YAML mapping, our models present,
+  every other key and model equal to the original); only then is it
+  swapped in with an atomic `os.replace`. On any failure the temp file is
+  deleted and the old file stays; exit 1.
+- A symlinked file stays a symlink: the file it points to is updated and
+  the backup is made beside that file. A link to a missing file exits 1.
 - The command prints the names added, skipped and replaced and the backup
   path.
 
@@ -366,7 +375,8 @@ keeps in `chatLanguageModels.json`: one group (`name` Crisol, `vendor`
 `customendpoint`, `apiType` `chat-completions`) with one model per entry
 (`id`, `name`, `url` ending in `/v1`, `toolCalling`, `vision`,
 `maxInputTokens`). It goes to standard output (so it can be piped or pasted)
-and the paste steps go to standard error. Nothing is written to disk. Paste
+and the paste steps go to standard error. Nothing is written unless you pass
+`--write` (below). Paste
 the group into the array of the file: `~/.config/Code/User/` on Linux,
 `~/Library/Application Support/Code/User/` on macOS, `%APPDATA%\Code\User\`
 on Windows. The same hints and exit code 1 apply as for `continue`. Copilot
@@ -391,8 +401,13 @@ overrides all of that. Named VS Code profiles live under
 
 What it does to an existing file:
 
-- Only a strict JSON array is accepted. A file with comments (JSONC), bad
-  JSON or another top level exits 1 and is left as it was (no backup).
+- Only a strict JSON array is accepted. A file with `//` or `/* */`
+  comments (JSONC) is **refused on purpose**: `--write` does not support
+  JSONC, because rewriting it would drop the comments. Bad JSON, another
+  top level or a file that is not UTF-8 also exit 1 and leave the file as
+  it was (no backup). An empty or blank file counts as `[]`. A symlinked
+  file stays a symlink and the real file is updated; a link to a missing
+  file exits 1.
 - Our group is the one with `vendor` `customendpoint` and `name` `Crisol`.
   Without it, the group is appended (no `apiKey`). With it, the group keeps
   its other fields (the `apiKey` reference, `apiType`) and the models are
@@ -405,7 +420,15 @@ What it does to an existing file:
   in the same directory; that file is read back and checked (strict JSON, an
   array, our group with every model, every other group equal to the
   original); only then is it swapped in with an atomic `os.replace`. On any
-  failure the temp file is deleted and the old file stays; exit 1.
+  failure the temp file is deleted and the old file stays; exit 1. The
+  routine is shared with `connect continue --write`.
+- Race with VS Code: just before the swap the file's modification time and
+  size are compared with those taken when it was read; if they differ the
+  command exits 1 with "changed while writing; run again" and leaves the
+  file as VS Code saved it. The window between that check and the swap is
+  a few microseconds and cannot be closed without file locking, so a save
+  inside it would still be lost (the backup has the previous version). Close
+  VS Code's editor tab of the file, or run again if you doubt it.
 - When there is nothing to change it prints `unchanged` and touches nothing
   (no backup). A missing file (and its folder) is created the same way.
 

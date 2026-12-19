@@ -1,12 +1,14 @@
 # Walkthrough: editor connect commands (Phase 5, checkpoint A)
 
-Plan commits 74-78, 86 and 87 on branch `phase-5`, plus fix `40628dd` and the
-fix and test batches after review. See them with
+Plan commits 74-79, 86 and 87 on branch `phase-5`, plus fix `40628dd`, the
+fix and test batches after review, and the `--write` work (below). See them with
 `git log --oneline main..phase-5`.
 
 After this, `crisol connect continue` and `crisol connect copilot` print the
-config an editor needs to use the local models. They write no file. Everything
-is tested with fakes and golden files. Nothing was tried in a real VS Code
+config an editor needs to use the local models. They write no file unless you
+pass `--write`, which merges the models into the editor's own file with a
+backup (see "The `--write` work"). Everything is tested with fakes, golden
+files and temp directories. Nothing was tried in a real VS Code
 (see "Unverified").
 
 ## The big picture
@@ -87,14 +89,76 @@ Then the tests in the same order. The registry contract
   text. Continue is YAML with a comment header; Copilot is a JSON array with one group, which takes
   no comments, so the paste instructions are separate
   (`copilot_instructions`) and go to standard error.
-- **Connect commands only print.** Standard output holds the document alone, so
-  it can be redirected. Errors exit 1 through `rendered`: unknown model,
+- **Connect commands print by default.** Standard output holds the document
+  alone, so it can be redirected; only `--write` touches a file. Errors exit 1 through `rendered`: unknown model,
   invalid or empty registry, or a missing `context_length`, each with a hint.
 - **Needs the yaml registry.** With the fake registry, `connect` has one model
   and no shared settings. `invalid_hint` tells you to set
   `CRISOL_REGISTRY=yaml` (fix `4d5ab92`).
 - **Clear errors, not asserts.** `editor_entries` raises `ValueError` for a
   missing context length (fix `08af970`), which `rendered` turns into exit 1.
+
+## The `--write` work
+
+Commits after the first checkpoint A report (`git show <hash>`):
+
+- `343e548` the Continue config carries Crisol's version, not a made-up
+  `1.0.0`.
+- `1dac1f5` `connect continue --write` (plan commit 79): merge into
+  `~/.continue/config.yaml` with a backup.
+- `7d609c6` the Copilot fragment is a `customendpoint` group, the shape VS
+  Code writes (no `apiKey`; the URL rule checked against a file VS Code 1.150.0
+  wrote).
+- `e3698f8` `connect copilot --write` and `--editor`, which the plan did not
+  list.
+- Then the safe-write batch: one shared `safe_write` for both commands
+  (backup, checked temp file, mtime and size guard, atomic swap), symlinks
+  followed, non-UTF-8 refused, blank `chatLanguageModels.json` as `[]`, and
+  the Continue write moved out of `connect.py` into `continue_write.py`.
+
+New modules, in reading order:
+
+1. [continue_merge.py](../../src/crisol/application/continue_merge.py):
+   `merge_continue_config` (pure: keys and models kept, same name skipped or
+   replaced) and `validate_continue_write` (the check of the temp file).
+2. [copilot_merge.py](../../src/crisol/application/copilot_merge.py): the same
+   for the JSON array; our group is the `customendpoint` one named Crisol,
+   placeholders (empty `id`) are dropped, strict JSON only.
+3. [copilot_paths.py](../../src/crisol/application/copilot_paths.py): the
+   default file per platform and edition (`~/.config/Code/User/` on Linux with
+   `XDG_CONFIG_HOME`, `~/Library/Application Support/Code/User/` on macOS,
+   `%APPDATA%\Code\User\` on Windows; `Code`, `Code - Insiders`, `VSCodium`).
+4. [safe_write.py](../../src/crisol/infrastructure/files/safe_write.py): the
+   routine. Read, `edit`, temp file in the real file's directory, fsync,
+   `check` on the re-read temp, backup (name claimed with `O_EXCL`, never
+   overwrites), mtime and size compared with the read, `os.replace`.
+5. [safe_edit.py](../../src/crisol/entrypoints/cli/safe_edit.py),
+   [continue_write.py](../../src/crisol/entrypoints/cli/continue_write.py),
+   [copilot_write.py](../../src/crisol/entrypoints/cli/copilot_write.py): run
+   the routine, turn its errors into exit 1, build the summary.
+
+Decisions worth understanding:
+
+- **Layering.** Entrypoints cannot import infrastructure, and atomic writes
+  belong in infrastructure, so `safe_write` lives in
+  `infrastructure/files/` and reaches the commands through
+  `bootstrap.build_safe_writer`. The types (`Edit`, `Check`, `SafeWriter`) are
+  in `application/safe_write.py`. The merge and check functions are the
+  parameters, so there is one procedure and two users.
+- **Why a new routine and not `atomic_write.py`.** That one writes only when
+  the content changed and has no hook to check the temp file before the
+  replace, no backup and no race guard; it is for generated configs.
+- **Symlinks.** The path is resolved first, so the temp file and the swap are
+  in the real file's directory and the link stays a link. A link to a missing
+  file is an error (exit 1), not a new file.
+- **Race with VS Code.** The guard compares mtime and size just before the
+  swap; a save in the few microseconds after is not caught (documented in
+  `docs/runtime.md`).
+- **Named VS Code profiles are not detected.** They live under
+  `User/profiles/<id>/`; use `--path`.
+- **JSONC is refused on purpose.** A `chatLanguageModels.json` with `//`
+  comments exits 1 untouched: rewriting strict JSON would drop the comments.
+  In `config.yaml` comments are lost on rewrite and the backup keeps them.
 
 ## Unverified
 
