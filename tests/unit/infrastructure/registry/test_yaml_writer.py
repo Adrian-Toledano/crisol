@@ -470,7 +470,7 @@ def test_editor_roles_and_capabilities_survive_a_splice() -> None:
     """
     spec = make_spec(
         "c",
-        editor_roles=(EditorRole.AUTOCOMPLETE, EditorRole.CHAT),
+        editor_roles=(EditorRole.EDIT, EditorRole.CHAT),
         capabilities=(ModelCapability.TOOL_USE,),
     )
     added = splice_entry(HEAD, spec)

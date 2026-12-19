@@ -130,6 +130,17 @@ def test_instructions_say_where_and_what_is_unverified() -> None:
     assert text.count("UNVERIFIED") >= 2
 
 
+def test_instructions_say_tab_completion_cannot_use_a_local_server() -> None:
+    """
+    The instructions warn that Copilot tab completion has no local server.
+
+    :returns: None; a pass means the warning phrase is present.
+    :rtype: None
+    """
+    text = copilot_instructions()
+    assert "tab completion cannot use a local server" in text
+
+
 def test_golden_file() -> None:
     """
     The three-entry example matches the golden file byte for byte.

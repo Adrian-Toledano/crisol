@@ -747,12 +747,12 @@ def test_editor_roles_and_capabilities_are_read(tmp_path: Path) -> None:
         "  - alias: a\n"
         "    id: id-a\n"
         "    roles: [chat]\n"
-        "    editor_roles: [autocomplete, chat]\n"
+        "    editor_roles: [edit, chat]\n"
         "    capabilities: [tool_use]\n"
         "    presets: {long: {context_length: 99}}\n"
     )
     registry = load(tmp_path, text)
-    expected = (EditorRole.AUTOCOMPLETE, EditorRole.CHAT)
+    expected = (EditorRole.EDIT, EditorRole.CHAT)
     assert registry.get("a").editor_roles == expected
     assert registry.get("a").capabilities == (ModelCapability.TOOL_USE,)
     preset = registry.resolve(ModelId.parse("id-a:long"))

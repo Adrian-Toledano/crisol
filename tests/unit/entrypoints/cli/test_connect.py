@@ -19,7 +19,7 @@ from crisol.application.copilot_config import (
     render_copilot_config,
 )
 from crisol.application.editor_entries import EditorSource, editor_entries
-from crisol.config.settings import Settings
+from crisol.config.settings import ConfigError, Settings
 from crisol.domain.models import ModelRole, ModelSpec, Preset, SharedSettings
 from crisol.entrypoints.cli import connect as connect_module
 from crisol.entrypoints.cli.main import app
@@ -589,3 +589,30 @@ def test_the_yaml_registry_error_keeps_the_model_hint(
     result = RUNNER.invoke(app, ["connect", "continue"])
     assert "crisol model add" in result.stderr
     assert "CRISOL_REGISTRY" not in result.stderr
+
+
+@pytest.mark.parametrize("command", ["continue", "copilot"])
+def test_an_invalid_models_file_exits_1_without_a_traceback(
+    monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    """
+    Check a `ConfigError` from reading `models.yaml` is a short message.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param str command: The `connect` subcommand.
+    :returns: Nothing; a pass means exit 1, the message alone on stderr
+        (no traceback, no model hint) and an empty stdout.
+    :rtype: None
+    """
+    install(monkeypatch)
+
+    def broken(_settings: Settings) -> EditorSource:
+        raise ConfigError("models.yaml: bad key")
+
+    monkeypatch.setattr(connect_module, "build_editor_source", broken)
+    result = RUNNER.invoke(app, ["connect", command])
+    assert result.exit_code == 1
+    assert "models.yaml: bad key" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert "crisol model" not in result.stderr
+    assert result.stdout == ""
