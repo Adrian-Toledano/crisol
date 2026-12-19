@@ -113,8 +113,9 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   Reference: `docs/research/phase-5b-tool-loop.md`.
 - **Reword the job-application example for the portfolio.** This project will
   also be a professional portfolio, and a stated goal of automating job
-  applications may look bad to a reader. Later, in a small separate docs PR,
-  change that use case to a more nuanced, harmless one (for example a neutral
+  applications may look bad to a reader. Next: right after Phase 5 (after PR
+  #22 is merged), before Phase 6 starts, as its own small docs PR (user,
+  2026-12-19), change that use case to a more nuanced, harmless one (for example a neutral
   pipeline built on local AI) everywhere it appears. Not done yet. Places
   found 2026-12-19 (README.md, CHANGELOG.md and `config/` have none):
   `docs/plan.md` lines 30, 45, 50, 185, 243, 945-966, 1302, 1358-1359, 1412;
