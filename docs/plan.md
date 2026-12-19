@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-18): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs) is in progress: 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and ships as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is not started (it begins with commits 89 and 90, the `EditorIntegration` port and its end-to-end tests, approved in ADR-0030); 5b (MCP tool loop and DOM automation) waits for its own plan, and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029).
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs) is in progress: 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and ships as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is started: commit 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`) and commit 90 (its end-to-end tests, `20ce841`) are built, and the rest of B (80-84, 88, 85) is next (ADR-0030); 5b (MCP tool loop and DOM automation) waits for its own plan, and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029).
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -676,7 +676,7 @@ types must be equal and one of f16, q8_0, q4_0.
   `CRISOL_REGISTRY=yaml`.
 
 ### Phase 5: Connect the local models to other programs → `v0.5.0` (5a)
-Status: in progress (2026-12-18). Checkpoint A is built: commits 74-79, 86 and 87. Commit 79
+Status: in progress (2026-12-19). Checkpoint A is built: commits 74-79, 86 and 87. Commit 79
 (`connect continue --write`) was built after the user asked for it, and `connect copilot
 --write` with `--editor` was added on top of the plan at the same request (the plan listed no
 Copilot `--write`). Both writes share one safe-write routine (a backup that never overwrites an
@@ -687,7 +687,7 @@ opts out) and the extraction of the pure launch command helpers (`expand`, `buil
 `effective_command`, `has_flag`) from the llama-swap config generator into
 `application/launch_command.py`, so the generator and the editor entries read the same command.
 The Copilot item is as VS Code writes it (see the Copilot item below).
-Checkpoint B (80-85, 88, 89, 90) is not started. Facts and sources:
+Checkpoint B (80-85, 88, 89, 90) is started: 89 (`43a4957`, `2e42857`) and 90 (`20ce841`) are built; 80-84, 88 and 85 are not. Facts and sources:
 [`docs/research/phase-5-editor-integration.md`](research/phase-5-editor-integration.md).
 Decision: [ADR-0029](adr/0029-localhost-only-client-server-kept-open.md).
 
