@@ -103,12 +103,14 @@ def to_served_model(entry: object) -> ServedModel:
     :param object entry: One element of `data`.
     :returns: The model.
     :rtype: ServedModel
-    :raises ProviderError: If the entry has no text `id`, or a blank one.
+    :raises ProviderError: If the entry is not an object, or has no text
+        `id`, or a blank one.
     """
+    if not isinstance(entry, Mapping):
+        raise ProviderError("llama-swap entry is not an object")
     model_id = read_text(entry, "id")
     if not model_id.strip():
         raise ProviderError("llama-swap entry has a blank 'id'")
-    assert isinstance(entry, Mapping)
     return ServedModel(
         id=model_id,
         capabilities=read_capabilities(entry.get("capabilities")),

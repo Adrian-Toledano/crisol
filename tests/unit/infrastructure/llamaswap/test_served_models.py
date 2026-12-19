@@ -214,3 +214,80 @@ def test_connection_refused_is_provider_unavailable() -> None:
     respx.get(URL).mock(side_effect=httpx.ConnectError("refused"))
     with pytest.raises(ProviderUnavailable):
         read()
+
+
+@respx.mock
+@pytest.mark.parametrize("enabled", [1, "true", "yes", None, 0])
+def test_only_a_json_true_counts_as_a_capability(enabled: object) -> None:
+    """
+    Offer a capability whose value is not the boolean true.
+
+    :param object enabled: A truthy or falsy value that is not `true`.
+    :returns: None. A pass means the capability is not kept.
+    :rtype: None
+    """
+    entry = {"id": "m", "capabilities": {"function_calling": enabled}}
+    respx.get(URL).respond(json={"data": [entry]})
+    assert read()[0].capabilities == frozenset()
+
+
+@respx.mock
+@pytest.mark.parametrize("length", [0, -5, True, False, 1.5, None, "8192"])
+def test_a_context_length_that_is_not_a_positive_int_is_none(
+    length: object,
+) -> None:
+    """
+    Offer a context length that is zero, negative, a bool or not an int.
+
+    :param object length: The advertised value.
+    :returns: None. A pass means the length is None.
+    :rtype: None
+    """
+    entry = {"id": "m", "context_length": length}
+    respx.get(URL).respond(json={"data": [entry]})
+    assert read()[0].context_length is None
+
+
+@respx.mock
+def test_a_positive_context_length_is_kept() -> None:
+    """
+    Offer a context length of 1.
+
+    :returns: None. A pass means the smallest positive value is kept.
+    :rtype: None
+    """
+    respx.get(URL).respond(json={"data": [{"id": "m", "context_length": 1}]})
+    assert read()[0].context_length == 1
+
+
+@respx.mock
+@pytest.mark.parametrize("blank", ["", " ", "  ", "\t\n"])
+def test_a_blank_id_is_a_provider_error(blank: str) -> None:
+    """
+    Offer an entry whose id is empty or only whitespace.
+
+    :param str blank: The id.
+    :returns: None. A pass means ProviderError names the blank id.
+    :rtype: None
+    """
+    respx.get(URL).respond(json={"data": [{"id": blank}]})
+    with pytest.raises(ProviderError, match="blank"):
+        read()
+
+
+@respx.mock
+@pytest.mark.parametrize("entry", ["m", 3, ["id"], None])
+def test_an_entry_that_is_not_an_object_is_a_provider_error(
+    entry: object,
+) -> None:
+    """
+    Offer a model list whose element is not an object.
+
+    :param object entry: The element.
+    :returns: None. A pass means ProviderError says "not an object",
+        never an AssertionError or a TypeError.
+    :rtype: None
+    """
+    respx.get(URL).respond(json={"data": [entry]})
+    with pytest.raises(ProviderError, match="not an object"):
+        read()
