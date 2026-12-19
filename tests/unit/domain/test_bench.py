@@ -124,6 +124,76 @@ def test_bench_result_allows_unknown_vram() -> None:
     )
 
 
+def test_bench_result_defaults_the_new_fields() -> None:
+    """
+    A result built the old way leaves the new fields unknown.
+
+    :returns: Nothing. Passes when think, ctx, baseline are None and the
+        preset and build are empty.
+    :rtype: None
+    """
+    result = BenchResult("m", "c", NO_TIMINGS, 1, "f", NOW)
+    assert (result.think, result.ctx, result.vram_baseline_mb) == (
+        None,
+        None,
+        None,
+    )
+    assert (result.preset, result.server_build) == ("", "")
+
+
+def test_bench_result_keeps_the_new_fields() -> None:
+    """
+    Think, ctx, preset, memory baseline and server build read back.
+
+    :returns: Nothing. Passes when each new field equals what was given.
+    :rtype: None
+    """
+    result = BenchResult(
+        "m:agent",
+        "c",
+        NO_TIMINGS,
+        1,
+        "f",
+        NOW,
+        think=False,
+        ctx=16384,
+        preset="agent",
+        vram_baseline_mb=448,
+        server_build="b1234",
+    )
+    assert (result.think, result.ctx, result.preset) == (False, 16384, "agent")
+    assert (result.vram_baseline_mb, result.server_build) == (448, "b1234")
+
+
+@pytest.mark.parametrize(
+    ("ctx", "baseline", "field"),
+    [(0, 1, "ctx"), (1, -1, "vram_baseline_mb")],
+)
+def test_bench_result_rejects_invalid_new_values(
+    ctx: int, baseline: int, field: str
+) -> None:
+    """
+    A context below 1 or a negative baseline is refused, naming the field.
+
+    :param int ctx: The context to try, from the table.
+    :param int baseline: The baseline to try, from the table.
+    :param str field: The field the message must name, from the table.
+    :returns: Nothing. Passes when ValueError names the field.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=field):
+        BenchResult(
+            "m",
+            "c",
+            NO_TIMINGS,
+            1,
+            "f",
+            NOW,
+            ctx=ctx,
+            vram_baseline_mb=baseline,
+        )
+
+
 def test_bench_entities_cannot_be_modified() -> None:
     """
     Cases and results are frozen.

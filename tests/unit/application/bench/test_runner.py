@@ -460,3 +460,45 @@ def test_the_thinking_switch_reaches_every_request() -> None:
     make_runner(default).run(MODEL, CASES)
     assert {r.options.think for r in off.requests} == {False}
     assert {r.options.think for r in default.requests} == {None}
+
+
+def test_results_record_think_ctx_and_no_preset_for_a_base_model() -> None:
+    """
+    A base model id gives an empty preset, the ctx of its cmd, and the
+    runner's think switch; baseline and build stay unknown.
+
+    :returns: Nothing. Passes when the recorded fields match.
+    :rtype: None
+    """
+    models = [ConfiguredModel(MODEL, None, "server -m x --ctx-size 8192")]
+    result = make_runner(models=models, think=False).run(MODEL, CASES)[0]
+    assert (result.think, result.ctx, result.preset) == (False, 8192, "")
+    assert (result.vram_baseline_mb, result.server_build) == (None, "")
+
+
+def test_results_record_the_preset_of_a_model_preset_id() -> None:
+    """
+    The id `model:preset` gives the preset name, and `-c` gives the ctx.
+
+    :returns: Nothing. Passes when preset and ctx are read.
+    :rtype: None
+    """
+    model_id = "m1:agent"
+    models = [ConfiguredModel(model_id, None, "server -c 16384 --x 1")]
+    runtime = FakeRuntime([model_id])
+    runner = make_runner(runtime=runtime, models=models)
+    result = runner.run(model_id, CASES)[0]
+    assert (result.preset, result.ctx, result.think) == ("agent", 16384, None)
+
+
+@pytest.mark.parametrize("cmd", [None, "server --x 1", "server -c abc"])
+def test_an_unknown_ctx_is_none(cmd: str | None) -> None:
+    """
+    No cmd, no ctx flag or a non-numeric value gives ctx None.
+
+    :param str | None cmd: The launch command to try, from the table.
+    :returns: Nothing. Passes when ctx is None.
+    :rtype: None
+    """
+    models = [ConfiguredModel(MODEL, None, cmd)]
+    assert make_runner(models=models).run(MODEL, CASES)[0].ctx is None

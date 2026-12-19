@@ -52,6 +52,15 @@ class BenchResult:
         command, so results stay comparable after a flag change. Not
         blank.
     :ivar datetime at: When the case finished.
+    :ivar bool | None think: The thinking switch used: True on, False
+        off, None when left to the server default.
+    :ivar int | None ctx: The context window of the entry in tokens, 1
+        or greater, or None when unknown.
+    :ivar str preset: The preset name, or empty for a base model.
+    :ivar int | None vram_baseline_mb: VRAM in use in MiB before the
+        case, zero or greater, or None when unknown.
+    :ivar str server_build: The llama.cpp build id, or empty when
+        unknown.
     """
 
     model: str
@@ -60,6 +69,11 @@ class BenchResult:
     peak_vram_mb: int | None
     flags_fingerprint: str
     at: datetime
+    think: bool | None = None
+    ctx: int | None = None
+    preset: str = ""
+    vram_baseline_mb: int | None = None
+    server_build: str = ""
 
     def __post_init__(self) -> None:
         """
@@ -78,3 +92,7 @@ class BenchResult:
             raise ValueError("peak_vram_mb must be 0 or greater")
         if not self.flags_fingerprint.strip():
             raise ValueError("flags_fingerprint must not be blank")
+        if self.ctx is not None and self.ctx < 1:
+            raise ValueError("ctx must be at least 1")
+        if self.vram_baseline_mb is not None and self.vram_baseline_mb < 0:
+            raise ValueError("vram_baseline_mb must be 0 or greater")

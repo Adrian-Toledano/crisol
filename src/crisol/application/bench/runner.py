@@ -8,7 +8,9 @@ The file is ordered constants, classes, then functions.
 
 import hashlib
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import pairwise
 
 from crisol.domain.bench import BenchCase, BenchResult
 from crisol.domain.chat import (
@@ -19,6 +21,7 @@ from crisol.domain.chat import (
     Role,
     Timings,
 )
+from crisol.domain.models import ConfiguredModel
 from crisol.domain.ports import (
     HardwareDetector,
     LLMProvider,
@@ -27,6 +30,23 @@ from crisol.domain.ports import (
 )
 
 UNKNOWN_FINGERPRINT = "unknown"
+CTX_FLAGS = ("--ctx-size", "-c")
+PRESET_SEPARATOR = ":"
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    """
+    What the runner knows about the model entry it measures.
+
+    :ivar str fingerprint: The launch command fingerprint.
+    :ivar int | None ctx: The context window, or None when unknown.
+    :ivar str preset: The preset name, or empty for a base model.
+    """
+
+    fingerprint: str
+    ctx: int | None
+    preset: str
 
 
 class BenchRunner:
@@ -85,9 +105,9 @@ class BenchRunner:
         :raises ProviderError: If the provider fails on a case, or if the
             GPU cannot be released after a good run.
         """
-        fingerprint = self._fingerprint(model_id)
+        entry = self._entry(model_id)
         try:
-            results = self._run_cases(model_id, cases, fingerprint, on_result)
+            results = self._run_cases(model_id, cases, entry, on_result)
         except BaseException as error:
             self._release_after(error)
             raise
@@ -112,7 +132,7 @@ class BenchRunner:
         self,
         model_id: str,
         cases: Sequence[BenchCase],
-        fingerprint: str,
+        entry: Entry,
         on_result: Callable[[BenchResult], None] | None,
     ) -> list[BenchResult]:
         """
@@ -120,7 +140,7 @@ class BenchRunner:
 
         :param str model_id: The runtime model id.
         :param Sequence[BenchCase] cases: The prompts.
-        :param str fingerprint: The launch command fingerprint.
+        :param Entry entry: What is known of the model entry.
         :param Callable[[BenchResult], None] | None on_result: The
             callback, or None.
         :returns: One result per case.
@@ -129,36 +149,38 @@ class BenchRunner:
         """
         results: list[BenchResult] = []
         for case in cases:
-            result = self._run_case(model_id, case, fingerprint)
+            result = self._run_case(model_id, case, entry)
             results.append(result)
             if on_result is not None:
                 on_result(result)
         return results
 
-    def _fingerprint(self, model_id: str) -> str:
+    def _entry(self, model_id: str) -> Entry:
         """
-        Fingerprint the model's launch command.
+        Gather the fingerprint, ctx and preset of the model entry.
 
         :param str model_id: The runtime model id.
-        :returns: The fingerprint, or `UNKNOWN_FINGERPRINT` when the config
-            does not list the model or has no command for it.
-        :rtype: str
+        :returns: The entry. Fingerprint is `UNKNOWN_FINGERPRINT` and ctx
+            is None when the config does not list the model or has no
+            command for it.
+        :rtype: Entry
         :raises ModelConfigError: If the config cannot be read.
         """
+        _, _, preset = model_id.partition(PRESET_SEPARATOR)
         for model in self._model_config.models():
             if model.id == model_id and model.cmd is not None:
-                return fingerprint_of(model.cmd)
-        return UNKNOWN_FINGERPRINT
+                return Entry(fingerprint_of(model.cmd), ctx_of(model), preset)
+        return Entry(UNKNOWN_FINGERPRINT, None, preset)
 
     def _run_case(
-        self, model_id: str, case: BenchCase, fingerprint: str
+        self, model_id: str, case: BenchCase, entry: Entry
     ) -> BenchResult:
         """
         Send one case, then read the VRAM while the model is loaded.
 
         :param str model_id: The runtime model id.
         :param BenchCase case: The prompt to run.
-        :param str fingerprint: The launch command fingerprint.
+        :param Entry entry: What is known of the model entry.
         :returns: The measurement.
         :rtype: BenchResult
         :raises ProviderError: If the provider fails.
@@ -169,8 +191,11 @@ class BenchRunner:
             case=case.name,
             timings=timings,
             peak_vram_mb=self._vram_used_mb(),
-            flags_fingerprint=fingerprint,
+            flags_fingerprint=entry.fingerprint,
             at=self._clock(),
+            think=self._think,
+            ctx=entry.ctx,
+            preset=entry.preset,
         )
 
     def _measure(self, model_id: str, case: BenchCase) -> Timings:
@@ -216,6 +241,22 @@ def utc_now() -> datetime:
     :rtype: datetime
     """
     return datetime.now(UTC)
+
+
+def ctx_of(model: ConfiguredModel) -> int | None:
+    """
+    Read the context window from a model's launch command.
+
+    :param ConfiguredModel model: The model; its cmd may be None.
+    :returns: The value after `--ctx-size` or `-c`, or None when absent
+        or not a positive number.
+    :rtype: int | None
+    """
+    words = (model.cmd or "").split()
+    for flag, value in pairwise(words):
+        if flag in CTX_FLAGS and value.isdecimal() and int(value) > 0:
+            return int(value)
+    return None
 
 
 def fingerprint_of(cmd: str) -> str:
