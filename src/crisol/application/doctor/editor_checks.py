@@ -33,7 +33,8 @@ APPLY_HINT = (
 )
 CAPABILITY_HINT = (
     "Editors may not offer tools for this model. The capability key name "
-    "is UNVERIFIED, so llama-swap may simply not advertise it"
+    "is UNVERIFIED, so llama-swap may simply not advertise it (see "
+    "docs/editor.md)"
 )
 CONTEXT_HINT = (
     "Compare the model's --ctx-size in config/models.yaml with what "

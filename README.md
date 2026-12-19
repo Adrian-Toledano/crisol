@@ -5,7 +5,8 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
 > Demo GIF: deferred (not recorded yet; there is no image here).
 
-Status: v0.4.1 is released (Phase 4, model management, v0.4.0, plus a fix), on top of
+Status: v0.5.0 is released (Phase 5a, VS Code through Continue.dev and Copilot
+Chat), on top of Phase 4 (model management, v0.4.0, with a fix in v0.4.1) and
 Phase 3 (v0.3.0): chat, `doctor`, `bench`, the thinking switch, a model
 registry in `config/models.yaml`, Open WebUI on llama-swap (`crisol ui`),
 and the `crisol model` and `crisol runtime` commands. v0.4.1 adds the
@@ -16,13 +17,14 @@ llama-swap with Qwen3-0.6B (add, pull, apply, chat with a preset id,
 runtime, doctor, remove). Phase 3 was verified live on an RTX 4060 (8 GB)
 with llama-swap v280 and Qwen3-1.7B and Qwen3-8B, and Open WebUI v0.14.0
 once (login, the 8B model in the picker, a reply from the model). The
-reflection loop and `crisol server` are deferred (ADR-0022). Next planned:
-Phase 5a, VS Code through Continue.dev and Copilot Chat (`crisol connect
-continue`, `crisol connect copilot`, plan §4, ADR-0029); both commands print
+reflection loop and `crisol server` are deferred (ADR-0022). Phase 5a, VS Code through Continue.dev and Copilot Chat (`crisol connect
+continue`, `crisol connect copilot`, plan §4, ADR-0029, guide:
+[docs/editor.md](docs/editor.md)); both commands print
 their settings, or with `--write` merge them into the editor's file (with a
 backup). The doctor also checks the editor entries of `/v1/models`, `doctor
 --deep` sends the requests an editor sends, and `--model` tab-completes.
-None of it is tried yet against a real editor session.
+None of it is tried yet against a real editor session: the guide ends with
+the checklist for it.
 
 Not verified or not done yet:
 

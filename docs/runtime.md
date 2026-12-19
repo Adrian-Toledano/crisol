@@ -311,6 +311,11 @@ Known limits:
 
 ## Connect VS Code (Continue)
 
+The full guide (both editors, `--write` safety rules, `doctor` editor checks,
+tab completion, troubleshooting, UNVERIFIED items and the manual session
+checklist) is [docs/editor.md](editor.md); this section is the reference for
+the commands.
+
 Both `connect` commands read `config/models.yaml`, so they need the yaml
 registry: set `CRISOL_REGISTRY=yaml` (or `registry: yaml` in the settings
 file). With the default fake registry they exit 1 and say so.
@@ -479,7 +484,7 @@ load a model (the first registry model with a preset, else the first one),
 so it is opt-in and can take a minute. Every other check is read-only;
 this one is not: the preset probe asks for another id than the first four,
 so llama-swap can swap the model that is loaded now for a different one
-(check `crisol model ps` afterwards). "Editor deep: streamed chat" (SSE then
+(check `crisol runtime status` afterwards). "Editor deep: streamed chat" (SSE then
 `[DONE]`), "tool call" (`tool_calls` returned), "/v1/completions", "/infill"
 (a clear "not supported" is a WARN, never a FAIL) and "preset id" (a request to
 `<id>:<preset>`; a WARN when no model has a preset). They judge only the

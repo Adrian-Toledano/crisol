@@ -7,7 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-19
+
+Phase 5a: connect VS Code (Continue.dev and the Copilot Chat custom endpoint)
+to the local models. New guide: [docs/editor.md](docs/editor.md). Nothing in
+this release was tried in a real editor session yet; the manual checklist is
+in the guide.
+
 ### Added
+
+- `docs/editor.md`: setup of Continue and Copilot Chat, the three real-run
+  settings, the `--write` safety rules, the `doctor` editor checks and
+  `--deep`, tab completion, troubleshooting, the known limits and the
+  UNVERIFIED items, and the manual session checklist.
 
 - Tab completion of model ids: `crisol chat --model`, `crisol bench
   --model`, `crisol model show|pull|set|remove`, `crisol runtime unload`
