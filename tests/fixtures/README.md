@@ -37,3 +37,9 @@ rules and prompts. Both feed `tests/integration/test_connect_end_to_end.py`.
 `tests/unit/infrastructure/llamaswap/test_served_models.py`: its first entry
 advertises `capabilities.function_calling` and `context_length`, its second
 (`code-moe`, an unloaded model) shows neither.
+
+`llamaserver_context_error.json` is the error body llama-server answered
+with HTTP 400 to a VS Code Copilot Chat agent-mode request ("Hello" sent
+36441 prompt tokens) against a model served with `--ctx-size 16384`. It was
+copied from the error the editor showed on 2026-12-19, one line as sent. It
+feeds `tests/unit/infrastructure/openai_compat/test_context_error.py`.

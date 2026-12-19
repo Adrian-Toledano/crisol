@@ -52,6 +52,10 @@ in the guide.
   tool-use model (or preset of it) has the 40000 tokens that VS Code
   agent mode needs (it sends about 36k before you type). They are skipped
   with the fake runtime.
+- A llama-server "request exceeds the context" reply (HTTP 400,
+  `exceed_context_size_error`) is reported as "the request is larger than
+  the model's context (36441 > 16384 tokens); use a model or preset with a
+  larger context".
 - `config/models.yaml`: `qwen3-1.7b-q8_0` gets an `agent` preset at 49152
   tokens of context, served as `qwen3-1.7b-q8_0:agent`, for VS Code agent
   mode. The base models stay at 16384 (the 8 GB limit).
