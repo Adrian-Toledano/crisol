@@ -22,6 +22,7 @@ from crisol.application.model_edit import ConfigWrite
 from crisol.bootstrap import (
     Container,
     build_container,
+    build_editor_source,
     build_model_catalog,
     build_model_store,
     build_ui_controller,
@@ -614,6 +615,41 @@ def test_model_catalog_of_the_fake_registry_has_no_shared_values() -> None:
     catalog = build_model_catalog(Settings())
     assert len(catalog.specs) == 1
     assert catalog.shared == SharedSettings()
+
+
+def test_editor_source_reads_the_yaml_file_and_its_base(
+    tmp_path: Path,
+) -> None:
+    """
+    With `registry: yaml` the source holds the file's models and base.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the runtime ids and the base command
+        match the file.
+    :rtype: None
+    """
+    path = tmp_path / "models.yaml"
+    path.write_text(
+        "shared: {base: /app/llama-server --jinja}\n"
+        "models:\n  - {alias: a, id: a, roles: [chat]}\n",
+        encoding="utf-8",
+    )
+    settings = Settings(registry="yaml", models_file=path)
+    source = build_editor_source(settings)
+    assert [spec.runtime_id for spec in source.registry.list()] == ["a"]
+    assert source.shared.base == "/app/llama-server --jinja"
+
+
+def test_editor_source_of_the_fake_registry_has_no_shared_values() -> None:
+    """
+    With the fake registry the source has its one model and empty shared.
+
+    :returns: Nothing. Passes when one spec and a blank shared are built.
+    :rtype: None
+    """
+    source = build_editor_source(Settings())
+    assert len(source.registry.list()) == 1
+    assert source.shared == SharedSettings()
 
 
 def test_config_writer_validates_through_the_compose_file_next_to_it(
