@@ -6,9 +6,12 @@ ADR-0003 (llama.cpp + llama-swap) and ADR-0005 (finite ttl, one resident
 model).
 
 Status: the commands below (`doctor`, `bench`, `model`, `runtime`, `ui`)
-exist and are tested against fakes and recorded responses. They have not yet been run against a real
-llama-swap server with a real model; the first real run may adjust this
-page.
+are tested against fakes and recorded responses. They were run end to end
+on 2026-12-18 on a throwaway llama-swap with Qwen3-0.6B Q8_0: `model add`,
+`pull`, `apply`, `chat` (including a preset id), `runtime`, `doctor` and
+`remove`. Not yet verified on a real server: a gated repo with a token,
+`pull --force`, `model_download: hub`, larger models, ttl expiry, and
+`apply` against the user's own Compose stack.
 
 ## Docker setup
 
@@ -296,9 +299,21 @@ Known limits:
 - `--force` without `--vram` skips the fit check.
 - Comments inside an entry changed by `add`, `set` or `--presets` are lost,
   and a flow-style `models: [...]` is refused.
-- None of this has been run end to end against a real download and a real
-  llama-swap reload by hand; the tests use fakes, recorded responses and
-  one throwaway container for the mount.
+- Only the path in the status note at the top was run on a real server;
+  the rest is covered by fakes, recorded responses and one throwaway
+  container for the mount.
+
+## Troubleshooting
+
+- `apply` validates the new config in the running container of the
+  Compose service `llama-swap` found through `deploy/runtime/compose.yaml`
+  (`docker compose -f ... ps llama-swap`). A container started another
+  way or under another Compose project is not found, and `apply` then
+  writes the file and says "NOT validated". The service name is not a
+  setting.
+- Crisol's stack uses host networking, so it cannot run next to another
+  llama-swap on the same host: both want the same port. Stop the other one
+  or change the port in both the Compose file and `CRISOL_BASE_URL`.
 
 ## How `doctor` relates
 

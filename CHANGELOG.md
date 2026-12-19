@@ -7,24 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- `crisol chat --model <id>:<preset>` (and `bench`) accept a preset id
-  of a registered model; an unknown base or preset says which part.
-- `model apply` only says it unloads the running model when one was loaded;
-  `model remove` no longer repeats the id; `model pull` prints a line per
-  10% when output is not a terminal; `runtime unload <id>` says
-  `not loaded: <id>` for an idle model.
-- `doctor`: the models-folder check says it compares the `.env` next to
-  the config (not the container), and the orphaned-GPU warning says the
-  process may belong to another llama-swap instance.
-
-### Added
-
-- `crisol ui` with no subcommand starts Open WebUI (it does nothing new if
-  it is already running) and then opens it in the browser. If the start
-  fails, the error is shown and the browser is not opened.
-
 ## [0.4.0] - 2026-12-18
 
 Phase 4: model management from the CLI. `config/models.yaml` is now the
@@ -34,12 +16,16 @@ pull` checks the fit and downloads a GGUF, and `crisol model apply` generates
 model variants that share one GGUF, `crisol runtime` shows and unloads loaded
 models, and `doctor` gains two model checks. One-time step for existing
 setups: run `crisol ui start` so the llama-swap container is recreated with the
-new config directory mount. Not run end to end by hand against a real
-download and reload; the tests use fakes, recorded responses and one
-throwaway container.
+new config directory mount. Run end to end by hand on 2026-12-18 on a
+throwaway llama-swap with Qwen3-0.6B Q8_0 (add, pull, apply, chat with a
+preset id, runtime, doctor, remove); the paths listed in
+`docs/runtime.md` as unverified have not been run.
 
 ### Added
 
+- `crisol ui` with no subcommand starts Open WebUI (it does nothing new if
+  it is already running) and then opens it in the browser. If the start
+  fails, the error is shown and the browser is not opened.
 - `crisol model list` prints one row per base model and preset (id, file
   present or missing, size, context, roles, effective ttl) and ends with
   "llama-swap config is out of date: run 'crisol model apply'" when the
@@ -138,6 +124,15 @@ throwaway container.
 
 ### Fixed
 
+- `crisol chat --model <id>:<preset>` (and `bench`) accept a preset id
+  of a registered model; an unknown base or preset says which part.
+- `model apply` only says it unloads the running model when one was loaded;
+  `model remove` no longer repeats the id; `model pull` prints a line per
+  10% when output is not a terminal; `runtime unload <id>` says
+  `not loaded: <id>` for an idle model.
+- `doctor`: the models-folder check says it compares the `.env` next to
+  the config (not the container), and the orphaned-GPU warning says the
+  process may belong to another llama-swap instance.
 - `crisol model list` shows `default_model` first and marks it `(default)`;
   the rest keep the order of `config/models.yaml`, which is the priority
   order (documented in the file header and `docs/runtime.md`).

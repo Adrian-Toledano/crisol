@@ -435,7 +435,7 @@ keep their numbers (no renumbering).
 45. `feat(cli): 'server'` (deferred)
 46. `ops: systemd --user unit for server` (deferred)
 47. `ops: add Open WebUI to deploy/runtime/compose.yaml (connected to llama-swap only)`
-48. `feat(cli): 'ui up|down|open' wrapping compose` (renamed to `ui start|stop|open` after v0.4.0)
+48. `feat(cli): 'ui up|down|open' wrapping compose` (renamed to `ui start|stop|open` in v0.4.0)
 49. `feat(doctor): Open WebUI checks` (the server check waits for the server)
 50. `polish: README onboarding timed run, demo GIF if possible, architecture diagram final, CHANGELOG; release v0.3.0`
 
