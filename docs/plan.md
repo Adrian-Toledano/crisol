@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) waits for its own plan, and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Expected order, decided 2026-12-19: 5b, then 6, then 7; after that the user chooses between Phase 2, Phase 8, Phase 9 and Phase 10.
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) has a DRAFT plan (commits 91-112, not approved, nothing built; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Expected order, decided 2026-12-19: 5b, then 6, then 7; after that the user chooses between Phase 2, Phase 8, Phase 9 and Phase 10.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -370,7 +370,7 @@ class AuditLog(Protocol):
 > **The phase number is the order of ideation, not of execution.** Phase 4 (model management)
 > was planned and released first because the runtime needed it. Phase 5 (connect the local
 > models to other programs) is planned next, in two parts: 5a (VS Code) has numbered commits
-> below; 5b (MCP tool loop) does not, and needs its own plan before any code. Phase 6
+> below; 5b (MCP tool loop) has a DRAFT plan (commits 91-112) awaiting the user's approval. Phase 6
 > (benchmarks) and Phase 7 (constrained tuning, including parameter tuning) are deferred and
 > modular: either may run before Phase 5, or before 5b. Phase 8 (remote access, client-server)
 > is only a placeholder with no commits (ADR-0029). Phase 9 (consolidation review) and Phase 10
@@ -936,16 +936,168 @@ tried in a real VS Code session on 2026-12-19. Continue was tried the same day (
    decide whether B (switch thinking off for the editor) or C (both entries) is needed. How
    Continue shows reasoning output is unverified.
 
-**5b: MCP tool loop and DOM automation (later, own checkpoint)**
+**5b: MCP tool loop and DOM automation (own checkpoints, next in the order of work)**
 
-Unchanged intent: `MCPClient` and its companions (§3), the guarded tool loop, and Playwright
-MCP (DOM/accessibility tree, one site, one form, `fill_field` only; Submit is never automated).
-The safety model of §3 and §9 (risk 3) stays exactly as written: allowlist, approval, audit,
-`GuardedMCPClient` as the only thing `bootstrap` builds. 5b needs its own plan (commits,
-checkpoints, ADRs for the MCP SDK dependency and the approval and audit mechanism) before any
-code, and the first port (`MCPClient`) is committed only then (P4). It does not block 5a and
-may be scheduled after Phase 6 or 7. Version: `v0.6.0` or later, shared with the deferred Phase 2
-by order of execution.
+Status: DRAFT for the user's review, nothing approved, nothing built (2026-12-19).
+Every decision below is "Proposed (awaiting the user's answer)". The commit list follows
+the recommended path. Facts and the open questions:
+[`docs/research/phase-5b-tool-loop.md`](research/phase-5b-tool-loop.md). Playwright MCP
+details (tool names, transport, Node version, browser install) are UNVERIFIED until commit
+91 records them from its source; no later commit may name a tool before that.
+
+Goal: a Crisol command runs a model in a short, guarded tool loop against an MCP server (first
+Playwright MCP, DOM/accessibility tree, one site, one form), so the model can read a web form
+and later fill one. The safety model of §3 and §9 (risk 3) stays exactly as written:
+allowlist, approval, audit, `GuardedMCPClient` as the only `MCPClient` that `bootstrap`
+builds. Submit is never automated (P8). The first real run is read-only and the user is
+present.
+
+Constraints:
+- Reuse before building (the user's request): the registry and presets, provider error
+  mapping, the `/v1/models` reader, the deep-probe tool helper, the doctor framework, the CLI
+  and bootstrap patterns, fakes and the contract-test pattern (research §1, §7).
+- Sync code only (ADR-0007); an MCP SDK, if decision 1 needs it, stays inside
+  `infrastructure/mcp/`. Domain stays stdlib only. No new dependency without its ADR.
+- Ports only in the commit that first uses them (P4): `MCPClient` (commit 96), `ApprovalGate`
+  (97) and `AuditLog` (98).
+- Not a general screen agent: no pixel control (backlog), no planner, no more than a few
+  tools offered to the model.
+- The main finding: `LLMProvider` carries no tool calls today (`Message` is role and
+  content, `ChatRequest` has no tools, `ChatResult` no tool calls, the wire code sends
+  none). So checkpoint A starts by extending an existing port (commits 93-95).
+
+Decisions (each Proposed, awaiting the user's answer; recommendation first):
+
+| # | Decision | Options | Recommendation | Commits that change if the answer differs |
+|---|---|---|---|---|
+| 1 | MCP client | hand-rolled sync stdio JSON-RPC (about 150 lines, estimate); or the official async SDK | hand-rolled; fall back to the SDK if Playwright needs more protocol | 104 (the adapter), 105 (import-linter contract and dependency), ADR-0032 |
+| 2 | Sync or async | sync; or async SDK confined to the adapter | sync; ADR-0007 not amended | 104 only, as in decision 1 |
+| 3 | Which model drives it | 1.7B `agent` preset (40960 window); 8B (16384); configurable plus a short tool-selection eval | configurable plus the eval | 106 (eval) is dropped and 107 gets a fixed default if the user picks one model |
+| 4 | Where the loop runs | Crisol CLI; an editor agent with Playwright MCP; both later | Crisol CLI (the guard cannot be bypassed) | an editor agent drops 99-103 and 107, and the safety model of §3 would not apply: stop and re-plan |
+| 5 | Approval | y/n per call except a read-only allowlist; per tool name per session; once per run | y/n per call; session level only after one real run | 101 and 103 |
+| 6 | First scope | read-only first, then `fill_field` on one form; open: which site, where the applicant data lives (a local file, never in the repo) | read-only first | 111 (fill step and the applicant-data reader) |
+| 7 | Prerequisites | Node.js and `npx`, plus a browser download, with doctor checks; or none | yes | 108-110 |
+| 8 | Order | extend `LLMProvider` first, then MCP; or MCP first | `LLMProvider` first | 93-95 move after 104 |
+
+Commits (continue the numbering after 90; one behavior each, test first, the exact titles
+below; commits 111 and later are provisional until commit 91 and the first real run):
+
+Checkpoint A (the tool loop and the guard, all against fakes, no MCP process):
+91. `docs: record the Playwright MCP source in the 5b research note` (docs only: pinned
+    version, transport, Node version, tool list with argument schemas, element picking,
+    browser install, snapshot size; any difference from this plan changes the plan first).
+92. `feat(domain): tool specs, tool calls and tool results` (`domain/tools.py`: `ToolSpec`,
+    `ToolCall`, `ToolResult`, validated at construction; `AuditEvent` waits for commit 98).
+93. `feat(domain): tool messages and tool calls in chat requests and results` (a `tool` role,
+    `tool_call_id` and the calls of an assistant message, `tools` and `tool_choice` on
+    `ChatRequest`, `tool_calls` on `ChatResult`; the `LLMProvider` docstring gains the
+    invariants; ADR-0031 "tool loop and the `LLMProvider` tool-call extension". Checks that
+    `Usage` is enough for the loop's token budget.)
+94. `feat(openai-compat): send tools and read tool calls in chat` (`_wire.py` encoding,
+    decoding of `message.tool_calls`, malformed arguments become a clear error, a
+    `FakeLLMProvider` that replays scripted tool-call replies; the contract test of
+    `LLMProvider` is extended over the fake and the real adapter. `stream_chat` with tools is
+    refused with a clear error: streamed tool-call deltas are UNVERIFIED and not needed.)
+95. `refactor(doctor): the forced tool-call probe uses the shared tool spec` (behavior
+    preserving; removes the second copy of the tool schema in `deep_probes.py`).
+96. `feat(domain): MCPClient port with a fake` (`list_tools`, `call_tool`, invariants and
+    `Since:` from §3; `FakeMCPClient`; contract test over the fake, extended in commit 104).
+97. `feat(domain): ApprovalGate port with a fake` (contract test).
+98. `feat(domain): AuditLog port, AuditEvent and an append-only JSONL log` (`AuditEvent`,
+    a fake and `infrastructure/audit/jsonl_audit.py`; the contract test runs over both; the
+    log only appends, flushes each event, and never raises into the loop).
+99. `feat(application): GuardedMCPClient denies tools that are not allowlisted` (every tool is
+    `destructive=True` unless allowlisted; a denial is a `ToolResult(ok=False)` and an audit
+    event).
+100. `feat(application): GuardedMCPClient audits every call and result` (one event for the
+     decision and one for the result, in order; a failing audit stops the call).
+101. `feat(application): GuardedMCPClient asks approval for tools that are not read-only` (a
+     rejection is a result, not an exception; the model sees "rejected by the user").
+102. `feat(application): the tool loop` (`run_tool_loop`: sends tools, runs the calls through an
+     `MCPClient`, feeds results back as `tool` messages; stops when there are no tool calls, at
+     a step limit, or at a token budget; tool results are data and never join the system
+     prompt; a model that asks for an unknown tool gets an error result; tested with the fakes
+     and a scripted provider, never on generated text).
+103. `feat(cli): terminal approval gate` (y/n per call, the call and its arguments printed;
+     anything but `y` is a no; non-interactive input is a no; lives in infrastructure, with its
+     contract test over both gates).
+
+Checkpoint A ends here. Nothing needs Node, a browser or a GPU, and `make check` covers it.
+
+Checkpoint B (the real MCP server, the command, the checks, the release):
+104. `feat(mcp): stdio MCP client` (`infrastructure/mcp/`: `initialize`, `tools/list`,
+     `tools/call` over a subprocess; the contract test of `MCPClient` runs against a tiny fake
+     server script written in Python for the tests; transport failure maps to
+     `ProviderUnavailable`; the process is closed on exit and on error; ADR-0032 "MCP client
+     choice".)
+105. `feat(bootstrap): the only MCP client built is the guarded one` (`bootstrap` builds
+     `GuardedMCPClient(inner, allowlist, gate, audit)`; a contract test asserts the type;
+     the import-linter contract: only `infrastructure/mcp/` may import an MCP SDK; settings
+     for the server command, the allowlist and the audit path; ADR-0033 "approval and audit
+     model, prompt injection".)
+106. `feat(agent): tool-selection eval` (`crisol agent eval --model <alias>`: offers a few
+     tools and a task, counts right tool and valid arguments, prints a table; tests check only
+     the counting with a scripted provider. The measured results for both models are written
+     to `docs/research/phase-5b-tool-loop.md` by hand.)
+107. `feat(cli): crisol agent run, a guarded tool loop` (name UNVERIFIED, to decide with the
+     user; `--model`, `--max-steps`, the task as an argument; read-only allowlist by default;
+     reuses the chat session patterns.)
+108. `feat(doctor): Node and npx are present` (WARN with the install hint; ADR-0034 "Node
+     prerequisite" is written with this commit.)
+109. `feat(doctor): the MCP server starts and lists tools` (deep, `slow`).
+110. `feat(doctor): the Playwright browser is installed` (the check depends on what commit 91
+     records; WARN, never a download).
+111. `feat(agent): fill one field after approval, from a local data file` (PROVISIONAL, only
+     after the user has watched a real read-only run; adds the fill tool to the allowlist as
+     non-read-only, a reader for the applicant's data file outside the repo, and refuses any
+     tool that submits; the tool name comes from commit 91.)
+112. `docs: release v0.6.0` (version bump, CHANGELOG, `docs/agent.md` (how to run it, the
+     safety model, troubleshooting), `docs/architecture.md` "how to add a new MCP tool", the
+     backlog, the walkthrough. The version is `v0.6.0` or later, depending on what ships
+     first.)
+
+Checkpoints: A is commits 91-103 (the extended port, the three ports, the guard, the loop; all
+tested with fakes), B is 104-112 (the real server, the command, the checks, the release).
+Each checkpoint runs CI, `crisol-reviewer`, `mutation-checker`, `make mutate` on the changed
+modules, `docs-auditor` and a walkthrough, as in §11.
+
+ADRs (numbers continue after 0030, written with the commit named; all Proposed):
+- ADR-0031, commit 93: tool loop and the `LLMProvider` tool-call extension (non-streaming
+  only, the loop's stop rules).
+- ADR-0032, commit 104: MCP client choice (hand-rolled sync, or the SDK) and the Playwright
+  version pinned by commit 91.
+- ADR-0033, commit 105: approval and audit model, including prompt injection from page
+  content (which the plan did not cover), the audit log format and what it records about
+  argument values.
+- ADR-0034, commit 108: Node.js, `npx` and the browser download as prerequisites.
+
+Definition of done (the template of §8, plus):
+- [ ] The template items of `docs/dod.md`; every new port (`MCPClient`, `ApprovalGate`,
+  `AuditLog`) and the extended `LLMProvider` have a contract test over every implementation.
+- [ ] A test asserts that `bootstrap` returns a `GuardedMCPClient` and that only
+  `infrastructure/mcp/` imports an MCP SDK (import-linter).
+- [ ] The tool-selection results for both models (the 1.7B `agent` preset and the 8B) are
+  measured and recorded in `docs/research/phase-5b-tool-loop.md`, and the default model
+  follows from them.
+- [ ] The first real run is read-only, with the user present, and its audit log is kept as
+  evidence.
+- [ ] No tool that submits a form is reachable (the guard refuses it and a test says so).
+- [ ] `doctor` reports Node and `npx`, the MCP server and the browser.
+- [ ] The Playwright MCP facts of commit 91 are in the research note, and no UNVERIFIED tag
+  that the code depends on remains.
+
+Risks (details in the research note, §6):
+- Tool-calling quality of the 1.7B and the 8B is unmeasured; the forced-call probe proves only
+  that `tool_calls` appears. Mitigation: the eval of commit 106 before a default is fixed.
+- Context budget: the 8B has 16384 tokens and page snapshots may be large. Mitigation: trim
+  snapshots, offer two or three tools, a step limit and a token budget.
+- Qwen3 thinking text with tool calls under `--jinja` and streamed tool-call deltas are
+  UNVERIFIED; the recommended path uses non-streaming `chat()` and checks thinking in 94.
+- Prompt injection from page content; the plan's safety model does not cover it (ADR-0033).
+- Scope creep to a general screen agent (§9, risk 3); pixel control stays in the backlog.
+- Job-board terms of service: the human always clicks Submit, and the user chooses the site.
+- The manual editor session of 5a is still open; what it finds about tool calling may change
+  the model choice.
 
 ### Phase 8: Remote access (client-server) — DEFERRED
 Status: placeholder (2026-12-18). No commits, no version, no code. Anchored on
