@@ -4,18 +4,26 @@ One row per result. The header is written when the file is new or empty, so
 many runs accumulate in one file and can be compared by fingerprint.
 `read_results` reads the same file back.
 
+The schema version is the header itself (no extra column): `LEGACY_COLUMNS`
+is version 1 and `COLUMNS` is version 2, which only appends columns. Readers
+look cells up by name, so a missing column reads as unknown. Appending to a
+version 1 file first rewrites it with the version 2 header and padded rows.
+
 The file is ordered constants, classes, then functions.
 """
 
 import csv
-from collections.abc import Sequence
+import io
+import os
+import tempfile
+from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from crisol.domain.bench import BenchResult
 from crisol.domain.chat import Timings
 
-COLUMNS = (
+LEGACY_COLUMNS = (
     "at",
     "model",
     "case",
@@ -25,33 +33,108 @@ COLUMNS = (
     "peak_vram_mb",
     "flags_fingerprint",
 )
+COLUMNS = (
+    *LEGACY_COLUMNS,
+    "think",
+    "ctx",
+    "preset",
+    "vram_baseline_mb",
+    "server_build",
+)
+
+Rewrite = Callable[[Path, str], object]
+"""Replace a file with the text, atomically; raises OSError on failure."""
 
 
 class BenchCsvError(Exception):
     """
-    The bench CSV exists but a row cannot be read. The message names the
-    file and the row.
+    The bench CSV exists but a row cannot be read, or its header is not
+    one this program knows. The message names the file.
     """
 
 
-def append_results(path: Path, results: Sequence[BenchResult]) -> None:
+def append_results(
+    path: Path,
+    results: Sequence[BenchResult],
+    rewrite: Rewrite | None = None,
+) -> None:
     """
     Add the results to the file, creating it and its folder if needed.
 
+    A file with the old header is migrated first: its rows are kept, the
+    new columns are appended to the header and to every old row. The file
+    is replaced in one step, so a failure leaves the old file untouched.
+
     :param Path path: The CSV file.
     :param Sequence[BenchResult] results: The rows to add.
+    :param Rewrite | None rewrite: The atomic replace used for the
+        migration; None uses a temp file and `os.replace`.
     :returns: Nothing.
     :rtype: None
+    :raises BenchCsvError: If the header is not a known one.
     :raises OSError: If the file cannot be written.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     is_new = not path.exists() or path.stat().st_size == 0
+    if not is_new:
+        migrate_header(path, rewrite or replace_file)
     with path.open("a", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         if is_new:
             writer.writerow(COLUMNS)
         for result in results:
             writer.writerow(to_row(result))
+
+
+def migrate_header(path: Path, rewrite: Rewrite) -> None:
+    """
+    Bring a version 1 file to version 2, and refuse any other header.
+
+    :param Path path: The existing, non-empty CSV file.
+    :param Rewrite rewrite: The atomic replace.
+    :returns: Nothing.
+    :rtype: None
+    :raises BenchCsvError: If the header is neither version.
+    :raises OSError: If the file cannot be read or replaced.
+    """
+    with path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.reader(handle))
+    header = tuple(rows[0]) if rows else ()
+    if header == COLUMNS:
+        return
+    if header != LEGACY_COLUMNS:
+        raise BenchCsvError(f"{path}: unknown header {list(header)}")
+    padding = [""] * (len(COLUMNS) - len(LEGACY_COLUMNS))
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\r\n")
+    writer.writerow(COLUMNS)
+    for row in rows[1:]:
+        writer.writerow([*row, *padding])
+    rewrite(path, out.getvalue())
+
+
+def replace_file(path: Path, text: str) -> None:
+    """
+    Replace the file with the text through a temp file beside it.
+
+    :param Path path: The file to replace.
+    :param str text: The new content.
+    :returns: Nothing.
+    :rtype: None
+    :raises OSError: If it fails; the old file is left as it was.
+    """
+    handle, name = tempfile.mkstemp(dir=path.parent, prefix=".bench.")
+    temp = Path(name)
+    try:
+        with os.fdopen(handle, "w", newline="", encoding="utf-8") as stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        temp.chmod(path.stat().st_mode & 0o777)
+        temp.replace(path)
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
 
 
 def to_row(result: BenchResult) -> list[str]:
@@ -72,6 +155,11 @@ def to_row(result: BenchResult) -> list[str]:
         cell(timings.ttft_seconds),
         cell(result.peak_vram_mb),
         result.flags_fingerprint,
+        "" if result.think is None else str(result.think).lower(),
+        cell(result.ctx),
+        result.preset,
+        cell(result.vram_baseline_mb),
+        result.server_build,
     ]
 
 
@@ -124,6 +212,8 @@ def parse_row(path: Path, number: int, row: dict[str, str]) -> BenchResult:
             seconds_or_none(row["ttft_s"]),
         )
         vram = row["peak_vram_mb"]
+        ctx = row.get("ctx") or ""
+        baseline = row.get("vram_baseline_mb") or ""
         return BenchResult(
             model=row["model"],
             case=row["case"],
@@ -131,6 +221,11 @@ def parse_row(path: Path, number: int, row: dict[str, str]) -> BenchResult:
             peak_vram_mb=int(vram) if vram else None,
             flags_fingerprint=row["flags_fingerprint"],
             at=datetime.fromisoformat(row["at"]),
+            think=think_or_none(row.get("think") or ""),
+            ctx=int(ctx) if ctx else None,
+            preset=row.get("preset") or "",
+            vram_baseline_mb=int(baseline) if baseline else None,
+            server_build=row.get("server_build") or "",
         )
     except (KeyError, TypeError, ValueError) as error:
         raise BenchCsvError(f"{path}: row {number}: {error}") from error
@@ -158,3 +253,19 @@ def seconds_or_none(text: str) -> timedelta | None:
     :raises ValueError: If the text is not a number.
     """
     return timedelta(seconds=float(text)) if text else None
+
+
+def think_or_none(text: str) -> bool | None:
+    """
+    Read the thinking cell.
+
+    :param str text: The cell: "true", "false" or empty.
+    :returns: The switch, or None for an empty cell.
+    :rtype: bool | None
+    :raises ValueError: If the text is anything else.
+    """
+    if not text:
+        return None
+    if text not in ("true", "false"):
+        raise ValueError(f"think must be true or false, not {text!r}")
+    return text == "true"

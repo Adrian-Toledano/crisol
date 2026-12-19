@@ -6,6 +6,7 @@ the bench CSV at a temporary file.
 The file is ordered constants, functions, then tests.
 """
 
+import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -268,3 +269,24 @@ def test_show_reports_a_broken_bench_file(
     result = RUNNER.invoke(app, ["model", "show", BASE_ID])
     assert result.exit_code == 1
     assert "bench.csv" in result.output
+
+
+def test_show_reads_a_bench_file_in_the_old_format(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A bench.csv with the 8-column header still shows its rows.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit code is 0 and the fixture's
+        generation speed is printed.
+    :rtype: None
+    """
+    csv_path = install(monkeypatch, tmp_path)
+    fixture = Path(__file__).parents[3] / "fixtures" / "bench_old_format.csv"
+    shutil.copy(fixture, csv_path)
+    result = RUNNER.invoke(app, ["model", "show", BASE_ID])
+    assert result.exit_code == 0
+    assert "tok/s generation" in result.output
+    assert "40.1" in result.output

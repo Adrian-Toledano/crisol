@@ -4,6 +4,7 @@ The file is ordered constants, functions, then tests.
 """
 
 import csv
+import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -11,6 +12,7 @@ import pytest
 
 from crisol.application.bench.results_csv import (
     COLUMNS,
+    LEGACY_COLUMNS,
     BenchCsvError,
     append_results,
     read_results,
@@ -19,6 +21,7 @@ from crisol.domain.bench import BenchResult
 from crisol.domain.chat import Timings
 
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
+OLD_FIXTURE = Path(__file__).parents[3] / "fixtures" / "bench_old_format.csv"
 
 
 def make_result(case: str = "short", vram: int | None = 5000) -> BenchResult:
@@ -111,6 +114,11 @@ def test_values_are_written_in_plain_units(tmp_path: Path) -> None:
         "ttft_s": "0.25",
         "peak_vram_mb": "5000",
         "flags_fingerprint": "abc123",
+        "think": "",
+        "ctx": "",
+        "preset": "",
+        "vram_baseline_mb": "",
+        "server_build": "",
     }
 
 
@@ -186,3 +194,150 @@ def test_read_results_names_a_bad_row(tmp_path: Path) -> None:
         handle.write("not-a-date,m,c,,,,,fp\n")
     with pytest.raises(BenchCsvError, match=r"bench\.csv: row 3"):
         read_results(path)
+
+
+def copy_old_file(tmp_path: Path) -> Path:
+    """
+    Copy the old-format fixture into the test directory.
+
+    :param Path tmp_path: The test directory.
+    :returns: The copy.
+    :rtype: Path
+    """
+    path = tmp_path / "bench.csv"
+    shutil.copy(OLD_FIXTURE, path)
+    return path
+
+
+def test_the_new_columns_follow_the_old_ones() -> None:
+    """
+    The old columns keep their names and order; new ones are appended.
+
+    :returns: Nothing. Passes when `COLUMNS` starts with the old header.
+    :rtype: None
+    """
+    assert COLUMNS[: len(LEGACY_COLUMNS)] == LEGACY_COLUMNS
+    assert COLUMNS[len(LEGACY_COLUMNS) :] == (
+        "think",
+        "ctx",
+        "preset",
+        "vram_baseline_mb",
+        "server_build",
+    )
+
+
+def test_the_new_fields_round_trip(tmp_path: Path) -> None:
+    """
+    Think, ctx, preset, baseline and build survive a write and a read.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the lists are equal.
+    :rtype: None
+    """
+    path = tmp_path / "bench.csv"
+    timings = Timings(1.0, 2.0, None)
+    full = [
+        BenchResult(
+            "m", "c", timings, 9, "f", NOW, think, 4096, "p", 300, "b1234"
+        )
+        for think in (True, False, None)
+    ]
+    append_results(path, full)
+    assert list(read_results(path)) == full
+
+
+def test_an_old_file_is_read_with_unknown_new_fields(
+    tmp_path: Path,
+) -> None:
+    """
+    Rows without the new columns read with their defaults.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when old values are kept and new are unknown.
+    :rtype: None
+    """
+    results = read_results(copy_old_file(tmp_path))
+    assert [r.case for r in results] == ["short", "long", "short"]
+    assert results[0].timings.gen_tps == 41.2
+    assert results[2].peak_vram_mb is None
+    unknown = (r.think for r in results)
+    assert all(value is None for value in unknown)
+    assert {r.preset for r in results} == {""}
+    assert {r.ctx for r in results} == {None}
+
+
+def test_appending_to_an_old_file_migrates_the_header(
+    tmp_path: Path,
+) -> None:
+    """
+    The header gets the new columns and old rows keep their values.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when old rows are intact, padded, then new.
+    :rtype: None
+    """
+    path = copy_old_file(tmp_path)
+    old_lines = OLD_FIXTURE.read_text(encoding="utf-8").splitlines()
+    append_results(path, [make_result("fresh")])
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == ",".join(COLUMNS)
+    padding = "," * (len(COLUMNS) - len(LEGACY_COLUMNS))
+    assert lines[1:4] == [line + padding for line in old_lines[1:]]
+    assert [row["case"] for row in read_rows(path)] == [
+        "short",
+        "long",
+        "short",
+        "fresh",
+    ]
+
+
+def test_a_migrated_file_is_not_migrated_again(tmp_path: Path) -> None:
+    """
+    A second append only adds a row.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when there is one header and five rows.
+    :rtype: None
+    """
+    path = copy_old_file(tmp_path)
+    append_results(path, [make_result("a")])
+    append_results(path, [make_result("b")])
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 6
+
+
+def test_a_failed_migration_leaves_the_old_file_untouched(
+    tmp_path: Path,
+) -> None:
+    """
+    If the rewrite raises, the file is byte-identical and nothing is added.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the bytes are the same and the error
+        propagates.
+    :rtype: None
+    """
+    path = copy_old_file(tmp_path)
+    before = path.read_bytes()
+
+    def fail(*_: object) -> bool:
+        raise OSError("disk full")
+
+    with pytest.raises(OSError, match="disk full"):
+        append_results(path, [make_result()], rewrite=fail)
+    assert path.read_bytes() == before
+
+
+def test_an_unknown_header_is_refused(tmp_path: Path) -> None:
+    """
+    A file with another header is not changed or appended to.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when `BenchCsvError` is raised and the file
+        is unchanged.
+    :rtype: None
+    """
+    path = tmp_path / "bench.csv"
+    path.write_text("a,b\n1,2\n", encoding="utf-8")
+    with pytest.raises(BenchCsvError, match=r"bench\.csv"):
+        append_results(path, [make_result()])
+    assert path.read_text(encoding="utf-8") == "a,b\n1,2\n"

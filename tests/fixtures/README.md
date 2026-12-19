@@ -43,3 +43,7 @@ with HTTP 400 to a VS Code Copilot Chat agent-mode request ("Hello" sent
 36441 prompt tokens) against a model served with `--ctx-size 16384`. It was
 copied from the error the editor showed on 2026-12-19, one line as sent. It
 feeds `tests/unit/infrastructure/openai_compat/test_context_error.py`.
+
+`bench_old_format.csv` is a bench CSV in the 8-column format written before
+schema version 2 (commit 92). The values are made up; only the header and
+shape are real. It has a row with unknown cells. Tests copy it to `tmp_path`.
