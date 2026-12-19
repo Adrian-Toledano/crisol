@@ -17,8 +17,8 @@ runtime, doctor, remove). Phase 3 was verified live on an RTX 4060 (8 GB)
 with llama-swap v280 and Qwen3-1.7B and Qwen3-8B, and Open WebUI v0.14.0
 once (login, the 8B model in the picker, a reply from the model). The
 reflection loop and `crisol server` are deferred (ADR-0022). Next planned:
-Phase 5a, VS Code through Continue.dev (`crisol connect continue`, plan §4,
-ADR-0029); nothing of it is built yet.
+Phase 5a, VS Code through Continue.dev and Copilot Chat (`crisol connect
+continue`, `crisol connect copilot`, plan §4, ADR-0029); nothing of it is built yet.
 
 Not verified or not done yet:
 
@@ -307,7 +307,8 @@ uv run crisol doctor --provider fake
 | `crisol runtime unload <id>` / `--all` | Unloads one model or all of them; with neither it unloads nothing and exits 1. |
 
 Deferred (ADR-0022): `crisol server`, `crisol loop run`, `crisol loop eval`.
-Planned (Phase 5a, not built): `crisol connect continue`.
+Planned (Phase 5a, not built): `crisol connect continue`, `crisol connect
+copilot`, and tab completion for model ids and presets.
 
 ## GPU idle policy
 

@@ -92,9 +92,20 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   Serving other machines needs a non-loopback bind, `apiKeys` in llama-swap,
   an `api_key` secret read by `crisol`, TLS and a firewall rule; see
   ADR-0029 for the list. Phase 5 keeps the door open (it reads `base_url`).
-- **Other editor clients.** Copilot Chat BYOK (VS Code Custom Endpoint),
-  Cline and Roo Code were left out of Phase 5a, which uses Continue.dev only
+  Placeholder: plan Phase 8, deferred (API keys deferred by the user,
+  2026-12-18).
+- **Other editor clients.** Cline and Roo Code were left out of Phase 5a,
+  which covers Continue.dev and the Copilot Chat custom endpoint
   (`docs/research/phase-5-editor-integration.md`).
+- **Small autocomplete model for PCs without a GPU.** A small model that
+  runs on integrated graphics or CPU, so machines without a GPU can use
+  editor autocomplete. Needs a CPU/Vulkan llama-swap image and a model and
+  license choice; outside Phase 5a.
+- **A two-level model/preset dropdown in the editor.** Continue is not known
+  to offer one (unverified); 5a prints one flat list with names such as
+  "Qwen3 8B · long".
+- **`connect continue --write`.** Merge into `~/.continue/config.yaml` with a
+  backup (plan commit 79); built only if the user asks.
 - **MCP tool loop and DOM automation (Phase 5b).** Needs its own plan before
   any code (plan §4).
 
