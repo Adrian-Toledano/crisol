@@ -1191,6 +1191,7 @@ Install: `uv tool install .`, then `systemctl --user enable --now crisol-server`
 | Editor tool calling advertised (commit 81) | models generated with `tool_use` | `function_calling` not advertised (key name UNVERIFIED) | WARN | Editors may not offer tools for this model; the capability key name is UNVERIFIED, so llama-swap may simply not advertise it (see `docs/editor.md`) |
 | Editor context length (commit 81) | `--ctx-size` vs `context_length` | advertised below the window | FAIL | Compare with `config/models.yaml`; `crisol model apply` |
 | Editor context length (commit 81) | same | not advertised | WARN | Same |
+| Editor agent context (not numbered; added after v0.5.0 was built) | generated models | no tool-use model or preset reaches 40000 tokens | WARN | Add a preset, e.g. `crisol model add <id>:agent --ctx-size 49152`, then `crisol model apply` |
 | Editor deep: streamed chat, tool call, /v1/completions, preset id (commits 82/83, `--deep` only) | real requests to the model | wrong status, shape or SSE framing | FAIL | Run the request by hand; `docker compose logs llama-swap` |
 | Editor deep: /infill (commits 82/83, `--deep` only) | `POST /infill` | the engine says it is not supported | WARN | None needed unless you use FIM through `/infill` |
 | (all checks) | `run()` is read-only, except `--deep`: it loads models, and the preset probe can swap the resident model | | | |

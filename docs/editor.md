@@ -144,6 +144,7 @@ shape:
 | Editor models listed | FAIL naming each generated id (presets too) that is not listed |
 | Editor tool calling advertised | WARN if `function_calling` is missing for a tool-use model (key name UNVERIFIED) |
 | Editor context length | FAIL below the window, WARN when none is advertised |
+| Editor agent context | WARN when a tool-use model and its presets all have a window below 40000 tokens (agent mode sends about 36k before you type); reads the generated models, not the server |
 
 With the fake runtime these are skipped with a WARN.
 

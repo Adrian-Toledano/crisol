@@ -23,6 +23,7 @@ from crisol.application.doctor.check import (
 )
 from crisol.application.doctor.deep_checks import build_deep_checks
 from crisol.application.doctor.editor_checks import (
+    EditorAgentContextCheck,
     EditorContextCheck,
     EditorEndpointCheck,
     EditorKeyCheck,
@@ -196,7 +197,7 @@ def build_editor_checks(container: Container) -> list[Check]:
     Make the editor checks over the engine's `/v1/models` entries.
 
     :param Container container: The wired ports.
-    :returns: The five checks, in the order they are shown.
+    :returns: The six checks, in the order they are shown.
     :rtype: list[Check]
     """
     served = container.served_models
@@ -209,6 +210,7 @@ def build_editor_checks(container: Container) -> list[Check]:
         EditorModelsListedCheck(served, source),
         EditorToolCallingCheck(served, source),
         EditorContextCheck(served, source),
+        EditorAgentContextCheck(served, source),
     ]
 
 

@@ -8,8 +8,10 @@ The file is ordered constants, functions, then tests.
 
 import pytest
 
+from crisol.application.agent_context import AGENT_HINT
 from crisol.application.doctor.check import Check, Status
 from crisol.application.doctor.editor_checks import (
+    EditorAgentContextCheck,
     EditorContextCheck,
     EditorEndpointCheck,
     EditorKeyCheck,
@@ -44,7 +46,15 @@ CHECK_TYPES = (
     EditorModelsListedCheck,
     EditorToolCallingCheck,
     EditorContextCheck,
+    EditorAgentContextCheck,
     EditorKeyCheck,
+)
+AGENT_SPEC = ModelSpec(
+    BASE_ID,
+    BASE_ID,
+    CHAT,
+    context_length=16384,
+    presets=(Preset("agent", (), 49152),),
 )
 
 
@@ -218,6 +228,7 @@ def test_dependent_checks_are_skipped_without_a_reader() -> None:
         EditorModelsListedCheck(None, registry),
         EditorToolCallingCheck(None, registry),
         EditorContextCheck(None, registry),
+        EditorAgentContextCheck(None, registry),
         EditorKeyCheck(None),
     )
     for check in dependents:
@@ -362,7 +373,7 @@ def test_every_check_has_a_distinct_editor_name() -> None:
     """
     The names are stable labels that start with "Editor".
 
-    :returns: Nothing. Passes when five distinct names start with Editor.
+    :returns: Nothing. Passes when six distinct names start with Editor.
     :rtype: None
     """
     names = {check.name for check in CHECK_TYPES}
@@ -383,3 +394,58 @@ def test_context_and_tools_skip_an_id_the_server_does_not_list() -> None:
     assert listed.run().status is Status.FAIL
     assert tools.run().status is Status.PASS
     assert context.run().status is Status.PASS
+
+
+def test_agent_context_warns_when_no_entry_reaches_the_window() -> None:
+    """
+    A tool-capable model with no large window is a WARN that names it.
+
+    :returns: Nothing. Passes when WARN names the model and the largest
+        window, and the hint is the agent-context hint.
+    :rtype: None
+    """
+    fake = FakeServedModels(healthy())
+    result = EditorAgentContextCheck(fake, source(SPEC)).run()
+    assert result.status is Status.WARN
+    assert BASE_ID in result.message
+    assert "32768" in result.message
+    assert result.fix_hint == AGENT_HINT
+
+
+def test_agent_context_passes_when_a_preset_reaches_the_window() -> None:
+    """
+    A base below the window is fine when its preset reaches it.
+
+    :returns: Nothing. Passes when PASS with no hint.
+    :rtype: None
+    """
+    fake = FakeServedModels(healthy())
+    result = EditorAgentContextCheck(fake, source(AGENT_SPEC)).run()
+    assert result.status is Status.PASS
+    assert result.fix_hint is None
+
+
+def test_agent_context_passes_when_no_model_has_tool_use() -> None:
+    """
+    Without tool use there is no agent to size for.
+
+    :returns: Nothing. Passes when PASS.
+    :rtype: None
+    """
+    plain_shared = SharedSettings(base="/app/llama-server")
+    fake = FakeServedModels(healthy())
+    registry = source(SPEC, shared=plain_shared)
+    result = EditorAgentContextCheck(fake, registry).run()
+    assert result.status is Status.PASS
+
+
+def test_agent_context_never_fails() -> None:
+    """
+    The check is advice: even with the server down it is not a FAIL.
+
+    :returns: Nothing. Passes when the status is WARN.
+    :rtype: None
+    """
+    fake = FakeServedModels(reachable=False)
+    result = EditorAgentContextCheck(fake, source(SPEC)).run()
+    assert result.status is Status.WARN

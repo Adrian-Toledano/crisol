@@ -44,11 +44,14 @@ in the guide.
   runtime, or no model in the registry, it adds one skipped WARN.
 - `crisol doctor` now prints an "Editor" heading before the editor checks,
   and `--json` gives every check a `group` field (`server` or `editor`).
-- `crisol doctor` gains five editor checks over `GET /v1/models` (no model
+- `crisol doctor` gains six editor checks over `GET /v1/models` (no model
   is loaded): the endpoint answers, every generated id is listed, tool-use
   models advertise `function_calling` (WARN, key name unverified),
-  `context_length` is advertised and not below the window, and a 401 is
-  reported as a key problem. They are skipped with the fake runtime.
+  `context_length` is advertised and not below the window, a 401 is
+  reported as a key problem, and "Editor agent context" warns when no
+  tool-use model (or preset of it) has the 40000 tokens that VS Code
+  agent mode needs (it sends about 36k before you type). They are skipped
+  with the fake runtime.
 - `crisol connect continue [--model M]... [--presets]` prints a Continue
   `config.yaml` for the local models to standard output (nothing is
   written).

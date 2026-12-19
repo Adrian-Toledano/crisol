@@ -60,6 +60,7 @@ CHECK_NAMES = [
     "Editor models listed",
     "Editor tool calling advertised",
     "Editor context length",
+    "Editor agent context",
 ]
 JSON_KEYS = {"group", "name", "status", "message", "fix_hint"}
 NOT_CHECKED_FAKE = "not checked: fake runtime"
@@ -78,6 +79,7 @@ FAKE_DEFAULT_REPORT = [
     ("Editor models listed", "warn", "skipped: fake runtime"),
     ("Editor tool calling advertised", "warn", "skipped: fake runtime"),
     ("Editor context length", "warn", "skipped: fake runtime"),
+    ("Editor agent context", "warn", "skipped: fake runtime"),
 ]
 LONG_ALIAS = "x" * 120
 
@@ -606,8 +608,9 @@ def test_editor_group_runs_on_the_served_entries(
     With a reader wired, the editor checks judge the served entries.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: None; a pass means the five editor lines are PASS or WARN
-        as the entries dictate: ids listed, no capability, no context.
+    :returns: None; a pass means the six editor lines are PASS or WARN
+        as the entries dictate: ids listed, no capability, no context,
+        no window of agent size.
     :rtype: None
     """
     spec = ModelSpec("qwen3-1.7b-q8_0", "id-a", frozenset(ModelRole), 8192)
@@ -634,6 +637,7 @@ def test_editor_group_runs_on_the_served_entries(
     assert report["Editor models listed"] == "pass"
     assert report["Editor tool calling advertised"] == "warn"
     assert report["Editor context length"] == "warn"
+    assert report["Editor agent context"] == "warn"
 
 
 def test_editor_fail_sets_the_exit_code(
@@ -678,14 +682,14 @@ def deep_container(probes: FakeDeepProbes) -> Container:
 
 def test_json_groups_the_checks() -> None:
     """
-    Every check names its group; the five editor checks are "editor".
+    Every check names its group; the six editor checks are "editor".
 
-    :returns: None; a pass means 9 "server" then 5 "editor" groups.
+    :returns: None; a pass means 9 "server" then 6 "editor" groups.
     :rtype: None
     """
     result = RUNNER.invoke(app, ["doctor", "--json"])
     groups = [c["group"] for c in json.loads(result.stdout)["checks"]]
-    assert groups == ["server"] * 9 + ["editor"] * 5
+    assert groups == ["server"] * 9 + ["editor"] * 6
 
 
 def test_human_output_has_an_editor_heading() -> None:
@@ -714,7 +718,7 @@ def test_the_editor_heading_is_printed_once() -> None:
     assert lines.count("Editor") == 1
     heading = lines.index("Editor")
     after = lines[heading + 1 :]
-    assert sum("Editor " in line for line in after) == 5
+    assert sum("Editor " in line for line in after) == 6
 
 
 def test_without_deep_nothing_is_sent(
@@ -724,7 +728,7 @@ def test_without_deep_nothing_is_sent(
     No --deep: the probes are not called and no deep line is shown.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: None; a pass means no call and 14 checks.
+    :returns: None; a pass means no call and 15 checks.
     :rtype: None
     """
     probes = FakeDeepProbes()

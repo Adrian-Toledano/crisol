@@ -14,6 +14,11 @@ The file is ordered constants, classes, then functions.
 
 from collections.abc import Callable, Sequence
 
+from crisol.application.agent_context import (
+    AGENT_HINT,
+    agent_context_gap,
+    describe_gap,
+)
 from crisol.application.doctor.check import FAKE_SKIPPED, CheckResult, Status
 from crisol.application.editor_entries import EditorSource, editor_entries
 from crisol.domain.editors import EditorEntry
@@ -311,6 +316,47 @@ class EditorContextCheck(ListedEntriesCheck):
             message = f"context_length not advertised: {', '.join(unknown)}"
             return CheckResult(Status.WARN, message, CONTEXT_HINT)
         return CheckResult(Status.PASS, "advertised windows cover it", None)
+
+
+class EditorAgentContextCheck(ListedEntriesCheck):
+    """
+    Tells whether a tool-capable model has a window big enough for agent
+    mode.
+
+    It reads the generated entries only, never the server, and is advice:
+    a WARN, never a FAIL.
+
+    :ivar str name: The label of the check.
+    """
+
+    name = "Editor agent context"
+
+    def run(self) -> CheckResult:
+        """
+        Judge the generated entries, presets included.
+
+        :returns: PASS when every tool-capable model (or one of its
+            presets) reaches the agent window or none is tool-capable;
+            WARN naming the models and the largest window otherwise, or
+            when the entries cannot be listed; a "skipped" WARN with no
+            reader wired (the fake runtime).
+        :rtype: CheckResult
+        """
+        if self._served is None:
+            return FAKE_SKIPPED
+        try:
+            expected = editor_entries(
+                self._source.registry,
+                self._source.shared,
+                include_presets=True,
+            )
+        except ValueError as error:
+            message = f"cannot list the generated models: {error}"
+            return CheckResult(Status.WARN, message, None)
+        gap = agent_context_gap(expected)
+        if gap is None:
+            return CheckResult(Status.PASS, "agent mode has a window", None)
+        return CheckResult(Status.WARN, describe_gap(gap), AGENT_HINT)
 
 
 def is_below(model: ServedModel, entry: EditorEntry) -> bool:
