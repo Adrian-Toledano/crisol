@@ -7,10 +7,11 @@ editors talk straight to llama-swap's OpenAI-compatible API (by default
 It stays localhost-only: no server, no key, no `0.0.0.0` bind
 ([ADR-0029](adr/0029-localhost-only-client-server-kept-open.md)).
 
-**Status: nothing here was tried in a real editor session yet.** The file
-layouts and the Copilot `url` rule were checked against a file VS Code
-1.150.0 wrote; the rest is covered by fakes, golden files and temp
-directories. See "Known limits and UNVERIFIED items" and the session
+**Status: one real VS Code session so far (2026-12-19).** Copilot Chat
+reached the Crisol models once the harness picker was set to Local and the
+Crisol tab of the model dropdown was used (section 4). The file layouts and
+the Copilot `url` rule were checked against a file VS Code 1.150.0 wrote;
+the rest is covered by fakes, golden files and temp directories. See "Known limits and UNVERIFIED items" and the session
 checklist at the end.
 
 ## 1. Set up the real run
@@ -122,6 +123,43 @@ Crisol group (Custom Endpoint), and pick a model in the chat model picker.
 VS Code may ask for an API key for the group: type any text, such as
 `unused`.
 
+### The Local harness and the Crisol tab
+
+In VS Code's chat view the picker at the bottom left chooses the harness
+(Local, Copilot, Claude, Codex, Cloud). It must be **Local**: that is the
+one that talks to a custom endpoint like llama-swap (verified by the user).
+Then the model dropdown has a **Crisol** tab, with the pinned models
+(Qwen3 1.7B and Qwen3 8B) and the presets. The models are on that tab, not
+on the default one, so look there if the list seems empty.
+
+### Agent mode needs a bigger window
+
+Agent mode sends the system prompt and the tool definitions before you type:
+a bare "Hello" was about 36,441 prompt tokens. A model served with
+`--ctx-size 16384` refuses it with HTTP 400 `exceed_context_size_error`
+(`crisol chat` shows it as "the request is larger than the model's context
+(36441 > 16384 tokens)"). So:
+
+- **Ask mode** works with the base models at 16384.
+- **Agent mode** needs a preset of at least 40000 tokens. `config/models.yaml`
+  gives `qwen3-1.7b-q8_0` an `agent` preset at 49152 (served as
+  `qwen3-1.7b-q8_0:agent`). Measured on the RTX 4060: `llama-server`
+  4986 MiB, GPU 5657 of 8188 MiB. Connect it with
+  `crisol connect copilot --write --presets` and pick "Qwen3 1.7B · agent"
+  on the Crisol tab.
+- **The 8B cannot fit that window on 8 GB** (16384 already puts the whole GPU at about 6.4
+  GiB), so it has no agent preset and cannot do agent work on this GPU.
+- Presets are separate launches of the same weights and only one model is
+  loaded at a time, so they do not add up in VRAM. Switching between the
+  base and its preset (or to the 8B) swaps the resident model, which is
+  also what `doctor --deep` can do.
+
+`crisol doctor` warns ("Editor agent context") and `crisol connect ...`
+prints a warning on standard error when no listed tool-use model, nor a
+preset of it, reaches 40000 tokens
+(`AGENT_CONTEXT_TOKENS` in `application/agent_context.py`). To make one:
+`crisol model add <id>:agent --ctx-size 49152`, `crisol model apply`.
+
 Copilot Chat custom endpoints give chat and agent mode, not inline
 suggestions: Copilot tab completion cannot use llama-swap. Continue
 autocomplete works only on models you mark with the `autocomplete` role.
@@ -192,6 +230,9 @@ verified.
 | Copilot group not shown | Open the file from "Chat: Manage Language Models"; with a named profile use `--path`. |
 | doctor: "Editor models listed" FAIL | Run `crisol model apply`, then check that llama-swap loaded the new config (`docker compose logs llama-swap`). |
 | doctor: "Editor tool calling advertised" WARN | llama-swap may not advertise `function_calling` (name UNVERIFIED). Agent mode may still work; try it. |
+| doctor: "Editor agent context" WARN, or the same warning from `connect` | No tool-use model has a window of 40000 tokens. Add a preset (`crisol model add <id>:agent --ctx-size 49152`), `crisol model apply`, `crisol connect copilot --write --presets`. A model that does not fit 8 GB at that size cannot do agent work. |
+| HTTP 400 "the request is larger than the model's context" in agent mode | The model's window is smaller than the prompt agent mode sends (about 36k tokens). Use the `agent` preset, or Ask mode. |
+| The Crisol models are not in the model list | In the chat view set the harness picker (bottom left) to Local, then open the Crisol tab of the model dropdown. |
 | doctor: "Editor context length" FAIL | The advertised window is below `--ctx-size`; run `crisol model apply`. |
 | doctor: key problem (401) | An `apiKeys` entry is in the llama-swap config. Crisol does not send keys yet; remove it. |
 | First reply in the editor is slow | llama-swap is loading the model. A preset or another model swaps the resident one each time. |
@@ -203,6 +244,8 @@ Known limits:
 
 - Localhost only, no API key (ADR-0029). Phase 8 is the placeholder for
   remote access.
+- Agent mode needs about 36k tokens of context before you type; only the
+  `agent` preset of the 1.7B reaches it on 8 GB.
 - Only one model is resident on the 8 GB GPU. Switching models in the
   editor, a preset, or an autocomplete model next to a chat model swaps the
   resident one each time. There are no llama-swap `groups`.
@@ -218,7 +261,8 @@ UNVERIFIED (never run in a real editor):
 
 - That Continue and Copilot Chat load the generated files and show the
   models.
-- Tool-calling quality of an 8B Q4 model in agent mode.
+- Tool-calling quality of an 8B Q4 model in agent mode (the 8B cannot fit
+  the agent window on 8 GB; the 1.7B `agent` preset's quality is unverified).
 - The capability key `function_calling` that `/v1/models` should advertise.
   The commit that would add `capabilities` to the generated llama-swap
   config was dropped; backlog: verify the key with `llama-swap -validate`
@@ -240,7 +284,8 @@ Do this by hand in VS Code, then record the result below and in the plan.
 Do not point it at `~/.config/Code` or `~/.continue` unless you want the real
 files changed: use `--path` on a scratch file first if in doubt.
 
-1. `crisol doctor` (with the three settings): editor group has no FAIL.
+1. `crisol doctor` (with the three settings): editor group has no FAIL;
+   "Editor agent context" is PASS (the `agent` preset exists).
 2. Continue: `crisol connect continue --write`, reload VS Code. The models
    show in the dropdown. Chat gets a reply; edit (Ctrl+I) changes a
    selection; apply puts a code block into the file.
@@ -256,8 +301,11 @@ files changed: use `--path` on a scratch file first if in doubt.
    Language Models", see the Crisol group and the models, pick one. Chat and
    agent mode both answer. Note whether the key prompt appears, and that the
    `url` ending in `/v1` works.
-7. Agent mode: ask for a tool-using task (read a file). Note whether tool
-   calls happen and whether the model uses them sensibly.
+7. Agent mode: set the harness picker to Local, pick the "Qwen3 1.7B ·
+   agent" preset on the Crisol tab (49152 tokens; the base 16384 is refused
+   with HTTP 400), and ask for a tool-using task (read a file). Note whether
+   tool calls happen and whether the model uses them sensibly. Ask mode
+   works on the base models.
 8. `crisol doctor --deep` once (it loads a model and may swap it): see which
    probes pass.
 9. `crisol chat --model <TAB>` in an interactive bash, with and without

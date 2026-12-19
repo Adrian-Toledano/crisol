@@ -676,7 +676,7 @@ types must be equal and one of f16, q8_0, q4_0.
   `CRISOL_REGISTRY=yaml`.
 
 ### Phase 5: Connect the local models to other programs → `v0.5.0` (5a)
-Status: 5a built and versioned `v0.5.0` (2026-12-19), waiting for the merge and the tag; the manual editor session of the DoD is still to do by hand (`docs/editor.md`, section 9). Checkpoint A is built: commits 74-79, 86 and 87. Commit 79
+Status: 5a built and versioned `v0.5.0` (2026-12-19), waiting for the merge and the tag; the manual editor session of the DoD is still to do by hand (`docs/editor.md`, section 9). First real session (2026-12-19): the harness picker must be Local and the models are on the Crisol tab; agent mode sends about 36k tokens, so a 16384 model fails with HTTP 400; added a doctor WARN ("Editor agent context"), a `connect` warning on stderr, an `agent` preset (49152) for the 1.7B and a clear message for the llama-server context error. Checkpoint A is built: commits 74-79, 86 and 87. Commit 79
 (`connect continue --write`) was built after the user asked for it, and `connect copilot
 --write` with `--editor` was added on top of the plan at the same request (the plan listed no
 Copilot `--write`). Both writes share one safe-write routine (a backup that never overwrites an
