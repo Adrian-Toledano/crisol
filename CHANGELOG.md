@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The Copilot Chat `chatLanguageModels.json` fragment and its paste
+  instructions can be rendered from the local models (the `connect copilot`
+  command comes next).
 - `crisol connect continue [--model M]... [--presets]` prints a Continue
   `config.yaml` for the local models to standard output (nothing is
   written).
