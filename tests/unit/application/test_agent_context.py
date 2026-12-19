@@ -7,6 +7,8 @@ The file is ordered constants, functions, then tests.
 
 from crisol.application.agent_context import (
     AGENT_CONTEXT_TOKENS,
+    AGENT_PRESET_COMMAND,
+    AGENT_PRESET_WINDOW,
     agent_context_gap,
     describe_ready,
 )
@@ -173,3 +175,15 @@ def test_no_entries_is_no_gap() -> None:
     :rtype: None
     """
     assert agent_context_gap(()) is None
+
+
+def test_the_suggested_preset_reaches_the_threshold() -> None:
+    """
+    Following the suggested command gives a window that is big enough.
+
+    :returns: None. A pass means the size in the command is at least the
+        agent window and is the named constant.
+    :rtype: None
+    """
+    assert AGENT_PRESET_WINDOW >= AGENT_CONTEXT_TOKENS
+    assert AGENT_PRESET_COMMAND.endswith(f"--ctx-size {AGENT_PRESET_WINDOW}")

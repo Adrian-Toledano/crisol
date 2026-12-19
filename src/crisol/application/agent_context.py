@@ -16,7 +16,10 @@ from crisol.domain.editors import EditorEntry
 from crisol.domain.models import ModelCapability
 
 AGENT_CONTEXT_TOKENS = 40000
-AGENT_PRESET_COMMAND = "crisol model add <id>:agent --ctx-size 49152"
+AGENT_PRESET_WINDOW = 49152
+AGENT_PRESET_COMMAND = (
+    f"crisol model add <id>:agent --ctx-size {AGENT_PRESET_WINDOW}"
+)
 AGENT_HINT = (
     "Agent mode in VS Code sends about 36k tokens before you type. If a "
     "model already has a preset with a larger window, list it with "
