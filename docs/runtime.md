@@ -195,6 +195,8 @@ Each entry of `models`:
 | `source` | Optional `{repo, file, revision}` for `crisol model pull`. |
 | `flags` | Optional raw `llama-server` flags (not `--ctx-size` or `--model`). |
 | `ttl` | Optional idle seconds before llama-swap unloads the model. |
+| `editor_roles` | Optional list of `chat`, `edit`, `apply`, `autocomplete`: the jobs an editor client may give the model (`connect`). Default `[chat, edit, apply]`. |
+| `capabilities` | Optional list (`tool_use`). When absent it is derived: `tool_use` if the launch command has `--jinja`. `[]` opts out. |
 | `presets` | Optional `name -> {flags, context_length, ttl}`, served as `<id>:<name>`. |
 
 `shared` holds `base` (the launch command every entry starts from),
@@ -309,7 +311,12 @@ Known limits:
 
 ## Connect VS Code (Continue)
 
+Both `connect` commands read `config/models.yaml`, so they need the yaml
+registry: set `CRISOL_REGISTRY=yaml` (or `registry: yaml` in the settings
+file). With the default fake registry they exit 1 and say so.
+
 ```bash
+export CRISOL_REGISTRY=yaml
 uv run crisol connect continue                       # every model
 uv run crisol connect continue -m qwen3-8b-q4_k_m    # only this one
 uv run crisol connect continue --presets             # presets too
@@ -320,11 +327,12 @@ uv run crisol connect continue --presets             # presets too
 output only and nothing is written to disk. Paste the entries under
 `models:` in `~/.continue/config.yaml`, or redirect the output to that file
 if you have none. An unknown name, an empty `models.yaml` or a model
-without `ctx_size` exits 1 with a hint on standard error.
+without `context_length` (`--ctx-size`) exits 1 with a hint on standard error.
 
 ## Connect VS Code (Copilot Chat)
 
 ```bash
+export CRISOL_REGISTRY=yaml
 uv run crisol connect copilot                        # every model
 uv run crisol connect copilot -m qwen3-8b-q4_k_m     # only this one
 uv run crisol connect copilot --presets > fragment.json

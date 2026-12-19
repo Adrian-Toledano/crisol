@@ -9,13 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol connect continue [--model M]... [--presets]` prints a Continue
+  `config.yaml` for the local models to standard output (nothing is
+  written).
 - `crisol connect copilot [--model M]... [--presets]` prints the Copilot
   Chat `chatLanguageModels.json` fragment to standard output and where to
   paste it to standard error (nothing is written). The URL rule and the
   key handling are marked UNVERIFIED.
-- `crisol connect continue [--model M]... [--presets]` prints a Continue
-  `config.yaml` for the local models to standard output (nothing is
-  written).
 - `config/models.yaml` accepts the optional `editor_roles` (chat, edit, apply,
   autocomplete) and `capabilities` (tool_use) on a model; `model set` keeps
   them. Without `capabilities`, `tool_use` is derived from `--jinja`;

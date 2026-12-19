@@ -304,8 +304,8 @@ uv run crisol doctor --provider fake
 | `crisol model pull <id> [--force] [--dry-run] [--vram SIZE]` | Checks that the model fits the VRAM, then downloads its GGUF. |
 | `crisol model remove <id> [--file\|--presets\|--all]` | Deletes the file, the presets or the entry; a loaded model's file is refused. |
 | `crisol model apply [--yes\|-y]` | Generates `deploy/runtime/llama-swap.yaml` from `models.yaml`; asks first when a model is running, because the change unloads it. |
-| `crisol connect continue [--model M]... [--presets]` | Prints a Continue (VS Code) `config.yaml` for the local models to standard output; writes no file. `--model` keeps the named models (alias, runtime id or `base:preset`); `--presets` adds the presets. |
-| `crisol connect copilot [--model M]... [--presets]` | Prints a Copilot Chat `chatLanguageModels.json` fragment to standard output and where to paste it to standard error; writes no file. Same `--model` and `--presets` as `continue`. The URL rule and key details are UNVERIFIED. |
+| `crisol connect continue [--model M]... [--presets]` | Prints a Continue (VS Code) `config.yaml` for the local models to standard output; writes no file. Reads `config/models.yaml`, so it needs `CRISOL_REGISTRY=yaml` (or `registry: yaml` in settings). `--model` keeps the named models (alias, runtime id or `base:preset`); `--presets` adds the presets. |
+| `crisol connect copilot [--model M]... [--presets]` | Prints a Copilot Chat `chatLanguageModels.json` fragment to standard output and where to paste it to standard error; writes no file. Reads `config/models.yaml` (needs `CRISOL_REGISTRY=yaml`). Same `--model` and `--presets` as `continue`. The URL rule and key details are UNVERIFIED. |
 | `crisol runtime status` | Shows the loaded models, their state and ttl, and the GPU memory. |
 | `crisol runtime unload <id>` / `--all` | Unloads one model or all of them; with neither it unloads nothing and exits 1. |
 
