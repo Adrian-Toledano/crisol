@@ -44,7 +44,8 @@ Today:
 - `crisol chat` streams a reply from any OpenAI-compatible server (one
   prompt, or a conversation when you give none).
 - `crisol doctor` checks the server, the GPU idle policy, Open WebUI, the
-  pinned image tags and the editor entries of `/v1/models`.
+  pinned image tags and the editor entries of `/v1/models`; `doctor --deep`
+  also sends the requests an editor sends (loads a model).
 - `crisol bench` measures speed and VRAM (one reading of GPU 0 per prompt,
   not a true peak) per model and flag set.
 - `crisol model` manages the models of `config/models.yaml` (list, show, add,

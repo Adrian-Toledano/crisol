@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol doctor --deep` (opt-in): also sends the requests the editors
+  send, which loads a model: a streamed chat, a forced tool call,
+  `/v1/completions`, `/infill` (a clear "not supported" is a WARN) and one
+  request to a preset id. Without `--deep` nothing is sent. With the fake
+  runtime, or no model in the registry, it adds one skipped WARN.
+- `crisol doctor` now prints an "Editor" heading before the editor checks,
+  and `--json` gives every check a `group` field (`server` or `editor`).
 - `crisol doctor` gains five editor checks over `GET /v1/models` (no model
   is loaded): the endpoint answers, every generated id is listed, tool-use
   models advertise `function_calling` (WARN, key name unverified),

@@ -817,3 +817,16 @@ def test_llamaswap_runtime_wires_the_model_list_reader() -> None:
     """
     container = build_container(Settings(runtime="llamaswap"))
     assert callable(container.served_models)
+
+
+def test_deep_probes_are_wired_only_for_llamaswap() -> None:
+    """
+    The deep runner is None for the fake runtime and a callable otherwise.
+
+    :returns: None; a pass means None, then a callable (not called: that
+        would reach the network).
+    :rtype: None
+    """
+    assert build_default_container().deep_probes is None
+    container = build_container(Settings(runtime="llamaswap"))
+    assert callable(container.deep_probes)

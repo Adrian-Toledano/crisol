@@ -11,8 +11,10 @@ import webbrowser
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 
+from crisol.application.doctor.deep_checks import DeepProbes
 from crisol.application.doctor.editor_checks import ServedSource
 from crisol.application.doctor.model_checks import EnvSource, FilesSource
 from crisol.application.doctor.ui_checks import (
@@ -79,6 +81,7 @@ from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
 )
+from crisol.infrastructure.llamaswap.deep_probes import run_deep_probes
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from crisol.infrastructure.llamaswap.served_models import read_served_models
 from crisol.infrastructure.llamaswap.validate import (
@@ -99,6 +102,7 @@ from crisol.infrastructure.registry.yaml_writer import (
 
 FAKE_RUNTIME_MODEL_ID = "fake-model"
 LLAMA_SWAP_SERVICE = "llama-swap"
+DEEP_PROBE_TIMEOUT_SECONDS = 300.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +129,8 @@ class Container:
     :ivar ServedSource | None served_models: Reads the engine's
         `/v1/models` entries (the doctor's editor checks). None (the
         default) means not wired.
+    :ivar DeepProbes | None deep_probes: Runs the deep editor probes
+        (`doctor --deep`). None (the default) means not wired.
     :ivar EditorSource | None editor_source: The registry and shared
         settings the editor checks compare the entries with. None (the
         default) means the registry with empty shared settings.
@@ -141,6 +147,7 @@ class Container:
     compose_env: EnvSource | None = None
     served_models: ServedSource | None = None
     editor_source: EditorSource | None = None
+    deep_probes: DeepProbes | None = None
 
 
 def build_container(settings: Settings) -> Container:
@@ -163,6 +170,7 @@ def build_container(settings: Settings) -> Container:
         compose_env=build_compose_env(settings),
         served_models=build_served_models(settings),
         editor_source=build_editor_source(settings),
+        deep_probes=build_deep_probes(settings),
     )
 
 
@@ -596,4 +604,22 @@ def build_served_models(settings: Settings) -> ServedSource | None:
     if settings.runtime == "llamaswap":
         base_url = settings.base_url
         return lambda: read_served_models(base_url)
+    return None
+
+
+def build_deep_probes(settings: Settings) -> DeepProbes | None:
+    """
+    Create the runner of the deep editor probes.
+
+    :param Settings settings: Supplies `runtime` and `base_url`.
+    :returns: The runner bound to `base_url` and the probe timeout for
+        "llamaswap", else None (not wired).
+    :rtype: DeepProbes | None
+    """
+    if settings.runtime == "llamaswap":
+        return partial(
+            run_deep_probes,
+            settings.base_url,
+            timeout_seconds=DEEP_PROBE_TIMEOUT_SECONDS,
+        )
     return None

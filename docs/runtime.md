@@ -474,6 +474,15 @@ whether the server needs a key at all; how well each local model calls tools.
 | Editor tool calling advertised | models generated with tool use | WARN if `function_calling` is not advertised (key name unverified) |
 | Editor context length | the `--ctx-size` and `context_length` | FAIL below the window, WARN when none is advertised |
 
+`crisol doctor --deep` adds five editor checks that send real requests and
+load a model (the first registry model with a preset, else the first one),
+so it is opt-in and can take a minute: "Editor deep: streamed chat" (SSE then
+`[DONE]`), "tool call" (`tool_calls` returned), "/v1/completions", "/infill"
+(a clear "not supported" is a WARN, never a FAIL) and "preset id" (a request to
+`<id>:<preset>`; a WARN when no model has a preset). They judge only the
+status, the JSON shape and the SSE framing, never the generated text. In
+`--json` each check has a `group` (`server` or `editor`).
+
 Checks that depend on a running server are reported as skipped when the
 server is down. `doctor` exits with 1 when a check is a FAIL.
 Open WebUI is optional, so its check is never a FAIL. On the first start

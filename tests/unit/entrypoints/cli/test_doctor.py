@@ -22,6 +22,8 @@ from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.models import (
     ModelRole,
     ModelSpec,
+    Preset,
+    ProbeOutcome,
     RunningModel,
     ServedModel,
     SharedSettings,
@@ -37,6 +39,7 @@ from crisol.infrastructure.fakes import (
     RecordingProbe,
     fake_pinned_tags,
 )
+from crisol.infrastructure.fakes.deep_probes import FakeDeepProbes
 from crisol.infrastructure.fakes.served_models import FakeServedModels
 
 RUNNER = CliRunner()
@@ -57,7 +60,7 @@ CHECK_NAMES = [
     "Editor tool calling advertised",
     "Editor context length",
 ]
-JSON_KEYS = {"name", "status", "message", "fix_hint"}
+JSON_KEYS = {"group", "name", "status", "message", "fix_hint"}
 NOT_CHECKED_FAKE = "not checked: fake runtime"
 FAKE_DEFAULT_REPORT = [
     ("Server reachable", "pass", "the server answers"),
@@ -638,3 +641,135 @@ def test_editor_fail_sets_the_exit_code(
     result = RUNNER.invoke(app, ["doctor"])
     assert result.exit_code == 1
     assert "Editor key consistent" in plain(result.stdout)
+
+
+def deep_container(probes: FakeDeepProbes) -> Container:
+    """
+    Build a container with a registry that has a preset and `probes`.
+
+    :param FakeDeepProbes probes: The fake probe runner.
+    :returns: The container.
+    :rtype: Container
+    """
+    preset = Preset("long", ("--temp 0.1",), 8192)
+    spec = ModelSpec(
+        "qwen3-1.7b-q8_0",
+        "id-a",
+        frozenset(ModelRole),
+        4096,
+        presets=(preset,),
+    )
+    base = make_container(FakeRuntime(available=["id-a"]))
+    return replace(base, registry=InMemoryRegistry([spec]), deep_probes=probes)
+
+
+def test_json_groups_the_checks() -> None:
+    """
+    Every check names its group; the five editor checks are "editor".
+
+    :returns: None; a pass means 9 "server" then 5 "editor" groups.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["doctor", "--json"])
+    groups = [c["group"] for c in json.loads(result.stdout)["checks"]]
+    assert groups == ["server"] * 9 + ["editor"] * 5
+
+
+def test_human_output_has_an_editor_heading() -> None:
+    """
+    The editor checks are introduced by a heading.
+
+    :returns: None; a pass means "Editor" on its own line before them.
+    :rtype: None
+    """
+    lines = plain(RUNNER.invoke(app, ["doctor"]).stdout).splitlines()
+    heading = lines.index("Editor")
+    assert lines[heading + 1].endswith(
+        "Editor endpoint answers: skipped: fake runtime"
+    )
+
+
+def test_without_deep_nothing_is_sent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    No --deep: the probes are not called and no deep line is shown.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means no call and 14 checks.
+    :rtype: None
+    """
+    probes = FakeDeepProbes()
+    install(monkeypatch, deep_container(probes))
+    result = RUNNER.invoke(app, ["doctor", "--json"])
+    assert probes.calls == []
+    assert len(json.loads(result.stdout)["checks"]) == len(CHECK_NAMES)
+
+
+def test_deep_adds_the_probe_checks_to_the_editor_group(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    --deep runs the probes once and lists five more editor checks.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means one call with the picked ids and five
+        extra "editor" checks, the infill one a WARN.
+    :rtype: None
+    """
+    probes = FakeDeepProbes({"infill": ProbeOutcome.UNSUPPORTED})
+    install(monkeypatch, deep_container(probes))
+    result = RUNNER.invoke(app, ["doctor", "--deep", "--json"])
+    checks = json.loads(result.stdout)["checks"]
+    deep = checks[len(CHECK_NAMES) :]
+    assert probes.calls == [("id-a", "id-a:long")]
+    assert [c["group"] for c in deep] == ["editor"] * 5
+    assert [c["status"] for c in deep] == [
+        "pass",
+        "pass",
+        "pass",
+        "warn",
+        "pass",
+    ]
+    assert result.exit_code == 0
+
+
+def test_deep_fail_sets_the_exit_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A failing probe is a FAIL and the doctor exits 1.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means exit 1.
+    :rtype: None
+    """
+    probes = FakeDeepProbes({"tool-call": ProbeOutcome.FAIL})
+    install(monkeypatch, deep_container(probes))
+    result = RUNNER.invoke(app, ["doctor", "--deep"])
+    assert result.exit_code == 1
+
+
+def test_deep_on_the_fake_runtime_is_a_skipped_warn() -> None:
+    """
+    With nothing wired --deep adds one skipped WARN and exits 0.
+
+    :returns: None; a pass means one extra WARN.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["doctor", "--deep", "--json"])
+    checks = json.loads(result.stdout)["checks"]
+    assert len(checks) == len(CHECK_NAMES) + 1
+    assert checks[-1]["status"] == "warn"
+    assert result.exit_code == 0
+
+
+def test_help_lists_deep() -> None:
+    """
+    `doctor --help` documents --deep.
+
+    :returns: None; a pass means the option shows.
+    :rtype: None
+    """
+    text = plain(RUNNER.invoke(app, ["doctor", "--help"]).stdout)
+    assert "--deep" in text

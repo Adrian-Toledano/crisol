@@ -1183,6 +1183,8 @@ Install: `uv tool install .`, then `systemctl --user enable --now crisol-server`
 | Editor tool calling advertised (commit 81) | models generated with `tool_use` | `function_calling` not advertised (key name UNVERIFIED) | WARN | See `docs/editor.md` |
 | Editor context length (commit 81) | `--ctx-size` vs `context_length` | advertised below the window | FAIL | Compare with `config/models.yaml`; `crisol model apply` |
 | Editor context length (commit 81) | same | not advertised | WARN | Same |
+| Editor deep: streamed chat, tool call, /v1/completions, preset id (commit 83, `--deep` only) | real requests to the model | wrong status, shape or SSE framing | FAIL | Run the request by hand; `docker compose logs llama-swap` |
+| Editor deep: /infill (commit 83, `--deep` only) | `POST /infill` | the engine says it is not supported | WARN | None needed unless you use FIM through `/infill` |
 | Idle state (planned, not implemented) | running models + nvidia-smi | nothing running, no GPU process | PASS (info) | "GPU idle" |
 
 Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
