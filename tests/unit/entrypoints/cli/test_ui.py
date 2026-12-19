@@ -29,6 +29,7 @@ def install(
     opener: RecordingOpener,
     port_busy: bool = False,
     compose_files: list[Path] | None = None,
+    running: str = "",
 ) -> None:
     """
     Make the command use a controller over the fakes.
@@ -39,6 +40,7 @@ def install(
     :param bool port_busy: What the port probe answers.
     :param list[Path] | None compose_files: Receives the Compose file
         each build was asked for.
+    :param str running: What `compose ps -q open-webui` prints.
     :returns: Nothing.
     :rtype: None
     """
@@ -52,6 +54,7 @@ def install(
             port_busy=lambda: port_busy,
             compose_file=compose_file,
             file_exists=lambda _path: True,
+            capture=lambda _argv: running,
         )
 
     monkeypatch.setattr(ui_module, "build_ui_controller", build)
@@ -92,6 +95,26 @@ def test_up_runs_compose_and_prints_the_url(
     result = RUNNER.invoke(app, ["ui", "up"])
     assert result.exit_code == 0
     assert len(runner.calls) == 1
+    assert URL in result.output
+
+
+def test_up_with_our_own_stack_running_says_so(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `ui up` with port 3001 held by our own service proceeds and says so.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit code is 0, compose ran and the
+        output holds the "already running" line and the URL.
+    :rtype: None
+    """
+    runner = RecordingRunner()
+    install(monkeypatch, runner, RecordingOpener(), True, running="abc123\n")
+    result = RUNNER.invoke(app, ["ui", "up"])
+    assert result.exit_code == 0
+    assert len(runner.calls) == 1
+    assert "already running" in result.output
     assert URL in result.output
 
 

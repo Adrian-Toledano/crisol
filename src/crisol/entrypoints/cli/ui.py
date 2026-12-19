@@ -20,6 +20,11 @@ from crisol.entrypoints.cli.common import exit_with_error
 UI_HELP = "Start, stop and open Open WebUI (on llama-swap)."
 COMPOSE_FILE = Path("deploy/runtime/compose.yaml")
 
+ALREADY_RUNNING = (
+    "Open WebUI is already running; making sure llama-swap and Open WebUI "
+    "match the Compose file."
+)
+
 ui_app = typer.Typer(no_args_is_help=True, help=UI_HELP)
 
 
@@ -33,7 +38,7 @@ def up_command() -> None:
     :rtype: None
     :raises typer.Exit: With code 1 on a `UiError`.
     """
-    guarded(lambda controller: controller.up())
+    guarded(announce_up)
     typer.echo(f"Open WebUI is starting at {UI_URL}")
 
 
@@ -63,6 +68,19 @@ def open_command() -> None:
     """
     url = build_ui_controller(COMPOSE_FILE).open()
     typer.echo(url)
+
+
+def announce_up(controller: UiController) -> None:
+    """
+    Run `up` and say when Crisol's own Open WebUI was already running.
+
+    :param UiController controller: The controller to use.
+    :returns: Nothing.
+    :rtype: None
+    :raises UiError: As `UiController.up` does.
+    """
+    if controller.up():
+        typer.echo(ALREADY_RUNNING)
 
 
 def guarded(action: Callable[[UiController], None]) -> None:

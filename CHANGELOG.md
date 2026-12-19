@@ -118,6 +118,9 @@ throwaway container.
 
 ### Fixed
 
+- `crisol ui up` no longer refuses to run when port 3001 is held by
+  Crisol's own Open WebUI container; it runs the idempotent `compose up -d`
+  (needed for the one-time llama-swap recreate).
 - `doctor` orphaned GPU process hint names `crisol runtime unload --all`
   (the old `unload-all` did not exist) and a recreate command built from
   the configured llama-swap config directory.

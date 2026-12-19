@@ -47,6 +47,7 @@ from crisol.domain.ports import (
     ModelStore,
 )
 from crisol.infrastructure.compose.commands import (
+    capture_stdout,
     port_in_use,
     run_captured,
     run_command,
@@ -450,6 +451,7 @@ def build_ui_controller(compose_file: Path) -> UiController:
         port_busy=lambda: port_in_use(UI_HOST, UI_PORT),
         compose_file=compose_file,
         file_exists=Path.is_file,
+        capture=capture_stdout,
     )
 
 

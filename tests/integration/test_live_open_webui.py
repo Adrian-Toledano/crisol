@@ -52,11 +52,11 @@ class Stack:
     """
     The pieces of the real stack the test needs.
 
-    :ivar Callable[[], None] up: Runs `crisol ui up` (real wiring).
+    :ivar Callable[[], bool] up: Runs `crisol ui up` (real wiring).
     :ivar Callable[[], None] down: Runs `crisol ui down` (real wiring).
     """
 
-    up: Callable[[], None]
+    up: Callable[[], bool]
     down: Callable[[], None]
 
 

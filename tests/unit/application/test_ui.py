@@ -5,6 +5,7 @@ They use a recording runner and opener: no real docker, no real browser.
 The file is ordered constants, functions, then tests.
 """
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,8 @@ def make_controller(
     opener: RecordingOpener | None = None,
     port_busy: bool = False,
     compose_file: Path = COMPOSE,
+    running: str = "",
+    asked: list[tuple[str, ...]] | None = None,
 ) -> UiController:
     """
     Build a controller over the fakes.
@@ -29,15 +32,25 @@ def make_controller(
     :param RecordingOpener | None opener: Stands in for the browser.
     :param bool port_busy: What the port probe answers.
     :param Path compose_file: The Compose file the controller uses.
+    :param str running: What `compose ps -q open-webui` prints.
+    :param list[tuple[str, ...]] | None asked: Receives each argv the
+        capture function was given.
     :returns: The controller.
     :rtype: UiController
     """
+
+    def capture(argv: Sequence[str]) -> str:
+        if asked is not None:
+            asked.append(tuple(argv))
+        return running
+
     return UiController(
         run=runner,
         open_url=opener or RecordingOpener(),
         port_busy=lambda: port_busy,
         compose_file=compose_file,
         file_exists=lambda _path: True,
+        capture=capture,
     )
 
 
@@ -131,8 +144,40 @@ def test_up_with_port_busy_does_not_call_docker() -> None:
     runner = RecordingRunner()
     with pytest.raises(UiError, match="3001") as caught:
         make_controller(runner, port_busy=True).up()
-    assert "crisol ui open" in str(caught.value)
+    assert "something other" in str(caught.value)
     assert runner.calls == []
+
+
+def test_up_with_port_busy_by_our_own_service_runs_compose() -> None:
+    """
+    A busy port held by the project's own open-webui still runs compose.
+
+    :returns: Nothing. Passes when compose up ran, the ps query named the
+        service and `up` reported it found the service running.
+    :rtype: None
+    """
+    runner = RecordingRunner()
+    asked: list[tuple[str, ...]] = []
+    controller = make_controller(
+        runner, port_busy=True, running="abc123\n", asked=asked
+    )
+    assert controller.up() is True
+    ps = (*BASE, "ps", "--status", "running", "-q", "open-webui")
+    assert asked == [ps]
+    assert runner.calls == [(*BASE, "up", "-d", "llama-swap", "open-webui")]
+
+
+def test_up_with_free_port_reports_not_already_running() -> None:
+    """
+    A free port starts compose without asking docker what runs.
+
+    :returns: Nothing. Passes when `up` returns False and nothing was asked.
+    :rtype: None
+    """
+    asked: list[tuple[str, ...]] = []
+    controller = make_controller(RecordingRunner(), running="abc", asked=asked)
+    assert controller.up() is False
+    assert asked == []
 
 
 def test_missing_compose_file_is_a_short_error(tmp_path: Path) -> None:
@@ -150,6 +195,7 @@ def test_missing_compose_file_is_a_short_error(tmp_path: Path) -> None:
         port_busy=lambda: False,
         compose_file=tmp_path / "compose.yaml",
         file_exists=Path.is_file,
+        capture=lambda _argv: "",
     )
     with pytest.raises(UiError) as caught:
         controller.down()

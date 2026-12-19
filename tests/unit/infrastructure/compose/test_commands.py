@@ -12,6 +12,7 @@ import sys
 import pytest
 
 from crisol.infrastructure.compose.commands import (
+    capture_stdout,
     port_in_use,
     run_captured,
     run_command,
@@ -111,6 +112,20 @@ def test_run_captured_raises_when_the_program_is_missing() -> None:
     """
     with pytest.raises(FileNotFoundError):
         run_captured(("crisol-no-such-program-xyz",), "")
+
+
+def test_capture_stdout_returns_output_only_on_success() -> None:
+    """
+    The capture returns stdout for exit 0 and an empty string otherwise.
+
+    :returns: Nothing. Passes when a success gives its text and a failure
+        gives "".
+    :rtype: None
+    """
+    ok = (sys.executable, "-c", "print('id1')")
+    failing = (sys.executable, "-c", "print('x'); raise SystemExit(1)")
+    assert capture_stdout(ok) == "id1\n"
+    assert capture_stdout(failing) == ""
 
 
 def test_port_in_use_sees_a_listening_socket() -> None:

@@ -258,7 +258,8 @@ it cannot ask llama-swap which one is); `--yes` skips the question.
 
 One-time migration: Compose now mounts the `deploy/runtime` directory
 (`./:/app/cfg:ro`) instead of the single file. If llama-swap was started
-before this change, run `crisol ui up` once to recreate the container.
+before this change, run `crisol ui up` once to recreate the container. It
+works while Crisol's own Open WebUI is running (see `ui up` below).
 
 Downloads and folders:
 
@@ -428,8 +429,12 @@ crisol ui down    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-
   leaves a running, unchanged llama-swap alone.
 - `down` touches `open-webui` only. It never removes llama-swap or the
   `open-webui-data` volume (`rm` does not delete named volumes).
-- `up` refuses to run when port 3001 is already in use. That is also the
-  case when Crisol's Open WebUI already runs; use `crisol ui open` then.
+- `up` with port 3001 in use: if the port is held by this Compose
+  project's own `open-webui` (checked with `docker compose ps --status
+  running -q open-webui`), `up` says so and still runs `docker compose up
+  -d`, which is idempotent and recreates only the services whose Compose
+  definition changed. If something else holds the port (for example an old
+  standalone container), `up` refuses and tells you to stop it.
 - Errors are one line: docker not installed, the Compose file not found,
   or compose failing (with its exit code).
 - If you ran Open WebUI by hand before (for example a standalone
