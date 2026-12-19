@@ -75,15 +75,17 @@ def labelled(merge: CopilotMerge | None) -> Labelled:
     Pair each outcome label with its names.
 
     :param CopilotMerge | None merge: The merge of the run.
-    :returns: The pairs for `summary`; empty without a merge.
+    :returns: The pairs for `summary`; empty without a merge. Replaced
+        names are listed only when the file changed.
     :rtype: Labelled
     """
     if merge is None:
         return ()
+    done = merge.changed
     return (
         ("added", merge.added),
         ("skipped (id exists; --yes replaces)", merge.skipped),
-        ("replaced", merge.replaced),
+        ("replaced", merge.replaced if done else ()),
     )
 
 

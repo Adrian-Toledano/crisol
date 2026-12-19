@@ -62,6 +62,8 @@ browser, and the docs and diagrams are refreshed.
   answers before opening the browser, so the first start no longer shows a
   connection error page. They say it is still starting on a timeout.
   `crisol ui open` notes when Open WebUI does not answer yet.
+- `crisol connect copilot --write --yes` over models that are already
+  identical now prints only `unchanged <path>`, not a `replaced:` line.
 
 ## [0.4.0] - 2026-12-18
 
