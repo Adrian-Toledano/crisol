@@ -78,6 +78,86 @@ def merge_continue_config(
     )
 
 
+def rendered_names(rendered: str) -> tuple[str, ...]:
+    """
+    Read the model names of a rendered document.
+
+    :param str rendered: The text from `render_continue_config`.
+    :returns: The names, in order.
+    :rtype: tuple[str, ...]
+    """
+    return tuple(str(item["name"]) for item in incoming_items(rendered))
+
+
+def validate_continue_write(
+    written: str, original: str, rendered: str
+) -> None:
+    """
+    Check a written file before it replaces the original.
+
+    :param str written: What was read back from the temp file.
+    :param str original: The text before the merge; empty for none.
+    :param str rendered: The rendered document that was merged.
+    :returns: Nothing; a pass means the text is a YAML mapping with every
+        rendered model name, and every other key and model equals the
+        original (for an empty original, the rendered document's keys).
+    :rtype: None
+    :raises InvalidContinueConfig: On any of those failing.
+    """
+    after = load_existing(written)
+    before = load_existing(original)
+    names = rendered_names(rendered)
+    present = [item.get("name") for item in dict_items(after)]
+    if not all(name in present for name in names):
+        raise InvalidContinueConfig("some Crisol models are missing")
+    expected = before or load_existing(rendered)
+    if other_keys(after) != other_keys(expected):
+        raise InvalidContinueConfig("another key differs from the original")
+    if other_models(after, names) != other_models(before, names):
+        raise InvalidContinueConfig("another model differs from the original")
+
+
+def dict_items(document: dict[str, Any]) -> list[dict[str, Any]]:
+    """
+    List the object items of the `models` of a document.
+
+    :param dict[str, Any] document: The parsed file.
+    :returns: The items that are mappings.
+    :rtype: list[dict[str, Any]]
+    :raises InvalidContinueConfig: If `models` is not a list.
+    """
+    return [i for i in existing_items(document) if isinstance(i, dict)]
+
+
+def other_keys(document: dict[str, Any]) -> dict[str, Any]:
+    """
+    Take every top-level key but `models`.
+
+    :param dict[str, Any] document: The parsed file.
+    :returns: The rest of the document.
+    :rtype: dict[str, Any]
+    """
+    return {k: v for k, v in document.items() if k != MODELS_KEY}
+
+
+def other_models(
+    document: dict[str, Any], names: tuple[str, ...]
+) -> list[Any]:
+    """
+    Take the models that are not ours.
+
+    :param dict[str, Any] document: The parsed file.
+    :param tuple[str, ...] names: The rendered names.
+    :returns: Every item that is not a mapping named in `names`.
+    :rtype: list[Any]
+    """
+    return [
+        item
+        for item in existing_items(document)
+        if not (isinstance(item, dict) and item.get("name") in names)
+    ]
+
+
 def load_existing(existing: str) -> dict[str, Any]:
     """
     Parse the existing file.

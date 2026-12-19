@@ -11,6 +11,8 @@ import yaml
 from crisol.application.continue_merge import (
     InvalidContinueConfig,
     merge_continue_config,
+    rendered_names,
+    validate_continue_write,
 )
 
 NEW_ONLY = {
@@ -162,3 +164,77 @@ def test_items_without_a_name_are_kept() -> None:
     result = merge_continue_config(existing, rendered(), replace=False)
     assert models_of(result.text)[0] == {"provider": "openai"}
     assert result.added == ("A", "B")
+
+
+def test_rendered_names_lists_the_names_in_order() -> None:
+    """
+    The names of the rendered models are read without the caller parsing.
+
+    :returns: None; a pass means ("A", "B") comes back.
+    :rtype: None
+    """
+    assert rendered_names(rendered()) == ("A", "B")
+
+
+def test_a_good_merge_passes_the_check() -> None:
+    """
+    The check accepts what the merge wrote, with and without replace.
+
+    :returns: None; a pass means no exception.
+    :rtype: None
+    """
+    for replace in (False, True):
+        result = merge_continue_config(USER_CONFIG, rendered(), replace)
+        validate_continue_write(result.text, USER_CONFIG, rendered())
+
+
+def test_the_check_accepts_a_new_file_written_as_rendered() -> None:
+    """
+    A missing file is written as the rendered text; the blank is "".
+
+    :returns: None; a pass means no exception.
+    :rtype: None
+    """
+    validate_continue_write(rendered(), "", rendered())
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda doc: {**doc, "rules": ["changed"]},
+        lambda doc: {k: v for k, v in doc.items() if k != "rules"},
+        lambda doc: {**doc, "models": doc["models"][:-1]},
+        lambda doc: {**doc, "models": doc["models"][1:]},
+        lambda doc: {
+            **doc,
+            "models": [{**doc["models"][-1], "model": "other"}],
+        },
+    ],
+)
+def test_the_check_catches_a_bad_write(mutate: Any) -> None:
+    """
+    The check raises when a key or another model changed, or ours is gone.
+
+    :param Any mutate: Turns the good document into a broken one.
+    :returns: None; a pass means InvalidContinueConfig is raised.
+    :rtype: None
+    """
+    good = yaml.safe_load(
+        merge_continue_config(USER_CONFIG, rendered(), False).text
+    )
+    broken = yaml.safe_dump(mutate(good), sort_keys=False)
+    with pytest.raises(InvalidContinueConfig):
+        validate_continue_write(broken, USER_CONFIG, rendered())
+
+
+@pytest.mark.parametrize("text", ["- a\n- b\n", "just text", "a: [", ""])
+def test_the_check_refuses_text_that_is_not_a_mapping(text: str) -> None:
+    """
+    The check raises for a written text that is not a YAML mapping.
+
+    :param str text: The written text.
+    :returns: None; a pass means InvalidContinueConfig is raised.
+    :rtype: None
+    """
+    with pytest.raises(InvalidContinueConfig):
+        validate_continue_write(text, USER_CONFIG, rendered())
