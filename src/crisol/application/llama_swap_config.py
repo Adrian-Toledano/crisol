@@ -12,6 +12,7 @@ from typing import Any
 
 import yaml
 
+from crisol.application.launch_command import build_cmd, expand
 from crisol.domain.models import ModelSpec, SharedSettings
 
 HEADER = (
@@ -84,18 +85,6 @@ def build_models(
     return models
 
 
-def expand(base: ModelSpec) -> tuple[ModelSpec, ...]:
-    """
-    List a base spec followed by the merged spec of each preset.
-
-    :param ModelSpec base: A base spec.
-    :returns: The base, then one effective spec per preset, in order.
-    :rtype: tuple[ModelSpec, ...]
-    """
-    presets = tuple(base.with_preset(p.name) for p in base.presets)
-    return (base, *presets)
-
-
 def build_entry(spec: ModelSpec, shared: SharedSettings) -> dict[str, Any]:
     """
     Build one entry: `cmd`, and `ttl` when one applies.
@@ -111,23 +100,3 @@ def build_entry(spec: ModelSpec, shared: SharedSettings) -> dict[str, Any]:
     if ttl is not None:
         entry["ttl"] = ttl
     return entry
-
-
-def build_cmd(spec: ModelSpec) -> str:
-    """
-    Build the launch command, one argument group per line, no comments.
-
-    :param ModelSpec spec: An effective spec.
-    :returns: The macro, `--model` when a file is set, `--ctx-size`, then
-        the flags, each line ending in a newline.
-    :rtype: str
-    :raises ValueError: If the spec has no context length.
-    """
-    if spec.context_length is None:
-        raise ValueError(f"{spec.runtime_id}: context_length is required")
-    lines = ["${base}"]
-    if spec.file is not None:
-        lines.append(f"--model /models/{spec.file}")
-    lines.append(f"--ctx-size {spec.context_length}")
-    lines.extend(spec.flags)
-    return "\n".join(lines) + "\n"
