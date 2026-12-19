@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-18): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs) is in progress: 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and ships as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is not started (commit 89, the `EditorIntegration` port, waits for the user's decision on ADR-0030); 5b (MCP tool loop and DOM automation) waits for its own plan, and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029).
+> Progress (2026-12-18): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs) is in progress: 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and ships as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is not started (it begins with commits 89 and 90, the `EditorIntegration` port and its end-to-end tests, approved in ADR-0030); 5b (MCP tool loop and DOM automation) waits for its own plan, and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029).
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -687,7 +687,7 @@ opts out) and the extraction of the pure launch command helpers (`expand`, `buil
 `effective_command`, `has_flag`) from the llama-swap config generator into
 `application/launch_command.py`, so the generator and the editor entries read the same command.
 The Copilot item is as VS Code writes it (see the Copilot item below).
-Checkpoint B (80-85, 88, and the proposed 89) is not started. Facts and sources:
+Checkpoint B (80-85, 88, 89, 90) is not started. Facts and sources:
 [`docs/research/phase-5-editor-integration.md`](research/phase-5-editor-integration.md).
 Decision: [ADR-0029](adr/0029-localhost-only-client-server-kept-open.md).
 
@@ -799,7 +799,7 @@ review decides this needs a port, stop and flag it (P4). `MCPClient` stays out (
 Commit order is test-first inside each commit (failing test, then code). Numbers are
 identifiers: 86-88 were appended after the first plan (decisions of 2026-12-18) and nothing was
 renumbered. Execution order: checkpoint A is 74-79, 86, 87 (79 was built at the user's request);
-checkpoint B is 89 (if the user accepts ADR-0030), 80-84, 88, then 85, the release commit, last.
+checkpoint B is 89, 90 (ADR-0030, accepted), 80-84, 88, then 85, the release commit, last.
 
 **Checkpoint A: registry fields, `connect continue` and `connect copilot`**
 74. `feat(domain): editor roles and capabilities on ModelSpec` (new `EditorRole` and
@@ -831,15 +831,24 @@ checkpoint B is 89 (if the user accepts ADR-0030), 80-84, 88, then 85, the relea
     UNVERIFIED in the output)
 
 **Checkpoint B: editor integration port, doctor, tab completion and release**
-89. `refactor(app): EditorIntegration port with Continue and Copilot adapters` (PROPOSED in
-    [ADR-0030](adr/0030-editor-integration-port.md), NOT approved: a new port is a stop
-    condition and no code starts until the user accepts the ADR. Does not change the
-    behavior of `connect continue|copilot`: golden files, CLI tests and write safety stay
-    as they are. The `Protocol` has `name`, `render`, `locate`, `merge` and `check`; the two
-    adapters wrap today's functions; one `MergeResult` replaces `ContinueMerge` and
-    `CopilotMerge`; `bootstrap` builds both and passes the shared `SafeWriter`; contract
-    test `tests/contracts/test_editor_integration.py` over every adapter. A generic
-    `crisol connect <name>` is an open question, not part of this commit)
+89. `refactor(app): EditorIntegration port with Continue and Copilot adapters`
+    ([ADR-0030](adr/0030-editor-integration-port.md), accepted 2026-12-18. Does not change
+    the behavior of `connect continue|copilot`: same options, output and exit codes; the
+    CLI tests and write safety stay as they are. The `Protocol` has `name`, `render`,
+    `locate`, `merge` and `check` and lives in `application/editor_integration.py`; the
+    adapters are in `infrastructure/editors/` (`continue_editor.py`, `copilot_editor.py`)
+    and hold the render, path, merge and check code moved from `application`, with their
+    tests; the shared value types (`EditorEntry`, `VsCodeEdition`, `MergeResult`,
+    `InvalidEditorConfig`, `normalise_base_url`) go to `domain`, because infrastructure may
+    not import application; one `MergeResult` replaces `ContinueMerge` and `CopilotMerge`;
+    the two CLI write modules become one; `bootstrap.build_editors` builds both; contract
+    test `tests/contracts/test_editor_integration.py` over both adapters. No generic
+    `crisol connect <name>`, no new command or option)
+90. `test(integration): connect continue and copilot end to end on real adapters and a
+    recorded VS Code file` (not `slow`, no network, `tmp_path` only: the repo's
+    `config/models.yaml` through the real registry, adapters and safe write; a fixture
+    recorded from VS Code 1.150.0; second run changes nothing, other groups, the apiKey
+    reference and a symlink survive, a failing replace leaves the original byte-identical)
 80. `feat(infra): read model entries from /v1/models (id, capabilities, context length)`
     (respx tests with the recorded local response; fake in `infrastructure/fakes/`; the 8B
     entry that shows no capability fields is a fixture)

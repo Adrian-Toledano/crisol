@@ -1,6 +1,6 @@
 # ADR-0030: EditorIntegration port with Continue and Copilot adapters
 
-- Status: Proposed (waiting for the user's approval; no code until then)
+- Status: Accepted (approved by the user)
 - Date: 2026-12-18
 
 ## Context
@@ -37,7 +37,7 @@ test over every implementation; only `bootstrap.py` builds adapters.
 
 ## Decision
 
-Proposed: add a port `EditorIntegration` (a `Protocol`) and make Continue and
+Add a port `EditorIntegration` (a `Protocol`) and make Continue and
 Copilot its two adapters, without changing what `connect continue` and
 `connect copilot` do. This is a refactor; its plan commit is 89 (checkpoint B,
 first).
@@ -60,15 +60,20 @@ Operations: the ones the current code already has, no more.
 `ContinueMerge` and `CopilotMerge`. For Continue, `changed` is
 `text != existing_text`.
 
-Where the code goes:
+Where the code goes (the user's decision):
 
-- `ContinueIntegration` wraps `render_continue_config`, the fixed path,
-  `merge_continue_config` and `validate_continue_write`.
-- `CopilotIntegration` wraps `render_copilot_config`, `copilot_config_path`,
-  `merge_copilot_config` and `validate_copilot_write`.
-- The pure functions stay as they are and keep their tests; the adapters are
-  thin classes over them. The two CLI write modules collapse into one write
-  function that takes an `EditorIntegration` and the `SafeWriter`.
+- The port, `EditorIntegration`, is in `application/editor_integration.py`,
+  next to `SafeWriter`.
+- The adapters are in `infrastructure/editors/`, one module per editor
+  (`continue_editor.py`, `copilot_editor.py`; `continue` is a Python keyword).
+  They hold the code that knows the outside format: render, locate the path,
+  merge and check. The pure functions of `continue_config`, `continue_merge`,
+  `copilot_config`, `copilot_merge` and `copilot_paths` move into them, with
+  their tests.
+- The two CLI write modules collapse into one write function that takes an
+  `EditorIntegration` and uses the `SafeWriter`.
+- The entrypoints reach the adapters only through `bootstrap.build_editors`
+  and the port type.
 
 Wiring: `bootstrap.py` builds both adapters (a `build_editors` function that
 returns them by name) and passes them, with the existing `build_safe_writer()`
@@ -87,22 +92,31 @@ and rejects a text that lost a key from the original. Model-generated content is
 never asserted. A `FakeEditorIntegration` goes in
 `src/crisol/infrastructure/fakes/` if a CLI test needs one.
 
-Layer: the port holds `ModelEntry`-like types (`EditorEntry`) that live in
-`application`, so the port cannot be in `domain` (stdlib only, no application
-imports) unless those types move down. The proposal is to put the `Protocol` in
-`application/editor_integration.py`, next to `SafeWriter`, which is also an
-application-level contract. This differs from the other ports in `domain/ports`
-and is an open question below.
+Layers, and why: dependencies point inward (`domain`, then `application`,
+then `infrastructure` and `entrypoints`). The CLI cannot import
+`infrastructure`, so it needs a type in `application` to call the editors
+through. The adapters know the outside world (the YAML and JSON formats, VS
+Code's folders), so they are infrastructure. The port is a contract between
+the two, so it sits in `application`, like `SafeWriter`, not in
+`domain/ports`.
 
-Optional follow-up, not decided by the user: a generic `crisol connect <name>`
-command that picks the adapter by name, with `connect continue` and
-`connect copilot` kept as they are. It is not in commit 89.
+One consequence: the import-linter contract "Infrastructure does not reach
+up" forbids `infrastructure` from importing `application`. The adapters take
+and return shared value types, so those types go down into `domain` (stdlib
+only), and the contract stays as it is: `EditorEntry` (moved from
+`application/editor_entries.py`), `VsCodeEdition`, `MergeResult`, one
+`InvalidEditorConfig` error (it replaces `InvalidContinueConfig` and
+`InvalidCopilotConfig`) and `normalise_base_url` (the pure URL helper). The
+adapters satisfy the `Protocol` by shape and import nothing from
+`application`. The paste instructions of `connect copilot` (text only) stay
+in `application`, because the CLI prints them.
+
+Behavior is unchanged. `changed` keeps its meaning per adapter: for Continue
+it is "something was added or replaced" (not `text != existing_text`, which
+would rewrite a file only to drop its comments); for Copilot it is "the
+document differs".
 
 Since: v0.5.0.
-
-Stop condition: this is a new port. Per CLAUDE.md no code is written until the
-user approves this ADR. Until then the status stays Proposed and plan commit 89
-is not started.
 
 ## Alternatives considered
 
@@ -134,14 +148,20 @@ is not started.
 - Reviewers should reject a commit 89 that changes the output, the exit codes or
   the write safety rules of `connect continue|copilot`.
 
-## Open questions for the user
+## Decisions on the open questions
 
-1. Generic command: add `crisol connect <name>` (with the two existing commands
-   kept), or keep only the two commands for now?
-2. Layer: port in `application` (proposed, because `EditorEntry` lives there),
-   or move `EditorEntry` to `domain` and put the port in `domain/ports` like
-   the others?
-3. Contract test scope: the shared behavior listed above for both adapters
-   (proposed), or also the CLI summaries and the safe write (these are already
-   tested outside the port)?
-4. Approve the ADR at all, or leave the functions as they are?
+The user answered on 2026-12-18:
+
+1. Generic command: no. There is no `crisol connect <name>` and no new
+   command or option; `connect continue|copilot` stay as they are.
+2. Layer: the port in `application`, the adapters in `infrastructure/editors/`
+   (see above).
+3. Contract test scope: narrow. `tests/contracts/test_editor_integration.py`
+   runs over both adapters: `render` returns text that parses in the
+   adapter's format; `merge` adds models and keeps other entries; merging the
+   same content again reports `changed` false; `check` rejects a damaged
+   write. The CLI summaries and the safe write keep their own tests.
+   End-to-end integration tests on the real adapters and a recorded VS Code
+   file are added in a separate commit (plan commit 90).
+4. The ADR is approved and the refactor is done, with the constraint that
+   `connect continue|copilot` behave identically.
