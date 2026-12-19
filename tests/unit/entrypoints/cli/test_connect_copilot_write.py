@@ -671,3 +671,74 @@ def test_models_that_are_not_objects_are_kept(
     kept = json.loads(target.read_text())[0]["models"]
     assert kept[0] == "x"
     assert len(kept) == 3
+
+
+def stale_file(target: Path, tokens: int) -> str:
+    """
+    Write a file whose Crisol models differ only in `maxInputTokens`.
+
+    :param Path target: The file to create.
+    :param int tokens: The `maxInputTokens` of every Crisol model.
+    :returns: The text written.
+    :rtype: str
+    """
+    RUNNER.invoke(app, write_args(target))
+    document = json.loads(target.read_text())
+    for item in document[0]["models"]:
+        item["maxInputTokens"] = tokens
+    text = json.dumps(document, indent="\t") + "\n"
+    target.write_text(text)
+    return text
+
+
+def test_yes_over_changed_models_says_wrote_and_names_them(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check models that differ only in `maxInputTokens` are replaced.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the output starts with "wrote", has a
+        `replaced:` line and a backup line, the file holds the new value
+        and the backup holds the old file.
+    :rtype: None
+    """
+    prepare(monkeypatch)
+    target = tmp_path / FILE
+    old = stale_file(target, 1)
+    result = RUNNER.invoke(app, write_args(target, "--yes"))
+    assert result.stdout.startswith("wrote ")
+    assert "replaced: " in result.stdout
+    assert "backup: " in result.stdout
+    values = {
+        m["maxInputTokens"]
+        for m in json.loads(target.read_text())[0]["models"]
+    }
+    assert 1 not in values
+    assert [b.read_text() for b in backups(tmp_path)] == [old]
+
+
+def test_yes_over_identical_models_says_unchanged_and_makes_no_backup(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check identical models are left alone and nothing is listed.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the output starts with "unchanged", has
+        no `replaced` or `backup` line, the file is as it was and no backup
+        exists.
+    :rtype: None
+    """
+    prepare(monkeypatch)
+    target = tmp_path / FILE
+    RUNNER.invoke(app, write_args(target))
+    before = target.read_text()
+    result = RUNNER.invoke(app, write_args(target, "--yes"))
+    assert result.stdout.startswith("unchanged ")
+    assert "replaced" not in result.stdout
+    assert "backup" not in result.stdout
+    assert target.read_text() == before
+    assert backups(tmp_path) == []
