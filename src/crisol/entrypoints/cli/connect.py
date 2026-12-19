@@ -15,19 +15,12 @@ import importlib.metadata
 import os
 import sys
 from collections.abc import Callable
-from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
 import typer
-import yaml
 
 from crisol.application.continue_config import render_continue_config
-from crisol.application.continue_merge import (
-    ContinueMerge,
-    InvalidContinueConfig,
-    merge_continue_config,
-)
 from crisol.application.copilot_config import (
     copilot_instructions,
     render_copilot_config,
@@ -45,6 +38,7 @@ from crisol.bootstrap import build_editor_source
 from crisol.config.settings import ConfigError, Settings, load_settings
 from crisol.domain.errors import ModelNotFound
 from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.continue_write import write_continue_config
 from crisol.entrypoints.cli.copilot_write import write_copilot_config
 
 CONNECT_HELP = (
@@ -179,7 +173,7 @@ def continue_command(
         typer.echo(text, nl=False)
         return
     target = (path or DEFAULT_CONFIG).expanduser()
-    typer.echo(write_config(target, text, yes), nl=False)
+    typer.echo(write_continue_config(target, text, yes), nl=False)
 
 
 @connect_app.command(name="copilot", help=COPILOT_HELP)
@@ -216,7 +210,7 @@ def copilot_command(
         typer.echo(copilot_instructions(), nl=False, err=True)
         return
     target = path.expanduser() if path else default_copilot_path(editor)
-    typer.echo(write_copilot_config(target, text, yes, backup_path), nl=False)
+    typer.echo(write_copilot_config(target, text, yes), nl=False)
 
 
 def default_copilot_path(editor: VsCodeEdition) -> Path:
@@ -242,6 +236,15 @@ def continue_renderer() -> Renderer:
     def render(
         entries: tuple[EditorEntry, ...], base_url: str, api_key: str
     ) -> str:
+        """
+        Render the Continue config with the version captured above.
+
+        :param tuple[EditorEntry, ...] entries: The models.
+        :param str base_url: The server URL.
+        :param str api_key: The key to write.
+        :returns: The YAML text.
+        :rtype: str
+        """
         return render_continue_config(entries, base_url, api_key, version)
 
     return render
@@ -336,101 +339,3 @@ def build_entries(
     return editor_entries(
         source.registry, source.shared, models, include_presets
     )
-
-
-def write_config(target: Path, text: str, replace: bool) -> str:
-    """
-    Create the file or merge into it, with a backup, or exit 1.
-
-    :param Path target: The Continue config file.
-    :param str text: The rendered document.
-    :param bool replace: Whether same-name models are replaced.
-    :returns: The summary to print.
-    :rtype: str
-    :raises typer.Exit: With code 1 if the existing file cannot be merged
-        or a file operation fails; nothing is changed then.
-    """
-    try:
-        if not target.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text, encoding="utf-8")
-            names = [str(i["name"]) for i in loaded_models(text)]
-            return summary(target, ContinueMerge(text, tuple(names), (), ()))
-        old = target.read_text(encoding="utf-8")
-        merge = merge_continue_config(old, text, replace)
-        if not (merge.added or merge.replaced):
-            return summary(target, merge)
-        backup = backup_path(target)
-        backup.write_text(old, encoding="utf-8")
-        target.write_text(merge.text, encoding="utf-8")
-        return summary(target, merge, backup)
-    except InvalidContinueConfig as error:
-        exit_with_error(f"{target}: {error}; the file was not changed")
-    except OSError as error:
-        exit_with_error(f"{target}: {error}")
-
-
-def loaded_models(text: str) -> list[dict[str, str]]:
-    """
-    Read the model items of a rendered document.
-
-    :param str text: The rendered document.
-    :returns: The items.
-    :rtype: list[dict[str, str]]
-    """
-    return list(yaml.safe_load(text)["models"])
-
-
-def backup_path(target: Path) -> Path:
-    """
-    Pick a backup name that does not exist yet.
-
-    :param Path target: The config file.
-    :returns: `<name>.bak-<time>`, with `-1`, `-2`... added when taken.
-    :rtype: Path
-    """
-    base = f"{target.name}.bak-{backup_stamp()}"
-    candidate = target.with_name(base)
-    number = 0
-    while candidate.exists():
-        number += 1
-        candidate = target.with_name(f"{base}-{number}")
-    return candidate
-
-
-def backup_stamp() -> str:
-    """
-    Name the current time for a backup file.
-
-    :returns: The local time as `YYYYMMDD-HHMMSS`.
-    :rtype: str
-    """
-    return datetime.now().strftime("%Y%m%d-%H%M%S")
-
-
-def summary(
-    target: Path, merge: ContinueMerge, backup: Path | None = None
-) -> str:
-    """
-    Describe what a write did.
-
-    :param Path target: The file written.
-    :param ContinueMerge merge: The names added, skipped and replaced.
-    :param Path | None backup: The backup made, if any.
-    :returns: Lines ending in a newline.
-    :rtype: str
-    """
-    changed = bool(merge.added or merge.replaced)
-    verb = "wrote" if changed else "unchanged"
-    lines = [f"{verb} {target}"]
-    labelled = (
-        ("added", merge.added),
-        ("skipped (name exists; --yes replaces)", merge.skipped),
-        ("replaced", merge.replaced),
-    )
-    for label, names in labelled:
-        if names:
-            lines.append(f"{label}: " + ", ".join(names))
-    if backup is not None:
-        lines.append(f"backup: {backup}")
-    return "\n".join(lines) + "\n"

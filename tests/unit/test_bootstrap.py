@@ -25,6 +25,7 @@ from crisol.bootstrap import (
     build_editor_source,
     build_model_catalog,
     build_model_store,
+    build_safe_writer,
     build_ui_controller,
 )
 from crisol.config.settings import ConfigError, Settings
@@ -772,3 +773,22 @@ def test_running_ids_lists_every_loaded_model(
     runtime = FakeRuntime(available=["model-a", "model-b"], running=loaded)
     monkeypatch.setattr(bootstrap, "build_runtime", lambda _s: runtime)
     assert bootstrap.build_running_ids(Settings())() == ["model-a", "model-b"]
+
+
+def test_build_safe_writer_gives_the_working_routine(tmp_path: Path) -> None:
+    """
+    The writer from the composition root edits a file with a backup.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: None; a pass means the file changed and a backup was made.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    target.write_text("old")
+    wrote, backup = build_safe_writer()(
+        target, lambda _old: "new", lambda _new, _old: None, ""
+    )
+    assert wrote is True
+    assert target.read_text() == "new"
+    assert backup is not None
+    assert backup.read_text() == "old"

@@ -16,7 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `~/.continue/config.yaml` (or `--path`) after saving a
   `config.yaml.bak-<time>` backup: other keys and models stay, same-name
   models are skipped (`--yes` replaces them), an unusable file exits 1
-  unchanged. Rewriting drops the file's YAML comments.
+  unchanged. Rewriting drops the file's YAML comments (the backup keeps
+  them). The write is as safe as the Copilot one: checked temp file,
+  atomic swap, old file kept on any failure.
 - `crisol connect copilot [--model M]... [--presets]` prints a Copilot Chat
   `chatLanguageModels.json` group (vendor `customendpoint`, the shape VS
   Code writes, tab-indented, no `apiKey`) to standard output and where to
@@ -30,6 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it in atomically; a file with comments or that is not a JSON array exits 1
   untouched, and on any failure the old file stays. Named VS Code profiles
   need `--path`.
+- Both `--write` commands follow a symlinked file (the link stays and the
+  real file is updated; a dangling link exits 1), refuse a file that is not
+  UTF-8 with a clear message, and abort with "changed while writing; run
+  again" when the file changed between reading and replacing it. An empty
+  or blank `chatLanguageModels.json` counts as `[]`.
 - `crisol connect` with the default fake registry points at
   `CRISOL_REGISTRY=yaml` instead of the model-add hint.
 - `config/models.yaml` accepts the optional `editor_roles` (chat, edit, apply,

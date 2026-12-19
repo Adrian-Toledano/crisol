@@ -17,9 +17,9 @@ import pytest
 from typer.testing import CliRunner
 
 from crisol.application.copilot_merge import InvalidCopilotConfig
-from crisol.entrypoints.cli import connect as connect_module
 from crisol.entrypoints.cli import copilot_write as write_module
 from crisol.entrypoints.cli.main import app
+from crisol.infrastructure.files import safe_write as safe_module
 from tests.unit.entrypoints.cli.test_connect import (
     BASE_ID,
     OTHER_ID,
@@ -91,7 +91,7 @@ def prepare(monkeypatch: pytest.MonkeyPatch) -> None:
     :rtype: None
     """
     install(monkeypatch)
-    monkeypatch.setattr(connect_module, "backup_stamp", lambda: STAMP)
+    monkeypatch.setattr(safe_module, "backup_stamp", lambda: STAMP)
 
 
 def backups(directory: Path) -> list[Path]:
@@ -257,7 +257,6 @@ def test_same_id_is_skipped_and_yes_replaces(
         "[ { /* inline */ } ]",
         "[1, 2,]",
         "{}",
-        "",
         "not json",
     ],
 )
@@ -500,3 +499,175 @@ def test_without_write_only_prints(
     assert json.loads(result.stdout)[0]["vendor"] == "customendpoint"
     assert not target.exists()
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_partial_write_leaves_the_original(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check an error while writing the temp file keeps the old file.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means exit 1, original bytes, no temp file.
+    :rtype: None
+    """
+    prepare(monkeypatch)
+    target = tmp_path / FILE
+    target.write_bytes(real_text().encode())
+
+    def full(_descriptor: int) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "fsync", full)
+    result = RUNNER.invoke(app, write_args(target))
+    assert result.exit_code == 1
+    assert target.read_bytes() == real_text().encode()
+    assert leftovers(tmp_path) == []
+
+
+def test_a_symlinked_file_stays_a_link(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check the file behind a link is merged and the link is kept.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the link is still a link and the real
+        file has our models and a backup beside it.
+    :rtype: None
+    """
+    prepare(monkeypatch)
+    real_dir = tmp_path / "dotfiles"
+    real_dir.mkdir()
+    real = real_dir / FILE
+    real.write_text(real_text())
+    link = tmp_path / FILE
+    link.symlink_to(real)
+    result = RUNNER.invoke(app, write_args(link))
+    assert result.exit_code == 0
+    assert link.is_symlink()
+    assert model_ids(real) == [BASE_ID, OTHER_ID]
+    assert (real_dir / f"{FILE}.bak-{STAMP}").read_text() == real_text()
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        ["dotfiles", FILE]
+    )
+
+
+def test_a_dangling_symlink_exits_1_and_creates_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check a link to a missing file is an error, not a new file.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means exit 1 and only the link remains.
+    :rtype: None
+    """
+    prepare(monkeypatch)
+    link = tmp_path / FILE
+    link.symlink_to(tmp_path / "gone.json")
+    result = RUNNER.invoke(app, write_args(link))
+    assert result.exit_code == 1
+    assert "symlink" in result.stderr
+    assert "not changed" in result.stderr
+    assert [p.name for p in tmp_path.iterdir()] == [FILE]
+
+
+def test_a_non_utf8_file_exits_1_without_a_traceback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check undecodable bytes give a clean error and leave the file.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means exit 1, the message, same bytes, no
+        backup.
+    :rtype: None
+    """
+    prepare(monkeypatch)
+    target = tmp_path / FILE
+    target.write_bytes(b'[{"name": "\xff\xfe"}]')
+    result = RUNNER.invoke(app, write_args(target))
+    assert result.exit_code == 1
+    assert "not valid UTF-8; the file was not changed" in result.stderr
+    assert "Traceback" not in result.output
+    assert target.read_bytes() == b'[{"name": "\xff\xfe"}]'
+    assert backups(tmp_path) == []
+
+
+@pytest.mark.parametrize("text", ["", "  \n\t\n"])
+def test_an_empty_file_counts_as_an_empty_array(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str
+) -> None:
+    """
+    Check an empty or blank file is filled like `[]`.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :param str text: The blank content.
+    :returns: Nothing; a pass means both models and one backup.
+    :rtype: None
+    """
+    prepare(monkeypatch)
+    target = tmp_path / FILE
+    target.write_text(text)
+    result = RUNNER.invoke(app, write_args(target))
+    assert result.exit_code == 0
+    assert model_ids(target) == [BASE_ID, OTHER_ID]
+    assert len(backups(tmp_path)) == 1
+
+
+def test_a_file_changed_meanwhile_is_not_replaced(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check VS Code saving between read and swap wins.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means exit 1, the editor's text kept, no
+        temp file and no backup.
+    :rtype: None
+    """
+    prepare(monkeypatch)
+    target = tmp_path / FILE
+    target.write_text(real_text())
+    saved = real_text([MINE])
+
+    def editor_saves(_w: str, _o: str, _r: str) -> None:
+        target.write_text(saved)
+
+    monkeypatch.setattr(write_module, "validate_copilot_write", editor_saves)
+    result = RUNNER.invoke(app, write_args(target))
+    assert result.exit_code == 1
+    assert "changed while writing; run again" in result.stderr
+    assert target.read_text() == saved
+    assert leftovers(tmp_path) == []
+    assert backups(tmp_path) == []
+
+
+def test_models_that_are_not_objects_are_kept(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check strange items in our group's models do not crash the write.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means exit 0 and the strange item kept first.
+    :rtype: None
+    """
+    prepare(monkeypatch)
+    target = tmp_path / FILE
+    group = {**REAL_SHAPED[0], "models": ["x"]}
+    target.write_text(real_text([group]))
+    result = RUNNER.invoke(app, write_args(target))
+    assert result.exit_code == 0
+    assert "Traceback" not in result.output
+    kept = json.loads(target.read_text())[0]["models"]
+    assert kept[0] == "x"
+    assert len(kept) == 3

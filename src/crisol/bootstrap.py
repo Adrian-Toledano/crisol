@@ -30,6 +30,7 @@ from crisol.application.model_edit import (
 from crisol.application.model_pull import HeaderParser
 from crisol.application.model_remove import RemoveTools
 from crisol.application.runtime_control import RuntimeTools
+from crisol.application.safe_write import SafeWriter
 from crisol.application.ui import (
     UI_HOST,
     UI_PORT,
@@ -68,6 +69,7 @@ from crisol.infrastructure.fakes import (
 )
 from crisol.infrastructure.fakes.model_store import FakeModelStore
 from crisol.infrastructure.files.atomic_write import write_if_changed
+from crisol.infrastructure.files.safe_write import safe_write
 from crisol.infrastructure.gguf.reader import parse_gguf_head
 from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 from crisol.infrastructure.llamaswap.config_reader import (
@@ -312,6 +314,17 @@ def build_model_catalog(settings: Settings) -> ModelCatalog:
         registry = YamlModelRegistry(settings.models_file)
         return ModelCatalog(registry.list(), registry.shared)
     return ModelCatalog(build_fake_registry(settings).list(), SharedSettings())
+
+
+def build_safe_writer() -> SafeWriter:
+    """
+    Give the routine that edits a user's file safely.
+
+    :returns: The safe write: backup, checked temp file, race guard and an
+        atomic swap (see `infrastructure.files.safe_write`).
+    :rtype: SafeWriter
+    """
+    return safe_write
 
 
 def build_editor_source(settings: Settings) -> EditorSource:
