@@ -243,13 +243,21 @@ file.
    With the fake runtime, `bench` prints a warning on standard error: the
    fingerprint is `unknown`, the VRAM is made up and nothing is unloaded.
    Run the bench for the MoE model at several `--n-cpu-moe` values. For each
-   value, edit `deploy/runtime/llama-swap.yaml`, restart the server, and
-   run the bench again:
+   value, edit the model's flags in `config/models.yaml`, run
+   `crisol model apply` (llama-swap reloads the generated config within
+   about 2 seconds and unloads the running model), and run the bench again:
 
    ```bash
-   docker compose -f deploy/runtime/compose.yaml restart
+   uv run crisol model apply
    uv run crisol bench --model code-moe --provider openai_compat
    ```
+
+   One-time migration: Compose now mounts the `deploy/runtime` directory
+   (`./:/app/cfg:ro`) instead of the single file, because a rename write
+   gives the file a new inode that a single-file mount never shows the
+   container. If llama-swap was started before this change, run
+   `crisol ui up` once; it runs `docker compose up -d`, which recreates the
+   llama-swap container with the new mount.
 
    `--n-cpu-moe 28` in the file is only a starting point. Replace the
    `moe-30b-a3b` placeholder with your GGUF file name first.

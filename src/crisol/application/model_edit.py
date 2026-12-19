@@ -6,7 +6,7 @@ base spec, splice it into the file text, check the result parses, and write
 `models.yaml`. They never touch the llama-swap config, because writing it
 unloads the running model (ADR-0024, update 2026-12-18); `crisol model
 apply` does that, with the helpers `generate_checked`, `config_line` and
-`recreate_hint` kept here. If any step fails, the files on disk are
+`reload_hint` kept here. If any step fails, the files on disk are
 unchanged. The file work is injected as plain functions in `EditTools`, so
 this module never touches the disk.
 
@@ -493,26 +493,33 @@ def render_report(report: EditReport, models_file: Path) -> str:
     return f"{verb} {report.model_id} in {models_file}\n{APPLY_HINT}"
 
 
-def recreate_hint(config_file: Path) -> str:
+def reload_hint() -> str:
     """
-    Tell how to make llama-swap read the config it was just given.
+    Tell what llama-swap does with the config it was just given.
 
-    The config is a single file bind-mounted into the container, and the
-    atomic write gives it a new inode that the container does not see, so
-    only recreating the container applies it.
+    Compose mounts the config directory, so the atomic write reaches the
+    container and its watcher reloads the file by itself.
 
-    :param Path config_file: The llama-swap config file; the Compose file
-        sits next to it.
-    :returns: The hint, with the command to run.
+    :returns: The hint.
     :rtype: str
     """
-    compose_file = config_file.with_name(COMPOSE_FILE_NAME)
     return (
-        "llama-swap does not see the new config until its container is "
-        f"recreated: run 'docker compose -f {compose_file} up -d "
-        "--force-recreate llama-swap' (this unloads the running model). "
-        "This will become automatic once the Compose file mounts the "
-        "config directory"
+        "llama-swap reloads it within about 2 seconds; this unloads the "
+        "running model"
+    )
+
+
+def migration_note() -> str:
+    """
+    Tell the one-time step for a container started with the old mount.
+
+    :returns: The note, naming `crisol ui up` (`docker compose up -d`
+        recreates a service whose configuration changed).
+    :rtype: str
+    """
+    return (
+        "if llama-swap was started before this change, run 'crisol ui up' "
+        "once so its container is recreated with the new mount"
     )
 
 

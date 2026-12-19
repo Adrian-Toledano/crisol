@@ -189,7 +189,22 @@ def test_models_and_config_are_mounted_read_only() -> None:
     """
     volumes = llama_swap_service()["volumes"]
     assert "${MODELS_DIR}:/models:ro" in volumes
-    assert "./llama-swap.yaml:/app/config.yaml:ro" in volumes
+    assert "./:/app/cfg:ro" in volumes
+    assert not [path for path in volumes if "config.yaml" in path]
+
+
+def test_config_directory_is_mounted_and_passed_to_the_server() -> None:
+    """
+    The directory is mounted, so a rename write reaches the watcher.
+
+    :returns: Nothing. Passes when `--config` names the file inside the
+        mounted directory and no single file is mounted for it.
+    :rtype: None
+    """
+    command = llama_swap_service()["command"]
+    assert command[command.index("--config") + 1] == (
+        "/app/cfg/llama-swap.yaml"
+    )
 
 
 def test_every_model_leaves_the_gpu_when_idle() -> None:

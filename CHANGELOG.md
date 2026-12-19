@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Compose mounts the config's directory (`./:/app/cfg:ro`, with
+  `--config /app/cfg/llama-swap.yaml`) instead of the single file. Crisol
+  writes the config by rename, which a single-file mount never saw, so
+  llama-swap's watcher did not reload it. Now a changed config reloads
+  within about 2 seconds and unloads the running model; `model apply` says
+  so instead of asking for a recreate. One-time step: run `crisol ui up`
+  so the container is recreated with the new mount. A slow test with a
+  throwaway container guards the rename trap.
+
 - `doctor` orphaned GPU process hint names `crisol runtime unload --all`
   (the old `unload-all` did not exist) and a recreate command built from the
   configured llama-swap config directory instead of a hard-coded restart.

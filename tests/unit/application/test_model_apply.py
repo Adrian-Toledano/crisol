@@ -289,11 +289,12 @@ def test_a_rejected_config_is_an_error_and_writes_nothing() -> None:
 
 def test_the_report_says_validated_unvalidated_or_up_to_date() -> None:
     """
-    Each outcome has its own wording; all carry a recreate hint.
+    Each outcome has its own wording; written ones say it reloads itself.
 
     :returns: None; a pass means the three outcomes differ as expected,
-        the written ones carry the recreate hint naming the unload, and
-        the up-to-date one adds the conditional hint on its second line.
+        the written ones say llama-swap reloads within about 2 seconds
+        and unloads the running model, and every outcome carries the
+        one-time `crisol ui up` note.
     :rtype: None
     """
 
@@ -306,12 +307,15 @@ def test_the_report_says_validated_unvalidated_or_up_to_date() -> None:
     assert "wrote run/llama-swap.yaml (validated with llama-swap)" in checked
     assert "NOT validated" in unchecked
     for written in (checked, unchecked):
-        assert "docker compose -f run/compose.yaml up -d" in written
+        assert "reloads it within about 2 seconds" in written
         assert "unloads the running model" in written
+        assert "force-recreate" not in written
+    for report in (checked, unchecked, same):
+        assert report.count("crisol ui up") == 1
+        assert "started before this change" in report
     first, second = same.split("\n", 1)
     assert first == "run/llama-swap.yaml is already up to date"
-    assert "if llama-swap still serves an older config" in second
-    assert "docker compose -f run/compose.yaml up -d" in second
+    assert "reloads it within" not in second
 
 
 def test_config_state_compares_the_generated_text_with_the_file() -> None:

@@ -138,7 +138,7 @@ def test_apply_generates_the_config_from_models_yaml(
 
     :param Project project: The temporary files.
     :returns: None; a pass means exit 0, the base and its preset in the
-        config, models.yaml byte for byte as before, and the recreate hint.
+        config, models.yaml byte for byte as before, and the reload hint.
     :rtype: None
     """
     result = RUNNER.invoke(app, APPLY)
@@ -147,8 +147,9 @@ def test_apply_generates_the_config_from_models_yaml(
     assert list(config) == [BASE_ID, f"{BASE_ID}:long"]
     assert "--ctx-size 32768" in config[f"{BASE_ID}:long"]["cmd"]
     assert project.models.read_text() == MODELS
-    assert "force-recreate llama-swap" in result.output
+    assert "reloads it within about 2 seconds" in result.output
     assert "unloads the running model" in result.output
+    assert "crisol ui up" in result.output
 
 
 def test_apply_without_docker_writes_and_says_not_validated(
@@ -234,11 +235,11 @@ def test_a_failed_docker_timeout_is_not_a_pass(
 
 def test_a_second_apply_says_already_up_to_date(project: Project) -> None:
     """
-    An unchanged config is not rewritten; it only hints at recreating.
+    An unchanged config is not rewritten; it only gives the migration note.
 
     :param Project project: The temporary files.
-    :returns: None; a pass means exit 0, "already up to date", the conditional
-        recreate hint and the same modification time.
+    :returns: None; a pass means exit 0, "already up to date", the one-time
+        migration note and the same modification time.
     :rtype: None
     """
     RUNNER.invoke(app, APPLY)
@@ -246,7 +247,7 @@ def test_a_second_apply_says_already_up_to_date(project: Project) -> None:
     result = RUNNER.invoke(app, APPLY)
     assert result.exit_code == 0, result.output
     assert "already up to date" in result.output
-    assert "if llama-swap still serves an older config" in result.output
+    assert "started before this change" in result.output
     assert "wrote " not in result.output
     assert project.config.stat().st_mtime_ns == before
 

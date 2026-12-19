@@ -172,8 +172,8 @@ def orphan_hint(config_file: Path) -> str:
     """
     Tell how to free a GPU held while no model runs.
 
-    A plain `restart` would not do: the container keeps the old inode of
-    the bind-mounted config, so the second step recreates it.
+    The second step recreates the container, which frees a GPU that the
+    unload did not.
 
     :param Path config_file: The llama-swap config file; the Compose file
         sits next to it.
