@@ -682,7 +682,7 @@ the tag; the manual editor session of the DoD is still to do by hand
 picker must be Local and the models are on the Crisol tab; agent mode sends
 about 36k tokens, so a 16384 model fails with HTTP 400; added a doctor WARN
 ("Editor agent context"), a `connect` warning on stderr (both only when no
-tool-use entry reaches 40000 tokens), an `agent` preset (49152) for the 1.7B
+tool-use entry reaches 40000 tokens), an `agent` preset (40960) for the 1.7B
 and a clear message for the llama-server context error. Checkpoint A is built:
 commits 74-79, 86 and 87. Commit 79
 (`connect continue --write`) was built after the user asked for it, and `connect copilot
@@ -1199,7 +1199,7 @@ Install: `uv tool install .`, then `systemctl --user enable --now crisol-server`
 | Editor tool calling advertised (commit 81) | models generated with `tool_use` | `function_calling` not advertised (key name UNVERIFIED) | WARN | Editors may not offer tools for this model; the capability key name is UNVERIFIED, so llama-swap may simply not advertise it (see `docs/editor.md`) |
 | Editor context length (commit 81) | `--ctx-size` vs `context_length` | advertised below the window | FAIL | Compare with `config/models.yaml`; `crisol model apply` |
 | Editor context length (commit 81) | same | not advertised | WARN | Same |
-| Editor agent context (part of v0.5.0) | generated models | no tool-use entry (model or preset) reaches 40000 tokens | WARN | Add a preset, e.g. `crisol model add <id>:agent --ctx-size 49152`, then `crisol model apply` |
+| Editor agent context (part of v0.5.0) | generated models | no tool-use entry (model or preset) reaches 40000 tokens | WARN | Add a preset, e.g. `crisol model add <id>:agent --ctx-size 40960`, then `crisol model apply` |
 | Editor deep: streamed chat, tool call, /v1/completions, preset id (commits 82/83, `--deep` only) | real requests to the model | wrong status, shape or SSE framing | FAIL | Run the request by hand; `docker compose logs llama-swap` |
 | Editor deep: /infill (commits 82/83, `--deep` only) | `POST /infill` | the engine says it is not supported | WARN | None needed unless you use FIM through `/infill` |
 | (all checks) | `run()` is read-only, except `--deep`: it loads models, and the preset probe can swap the resident model | | | |

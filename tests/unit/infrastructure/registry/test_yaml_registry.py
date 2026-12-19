@@ -31,6 +31,7 @@ from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 REPO_MODELS = REPO_ROOT / "config" / "models.yaml"
+TRAINED_CONTEXT = 40960
 REPO_LLAMA_SWAP = REPO_ROOT / "deploy" / "runtime" / "llama-swap.yaml"
 VALID_ENTRY = "  - {alias: a, id: id-a, roles: [chat]}\n"
 FULL_FILE = """\
@@ -727,11 +728,11 @@ def test_the_moe_example_loads_with_n_cpu_moe() -> None:
 def test_the_repository_file_keeps_the_8gb_context_limits() -> None:
     """
     The base models keep 16384 tokens (the 8 GB limit), the 1.7B has an
-    `agent` preset at 49152 for VS Code agent mode, and the shared timeout
+    `agent` preset at 40960 for VS Code agent mode, and the shared timeout
     and ttl are those of the runtime file.
 
     :returns: Nothing. Passes when the registry serves
-        `qwen3-1.7b-q8_0:agent` at 49152, both bases stay at 16384 and the
+        `qwen3-1.7b-q8_0:agent` at 40960, both bases stay at 16384 and the
         8B has no preset (it cannot fit that window on 8 GB).
     :rtype: None
     """
@@ -739,12 +740,30 @@ def test_the_repository_file_keeps_the_8gb_context_limits() -> None:
     small = registry.get("qwen3-1.7b-q8_0")
     big = registry.get("qwen3-8b-q4_k_m")
     agent = registry.resolve(ModelId.parse("qwen3-1.7b-q8_0:agent"))
-    assert agent.context_length == 49152
+    assert agent.context_length == 40960
     assert small.context_length == 16384
     assert big.context_length == 16384
     assert big.presets == ()
     assert registry.shared.health_check_timeout == 300
     assert registry.shared.ttl == 900
+
+
+def test_no_1_7b_window_exceeds_the_trained_context() -> None:
+    """
+    llama-server caps `--ctx-size` at the trained context of the model,
+    so a larger value in the shipped file is a window that is never served.
+
+    :returns: Nothing. Passes when the 1.7B and each of its presets stay at
+        or below TRAINED_CONTEXT.
+    :rtype: None
+    """
+    registry = YamlModelRegistry(REPO_MODELS)
+    small = registry.get("qwen3-1.7b-q8_0")
+    agent = registry.resolve(ModelId.parse("qwen3-1.7b-q8_0:agent"))
+    assert small.context_length is not None
+    assert agent.context_length is not None
+    assert small.context_length <= TRAINED_CONTEXT
+    assert agent.context_length <= TRAINED_CONTEXT
 
 
 def test_editor_roles_and_capabilities_are_read(tmp_path: Path) -> None:

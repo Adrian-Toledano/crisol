@@ -54,7 +54,7 @@ AGENT_SPEC = ModelSpec(
     BASE_ID,
     CHAT,
     context_length=16384,
-    presets=(Preset("agent", (), 49152),),
+    presets=(Preset("agent", (), 40960),),
 )
 
 

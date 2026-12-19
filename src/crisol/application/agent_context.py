@@ -16,7 +16,7 @@ from crisol.domain.editors import EditorEntry
 from crisol.domain.models import ModelCapability
 
 AGENT_CONTEXT_TOKENS = 40000
-AGENT_PRESET_WINDOW = 49152
+AGENT_PRESET_WINDOW = 40960
 AGENT_PRESET_COMMAND = (
     f"crisol model add <id>:agent --ctx-size {AGENT_PRESET_WINDOW}"
 )
