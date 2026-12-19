@@ -23,8 +23,9 @@ continue`, `crisol connect copilot`, plan §4, ADR-0029, guide:
 their settings, or with `--write` merge them into the editor's file (with a
 backup). The doctor also checks the editor entries of `/v1/models`, `doctor
 --deep` sends the requests an editor sends, and `--model` tab-completes.
-None of it is tried yet against a real editor session: the guide ends with
-the checklist for it.
+Copilot Chat was tried in a real VS Code session on 2026-12-19 (Agent mode
+answers with `Qwen3 1.7B · agent`); Continue is not installed and untested, and
+tool-call quality is unverified. The guide ends with the checklist.
 
 Not verified or not done yet:
 

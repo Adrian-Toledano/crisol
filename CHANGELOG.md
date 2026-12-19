@@ -15,9 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.5.0] - 2026-12-19
 
 Phase 5a: connect VS Code (Continue.dev and the Copilot Chat custom endpoint)
-to the local models. New guide: [docs/editor.md](docs/editor.md). Nothing in
-this release was tried in a real editor session yet; the manual checklist is
-in the guide.
+to the local models. New guide: [docs/editor.md](docs/editor.md). It was tried
+by the user in a real VS Code session on 2026-12-19 with Copilot Chat in the
+Local harness: Agent mode answers with `Qwen3 1.7B · agent`. Continue is not
+installed and untested; tool-call quality is unverified.
 
 ### Added
 

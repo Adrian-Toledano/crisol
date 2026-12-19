@@ -262,7 +262,11 @@ Known limits:
   first session decides whether it needs another option.
 - Later (5b, own plan): MCP tool loop and DOM automation.
 
-UNVERIFIED (never run in a real editor):
+Tried on 2026-12-19 in a real VS Code session with Copilot Chat in the Local
+harness: Agent mode answers with `Qwen3 1.7B · agent`. Continue is not
+installed and untested.
+
+UNVERIFIED:
 
 - That Continue and Copilot Chat load the generated files and show the
   models.

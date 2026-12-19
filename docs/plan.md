@@ -766,7 +766,7 @@ New command: `crisol connect copilot [--model <alias>]... [--presets]` (decision
   `tool_use`. The dummy key is not written (see above).
 - It gives chat and agent mode only. No inline suggestions: Copilot tab completion cannot use
   llama-swap (research).
-- UNVERIFIED until the first real editor session: the whole flow and tool-calling quality.
+- Tried 2026-12-19 in VS Code with Copilot Chat (Agent mode answers with `Qwen3 1.7B · agent`); Continue untested; tool-calling quality UNVERIFIED.
   The URL rule and the file layout were verified against a file VS Code 1.150.0 wrote.
   `maxOutputTokens` is left out. The printed text says so, and `docs/editor.md` records the
   result.
@@ -893,8 +893,8 @@ autocomplete (FIM quality unverified, plus swap and contention) and records the 
 whether thinking output needs option B or C (decision 8); a Copilot Chat session with the
 printed `connect copilot` fragment shows chat and agent working, and records the URL rule;
 `crisol --model <TAB>` completion was tried in an interactive bash; the manual checks of
-decisions 3 and 6 and everything that failed are recorded in `docs/editor.md`. Nothing in this
-phase was tested in a real editor yet.
+decisions 3 and 6 and everything that failed are recorded in `docs/editor.md`. Copilot Chat was
+tried in a real VS Code session on 2026-12-19; Continue is untested.
 
 **Decisions (answered 2026-12-18)** (from research section E; the user answered each one)
 1. Code autocomplete (editor). No model is marked for autocomplete by default. The
@@ -922,7 +922,7 @@ phase was tested in a real editor yet.
 5. Copilot Chat custom endpoint (VS Code BYOK): YES, a goal of 5a next to Continue (commits
    86, 87). It gives chat and agent mode, not inline suggestions (research). The URL rule
    (`/v1` at the end of the url) was verified against a file VS Code 1.150.0 wrote; the whole
-   flow is UNVERIFIED until the first real editor session.
+   flow was tried on 2026-12-19 with Copilot Chat (Continue untested); tool-call quality is UNVERIFIED.
 6. `tool_use` capability generated when `--jinja` is on: accepted. `docs/editor.md` says agent
    quality with an 8B Q4 model is unverified, and the manual session tests it. The capability
    can be turned off per model.
