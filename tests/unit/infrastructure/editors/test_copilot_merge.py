@@ -133,6 +133,22 @@ def test_placeholder_models_are_dropped() -> None:
     assert result.dropped == 1
 
 
+def test_only_an_empty_string_id_is_a_placeholder() -> None:
+    """
+    A model with no id key or a null id is kept; only `""` is dropped.
+
+    :returns: None; a pass means the two odd models stay first in the
+        group, the empty id is gone and `dropped` is 1.
+    :rtype: None
+    """
+    no_id = {"name": "No id"}
+    null_id = {"id": None, "name": "Null id"}
+    result = merged([crisol_group([no_id, null_id, PLACEHOLDER])])
+    kept = json.loads(result.text)[0]["models"]
+    assert kept[:2] == [no_id, null_id]
+    assert result.dropped == 1
+
+
 def test_a_placeholder_alone_is_a_change() -> None:
     """
     Dropping a placeholder counts as a change even with nothing to add.
@@ -261,6 +277,22 @@ def test_validation_catches_a_bad_write(mutate: Any) -> None:
         validate_copilot_write(
             dumped(mutate(good)), existing, dumped(INCOMING)
         )
+
+
+def test_validation_needs_every_rendered_id_not_just_one() -> None:
+    """
+    A written group that holds only one of two rendered ids is refused.
+
+    :returns: None; a pass means InvalidEditorConfig says some Crisol
+        models are missing.
+    :rtype: None
+    """
+    written = dumped([OTHER_GROUP, crisol_group(INCOMING_MODELS[:1])])
+    with pytest.raises(InvalidEditorConfig) as raised:
+        validate_copilot_write(
+            written, dumped([OTHER_GROUP]), dumped(INCOMING)
+        )
+    assert str(raised.value) == "some Crisol models are missing"
 
 
 def test_validation_refuses_text_that_is_not_json() -> None:

@@ -651,3 +651,29 @@ def test_an_invalid_models_file_exits_1_without_a_traceback(
     assert "Traceback" not in result.stderr
     assert "crisol model" not in result.stderr
     assert result.stdout == ""
+
+
+@pytest.mark.parametrize("command", ["continue", "copilot"])
+def test_an_unreadable_settings_file_exits_1_without_a_traceback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: str
+) -> None:
+    """
+    Check a settings file that cannot be read is a short message.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :param str command: The `connect` subcommand.
+    :returns: Nothing; a pass means exit 1, a message on stderr, no
+        traceback and an empty stdout.
+    :rtype: None
+    """
+    settings_file = tmp_path / "config.yaml"
+    settings_file.write_text("registry: yaml\n")
+    settings_file.chmod(0)
+    monkeypatch.setenv("CRISOL_CONFIG", str(settings_file))
+    result = RUNNER.invoke(app, ["connect", command])
+    settings_file.chmod(0o600)
+    assert result.exit_code == 1
+    assert str(settings_file) in result.stderr
+    assert "Traceback" not in result.stderr
+    assert result.stdout == ""
