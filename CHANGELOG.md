@@ -46,6 +46,9 @@ can be read side by side. Decision record: ADR-0032.
 
 ### Fixed
 
+- The chat footer and `crisol model show` call the server's prompt
+  processing time "prompt eval" instead of "to first token", which it is
+  not; `crisol bench` already used the right words.
 - `crisol bench report` fits a 100-column terminal: the default table has 13
   columns and `--wide` adds `spread %`, `base MiB`, `build`, `date` and
   `fingerprint`. A long model id folds onto the next line instead of ending

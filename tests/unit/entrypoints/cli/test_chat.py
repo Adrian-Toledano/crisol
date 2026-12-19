@@ -434,11 +434,11 @@ def test_footer_shows_usage_and_timings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
-    After the last chunk a footer reports tokens, speed and first token.
+    After the last chunk a footer reports tokens, speed and prompt eval.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :returns: Nothing. Passes when the output has the token counts, the
-        generation speed and the time to first token.
+        generation speed and the prompt evaluation time.
     :rtype: None
     """
     timings = Timings(None, 42.5, timedelta(milliseconds=250))
@@ -475,21 +475,21 @@ def test_footer_with_usage_only_omits_timings() -> None:
     Missing timings leave out the speed and time, and keep the tokens.
 
     :returns: Nothing. Passes when the footer has tokens but neither
-        "tok/s" nor "first token".
+        "tok/s" nor "prompt eval".
     :rtype: None
     """
     footer = format_footer(FINAL_USAGE, None)
     assert footer is not None
     assert "7 prompt" in footer
     assert "tok/s" not in footer
-    assert "first token" not in footer
+    assert "prompt eval" not in footer
 
 
 def test_footer_with_partial_timings_omits_the_none_values() -> None:
     """
     A timing set with None fields prints only the values it has.
 
-    :returns: Nothing. Passes when only the time to first token appears.
+    :returns: Nothing. Passes when only the prompt evaluation time appears.
     :rtype: None
     """
     footer = format_footer(None, Timings(None, None, timedelta(seconds=1)))
@@ -499,7 +499,7 @@ def test_footer_with_partial_timings_omits_the_none_values() -> None:
     assert "None" not in footer
 
 
-def test_footer_lists_usage_then_speed_then_first_token() -> None:
+def test_footer_lists_usage_then_speed_then_prompt_eval() -> None:
     """
     All three parts appear in that order, joined by a bar.
 
@@ -509,7 +509,7 @@ def test_footer_lists_usage_then_speed_then_first_token() -> None:
     """
     timings = Timings(None, 42.5, timedelta(milliseconds=250))
     assert format_footer(FINAL_USAGE, timings) == (
-        "7 prompt + 3 completion tokens | 42.5 tok/s | 0.25 s to first token"
+        "7 prompt + 3 completion tokens | 42.5 tok/s | 0.25 s prompt eval"
     )
 
 
@@ -523,7 +523,7 @@ def test_footer_prints_a_speed_of_zero() -> None:
     assert format_footer(None, Timings(None, 0.0, None)) == "0.0 tok/s"
 
 
-def test_footer_with_speed_only_and_with_first_token_only() -> None:
+def test_footer_with_speed_only_and_with_prompt_eval_only() -> None:
     """
     Each timing alone gives only its own part.
 
@@ -533,7 +533,7 @@ def test_footer_with_speed_only_and_with_first_token_only() -> None:
     speed = format_footer(None, Timings(None, 42.5, None))
     first = format_footer(None, Timings(None, None, timedelta(seconds=1)))
     assert speed == "42.5 tok/s"
-    assert first == "1.00 s to first token"
+    assert first == "1.00 s prompt eval"
 
 
 def test_footer_is_none_when_nothing_is_known() -> None:
