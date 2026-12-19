@@ -8,6 +8,7 @@ The file is ordered constants, classes, then functions.
 
 import json
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -100,7 +101,9 @@ def run_report(provider: ProviderChoice | None) -> Report:
     """
     settings = apply_provider(load_settings(), provider)
     container = build_container(settings)
-    checks = build_checks(container, settings.default_model)
+    checks = build_checks(
+        container, settings.default_model, settings.llama_swap_config
+    )
     results = run_checks(checks)
     return tuple(
         (check.name, result)
@@ -108,12 +111,15 @@ def run_report(provider: ProviderChoice | None) -> Report:
     )
 
 
-def build_checks(container: Container, default_alias: str) -> list[Check]:
+def build_checks(
+    container: Container, default_alias: str, config_file: Path
+) -> list[Check]:
     """
     Make the checks, each with only the ports it needs.
 
     :param Container container: The wired ports.
     :param str default_alias: The configured default model alias.
+    :param Path config_file: The llama-swap config file.
     :returns: The checks, in the order they are shown.
     :rtype: list[Check]
     """
@@ -123,7 +129,7 @@ def build_checks(container: Container, default_alias: str) -> list[Check]:
         DefaultModelCheck(runtime, container.registry, default_alias),
         TtlPolicyCheck(container.model_config),
         MultipleRunningCheck(runtime),
-        OrphanedGpuProcessCheck(runtime, container.hardware),
+        OrphanedGpuProcessCheck(runtime, container.hardware, config_file),
         OpenWebUiReachableCheck(container.ui_probe),
         ImagePinnedCheck(container.image_tags),
     ]

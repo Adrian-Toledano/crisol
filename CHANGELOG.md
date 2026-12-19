@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `doctor` orphaned GPU process hint names `crisol runtime unload --all`
+  (the old `unload-all` did not exist) and a recreate command built from the
+  configured llama-swap config directory instead of a hard-coded restart.
 - `model add|set|remove` keep CRLF line endings in `models.yaml`; the file was
   read with universal newlines, so a CRLF file was rewritten as LF.
 - `model remove <base> --all` removes the presets and the entry when the GGUF

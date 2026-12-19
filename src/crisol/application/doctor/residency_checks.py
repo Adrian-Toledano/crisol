@@ -6,7 +6,10 @@ gets only the ports it needs.
 The file is ordered constants, classes, then functions.
 """
 
+from pathlib import Path
+
 from crisol.application.doctor.check import CheckResult, Status
+from crisol.application.model_edit import COMPOSE_FILE_NAME
 from crisol.domain.errors import ModelConfigError, ProviderError
 from crisol.domain.models import RunningModel
 from crisol.domain.ports import (
@@ -18,7 +21,6 @@ from crisol.domain.ports import (
 SERVER_SKIPPED = CheckResult(
     Status.WARN, "skipped: server not reachable", None
 )
-RESTART_HINT = "docker compose -f deploy/runtime/compose.yaml restart"
 
 
 class TtlPolicyCheck:
@@ -122,18 +124,24 @@ class OrphanedGpuProcessCheck:
     name = "Orphaned GPU process"
 
     def __init__(
-        self, runtime: ModelRuntime, hardware: HardwareDetector
+        self,
+        runtime: ModelRuntime,
+        hardware: HardwareDetector,
+        config_file: Path,
     ) -> None:
         """
         Build the check.
 
         :param ModelRuntime runtime: The engine that lists loaded models.
         :param HardwareDetector hardware: Reports GPU compute processes.
+        :param Path config_file: The llama-swap config file; the Compose
+            file sits next to it.
         :returns: Nothing.
         :rtype: None
         """
         self._runtime = runtime
         self._hardware = hardware
+        self._config_file = config_file
 
     def run(self) -> CheckResult:
         """
@@ -155,9 +163,29 @@ class OrphanedGpuProcessCheck:
             return CheckResult(
                 Status.WARN,
                 f"GPU held while no model runs: {', '.join(processes)}",
-                RESTART_HINT,
+                orphan_hint(self._config_file),
             )
         return CheckResult(Status.PASS, "no orphaned GPU process", None)
+
+
+def orphan_hint(config_file: Path) -> str:
+    """
+    Tell how to free a GPU held while no model runs.
+
+    A plain `restart` would not do: the container keeps the old inode of
+    the bind-mounted config, so the second step recreates it.
+
+    :param Path config_file: The llama-swap config file; the Compose file
+        sits next to it.
+    :returns: The hint, with both commands.
+    :rtype: str
+    """
+    compose_file = config_file.with_name(COMPOSE_FILE_NAME)
+    return (
+        "Run 'crisol runtime unload --all'; if the GPU stays held, "
+        f"run 'docker compose -f {compose_file} up -d --force-recreate "
+        "llama-swap'"
+    )
 
 
 def read_running(runtime: ModelRuntime) -> list[RunningModel] | None:

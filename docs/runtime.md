@@ -163,7 +163,7 @@ and this to `config/models.yaml`:
 resident: `qwen3-1.7b-q8_0` 116.6 tok/s (short) and 111.0 tok/s (long
 prompt), 3432 to 3436 MiB VRAM used; `qwen3-8b-q4_k_m` 49.6 and 47.4 tok/s,
 6444 to 6452 MiB. The VRAM figure is the whole GPU, so it includes about
-500 to 650 MiB used by the desktop; after the ttl or `unload-all` it
+500 to 650 MiB used by the desktop; after the ttl or `crisol runtime unload --all` it
 returned to 506 MiB. `doctor` is 7 PASS with the 1.7B as the default.
 
 ## Idle policy
