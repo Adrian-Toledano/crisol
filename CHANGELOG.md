@@ -46,6 +46,8 @@ can be read side by side. Decision record: ADR-0032.
 
 ### Fixed
 
+- The `*` note of `crisol bench report` says that rows from before this
+  version were single runs, which is why old rows are marked noisy.
 - `crisol bench` warns on standard error when a plain name is not in the
   registry (it is still used as a llama-swap id) and when `--presets` finds
   no presets for a model; the help no longer says every id is checked.

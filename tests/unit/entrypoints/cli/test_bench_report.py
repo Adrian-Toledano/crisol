@@ -623,8 +623,8 @@ def test_the_notes_have_their_exact_words(tmp_path: Path) -> None:
         "shown.",
         "vs base: change against the base model's newest run of the same "
         "case and think switch, not later than the row.",
-        "* noisy: one repeat, or a spread above 10%; do not trust small "
-        "differences.",
+        "* noisy: one repeat (rows from before v0.6 were single runs), or "
+        "a spread above 10%; do not trust small differences.",
     ]
 
 

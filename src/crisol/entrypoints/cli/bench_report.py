@@ -296,8 +296,9 @@ def print_notes(console: Console, rows: Sequence[ReportRow]) -> None:
     ]
     if any(row.noisy for row in rows):
         notes.append(
-            f"{NOISY_MARK} noisy: one repeat, or a spread above "
-            f"{NOISY_SPREAD_PCT:.0f}%; do not trust small differences."
+            f"{NOISY_MARK} noisy: one repeat (rows from before v0.6 were "
+            f"single runs), or a spread above {NOISY_SPREAD_PCT:.0f}%; "
+            "do not trust small differences."
         )
     for note in notes:
         console.print(note, markup=False, highlight=False, soft_wrap=True)
