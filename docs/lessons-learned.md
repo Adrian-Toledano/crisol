@@ -46,8 +46,12 @@ Timeline (dates from the git log and the ADRs):
 - How we learned it: two planned pieces of work were later deferred or
   withdrawn. The author concluded that, since execution is now fast,
   planning longer is the cheaper place to find those mistakes.
+- Also: execution is now fast, so more time and effort should go into
+  planning. Question a phase for its value before planning it: Phase 2 was
+  deferred after the author asked why the reflection loop was needed at
+  all.
 - Next time: do the planning gate (section 3) before the first commit of
-  the project and of each phase.
+  the project and of each phase, starting with "why do we need this?".
 
 ### 2.2 Ask "does this belong in the project?" before planning a feature
 
@@ -212,10 +216,78 @@ Timeline (dates from the git log and the ADRs):
 - Next time: before writing a rule that needs the human to act, ask who
   runs it and how we will know it ran. If nobody, do not write it.
 
+### 2.13 Plain language before a decision
+
+- Lesson: a decision question full of internal jargon cannot be answered.
+- What happened: several times the author answered "What?" or "I do not
+  understand the question".
+- How we learned it: the questions used project terms the author had not
+  been given.
+- Next time: explain the options and tradeoffs in plain words first, then
+  ask.
+
+### 2.14 Report progress without being asked
+
+- Lesson: the human cannot see what the agents are doing, so silence looks
+  like a stall.
+- What happened: the author asked "Any update?" about 20 times.
+- How we learned it: the same question kept coming back while agents ran.
+- Next time: report progress proactively, in a line or two, at each
+  step or wait.
+
+### 2.15 Destructive actions need explicit arguments
+
+- Lesson: a command that deletes must not guess what to delete.
+- What happened: the author asked that `runtime unload` with no argument do
+  nothing, and that deleting the model file, the presets and the entry be
+  independent choices, with "all" written out.
+- How we learned it: the author reviewed the design and asked for it.
+- Next time: make destructive commands do nothing without an argument, one
+  flag per thing deleted, and "all" explicit.
+
+### 2.16 Do not write a guessed layout into the user's real config
+
+- Lesson: same idea as 2.5, for the user's live files: do not write what
+  you have not confirmed.
+- What happened: for Copilot the config was printed for the author to
+  paste until the layout was confirmed. Writing came after, with a backup.
+- How we learned it: the layout of the third-party file was not certain.
+- Next time: print first, confirm the layout, then write, with a backup.
+
+### 2.17 Naming is a deliberate decision
+
+- Lesson: names end up in ids, files and commands, so changing them later
+  is expensive.
+- What happened: "profile", "variant" and "preset" took three rounds, and
+  ids were held until it was settled.
+- How we learned it: the name was used in several places before it was
+  agreed.
+- Next time: settle names before they appear in ids, files and commands.
+
+### 2.18 Third-party UI is part of the product
+
+- Lesson: what the user sees in someone else's tool is part of our result.
+- What happened: the Copilot models appeared on a different tab and looked
+  missing.
+- How we learned it: the author could not find them where he expected.
+- Next time: check where the third-party tool shows our output, and say so
+  in the docs.
+
+### 2.19 Explain tradeoffs before the choice
+
+- Lesson: the author decides better with options laid out.
+- What happened: he regularly asked for options with advantages and
+  disadvantages before deciding.
+- How we learned it: decisions asked without options were postponed or
+  asked again.
+- Next time: present each choice with its options, advantages and
+  disadvantages, and a recommendation.
+
 ## 3. Planning gate checklist
 
 Answer at the start of a project and of each phase.
 
+- [ ] Value: why do we need this at all? Would we notice if we dropped it?
 - [ ] Objective: which sentence of the project objective does this serve?
 - [ ] Use case versus feature: is this a feature of this project, or a use
       case that belongs in another project built on this one?
@@ -223,6 +295,14 @@ Answer at the start of a project and of each phase.
 - [ ] Existing tool: does a tool that already exists do this?
 - [ ] Spike: if the plan depends on real hardware or a real system, has a
       small test against it been run, with numbers recorded?
+- [ ] Names: are the names of the new things settled before they appear in
+      ids, files and commands?
+- [ ] Third-party UI: where will the user see our output in someone else's
+      tool?
+- [ ] Destructive actions: do they need explicit arguments, with nothing
+      done by default?
+- [ ] Options: have the tradeoffs been written in plain words before asking
+      the author to choose?
 - [ ] Definition of done: how will we know it is finished?
 - [ ] Cut criteria: what would make us cut or defer it?
 
