@@ -8,6 +8,7 @@ The file is ordered constants, functions, then tests.
 
 import importlib.metadata
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -667,12 +668,16 @@ def test_an_unreadable_settings_file_exits_1_without_a_traceback(
         traceback and an empty stdout.
     :rtype: None
     """
+    if os.geteuid() == 0:
+        pytest.skip("root can read a file whose mode is 0")
     settings_file = tmp_path / "config.yaml"
     settings_file.write_text("registry: yaml\n")
-    settings_file.chmod(0)
     monkeypatch.setenv("CRISOL_CONFIG", str(settings_file))
-    result = RUNNER.invoke(app, ["connect", command])
-    settings_file.chmod(0o600)
+    settings_file.chmod(0)
+    try:
+        result = RUNNER.invoke(app, ["connect", command])
+    finally:
+        settings_file.chmod(0o600)
     assert result.exit_code == 1
     assert str(settings_file) in result.stderr
     assert "Traceback" not in result.stderr

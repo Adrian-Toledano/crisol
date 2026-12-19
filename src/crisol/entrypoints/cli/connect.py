@@ -27,6 +27,7 @@ from crisol.domain.editors import EditorEntry, VsCodeEdition
 from crisol.domain.errors import ModelNotFound
 from crisol.domain.ports import EditorIntegration
 from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.completion import complete_model
 from crisol.entrypoints.cli.editor_write import write_editor_config
 
 CONNECT_HELP = (
@@ -109,7 +110,9 @@ connect_app = typer.Typer(no_args_is_help=True, help=CONNECT_HELP)
 
 ModelOption = Annotated[
     list[str] | None,
-    typer.Option("--model", "-m", help=MODEL_HELP),
+    typer.Option(
+        "--model", "-m", help=MODEL_HELP, autocompletion=complete_model
+    ),
 ]
 PresetsOption = Annotated[bool, typer.Option("--presets", help=PRESETS_HELP)]
 WriteOption = Annotated[bool, typer.Option("--write", help=WRITE_HELP)]

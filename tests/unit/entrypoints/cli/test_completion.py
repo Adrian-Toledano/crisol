@@ -36,6 +36,10 @@ COMPLETING_COMMANDS = (
     "model set",
     "model remove",
     "runtime unload",
+    "connect continue --model",
+    "connect continue -m",
+    "connect copilot --model",
+    "connect copilot -m",
 )
 
 
@@ -61,12 +65,49 @@ def test_ids_are_aliases_and_runtime_ids(
     Without a colon, the candidates are every alias and runtime id.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: None; a pass means the four names are offered, base ids only.
+    :returns: None; a pass means the four names are offered in registry
+        order, each alias just before its runtime id, base ids only.
     :rtype: None
     """
     use_registry(monkeypatch)
     found = completion_module.complete_model("")
-    assert sorted(found) == sorted(["qwen", BASE_ID, "small", SMALL_ID])
+    assert found == ["qwen", BASE_ID, "small", SMALL_ID]
+
+
+def test_an_id_that_is_its_own_alias_is_offered_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A model whose alias equals its runtime id is not listed twice.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means one candidate.
+    :rtype: None
+    """
+    same = ModelSpec("solo", "solo", frozenset({ModelRole.CHAT}), 4096)
+    registry = InMemoryRegistry([same])
+    monkeypatch.setattr(completion_module, "load_settings", Settings)
+    monkeypatch.setattr(
+        completion_module, "build_registry", lambda _settings: registry
+    )
+    assert completion_module.complete_model("") == ["solo"]
+
+
+@pytest.mark.parametrize("typed", ["wen", "mall", "3-8b", "QW", "Qwen"])
+def test_matching_is_a_case_sensitive_prefix(
+    monkeypatch: pytest.MonkeyPatch, typed: str
+) -> None:
+    """
+    Text inside a name, or in another case, offers nothing.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param str typed: Text that is not a prefix of any name as written.
+    :returns: None; a pass means no candidate (the case decision: keep it
+        case-sensitive, like the ids themselves).
+    :rtype: None
+    """
+    use_registry(monkeypatch)
+    assert completion_module.complete_model(typed) == []
 
 
 def test_ids_are_filtered_by_what_was_typed(
@@ -112,29 +153,42 @@ def test_a_partial_preset_name_is_filtered_and_an_alias_works(
     assert completion_module.complete_model("qwen:lo") == ["qwen:long"]
 
 
-def test_unknown_model_or_model_without_presets_gives_nothing(
+def test_a_colon_after_an_unknown_id_gives_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
-    A colon after an unknown id, or a model with no presets, offers nothing.
+    A colon after an id that is not registered offers nothing.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: None; a pass means both answers are empty lists.
+    :returns: None; a pass means an empty list.
     :rtype: None
     """
     use_registry(monkeypatch)
     assert completion_module.complete_model("nope:") == []
-    assert completion_module.complete_model(f"{SMALL_ID}:") == []
 
 
-def test_any_error_gives_an_empty_list(
+def test_a_colon_after_a_model_without_presets_gives_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
-    A broken registry or settings never raises out of the callback.
+    A colon after a model that has no presets offers nothing.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: None; a pass means `[]` for a ConfigError and a RuntimeError.
+    :returns: None; a pass means an empty list.
+    :rtype: None
+    """
+    use_registry(monkeypatch)
+    assert completion_module.complete_model(f"{SMALL_ID}:") == []
+
+
+def test_a_broken_registry_gives_an_empty_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A registry that cannot be built never raises out of the callback.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means `[]` for a ConfigError.
     :rtype: None
     """
 
@@ -145,9 +199,22 @@ def test_any_error_gives_an_empty_list(
     monkeypatch.setattr(completion_module, "build_registry", broken)
     assert completion_module.complete_model("") == []
 
+
+def test_broken_settings_give_an_empty_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Settings that fail to load with any error never raise either.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means `[]` for a RuntimeError.
+    :rtype: None
+    """
+
     def explode() -> Settings:
         raise RuntimeError("boom")
 
+    use_registry(monkeypatch)
     monkeypatch.setattr(completion_module, "load_settings", explode)
     assert completion_module.complete_model("") == []
 
