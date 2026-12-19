@@ -9,6 +9,8 @@ The file is ordered constants, functions, then tests.
 from collections.abc import Mapping
 from pathlib import Path
 
+import pytest
+
 from crisol.application.doctor.check import CheckResult, Status
 from crisol.application.doctor.model_checks import (
     ModelFilesCheck,
@@ -288,3 +290,65 @@ def test_folder_not_checked_when_nothing_is_wired() -> None:
     result = ModelsFolderCheck(MODELS, None, COMPOSE_DIR).run()
     assert result.status is Status.WARN
     assert "not checked" in result.message
+
+
+def test_folder_not_checked_names_the_env_file_it_looked_in() -> None:
+    """
+    The "no MODELS_DIR" message says which file was read.
+
+    :returns: None; a pass means the message holds the `.env` path.
+    :rtype: None
+    """
+    result = folder_check({})
+    assert str(COMPOSE_DIR / ".env") in result.message
+
+
+def test_folder_expands_the_home_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A `~` in the configured folder is read as the home folder.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A folder used as the home.
+    :returns: None; a pass means PASS when MODELS_DIR is the expansion.
+    :rtype: None
+    """
+    monkeypatch.setenv("HOME", str(tmp_path))
+    result = folder_check({"MODELS_DIR": f"{tmp_path}/m"}, Path("~/m"))
+    assert result.status is Status.PASS
+
+
+@pytest.mark.parametrize(
+    "mounted",
+    ["./models/../models", "./a/./../models", "../runtime/./models"],
+)
+def test_folder_ignores_dot_and_dotdot_parts(mounted: str) -> None:
+    """
+    `.` and `..` parts do not make two spellings differ.
+
+    :param str mounted: A spelling of the compose folder's `models`.
+    :returns: None; a pass means PASS.
+    :rtype: None
+    """
+    result = folder_check({"MODELS_DIR": mounted}, COMPOSE_DIR / "models")
+    assert result.status is Status.PASS
+
+
+def test_files_warn_names_every_missing_id_and_joins_the_hints() -> None:
+    """
+    Two missing files are both in the message; the hint has one clause
+    each, joined by a semicolon.
+
+    :returns: None; a pass means both ids are in the message and the hint
+        has both pull commands separated by "; ".
+    :rtype: None
+    """
+    specs = [spec("a", "a.gguf", SOURCE), spec("b", "b.gguf", SOURCE)]
+    result = files_check(specs).run()
+    assert "a, b" in result.message
+    assert result.fix_hint is not None
+    clauses = result.fix_hint.split("; ")
+    assert len(clauses) == 2
+    assert "crisol model pull a" in clauses[0]
+    assert "crisol model pull b" in clauses[1]

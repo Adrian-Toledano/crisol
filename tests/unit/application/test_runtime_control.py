@@ -170,3 +170,39 @@ def test_unload_all_with_the_runtime_down_raises() -> None:
     runtime = FakeRuntime(reachable=False)
     with pytest.raises(ProviderUnavailable):
         run_unload(runtime, None, True)
+
+
+def test_status_gpu_line_describes_the_first_gpu() -> None:
+    """
+    With two GPUs the memory line is the first one's.
+
+    :returns: None; a pass means the first GPU's name and memory are in
+        the text and the second's are not.
+    :rtype: None
+    """
+    second = GpuInfo(1, "RTX 9999", 24000, 100, "550.1", ())
+    text = render_status([], (GPU, second))
+    assert "RTX 4060" in text
+    assert "5120 / 8188 MiB" in text
+    assert "RTX 9999" not in text
+
+
+def test_status_gpu_line_names_the_gpu() -> None:
+    """
+    The memory line says which GPU it describes.
+
+    :returns: None; a pass means the GPU name is in the text.
+    :rtype: None
+    """
+    assert "(RTX 4060)" in render_status([ALPHA], (GPU,))
+
+
+def test_unload_all_lists_the_ids_in_one_line() -> None:
+    """
+    `--all` with two models gives the exact report.
+
+    :returns: None; a pass means the report is "unloaded alpha, beta".
+    :rtype: None
+    """
+    runtime = make_runtime(ALPHA, BETA)
+    assert run_unload(runtime, None, True) == "unloaded alpha, beta"

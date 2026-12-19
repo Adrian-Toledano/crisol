@@ -8,6 +8,7 @@ The file is ordered constants, classes, functions, then tests.
 
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,7 @@ from typer.testing import CliRunner
 from crisol.application.doctor.ui_checks import TagSource
 from crisol.bootstrap import Container
 from crisol.config.settings import Settings
-from crisol.domain.hardware import HardwareProfile
+from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.models import ModelRole, ModelSpec, RunningModel
 from crisol.entrypoints.cli import doctor as doctor_module
 from crisol.entrypoints.cli.main import app
@@ -502,3 +503,42 @@ def test_ui_hint_is_printed_in_text_mode(
     install(monkeypatch, container)
     result = RUNNER.invoke(app, ["doctor"])
     assert "Fix: crisol ui up" in result.stdout
+
+
+def test_build_checks_wires_the_settings_paths(tmp_path: Path) -> None:
+    """
+    The folder check, the `.env` message and the orphan hint use the
+    configured folders, each the right one.
+
+    :param Path tmp_path: A folder used for the configured paths.
+    :returns: None; a pass means the folder check compares with
+        `models_dir`, the missing-MODELS_DIR message names the `.env` and
+        the orphan hint names the compose file, both next to the
+        llama-swap config.
+    :rtype: None
+    """
+    config_dir = tmp_path / "config"
+    models = tmp_path / "models"
+    settings = Settings(
+        models_dir=models, llama_swap_config=config_dir / "llama-swap.yaml"
+    )
+    gpu = GpuInfo(0, "RTX", 8000, 4000, None, ("42:python",))
+    base = make_container(FakeRuntime(available=["id-a"]))
+    hardware = FakeHardware(HardwareProfile((gpu,), 0))
+    container = replace(base, hardware=hardware, compose_env=lambda: {})
+    by_name = {
+        check.name: check.run()
+        for check in doctor_module.build_checks(container, settings)
+    }
+    folder = by_name["Models folder matches the container"]
+    assert str(config_dir / ".env") in folder.message
+    orphan = by_name["Orphaned GPU process"]
+    assert orphan.fix_hint is not None
+    assert str(config_dir / "compose.yaml") in orphan.fix_hint
+    other = replace(container, compose_env=lambda: {"MODELS_DIR": "/else"})
+    checks = doctor_module.build_checks(other, settings)
+    message = {c.name: c.run() for c in checks}[
+        "Models folder matches the container"
+    ].message
+    assert str(models) in message
+    assert "/else" in message
