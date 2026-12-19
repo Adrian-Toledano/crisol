@@ -13,3 +13,4 @@ build/
 *.gguf
 .claude/settings.local.json
 .claude/worktrees/
+mutants/

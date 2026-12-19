@@ -23,6 +23,8 @@ Flow for a checkpoint:
 4. After the last commit, call `crisol-reviewer` and `mutation-checker`
    (these two may run together), then `walkthrough-writer`. Send findings
    that are real bugs or rule breaks back to `crisol-coder` as fix commits.
+   First run `make mutate FILES=<changed src modules>` and send its
+   survivors (`mutmut results`) to `crisol-coder` as test commits.
 5. Run docs-auditor in parallel with crisol-reviewer and mutation-checker;
    send its HIGH/MEDIUM findings to crisol-coder as docs fix commits, and
    list LOW ones in the report.

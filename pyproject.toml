@@ -49,7 +49,7 @@ packages = ["src/crisol"]
 line-length = 79
 target-version = "py312"
 src = ["src", "tests"]
-extend-exclude = ["docs"]
+extend-exclude = ["docs", "mutants"]
 
 [tool.ruff.lint]
 preview = true
@@ -81,6 +81,11 @@ markers = [
   "slow: requires running llama-swap/GPU or Docker sandbox",
   "contract: port contract test",
 ]
+
+[tool.mutmut]
+source_paths = ["src"]
+also_copy = ["src", "tests", "config", "deploy", "docs"]
+pytest_add_cli_args = ["-p", "no:cacheprovider"]
 
 [tool.coverage.run]
 source = ["crisol"]

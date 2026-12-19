@@ -51,6 +51,9 @@ and stop instead of improvising.
 - At each checkpoint: verify CI is green on GitHub, run the code-review skill on the batch, and
   add a walkthrough to `docs/walkthrough/` (layers touched, reading order, key decisions). The
   user will explore the code from it and then be quizzed on it.
+- At each checkpoint: run `make mutate FILES=<changed modules>` as a first pass (mutmut from an
+  external uv environment, not a dependency; `mutmut results` lists survivors); `mutation-checker`
+  stays for semantic breaks.
 - At each checkpoint: run `docs-auditor` together with `crisol-reviewer` and `mutation-checker`; it
   checks the docs against the code and the running system, and its HIGH and MEDIUM findings go to
   `crisol-coder` as `docs:` fix commits on the same branch before the report.
