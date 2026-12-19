@@ -17,6 +17,31 @@ class ModelRole(StrEnum):
     CRITIC = "critic"
 
 
+class EditorRole(StrEnum):
+    """
+    A job an editor client may give a model, named as Continue names it.
+
+    Separate from `ModelRole`: that says what a model is for in Crisol,
+    this says what an editor may use it for.
+    """
+
+    CHAT = "chat"
+    EDIT = "edit"
+    APPLY = "apply"
+    AUTOCOMPLETE = "autocomplete"
+
+
+class ModelCapability(StrEnum):
+    """
+    Something a model can do that an editor client must be told about.
+    """
+
+    TOOL_USE = "tool_use"
+
+
+DEFAULT_EDITOR_ROLES = (EditorRole.CHAT, EditorRole.EDIT, EditorRole.APPLY)
+
+
 @dataclass(frozen=True, slots=True)
 class Preset:
     """
@@ -114,6 +139,12 @@ class ModelSpec:
     :ivar int | None ttl: Idle seconds before the engine unloads the model,
         at least 1, or None to use the shared default. Precedence: preset
         ttl, then model ttl, then `shared.ttl`.
+    :ivar tuple[EditorRole, ...] editor_roles: The jobs an editor client may
+        give the model. Not empty, no repeats. Defaults to chat, edit and
+        apply.
+    :ivar tuple[ModelCapability, ...] capabilities: What the model can do
+        for an editor client. No repeats. Empty by default; the default
+        derived from `--jinja` is applied above the domain.
     """
 
     alias: str
@@ -125,6 +156,8 @@ class ModelSpec:
     flags: tuple[str, ...] = ()
     presets: tuple[Preset, ...] = ()
     ttl: int | None = None
+    editor_roles: tuple[EditorRole, ...] = DEFAULT_EDITOR_ROLES
+    capabilities: tuple[ModelCapability, ...] = ()
 
     def __post_init__(self) -> None:
         """
@@ -147,6 +180,22 @@ class ModelSpec:
             raise ValueError("file must not be blank")
         if self.ttl is not None and self.ttl < 1:
             raise ValueError("ttl must be at least 1")
+        self.check_editor_fields()
+
+    def check_editor_fields(self) -> None:
+        """
+        Validate the editor roles and capabilities.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If the roles are empty or a value repeats.
+        """
+        if not self.editor_roles:
+            raise ValueError("editor_roles must not be empty")
+        if len(set(self.editor_roles)) != len(self.editor_roles):
+            raise ValueError("editor_roles must not repeat a role")
+        if len(set(self.capabilities)) != len(self.capabilities):
+            raise ValueError("capabilities must not repeat a capability")
 
     def effective_ttl(self, shared_ttl: int | None) -> int | None:
         """
