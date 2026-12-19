@@ -7,6 +7,7 @@ The file is ordered functions, then tests.
 """
 
 import dataclasses
+import functools
 import os
 import re
 import subprocess
@@ -52,6 +53,9 @@ from crisol.infrastructure.fakes.model_store import FakeModelStore
 from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
+)
+from crisol.infrastructure.llamaswap.deep_probes import (
+    DEFAULT_TIMEOUT_SECONDS,
 )
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from crisol.infrastructure.llamaswap.validate import (
@@ -830,3 +834,68 @@ def test_deep_probes_are_wired_only_for_llamaswap() -> None:
     assert build_default_container().deep_probes is None
     container = build_container(Settings(runtime="llamaswap"))
     assert callable(container.deep_probes)
+
+
+def test_the_model_list_reader_uses_the_configured_base_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The reader is bound to `base_url`, read lazily when it is called.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means the real reader is called once, with the
+        configured URL and nothing else.
+    :rtype: None
+    """
+    calls: list[tuple[object, ...]] = []
+
+    def reader(*args: object) -> list[object]:
+        """
+        Record the call.
+
+        :param object args: What the reader was called with.
+        :returns: No entries.
+        :rtype: list[object]
+        """
+        calls.append(args)
+        return []
+
+    monkeypatch.setattr(bootstrap, "read_served_models", reader)
+    settings = Settings(runtime="llamaswap", base_url="http://x.test:9/v1")
+    container = build_container(settings)
+    assert container.served_models is not None
+    assert container.served_models() == []
+    assert calls == [("http://x.test:9/v1",)]
+
+
+def test_the_deep_runner_is_bound_to_the_base_url_and_the_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The deep runner is the probe function with the URL and timeout set.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means a partial of the real function holding
+        the configured URL and the shared 300 s timeout.
+    :rtype: None
+    """
+
+    def runner(*_args: object, **_kwargs: object) -> tuple[()]:
+        """
+        Stand in for the real runner.
+
+        :param object _args: Ignored.
+        :param object _kwargs: Ignored.
+        :returns: No results.
+        :rtype: tuple[()]
+        """
+        return ()
+
+    monkeypatch.setattr(bootstrap, "run_deep_probes", runner)
+    settings = Settings(runtime="llamaswap", base_url="http://x.test:9/v1")
+    probes = build_container(settings).deep_probes
+    assert isinstance(probes, functools.partial)
+    assert probes.func is runner
+    assert probes.args == ("http://x.test:9/v1",)
+    assert probes.keywords == {"timeout_seconds": DEFAULT_TIMEOUT_SECONDS}
+    assert DEFAULT_TIMEOUT_SECONDS == 300.0

@@ -1,8 +1,13 @@
 """Tests for FakeDeepProbes."""
 
-from crisol.domain.models import ProbeOutcome
+import inspect
+
+from crisol.domain.models import ProbeOutcome, ProbeResult
 from crisol.infrastructure.fakes.deep_probes import FakeDeepProbes
-from crisol.infrastructure.llamaswap.deep_probes import PROBE_NAMES
+from crisol.infrastructure.llamaswap.deep_probes import (
+    PROBE_NAMES,
+    run_deep_probes,
+)
 
 
 def test_every_probe_passes_by_default() -> None:
@@ -41,3 +46,18 @@ def test_calls_are_recorded() -> None:
     fake("a", "a:p")
     fake("b", "b:p")
     assert fake.calls == [("a", "a:p"), ("b", "b:p")]
+
+
+def test_the_fake_takes_the_arguments_the_runner_leaves_open() -> None:
+    """
+    Compare the fake's call with the real runner, minus what bootstrap binds.
+
+    :returns: None. A pass means the same positional names and the same
+        result type, so the fake cannot drift from `run_deep_probes`.
+    :rtype: None
+    """
+    real = list(inspect.signature(run_deep_probes).parameters)
+    fake = list(inspect.signature(FakeDeepProbes().__call__).parameters)
+    assert real[1:3] == fake
+    results = FakeDeepProbes()("m", "m:p")
+    assert all(type(result) is ProbeResult for result in results)
