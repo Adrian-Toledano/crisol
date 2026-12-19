@@ -28,6 +28,7 @@ from crisol.domain.models import (
     ConfiguredModel,
     ModelRole,
     ModelSpec,
+    Preset,
     RunningModel,
 )
 from crisol.entrypoints.cli import bench as bench_module
@@ -648,3 +649,28 @@ def test_bench_leaves_thinking_to_the_server_by_default(
     :rtype: None
     """
     assert sent_think(monkeypatch) == {None}
+
+
+def test_a_model_with_a_known_preset_resolves_to_its_runtime_id() -> None:
+    """
+    `<alias>:<preset>` becomes `<runtime id>:<preset>`.
+
+    :returns: Nothing. Passes when a known preset gives the runtime id with
+        the preset, and an unknown preset falls back to the raw name.
+    :rtype: None
+    """
+    preset = Preset("long", (), None)
+    spec = ModelSpec(
+        "qwen3-1.7b-q8_0",
+        "id-a",
+        frozenset(ModelRole),
+        None,
+        presets=(preset,),
+    )
+    registry = InMemoryRegistry([spec])
+    assert (
+        bench_module.resolve_model_id(registry, "qwen3-1.7b-q8_0:long")
+        == "id-a:long"
+    )
+    unknown = "qwen3-1.7b-q8_0:nope"
+    assert bench_module.resolve_model_id(registry, unknown) == unknown

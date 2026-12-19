@@ -10,7 +10,13 @@ from pathlib import Path
 
 import pytest
 
-from crisol.application.ui import UI_URL, UiController, UiError
+from crisol.application.ui import (
+    DOCKER_MISSING,
+    UI_URL,
+    UiController,
+    UiError,
+    missing_file_message,
+)
 from crisol.infrastructure.fakes import RecordingOpener, RecordingRunner
 
 COMPOSE = Path("deploy/runtime/compose.yaml")
@@ -240,3 +246,56 @@ def test_missing_compose_file_is_a_short_error(tmp_path: Path) -> None:
     assert str(tmp_path / "compose.yaml") in str(caught.value)
     assert "root of the Crisol checkout" in str(caught.value)
     assert runner.calls == []
+
+
+def test_up_with_port_busy_and_docker_missing_says_docker_is_missing() -> None:
+    """
+    A busy port and a missing docker binary give the docker message.
+
+    :returns: Nothing. Passes when the error is `DOCKER_MISSING`, not a
+        port message.
+    :rtype: None
+    """
+
+    def capture(_argv: Sequence[str]) -> str | None:
+        raise FileNotFoundError("docker")
+
+    controller = UiController(
+        run=RecordingRunner(),
+        open_url=RecordingOpener(),
+        port_busy=lambda: True,
+        compose_file=COMPOSE,
+        file_exists=lambda _path: True,
+        capture=capture,
+    )
+    with pytest.raises(UiError) as caught:
+        controller.up()
+    assert str(caught.value) == DOCKER_MISSING
+
+
+def test_up_with_port_busy_and_no_compose_file_never_asks_docker() -> None:
+    """
+    A busy port with no compose file reports the file before any query.
+
+    :returns: Nothing. Passes when the error is the missing-file message
+        and `capture` was never called.
+    :rtype: None
+    """
+    asked: list[tuple[str, ...]] = []
+
+    def capture(argv: Sequence[str]) -> str | None:
+        asked.append(tuple(argv))
+        return "abc"
+
+    controller = UiController(
+        run=RecordingRunner(),
+        open_url=RecordingOpener(),
+        port_busy=lambda: True,
+        compose_file=COMPOSE,
+        file_exists=lambda _path: False,
+        capture=capture,
+    )
+    with pytest.raises(UiError) as caught:
+        controller.up()
+    assert str(caught.value) == missing_file_message(COMPOSE)
+    assert asked == []

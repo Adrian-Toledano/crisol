@@ -397,3 +397,18 @@ def test_the_unload_sentence_only_appears_when_a_model_was_loaded() -> None:
     assert "unloads" not in text(())
     assert "this unloads the running model" in text((BASE_ID,))
     assert "this unloads the running model" in text(None)
+
+
+def test_an_unreachable_runtime_is_not_recorded_as_loaded() -> None:
+    """
+    When the runtime cannot be asked, the report does not claim a count.
+
+    :returns: None; a pass means `loaded` is None after the user confirms,
+        and the text still warns that the running model is unloaded.
+    :rtype: None
+    """
+    rig = Rig(reachable=False, answer=True)
+    report = apply(rig)
+    assert report.loaded is None
+    text = render_apply_report(report, CONFIG_FILE)
+    assert "this unloads the running model" in text

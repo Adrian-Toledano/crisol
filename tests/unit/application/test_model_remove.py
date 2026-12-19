@@ -690,3 +690,15 @@ def test_the_report_does_not_repeat_the_id_for_the_entry() -> None:
     first = render_remove_report(report).splitlines()[0]
     assert first.endswith(f"the entry {BASE_ID}")
     assert first.count(BASE_ID) == 1
+
+
+def test_the_report_joins_two_parts_with_a_comma_and_a_space() -> None:
+    """
+    Two removed parts are listed on one line separated by ", ".
+
+    :returns: None; a pass means the first line is exactly the two parts
+        joined by a comma and a space, then the owner.
+    :rtype: None
+    """
+    report = RemoveReport("m", ("file a.gguf", "preset 'x'"), False)
+    assert render_remove_report(report) == "removed file a.gguf, preset 'x'"

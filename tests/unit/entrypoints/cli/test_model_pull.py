@@ -548,3 +548,22 @@ def test_progress_off_a_terminal_prints_a_line_per_ten_percent(
     assert lines[1].startswith("a.gguf: 10%")
     assert lines[-2].startswith("a.gguf: 100%")
     assert lines[-1] == "downloaded a.gguf"
+
+
+def test_progress_on_a_terminal_ends_the_redrawn_line_before_the_summary(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    On a terminal the summary starts on a fresh line.
+
+    :param pytest.CaptureFixture[str] capsys: The pytest fixture.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the output ends with a newline, then
+        the summary line.
+    :rtype: None
+    """
+    updates = iter([Progress("a.gguf", 100, 100)])
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    model_module.show_progress(updates, SOURCE)
+    output = capsys.readouterr().out
+    assert output.endswith("\ndownloaded a.gguf\n")
