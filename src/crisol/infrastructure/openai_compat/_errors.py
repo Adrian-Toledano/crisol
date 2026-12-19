@@ -11,7 +11,7 @@ The file is ordered constants, then functions (callers before helpers).
 import json
 import re
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, TypeGuard
 
 import httpx
 
@@ -24,6 +24,7 @@ from crisol.domain.errors import (
 
 MAX_MESSAGE_LENGTH = 200
 CONTEXT_ERROR_TYPE = "exceed_context_size_error"
+CONTEXT_ERROR_STATUS = 400
 
 
 def error_from_response(response: httpx.Response, model: str) -> ProviderError:
@@ -33,15 +34,15 @@ def error_from_response(response: httpx.Response, model: str) -> ProviderError:
     :param httpx.Response response: A reply whose status is an error and
         whose body has been read.
     :param str model: The model that was requested.
-    :returns: `InvalidRequest` naming both sizes when llama-server says the
-        request exceeds the context, `ModelNotFound` when the server says
-        the model is unknown, `ProviderUnavailable` for 502, 503 and 504,
-        `InvalidRequest` for other 4xx, and a plain `ProviderError` for the
-        rest.
+    :returns: `InvalidRequest` naming both sizes when a 400 from
+        llama-server says the request exceeds the context,
+        `ModelNotFound` when the server says the model is unknown,
+        `ProviderUnavailable` for 502, 503 and 504, `InvalidRequest` for
+        other 4xx, and a plain `ProviderError` for the rest.
     :rtype: ProviderError
     """
     overflow = read_context_overflow(response)
-    if overflow is not None:
+    if response.status_code == CONTEXT_ERROR_STATUS and overflow is not None:
         prompt_tokens, window = overflow
         return InvalidRequest(
             f"the request is larger than the model's context "
@@ -88,9 +89,20 @@ def read_context_overflow(
         return None
     prompt_tokens = error.get("n_prompt_tokens")
     window = error.get("n_ctx")
-    if isinstance(prompt_tokens, int) and isinstance(window, int):
+    if is_count(prompt_tokens) and is_count(window):
         return prompt_tokens, window
     return None
+
+
+def is_count(value: object) -> TypeGuard[int]:
+    """
+    Tell whether a JSON value is a whole number (a boolean is not).
+
+    :param object value: The decoded JSON value.
+    :returns: True for an int that is not a bool.
+    :rtype: bool
+    """
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def read_error_details(response: httpx.Response) -> tuple[str | None, str]:
