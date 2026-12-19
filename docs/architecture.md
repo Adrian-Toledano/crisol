@@ -1,6 +1,6 @@
-# Architecture (Phase 3)
+# Architecture (Phase 4)
 
-This describes what exists today (Phase 3, v0.3.0). The target design is in `docs/plan.md`;
+This describes what exists today (Phase 4: v0.3.x is released and v0.4.0 is in progress). The target design is in `docs/plan.md`;
 the rules are ADR-0002. Parts that arrive in later phases are marked.
 
 ## Layers

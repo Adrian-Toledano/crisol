@@ -123,6 +123,19 @@ throwaway container.
 - `crisol ui up` no longer refuses to run when port 3001 is held by
   Crisol's own Open WebUI container; it runs the idempotent `compose up -d`
   (needed for the one-time llama-swap recreate).
+- `crisol ui up` with port 3001 busy and Docker unreachable now says Docker
+  could not be queried to tell whether the port is Crisol's own Open WebUI
+  (and to run `crisol ui open` or stop what uses the port), instead of
+  claiming something else holds it.
+- `doctor` reads one Compose `.env`, the one next to the configured
+  llama-swap config, for both "Image pinned" and "Models folder matches the
+  container". The folder check resolves a relative `CRISOL_MODELS_DIR`
+  against the working directory, expands `~`, `$VAR` and `${VAR}` in
+  `MODELS_DIR`, and follows symlinks on both sides, so equal folders no
+  longer warn. It stays a WARN.
+- Compose: the `command:` of llama-swap is wrapped, and a comment (also in
+  ADR-0024) says the whole `deploy/runtime` folder is mounted read-only, so
+  `.env` and `compose.yaml` are visible to llama-swap; keep secrets out.
 - The `code-moe` placeholder is removed from `config/models.yaml` and
   `deploy/runtime/llama-swap.yaml`, so `doctor` no longer warns forever
   about a missing file and `model list` is not cluttered. The idea is kept

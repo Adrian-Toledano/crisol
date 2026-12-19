@@ -30,7 +30,7 @@ Alternatives considered:
 
 Add `crisol runtime status` and `crisol runtime unload`:
 
-- `status` shows the loaded model, its remaining TTL and the GPU memory when
+- `status` shows the loaded model, its configured idle ttl and the GPU memory when
   `nvidia-smi` can be read.
 - `unload <model>` unloads that model.
 - `unload` with no argument is an error that prints a hint and does nothing.
