@@ -17,7 +17,7 @@ from crisol.domain.models import ModelCapability
 
 TOOLS = (ModelCapability.TOOL_USE,)
 SMALL = 16384
-BIG = 49152
+BIG = 40960
 
 
 def entry(
@@ -107,7 +107,7 @@ def test_ready_message_names_the_entry_and_the_short_bases() -> None:
     """
     entries = (entry("a", SMALL), entry("a:agent", BIG), entry("b", SMALL))
     message = describe_ready(entries)
-    assert "a:agent (49152)" in message
+    assert "a:agent (40960)" in message
     assert "b has 16384 only" in message
     assert "a has" not in message
 
@@ -120,7 +120,7 @@ def test_ready_message_has_no_short_part_when_all_reach() -> None:
     :rtype: None
     """
     message = describe_ready((entry("a", BIG),))
-    assert "a (49152)" in message
+    assert "a (40960)" in message
     assert "only" not in message
 
 

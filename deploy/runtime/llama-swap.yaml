@@ -15,7 +15,7 @@ models:
     cmd: |
       ${base}
       --model /models/Qwen3-1.7B-Q8_0.gguf
-      --ctx-size 49152
+      --ctx-size 40960
     ttl: 900
   qwen3-8b-q4_k_m:
     cmd: |

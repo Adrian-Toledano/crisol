@@ -142,7 +142,7 @@ a bare "Hello" was about 36,441 prompt tokens. A model served with
 
 - **Ask mode** works with the base models at 16384.
 - **Agent mode** needs a preset of at least 40000 tokens. `config/models.yaml`
-  gives `qwen3-1.7b-q8_0` an `agent` preset at 49152 (served as
+  gives `qwen3-1.7b-q8_0` an `agent` preset at 40960 (served as
   `qwen3-1.7b-q8_0:agent`). Measured on the RTX 4060: `llama-server`
   4986 MiB, GPU 5657 of 8188 MiB. Connect it with
   `crisol connect copilot --write --presets` and pick "Qwen3 1.7B · agent"
@@ -163,7 +163,9 @@ agent mode is impossible. When one reaches it the doctor is PASS and says
 which entry works and which tool-use models stay below it (information, not
 a problem). `connect` judges what it lists, so add `--presets` to include
 the `agent` preset. To make a preset:
-`crisol model add <id>:agent --ctx-size 49152`, `crisol model apply`.
+`crisol model add <id>:agent --ctx-size 40960`, `crisol model apply`.
+llama-server caps `--ctx-size` at the model's trained context, 40960 for
+Qwen3-1.7B; going higher needs rope scaling.
 
 Copilot Chat custom endpoints give chat and agent mode, not inline
 suggestions: Copilot tab completion cannot use llama-swap. Continue
@@ -235,7 +237,7 @@ verified.
 | Copilot group not shown | Open the file from "Chat: Manage Language Models"; with a named profile use `--path`. |
 | doctor: "Editor models listed" FAIL | Run `crisol model apply`, then check that llama-swap loaded the new config (`docker compose logs llama-swap`). |
 | doctor: "Editor tool calling advertised" WARN | llama-swap may not advertise `function_calling` (name UNVERIFIED). Agent mode may still work; try it. |
-| doctor: "Editor agent context" WARN, or the same warning from `connect` | No tool-use entry has a window of 40000 tokens (with `connect`, also check that you passed `--presets` if an agent preset exists). Add a preset (`crisol model add <id>:agent --ctx-size 49152`), `crisol model apply`, `crisol connect copilot --write --presets`. A model that does not fit 8 GB at that size cannot do agent work. |
+| doctor: "Editor agent context" WARN, or the same warning from `connect` | No tool-use entry has a window of 40000 tokens (with `connect`, also check that you passed `--presets` if an agent preset exists). Add a preset (`crisol model add <id>:agent --ctx-size 40960`), `crisol model apply`, `crisol connect copilot --write --presets`. A model that does not fit 8 GB at that size cannot do agent work. |
 | HTTP 400 "the request is larger than the model's context" in agent mode | The model's window is smaller than the prompt agent mode sends (about 36k tokens). Use the `agent` preset, or Ask mode. |
 | The Crisol models are not in the model list | In the chat view set the harness picker (bottom left) to Local, then open the Crisol tab of the model dropdown. |
 | doctor: "Editor context length" FAIL | The advertised window is below `--ctx-size`; run `crisol model apply`. |
@@ -324,7 +326,7 @@ files changed: use `--path` on a scratch file first if in doubt.
    agent mode both answer. Note whether the key prompt appears, and that the
    `url` ending in `/v1` works.
 7. Agent mode: set the harness picker to Local, pick the "Qwen3 1.7B ·
-   agent" preset on the Crisol tab (49152 tokens; the base 16384 is refused
+   agent" preset on the Crisol tab (40960 tokens; the base 16384 is refused
    with HTTP 400), and ask for a tool-using task (read a file). Note whether
    tool calls happen and whether the model uses them sensibly. Ask mode
    works on the base models.

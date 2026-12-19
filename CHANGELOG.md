@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `qwen3-1.7b-q8_0:agent` preset is 40960 tokens, not 49152:
+  llama-server caps `--ctx-size` at the trained context of Qwen3-1.7B, so
+  the real window was already 40960 and `crisol doctor` reported it below
+  the agent window. Run `crisol model apply` to regenerate the runtime file.
 - `crisol <command> --help` shows the command summary instead of the raw
   reST docstring fields (`:param`, `:returns:`, `:rtype:`, `:raises`).
 

@@ -176,9 +176,10 @@ The notes that used to sit in it live here:
   1.2 GiB, plus buffers. The model's maximum, 40960, does not fit.
 - `ttl` is the seconds idle before llama-swap stops the process and frees
   VRAM.
-- The 1.7B also has an `agent` preset at `--ctx-size 49152` for VS Code
+- The 1.7B also has an `agent` preset at `--ctx-size 40960` for VS Code
   agent mode (see `docs/editor.md`). The 8B has none: it cannot fit that
-  window on 8 GB.
+  window on 8 GB. llama-server caps `--ctx-size` at the model's trained
+  context, 40960 for Qwen3-1.7B; going higher needs rope scaling.
 
 ## Idle policy
 

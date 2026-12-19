@@ -27,7 +27,7 @@ from tests.unit.entrypoints.cli.test_connect import (
 
 RUNNER = CliRunner()
 MARKER = "warning:"
-AGENT = Preset("agent", (), 49152)
+AGENT = Preset("agent", (), 40960)
 
 
 def agent_source() -> EditorSource:

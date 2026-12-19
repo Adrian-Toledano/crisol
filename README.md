@@ -354,7 +354,7 @@ Each current `crisol doctor` WARN or FAIL and its fix:
 | Editor models listed | FAIL | A generated id (base or preset) is not listed by `/v1/models`. | `crisol model apply`, then check that llama-swap loaded it. |
 | Editor tool calling advertised | WARN | A model generated with tool use does not show `function_calling` (the key name is unverified). | Informational: llama-swap may not advertise it. |
 | Editor context length | FAIL / WARN | FAIL: advertised `context_length` is below the configured window. WARN: none advertised. | Compare `--ctx-size` with the entry; `crisol model apply`. |
-| Editor agent context | WARN | No tool-capable entry (a model or a preset) has a window of 40000 tokens, so agent mode is impossible; VS Code agent mode sends about 36k tokens before you type. | `crisol model add <id>:agent --ctx-size 49152`, then `crisol model apply`. A model that does not fit 8 GB at that size cannot do agent work. |
+| Editor agent context | WARN | No tool-capable entry (a model or a preset) has a window of 40000 tokens, so agent mode is impossible; VS Code agent mode sends about 36k tokens before you type. | `crisol model add <id>:agent --ctx-size 40960`, then `crisol model apply`. A model that does not fit 8 GB at that size cannot do agent work. |
 | Any | WARN | "skipped: server not reachable" or "no GPU detected". | Fix the server first; set `hardware: nvidia-smi` and check the driver. |
 
 ## Extending
