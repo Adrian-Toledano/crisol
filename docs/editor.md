@@ -222,9 +222,12 @@ UNVERIFIED (never run in a real editor):
   The commit that would add `capabilities` to the generated llama-swap
   config was dropped; backlog: verify the key with `llama-swap -validate`
   first.
-- The context window: Crisol declares each model's `--ctx-size` (16384 for
-  Qwen3-8B) to the editors. Whether the editors honor that, or use a
-  smaller window of their own such as 8192, was not observed.
+- The context window: Crisol writes the context length from
+  `config/models.yaml` (16384 now). If a file written earlier shows a
+  smaller `maxInputTokens` (an 8192 seen in a real
+  `chatLanguageModels.json` came from a stale earlier write, not from the
+  editors), run `crisol connect copilot --write --yes` to replace it.
+  Whether the editors limit the window themselves was not observed.
 - Whether Continue's `openai` provider starts with the dummy key `unused`,
   and whether VS Code accepts an empty one.
 - Qwen3-8B as an autocomplete model (FIM quality, swap and contention).

@@ -1,6 +1,6 @@
 # Architecture (Phase 4)
 
-This describes what exists today: v0.5.0 is released (Phase 5a, the editor
+This describes what exists today: v0.5.0 is built (PR #15, waiting for the merge and the tag; Phase 5a, the editor
 connect commands, see docs/editor.md; before it Phase 4, model
 management, v0.4.0, plus the Open WebUI start wait fix in v0.4.1). The target design is in `docs/plan.md`; the
 rules are ADR-0002. Parts that arrive in later phases are marked.

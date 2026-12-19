@@ -5,7 +5,7 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
 > Demo GIF: deferred (not recorded yet; there is no image here).
 
-Status: v0.5.0 is released (Phase 5a, VS Code through Continue.dev and Copilot
+Status: v0.5.0 is built (PR #15, waiting for the merge and the tag; Phase 5a, VS Code through Continue.dev and Copilot
 Chat), on top of Phase 4 (model management, v0.4.0, with a fix in v0.4.1) and
 Phase 3 (v0.3.0): chat, `doctor`, `bench`, the thinking switch, a model
 registry in `config/models.yaml`, Open WebUI on llama-swap (`crisol ui`),
