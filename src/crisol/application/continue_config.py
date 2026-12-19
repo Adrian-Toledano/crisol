@@ -24,7 +24,10 @@ HEADER = (
 
 
 def render_continue_config(
-    entries: tuple[EditorEntry, ...], base_url: str, api_key: str
+    entries: tuple[EditorEntry, ...],
+    base_url: str,
+    api_key: str,
+    version: str,
 ) -> str:
     """
     Render a complete Continue config.yaml.
@@ -33,6 +36,7 @@ def render_continue_config(
     :param str base_url: The server URL, with or without `/v1` or a
         trailing slash.
     :param str api_key: The value for every `apiKey`.
+    :param str version: The config document's version.
     :returns: The YAML text, instruction comments first. Same input, same
         text.
     :rtype: str
@@ -40,7 +44,7 @@ def render_continue_config(
     api_base = normalise_base_url(base_url)
     document: dict[str, Any] = {
         "name": "Crisol",
-        "version": "1.0.0",
+        "version": version,
         "schema": "v1",
         "models": [model_item(entry, api_base, api_key) for entry in entries],
     }

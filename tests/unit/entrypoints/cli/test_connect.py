@@ -6,6 +6,7 @@ file is involved.
 The file is ordered constants, functions, then tests.
 """
 
+import importlib.metadata
 import json
 from pathlib import Path
 
@@ -107,7 +108,9 @@ def expected_text(
     entries = editor_entries(
         source.registry, source.shared, models, include_presets
     )
-    return render_continue_config(entries, BASE_URL, "unused")
+    return render_continue_config(
+        entries, BASE_URL, "unused", connect_module.package_version()
+    )
 
 
 def enter_empty_dirs(
@@ -171,6 +174,40 @@ def test_stdout_is_only_the_document(
     install(monkeypatch)
     result = RUNNER.invoke(app, ["connect", "continue"])
     assert result.stdout == expected_text()
+
+
+def test_continue_version_is_the_package_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check the printed config version is the installed Crisol version.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means the version is not a made-up literal.
+    :rtype: None
+    """
+    install(monkeypatch)
+    result = RUNNER.invoke(app, ["connect", "continue"])
+    document = yaml.safe_load(result.stdout)
+    assert document["version"] == importlib.metadata.version("crisol-ai")
+
+
+def test_package_version_falls_back_when_not_installed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check a missing package gives the fallback version.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means the version is 0.0.0.
+    :rtype: None
+    """
+
+    def missing(name: str) -> str:
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, "version", missing)
+    assert connect_module.package_version() == "0.0.0"
 
 
 @pytest.mark.parametrize("name", [BASE_ID, OTHER_ID])

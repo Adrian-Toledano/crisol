@@ -15,6 +15,7 @@ from crisol.domain.models import EditorRole, ModelCapability
 
 BASE_URL = "http://127.0.0.1:8080/v1"
 KEY = "unused"
+VERSION = "9.8.7"
 GOLDEN = Path(__file__).parent / "golden" / "continue_config.yaml"
 DEFAULT_ROLES = (EditorRole.CHAT, EditorRole.EDIT, EditorRole.APPLY)
 CHAT = EditorEntry("Qwen3 8B", "qwen3-8b-q4_k_m", DEFAULT_ROLES, (), 8192)
@@ -54,9 +55,8 @@ def model_of(entry: EditorEntry, **kwargs: str) -> dict[str, Any]:
     :rtype: dict[str, Any]
     """
     args = {"base_url": BASE_URL, "api_key": KEY, **kwargs}
-    item: dict[str, Any] = parse(render_continue_config((entry,), **args))[
-        "models"
-    ][0]
+    text = render_continue_config((entry,), version=VERSION, **args)
+    item: dict[str, Any] = parse(text)["models"][0]
     return item
 
 
@@ -64,12 +64,13 @@ def test_top_level_keys() -> None:
     """
     The document names the config, its version and schema v1.
 
-    :returns: None; a pass means the header keys are set.
+    :returns: None; a pass means the header keys are set and the version
+        is the one passed in.
     :rtype: None
     """
-    document = parse(render_continue_config((CHAT,), BASE_URL, KEY))
+    document = parse(render_continue_config((CHAT,), BASE_URL, KEY, VERSION))
     assert document["name"] == "Crisol"
-    assert document["version"] == "1.0.0"
+    assert document["version"] == VERSION
     assert document["schema"] == "v1"
 
 
@@ -166,7 +167,7 @@ def test_leading_comments_and_still_yaml() -> None:
         autocomplete, and the parsed models are intact.
     :rtype: None
     """
-    text = render_continue_config(EXAMPLE, BASE_URL, KEY)
+    text = render_continue_config(EXAMPLE, BASE_URL, KEY, VERSION)
     lines = text.splitlines()
     assert lines[0].startswith("# ")
     header = "\n".join(line for line in lines if line.startswith("#"))
@@ -182,8 +183,8 @@ def test_order_and_determinism() -> None:
     :returns: None; a pass means the output is stable.
     :rtype: None
     """
-    text = render_continue_config(EXAMPLE, BASE_URL, KEY)
-    assert text == render_continue_config(EXAMPLE, BASE_URL, KEY)
+    text = render_continue_config(EXAMPLE, BASE_URL, KEY, VERSION)
+    assert text == render_continue_config(EXAMPLE, BASE_URL, KEY, VERSION)
     names = [item["name"] for item in parse(text)["models"]]
     assert names == [entry.name for entry in EXAMPLE]
 
@@ -195,7 +196,7 @@ def test_golden_file() -> None:
     :returns: None; a pass means the format did not drift.
     :rtype: None
     """
-    text = render_continue_config(EXAMPLE, BASE_URL, KEY)
+    text = render_continue_config(EXAMPLE, BASE_URL, KEY, VERSION)
     assert text == GOLDEN.read_text(encoding="utf-8")
 
 
@@ -210,7 +211,7 @@ def test_long_values_are_not_wrapped_over_lines() -> None:
     name = " ".join(["Very", "long", "model", "name"] * 20)
     model_id = "-".join(["segment"] * 40)
     entry = EditorEntry(name, model_id, DEFAULT_ROLES, (), 8192)
-    text = render_continue_config((entry,), BASE_URL, KEY)
+    text = render_continue_config((entry,), BASE_URL, KEY, VERSION)
     assert f"name: {name}\n" in text
     assert f"model: {model_id}\n" in text
     item = parse(text)["models"][0]

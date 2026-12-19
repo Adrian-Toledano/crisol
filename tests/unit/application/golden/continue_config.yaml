@@ -4,7 +4,7 @@
 # apiKey 'unused' is a placeholder: llama-swap does not check it.
 # `autocomplete` appears only for models marked in config/models.yaml.
 name: Crisol
-version: 1.0.0
+version: 9.8.7
 schema: v1
 models:
 - name: Qwen3 8B

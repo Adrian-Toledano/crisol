@@ -9,6 +9,7 @@ file.
 The file is ordered constants, then functions.
 """
 
+import importlib.metadata
 from collections.abc import Callable
 from typing import Annotated
 
@@ -47,6 +48,8 @@ MODEL_HELP = (
 )
 PRESETS_HELP = "Also list each model's presets, after the model."
 DUMMY_API_KEY = "unused"
+PACKAGE_NAME = "crisol-ai"
+UNKNOWN_VERSION = "0.0.0"
 NOT_FOUND_HINT = "run 'crisol model list' to see the ids"
 INVALID_HINT = (
     "add a model with 'crisol model add', or give each one a context "
@@ -84,7 +87,7 @@ def continue_command(
     :raises typer.Exit: With code 1 on a bad setting, an unknown model, an
         empty registry or a model without a context length.
     """
-    text = rendered(tuple(model or ()), presets, render_continue_config)
+    text = rendered(tuple(model or ()), presets, continue_renderer())
     typer.echo(text, nl=False)
 
 
@@ -107,6 +110,36 @@ def copilot_command(
     text = rendered(tuple(model or ()), presets, render_copilot_config)
     typer.echo(text, nl=False)
     typer.echo(copilot_instructions(), nl=False, err=True)
+
+
+def continue_renderer() -> Renderer:
+    """
+    Build the Continue renderer with Crisol's version filled in.
+
+    :returns: A renderer of entries, the server URL and a key.
+    :rtype: Renderer
+    """
+    version = package_version()
+
+    def render(
+        entries: tuple[EditorEntry, ...], base_url: str, api_key: str
+    ) -> str:
+        return render_continue_config(entries, base_url, api_key, version)
+
+    return render
+
+
+def package_version() -> str:
+    """
+    Read the installed Crisol version.
+
+    :returns: The package version, or "0.0.0" when it is not installed.
+    :rtype: str
+    """
+    try:
+        return importlib.metadata.version(PACKAGE_NAME)
+    except importlib.metadata.PackageNotFoundError:
+        return UNKNOWN_VERSION
 
 
 def rendered(
