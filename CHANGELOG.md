@@ -46,6 +46,9 @@ can be read side by side. Decision record: ADR-0032.
 
 ### Fixed
 
+- `crisol bench` warns on standard error when a plain name is not in the
+  registry (it is still used as a llama-swap id) and when `--presets` finds
+  no presets for a model; the help no longer says every id is checked.
 - `crisol bench` reads the context size from `--ctx-size=N` and `-cN` too,
   takes the last occurrence as llama-server does, and ignores 0; a wall
   clock that steps back during a reply no longer stops the run.

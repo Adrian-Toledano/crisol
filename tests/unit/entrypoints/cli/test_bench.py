@@ -298,6 +298,31 @@ def test_a_model_the_registry_does_not_know_is_used_as_its_id(
     assert row["vram_after_case_mb"] == "4321"
 
 
+def test_a_name_outside_the_registry_warns_on_stderr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    An unknown plain name still runs, but a typo is not silent: a warning
+    names it and says it is used as a llama-swap id. A known alias gives no
+    warning.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when `code-moe` warns, the alias does not,
+        and both runs exit 0.
+    :rtype: None
+    """
+    runtime = FakeRuntime(["code-moe", "id-a"])
+    install(monkeypatch, make_container(runtime, ["code-moe", "id-a"]))
+    unknown = RUNNER.invoke(app, ["bench", "--model", "code-moe"])
+    known = RUNNER.invoke(app, ["bench", "--model", "qwen3-1.7b-q8_0"])
+    assert unknown.exit_code == 0
+    assert known.exit_code == 0
+    assert unknown.stderr.startswith("warning: ")
+    assert "code-moe" in unknown.stderr
+    assert "llama-swap" in unknown.stderr
+    assert known.stderr == ""
+
+
 def test_an_alias_is_resolved_to_its_runtime_id(
     monkeypatch: pytest.MonkeyPatch, bench_files: Path
 ) -> None:
@@ -977,6 +1002,25 @@ def test_presets_flag_leaves_an_explicit_preset_alone(
     result, _, _ = bench_models(monkeypatch, args, None)
     assert result.exit_code == 0
     assert csv_models(bench_files) == ["id-a:long"]
+
+
+def test_presets_flag_warns_when_a_base_has_no_presets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `--presets` on a base without presets says so instead of silently
+    benching only the base.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when `beta` (id-b) is named in a warning,
+        `alpha` is not, and the run still succeeds.
+    :rtype: None
+    """
+    args = ["-m", "alpha", "-m", "beta", "--presets"]
+    result, _, _ = bench_models(monkeypatch, args, None)
+    assert result.exit_code == 0
+    assert "warning: no presets found for id-b" in result.stderr
+    assert "id-a" not in result.stderr
 
 
 def test_a_repeated_entry_runs_once(

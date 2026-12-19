@@ -583,7 +583,10 @@ uv run crisol bench -m <a> -m <b> --no-think     # several models, one run
   already written stay.
 - A `<model>:<preset>` id is checked against the registry before anything is
   sent, so a typo fails at once with a message instead of coming back from
-  llama-swap.
+  llama-swap. A plain name that is not in the registry is used as a
+  llama-swap id and a warning goes to standard error; `--presets` warns when
+  a base has no presets. A llama-swap id that contains `:` is read as a
+  preset id.
 - Reading the spread: it is `(max - min) / median * 100` over the measured
   repeats, for generation and for prompt speed. A small spread (a few percent)
   means the median can be trusted; a large one means the machine was busy or

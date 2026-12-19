@@ -137,7 +137,11 @@ def run_bench(
     """
     Load the settings, run the prompts on each model, report and save.
 
-    All ids are checked before the first request. If a model fails, the
+    A name with a preset (`<base>:<preset>`) is checked before the first
+    request. A plain name the registry does not know is used as a
+    llama-swap id, with a warning on standard error, because llama-swap
+    ids are not all in the registry; a llama-swap id that itself contains
+    ":" is therefore read as a preset id. If a model fails, the
     run stops there: the rows already written stay in the CSV, the
     models after it are not tried, and the error is raised. Resuming
     is the user's choice, since the cause (a crash, memory) is likely to
@@ -198,8 +202,23 @@ def resolve_model_ids(
         model_id = resolve_model_id(registry, name)
         ids.append(model_id)
         if presets and PRESET_SEPARATOR not in name:
-            ids.extend(preset_ids(registry, model_id))
+            ids.extend(expand_presets(registry, model_id))
     return tuple(dict.fromkeys(ids))
+
+
+def expand_presets(registry: ModelRegistry, model_id: str) -> list[str]:
+    """
+    List the preset ids of a base model, warning when there are none.
+
+    :param ModelRegistry registry: The model catalog.
+    :param str model_id: The runtime id of the base model.
+    :returns: The preset ids, possibly empty.
+    :rtype: list[str]
+    """
+    found = preset_ids(registry, model_id)
+    if not found:
+        typer.echo(f"warning: no presets found for {model_id}", err=True)
+    return found
 
 
 def preset_ids(registry: ModelRegistry, model_id: str) -> list[str]:
@@ -322,8 +341,10 @@ def resolve_model_id(registry: ModelRegistry, name: str) -> str:
 
     llama-swap ids are the keys of its file, such as `code-moe`, and the
     registry does not list them all, so an unknown plain name is used as
-    given. A name with a preset (`<base>:<preset>`) is checked: the base
-    and the preset must exist, so a typo fails before any request.
+    given, with a warning on standard error so a typo is not silent. A
+    name with a preset (`<base>:<preset>`) is checked: the base and the
+    preset must exist, so a typo fails before any request. A llama-swap
+    id that contains ":" is treated as a preset id too.
 
     :param ModelRegistry registry: The model catalog.
     :param str name: An alias or a runtime model id.
@@ -337,6 +358,11 @@ def resolve_model_id(registry: ModelRegistry, name: str) -> str:
     except ModelNotFound:
         if PRESET_SEPARATOR in name:
             raise
+        warning = (
+            f"warning: {name} is not in the registry; using it as a "
+            "llama-swap model id"
+        )
+        typer.echo(warning, err=True)
         return name
 
 
