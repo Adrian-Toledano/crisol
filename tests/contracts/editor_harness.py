@@ -40,6 +40,8 @@ CONTINUE_OTHER = (
     "    provider: ollama\n"
     "    model: other-model\n"
 )
+CONTINUE_BROKEN = "models: [unclosed\n"
+COPILOT_BROKEN = '[{"name": '
 COPILOT_OTHER = json.dumps(
     [
         {
@@ -62,12 +64,16 @@ class EditorHarness:
         raises when the text is not valid.
     :ivar str other: An existing file with one entry that is not Crisol's.
     :ivar str marker: A string that is in `other` and must survive a merge.
+    :ivar str broken: Text the adapter cannot use as a file.
+    :ivar str file_name: The name of the file the adapter reads.
     """
 
     editor: EditorIntegration
     parse: Callable[[str], Any]
     other: str
     marker: str
+    broken: str
+    file_name: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +99,12 @@ def build_continue_harness() -> EditorHarness:
     :rtype: EditorHarness
     """
     return EditorHarness(
-        ContinueIntegration(), yaml.safe_load, CONTINUE_OTHER, "other-model"
+        ContinueIntegration(),
+        yaml.safe_load,
+        CONTINUE_OTHER,
+        "other-model",
+        CONTINUE_BROKEN,
+        "config.yaml",
     )
 
 
@@ -105,7 +116,12 @@ def build_copilot_harness() -> EditorHarness:
     :rtype: EditorHarness
     """
     return EditorHarness(
-        CopilotIntegration(), json.loads, COPILOT_OTHER, "other-model"
+        CopilotIntegration(),
+        json.loads,
+        COPILOT_OTHER,
+        "other-model",
+        COPILOT_BROKEN,
+        "chatLanguageModels.json",
     )
 
 
