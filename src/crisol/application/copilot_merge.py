@@ -126,12 +126,24 @@ def validate_copilot_write(
     ours = find_group(written)
     if ours is None:
         raise InvalidCopilotConfig("the Crisol group is missing")
-    wanted = {m[ID_KEY] for m in incoming[MODELS_KEY]}
-    present = {m.get(ID_KEY) for m in written[ours].get(MODELS_KEY, [])}
-    if not wanted <= present:
+    wanted = [m[ID_KEY] for m in incoming[MODELS_KEY]]
+    present = written_ids(written[ours])
+    if not all(model_id in present for model_id in wanted):
         raise InvalidCopilotConfig("some Crisol models are missing")
     if others(written) != others(original):
         raise InvalidCopilotConfig("another group differs from the original")
+
+
+def written_ids(group: dict[str, Any]) -> list[Any]:
+    """
+    List the ids of the object models of a group.
+
+    :param dict[str, Any] group: The group.
+    :returns: The `id` of each object item, in order.
+    :rtype: list[Any]
+    """
+    models = group.get(MODELS_KEY, [])
+    return [m.get(ID_KEY) for m in models if isinstance(m, dict)]
 
 
 def load_array(text: str) -> list[dict[str, Any]]:

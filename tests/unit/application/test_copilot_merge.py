@@ -49,7 +49,7 @@ def dumped(document: Any) -> str:
     return json.dumps(document, indent="\t") + "\n"
 
 
-def crisol_group(models: list[dict[str, Any]]) -> dict[str, Any]:
+def crisol_group(models: list[Any]) -> dict[str, Any]:
     """
     Build an existing Crisol group with a key reference.
 
@@ -272,3 +272,19 @@ def test_validation_refuses_text_that_is_not_json() -> None:
     """
     with pytest.raises(InvalidCopilotConfig):
         validate_copilot_write("[", "[]", dumped(INCOMING))
+
+
+def test_a_group_with_non_object_models_is_kept_and_passes_the_check() -> None:
+    """
+    Strange items in our group's models are kept, not a crash.
+
+    :returns: None; a pass means the merge keeps a string, a list and a
+        model whose id is a list, and the check raises nothing.
+    :rtype: None
+    """
+    strange = ["x", [1], {"id": ["unhashable"]}, 7]
+    existing = dumped([crisol_group(strange)])
+    result = merge_copilot_config(existing, dumped(INCOMING), False)
+    kept = json.loads(result.text)[0]["models"]
+    assert kept[: len(strange)] == strange
+    validate_copilot_write(result.text, existing, dumped(INCOMING))
