@@ -12,9 +12,12 @@ import pytest
 
 from crisol.application.ui import (
     DOCKER_MISSING,
+    POLL_INTERVAL_SECONDS,
+    READY_TIMEOUT_SECONDS,
     UI_URL,
     UiController,
     UiError,
+    UiReadiness,
     missing_file_message,
 )
 from crisol.infrastructure.fakes import RecordingOpener, RecordingRunner
@@ -299,3 +302,119 @@ def test_up_with_port_busy_and_no_compose_file_never_asks_docker() -> None:
         controller.up()
     assert str(caught.value) == missing_file_message(COMPOSE)
     assert asked == []
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (200, True),
+        (299, True),
+        (300, False),
+        (301, False),
+        (404, False),
+        (502, False),
+        (None, False),
+    ],
+)
+def test_answering_is_true_only_for_2xx(
+    status: int | None, expected: bool
+) -> None:
+    """
+    Only a 2xx status counts as the UI answering.
+
+    :param int | None status: What the fake probe returns.
+    :param bool expected: Whether `answering` should be True.
+    :returns: Nothing. Passes when `answering` matches `expected`.
+    :rtype: None
+    """
+    readiness = UiReadiness(probe=lambda _url: status, sleep=lambda _s: None)
+    assert readiness.answering() is expected
+
+
+def test_answering_probes_the_ui_url() -> None:
+    """
+    The probe is given exactly the UI address.
+
+    :returns: Nothing. Passes when the one probed URL is `UI_URL`.
+    :rtype: None
+    """
+    urls: list[str] = []
+
+    def probe(url: str) -> int | None:
+        urls.append(url)
+        return 200
+
+    UiReadiness(probe=probe, sleep=lambda _s: None).answering()
+    assert urls == ["http://127.0.0.1:3001"]
+    assert urls == [UI_URL]
+
+
+def test_wait_polls_the_expected_times_then_gives_up() -> None:
+    """
+    A UI that never answers is asked once, then once per poll, and the
+    wait sleeps the poll interval each time.
+
+    :returns: Nothing. Passes when `wait` is False, the probe ran
+        1 + N times, and every sleep was `POLL_INTERVAL_SECONDS`.
+    :rtype: None
+    """
+    probed: list[str] = []
+    sleeps: list[float] = []
+
+    def probe(url: str) -> int | None:
+        probed.append(url)
+        return None
+
+    readiness = UiReadiness(probe=probe, sleep=sleeps.append)
+    polls = int(READY_TIMEOUT_SECONDS / POLL_INTERVAL_SECONDS)
+    assert readiness.wait(lambda: None) is False
+    assert len(sleeps) == polls
+    assert sleeps == [POLL_INTERVAL_SECONDS] * polls
+    assert len(probed) == polls + 1
+
+
+def test_missing_file_checks_the_compose_file_path() -> None:
+    """
+    With the port busy, the file check receives the compose file path.
+
+    :returns: Nothing. Passes when `file_exists` saw `COMPOSE` and nothing
+        else.
+    :rtype: None
+    """
+    checked: list[Path] = []
+
+    def file_exists(path: Path) -> bool:
+        checked.append(path)
+        return False
+
+    controller = UiController(
+        run=RecordingRunner(),
+        open_url=RecordingOpener(),
+        port_busy=lambda: True,
+        compose_file=COMPOSE,
+        file_exists=file_exists,
+        capture=lambda _argv: "abc",
+    )
+    with pytest.raises(UiError):
+        controller.up()
+    assert checked == [COMPOSE]
+
+
+def test_wait_derives_polls_and_pause_from_the_constants(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The poll count is timeout / interval and each sleep is the interval,
+    shown with values where division and multiplication differ.
+
+    :param pytest.MonkeyPatch monkeypatch: Sets the two constants.
+    :returns: Nothing. Passes when a 10 s timeout at 0.5 s sleeps 20 times
+        of 0.5.
+    :rtype: None
+    """
+    monkeypatch.setattr("crisol.application.ui.READY_TIMEOUT_SECONDS", 10)
+    monkeypatch.setattr("crisol.application.ui.POLL_INTERVAL_SECONDS", 0.5)
+    sleeps: list[float] = []
+    readiness = UiReadiness(probe=lambda _url: None, sleep=sleeps.append)
+    assert readiness.wait(lambda: None) is False
+    assert sleeps == [0.5] * 20
