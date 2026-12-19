@@ -66,13 +66,16 @@ def make_source(specs: tuple[ModelSpec, ...] | None = None) -> EditorSource:
 
 
 def install(
-    monkeypatch: pytest.MonkeyPatch, source: EditorSource | None = None
+    monkeypatch: pytest.MonkeyPatch,
+    source: EditorSource | None = None,
+    base_url: str = BASE_URL,
 ) -> None:
     """
-    Make the command read an in-memory source and default settings.
+    Make the command read an in-memory source and given settings.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :param EditorSource | None source: What to read; default two models.
+    :param str base_url: The `settings.base_url` the command sees.
     :returns: Nothing.
     :rtype: None
     """
@@ -82,7 +85,11 @@ def install(
         return chosen
 
     monkeypatch.setattr(connect_module, "build_editor_source", build)
-    monkeypatch.setattr(connect_module, "load_settings", lambda: Settings())
+
+    def load() -> Settings:
+        return Settings(base_url=base_url)
+
+    monkeypatch.setattr(connect_module, "load_settings", load)
 
 
 def expected_text(
@@ -101,6 +108,26 @@ def expected_text(
         source.registry, source.shared, models, include_presets
     )
     return render_continue_config(entries, BASE_URL, "unused")
+
+
+def enter_empty_dirs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> tuple[Path, Path]:
+    """
+    Make HOME and the working directory two separate empty directories.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: The home directory and the working directory.
+    :rtype: tuple[Path, Path]
+    """
+    home = tmp_path / "home"
+    work = tmp_path / "work"
+    home.mkdir()
+    work.mkdir()
+    monkeypatch.chdir(work)
+    monkeypatch.setenv("HOME", str(home))
+    return home, work
 
 
 def listed_ids(output: str) -> list[str]:
@@ -265,15 +292,18 @@ def test_writes_no_files(
     Check the command creates nothing in the working directory or home.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :param Path tmp_path: An empty directory.
-    :returns: Nothing; a pass means the directory is still empty.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the command succeeded, printed text, and
+        left both the home and the working directory empty.
     :rtype: None
     """
+    home, work = enter_empty_dirs(monkeypatch, tmp_path)
     install(monkeypatch)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("HOME", str(tmp_path))
-    RUNNER.invoke(app, ["connect", "continue", "--presets"])
-    assert list(tmp_path.iterdir()) == []
+    result = RUNNER.invoke(app, ["connect", "continue", "--presets"])
+    assert result.exit_code == 0
+    assert result.stdout != ""
+    assert list(home.iterdir()) == []
+    assert list(work.iterdir()) == []
 
 
 def test_root_help_lists_connect() -> None:
@@ -472,15 +502,18 @@ def test_copilot_writes_no_files(
     Check the command creates nothing in the working directory or home.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :param Path tmp_path: An empty directory.
-    :returns: Nothing; a pass means the directory is still empty.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the command succeeded, printed text, and
+        left both the home and the working directory empty.
     :rtype: None
     """
+    home, work = enter_empty_dirs(monkeypatch, tmp_path)
     install(monkeypatch)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("HOME", str(tmp_path))
-    RUNNER.invoke(app, ["connect", "copilot", "--presets"])
-    assert list(tmp_path.iterdir()) == []
+    result = RUNNER.invoke(app, ["connect", "copilot", "--presets"])
+    assert result.exit_code == 0
+    assert result.stdout != ""
+    assert list(home.iterdir()) == []
+    assert list(work.iterdir()) == []
 
 
 def test_connect_help_lists_copilot() -> None:
@@ -493,3 +526,28 @@ def test_connect_help_lists_copilot() -> None:
     result = RUNNER.invoke(app, ["connect", "--help"])
     assert "copilot" in result.stdout
     assert ":param" not in result.stdout
+
+
+@pytest.mark.parametrize("command", ["continue", "copilot"])
+@pytest.mark.parametrize("suffix", ["", "/", "/v1", "/v1/"])
+def test_a_non_default_base_url_is_used_with_one_v1(
+    monkeypatch: pytest.MonkeyPatch, command: str, suffix: str
+) -> None:
+    """
+    Check the printed server URL comes from `settings.base_url`.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param str command: The `connect` subcommand.
+    :param str suffix: How the configured URL ends.
+    :returns: Nothing; a pass means the custom host appears with exactly
+        one `/v1`, and the default host does not appear.
+    :rtype: None
+    """
+    root = "http://studio.lan:9090"
+    install(monkeypatch, base_url=f"{root}{suffix}")
+    result = RUNNER.invoke(app, ["connect", command])
+    assert result.exit_code == 0
+    assert f"{root}/v1" in result.stdout
+    assert f"{root}/v1/v1" not in result.stdout
+    assert f"{root}//" not in result.stdout
+    assert "127.0.0.1" not in result.stdout
