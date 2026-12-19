@@ -17,10 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `config.yaml.bak-<time>` backup: other keys and models stay, same-name
   models are skipped (`--yes` replaces them), an unusable file exits 1
   unchanged. Rewriting drops the file's YAML comments.
-- `crisol connect copilot [--model M]... [--presets]` prints the Copilot
-  Chat `chatLanguageModels.json` fragment to standard output and where to
-  paste it to standard error (nothing is written). The URL rule and the
-  key handling are marked UNVERIFIED.
+- `crisol connect copilot [--model M]... [--presets]` prints a Copilot Chat
+  `chatLanguageModels.json` group (vendor `customendpoint`, the shape VS
+  Code writes, tab-indented, no `apiKey`) to standard output and where to
+  paste it to standard error (nothing is written). `maxOutputTokens`, the
+  key and tool-calling quality are marked UNVERIFIED.
 - `crisol connect` with the default fake registry points at
   `CRISOL_REGISTRY=yaml` instead of the model-add hint.
 - `config/models.yaml` accepts the optional `editor_roles` (chat, edit, apply,

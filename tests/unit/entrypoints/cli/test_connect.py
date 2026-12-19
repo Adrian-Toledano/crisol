@@ -382,7 +382,7 @@ def copilot_expected(
     entries = editor_entries(
         source.registry, source.shared, models, include_presets
     )
-    return render_copilot_config(entries, BASE_URL, "unused")
+    return render_copilot_config(entries, BASE_URL)
 
 
 def copilot_names(output: str) -> list[str]:
@@ -393,7 +393,7 @@ def copilot_names(output: str) -> list[str]:
     :returns: The `id` values, in order.
     :rtype: list[str]
     """
-    return [item["id"] for item in json.loads(output)]
+    return [item["id"] for item in json.loads(output)[0]["models"]]
 
 
 def test_copilot_stdout_is_the_rendered_json(
@@ -477,7 +477,7 @@ def test_copilot_presets_adds_the_preset(
     install(monkeypatch)
     result = RUNNER.invoke(app, ["connect", "copilot", "--presets"])
     assert result.stdout == copilot_expected((), True)
-    assert len(json.loads(result.stdout)) == 3
+    assert len(copilot_names(result.stdout)) == 3
 
 
 def test_copilot_model_can_name_a_preset(

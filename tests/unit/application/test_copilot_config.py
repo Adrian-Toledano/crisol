@@ -15,7 +15,6 @@ from crisol.application.editor_entries import EditorEntry
 from crisol.domain.models import EditorRole, ModelCapability
 
 BASE_URL = "http://127.0.0.1:8080/v1"
-KEY = "unused"
 GOLDEN = Path(__file__).parent / "golden" / "copilot_config.json"
 DEFAULT_ROLES = (EditorRole.CHAT, EditorRole.EDIT, EditorRole.APPLY)
 CHAT = EditorEntry("Qwen3 8B", "qwen3-8b-q4_k_m", DEFAULT_ROLES, (), 8192)
@@ -32,22 +31,52 @@ PRESET = EditorEntry(
 EXAMPLE = (CHAT, CODER, PRESET)
 
 
-def models_of(entries: tuple[EditorEntry, ...], **kwargs: str) -> Any:
+def group_of(entries: tuple[EditorEntry, ...], **kwargs: str) -> Any:
     """
     Render the entries and parse the JSON.
 
     :param tuple[EditorEntry, ...] entries: The entries.
-    :param str kwargs: Overrides for `base_url` and `api_key`.
-    :returns: The parsed document.
+    :param str kwargs: An override for `base_url`.
+    :returns: The parsed document (an array of groups).
     :rtype: Any
     """
-    args = {"base_url": BASE_URL, "api_key": KEY, **kwargs}
+    args = {"base_url": BASE_URL, **kwargs}
     return json.loads(render_copilot_config(entries, **args))
 
 
-def test_one_item_per_entry_in_order() -> None:
+def models_of(entries: tuple[EditorEntry, ...], **kwargs: str) -> Any:
     """
-    Items follow the entries, with the model id and the display name.
+    Render the entries and read the models of the one group.
+
+    :param tuple[EditorEntry, ...] entries: The entries.
+    :param str kwargs: An override for `base_url`.
+    :returns: The `models` list.
+    :rtype: Any
+    """
+    return group_of(entries, **kwargs)[0]["models"]
+
+
+def test_one_group_with_the_vscode_shape() -> None:
+    """
+    The document is an array of one customendpoint group named Crisol.
+
+    :returns: None; a pass means the group keys and values are right and
+        there is no apiKey.
+    :rtype: None
+    """
+    document = group_of(EXAMPLE)
+    assert len(document) == 1
+    assert document[0] == {
+        "name": "Crisol",
+        "vendor": "customendpoint",
+        "apiType": "chat-completions",
+        "models": document[0]["models"],
+    }
+
+
+def test_one_model_per_entry_in_order() -> None:
+    """
+    Models follow the entries, with the model id and the display name.
 
     :returns: None; a pass means ids and names match, in order.
     :rtype: None
@@ -57,11 +86,12 @@ def test_one_item_per_entry_in_order() -> None:
     assert [item["name"] for item in items] == [e.name for e in EXAMPLE]
 
 
-def test_item_keys_and_fixed_values() -> None:
+def test_model_keys_and_fixed_values() -> None:
     """
-    An item has exactly the research keys, with the fixed values.
+    A model has exactly the keys VS Code writes, minus the unknown limit.
 
-    :returns: None; a pass means keys, apiType, vision and url are right.
+    :returns: None; a pass means keys, vision and url are right, and there
+        is no apiKey, apiType or maxOutputTokens on the model.
     :rtype: None
     """
     item = models_of((CODER,))[0]
@@ -69,16 +99,12 @@ def test_item_keys_and_fixed_values() -> None:
         "id",
         "name",
         "url",
-        "apiKey",
-        "apiType",
         "toolCalling",
         "vision",
         "maxInputTokens",
     }
-    assert item["apiType"] == "chat-completions"
     assert item["vision"] is False
     assert item["url"] == BASE_URL
-    assert item["apiKey"] == KEY
 
 
 def test_tool_calling_follows_the_capability() -> None:
@@ -104,30 +130,41 @@ def test_max_input_tokens_is_the_context_length() -> None:
     assert [item["maxInputTokens"] for item in items] == [8192, 32768]
 
 
-def test_url_is_normalised_and_key_is_a_parameter() -> None:
+def test_url_is_normalised() -> None:
     """
-    The URL gets one `/v1` and the key is the one passed in.
+    The URL gets one `/v1` and no trailing slash.
 
-    :returns: None; a pass means a bare URL and a custom key are applied.
+    :returns: None; a pass means a bare URL ends in `/v1`.
     :rtype: None
     """
-    item = models_of((CHAT,), base_url="http://host:9/", api_key="k-1")[0]
+    item = models_of((CHAT,), base_url="http://host:9/")[0]
     assert item["url"] == "http://host:9/v1"
-    assert item["apiKey"] == "k-1"
+
+
+def test_the_fragment_carries_no_key() -> None:
+    """
+    The printed fragment never holds an apiKey, at any level.
+
+    :returns: None; a pass means the text has no `apiKey`.
+    :rtype: None
+    """
+    assert "apiKey" not in render_copilot_config(EXAMPLE, BASE_URL)
 
 
 def test_instructions_say_where_and_what_is_unverified() -> None:
     """
-    The instructions name the menu path and flag the unverified rules.
+    The instructions name the file, the key and the unverified limits.
 
-    :returns: None; a pass means the path and UNVERIFIED are present.
+    :returns: None; a pass means the file, a per-platform path, the key
+        advice and the three UNVERIFIED notes are present.
     :rtype: None
     """
     text = copilot_instructions()
-    assert "Chat: Manage Language Models" in text
-    assert "Custom Endpoint" in text
     assert "chatLanguageModels.json" in text
-    assert text.count("UNVERIFIED") >= 2
+    assert "~/.config/Code/User" in text
+    assert "unused" in text
+    assert "maxOutputTokens" in text
+    assert text.count("UNVERIFIED") == 3
 
 
 def test_instructions_say_tab_completion_cannot_use_a_local_server() -> None:
@@ -148,7 +185,7 @@ def test_golden_file() -> None:
     :returns: None; a pass means the output equals the golden file.
     :rtype: None
     """
-    text = render_copilot_config(EXAMPLE, BASE_URL, KEY)
+    text = render_copilot_config(EXAMPLE, BASE_URL)
     assert text == GOLDEN.read_text(encoding="utf-8")
 
 
@@ -161,6 +198,6 @@ def test_non_ascii_names_are_written_as_they_are() -> None:
     :rtype: None
     """
     entry = EditorEntry("Qwën 8B · lång", "a", DEFAULT_ROLES, (), 8192)
-    text = render_copilot_config((entry,), BASE_URL, KEY)
+    text = render_copilot_config((entry,), BASE_URL)
     assert "Qwën 8B · lång" in text
     assert "\\u" not in text

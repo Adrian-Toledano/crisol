@@ -65,7 +65,7 @@ YES_HELP = (
 )
 DEFAULT_CONFIG = Path("~/.continue/config.yaml")
 COPILOT_HELP = (
-    "Print a Copilot Chat chatLanguageModels.json fragment for the local "
+    "Print a Copilot Chat chatLanguageModels.json group for the local "
     "models (VS Code). The JSON goes to standard output; where to paste it "
     "goes to standard error. Nothing is written."
 )
@@ -152,7 +152,7 @@ def copilot_command(
     :raises typer.Exit: With code 1 on a bad setting, an unknown model, an
         empty registry or a model without a context length.
     """
-    text = rendered(tuple(model or ()), presets, render_copilot_config)
+    text = rendered(tuple(model or ()), presets, copilot_renderer)
     typer.echo(text, nl=False)
     typer.echo(copilot_instructions(), nl=False, err=True)
 
@@ -172,6 +172,21 @@ def continue_renderer() -> Renderer:
         return render_continue_config(entries, base_url, api_key, version)
 
     return render
+
+
+def copilot_renderer(
+    entries: tuple[EditorEntry, ...], base_url: str, _api_key: str
+) -> str:
+    """
+    Render the Copilot group; VS Code keeps the key, so it is not used.
+
+    :param tuple[EditorEntry, ...] entries: The models.
+    :param str base_url: The server URL.
+    :param str _api_key: Ignored: the fragment carries no key.
+    :returns: The JSON text.
+    :rtype: str
+    """
+    return render_copilot_config(entries, base_url)
 
 
 def package_version() -> str:

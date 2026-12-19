@@ -84,7 +84,7 @@ Then the tests in the same order. The registry contract
   slash, whatever the setting (`http://h:8080`, `.../v1/`). Both renderers
   share it (refactor `88c248b`). A custom `base_url` is honoured.
 - **Renderers are pure.** Entries, URL and key in; text out; same input, same
-  text. Continue is YAML with a comment header; Copilot is JSON, which takes
+  text. Continue is YAML with a comment header; Copilot is a JSON array with one group, which takes
   no comments, so the paste instructions are separate
   (`copilot_instructions`) and go to standard error.
 - **Connect commands only print.** Standard output holds the document alone, so
@@ -100,9 +100,11 @@ Then the tests in the same order. The registry contract
 
 Marked UNVERIFIED in the code and in `docs/runtime.md`:
 
-- Copilot: whether `url` needs `/v1` or the full `/v1/chat/completions`, the
-  exact `chatLanguageModels.json` layout, and whether `apiKey` takes a plain
-  string. See `INSTRUCTIONS` in `copilot_config.py`.
+- Copilot: the layout and the `url` rule were later checked against a file
+  VS Code 1.150.0 wrote (an array with one `customendpoint` group, no
+  `apiKey` in our output). Still UNVERIFIED: `maxOutputTokens`, whether a
+  key is needed and tool-calling quality. See `INSTRUCTIONS` in
+  `copilot_config.py`.
 - Continue: the generated `config.yaml` follows schema v1 from memory of the
   docs; it was not loaded by a real Continue.
 - That llama-swap accepts the printed model ids from a real editor.

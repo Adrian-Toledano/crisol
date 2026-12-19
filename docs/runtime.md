@@ -361,16 +361,25 @@ uv run crisol connect copilot -m qwen3-8b-q4_k_m     # only this one
 uv run crisol connect copilot --presets > fragment.json
 ```
 
-Same `--model/-m` and `--presets` as above. The JSON fragment goes to
-standard output (so it can be piped or pasted) and the paste steps go to
-standard error. Nothing is written to disk. The same hints and exit code 1
-apply as for `continue`. Copilot gives chat and agent mode only, not tab
-completion.
+Same `--model/-m` and `--presets` as above. The output is the array VS Code
+keeps in `chatLanguageModels.json`: one group (`name` Crisol, `vendor`
+`customendpoint`, `apiType` `chat-completions`) with one model per entry
+(`id`, `name`, `url` ending in `/v1`, `toolCalling`, `vision`,
+`maxInputTokens`). It goes to standard output (so it can be piped or pasted)
+and the paste steps go to standard error. Nothing is written to disk. Paste
+the group into the array of the file: `~/.config/Code/User/` on Linux,
+`~/Library/Application Support/Code/User/` on macOS, `%APPDATA%\Code\User\`
+on Windows. The same hints and exit code 1 apply as for `continue`. Copilot
+gives chat and agent mode only, not tab completion.
 
-UNVERIFIED (not tried in a real VS Code): whether `url` needs `/v1` or the
-full `/v1/chat/completions` path, the exact layout of
-`chatLanguageModels.json`, and whether `apiKey` accepts the plain string
-`unused`.
+The fragment has no `apiKey`: VS Code asks for the key or keeps it in its own
+secret storage, and the local server does not check it, so any text such as
+`unused` works. The layout and the `url` rule (VS Code appends
+`/chat/completions` itself) were checked against a file VS Code 1.150.0
+wrote.
+
+UNVERIFIED: `maxOutputTokens` is left out because Crisol does not know it;
+whether the server needs a key at all; how well each local model calls tools.
 
 ## Troubleshooting
 

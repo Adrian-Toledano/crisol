@@ -1,8 +1,9 @@
 """Render the Copilot Chat `chatLanguageModels.json` fragment (Phase 5a).
 
-Pure functions: entries, the server URL and a key in, JSON text out. No
-I/O. The JSON is a flat list with one item per entry; it takes no
-comments, so the paste instructions are a separate text.
+Pure functions: entries and the server URL in, JSON text out. No I/O. The
+JSON is the array VS Code keeps: one customendpoint group named Crisol with
+one model per entry. It takes no comments, so the paste instructions are a
+separate text.
 
 The file is ordered constants, classes, then functions.
 """
@@ -14,43 +15,55 @@ from crisol.application.editor_entries import EditorEntry
 from crisol.application.server_url import normalise_base_url
 from crisol.domain.models import ModelCapability
 
+GROUP_NAME = "Crisol"
+VENDOR = "customendpoint"
 API_TYPE = "chat-completions"
 INSTRUCTIONS = (
-    "Paste the JSON above into chatLanguageModels.json:\n"
-    "  1. In VS Code run `Chat: Manage Language Models`.\n"
-    "  2. Choose Add Models, then Custom Endpoint.\n"
-    "  3. VS Code opens chatLanguageModels.json; add these items there.\n"
-    "UNVERIFIED: whether `url` needs `/v1` or the full path "
-    "(.../v1/chat/completions). Try the other form if models fail to load.\n"
-    "UNVERIFIED: the exact file layout and whether `apiKey` accepts a "
-    "plain string (llama-swap does not check it).\n"
+    "Paste the group above into the array of chatLanguageModels.json:\n"
+    "  Linux:   ~/.config/Code/User/chatLanguageModels.json\n"
+    "  macOS:   ~/Library/Application Support/Code/User/"
+    "chatLanguageModels.json\n"
+    "  Windows: %APPDATA%\\Code\\User\\chatLanguageModels.json\n"
+    "  (or run `Chat: Manage Language Models`, Add Models, Custom Endpoint).\n"
+    "VS Code asks for the API key, or stores it itself; the local server "
+    "does not check it, so any text such as `unused` works.\n"
+    "UNVERIFIED: `maxOutputTokens` is left out because Crisol does not "
+    "know it.\n"
+    "UNVERIFIED: whether the server needs a key at all.\n"
+    "UNVERIFIED: how well each local model calls tools.\n"
     "Chat and agent mode only: Copilot tab completion cannot use a local "
     "server.\n"
 )
 
 
 def render_copilot_config(
-    entries: tuple[EditorEntry, ...], base_url: str, api_key: str
+    entries: tuple[EditorEntry, ...], base_url: str
 ) -> str:
     """
-    Render the chatLanguageModels.json fragment.
+    Render the chatLanguageModels.json group.
 
     :param tuple[EditorEntry, ...] entries: The models, in output order.
     :param str base_url: The server URL, with or without `/v1` or a
         trailing slash.
-    :param str api_key: The value for every `apiKey`.
-    :returns: The JSON text (a list of items), ending in a newline. Same
-        input, same text.
+    :returns: The JSON text (an array with one customendpoint group,
+        tab-indented like VS Code), ending in a newline. Same input, same
+        text.
     :rtype: str
     """
     url = normalise_base_url(base_url)
-    items = [model_item(entry, url, api_key) for entry in entries]
-    return json.dumps(items, indent=2, ensure_ascii=False) + "\n"
+    models = [model_item(entry, url) for entry in entries]
+    group = {
+        "name": GROUP_NAME,
+        "vendor": VENDOR,
+        "apiType": API_TYPE,
+        "models": models,
+    }
+    return json.dumps([group], indent="\t", ensure_ascii=False) + "\n"
 
 
 def copilot_instructions() -> str:
     """
-    Tell where to paste the fragment and what is unverified.
+    Tell where to paste the group and what is unverified.
 
     :returns: The instruction text, for standard error.
     :rtype: str
@@ -58,13 +71,12 @@ def copilot_instructions() -> str:
     return INSTRUCTIONS
 
 
-def model_item(entry: EditorEntry, url: str, api_key: str) -> dict[str, Any]:
+def model_item(entry: EditorEntry, url: str) -> dict[str, Any]:
     """
     Build the item of one entry.
 
     :param EditorEntry entry: The entry.
     :param str url: The normalised server URL.
-    :param str api_key: The key to write.
     :returns: The item.
     :rtype: dict[str, Any]
     """
@@ -72,8 +84,6 @@ def model_item(entry: EditorEntry, url: str, api_key: str) -> dict[str, Any]:
         "id": entry.model_id,
         "name": entry.name,
         "url": url,
-        "apiKey": api_key,
-        "apiType": API_TYPE,
         "toolCalling": ModelCapability.TOOL_USE in entry.capabilities,
         "vision": False,
         "maxInputTokens": entry.context_length,
