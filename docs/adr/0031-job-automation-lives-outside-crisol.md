@@ -40,10 +40,26 @@ planned, and excessive or unrelated features are not added. When one is proposed
 first asks "does this belong in Crisol?", as happened with Phase 5b. That includes asking
 whether an existing tool already does it.
 
+### Use case versus feature
+
+We must not confuse the two.
+
+- A use case is something a person wants to do with Crisol: apply for jobs, write code in an
+  editor, chat.
+- A feature is a capability Crisol itself provides: serve models, connect editors, check
+  health.
+- A use case does not become a feature because someone wants it.
+- Ask first which small platform capability, if any, the use case really needs, and whether an
+  existing tool already covers the rest.
+- Example, Phase 5b: the use case is filling in job applications; the platform capability
+  underneath is tool calling only.
+
 ## Consequences
 
 - Every proposed feature passes the "does this belong in Crisol?" check in the plan before it
   gets commits; this ADR is the reference for rejecting unrelated work.
+- A request is first split into use case and platform capability; only the capability, if
+  any, is considered for Crisol.
 - Crisol stays small: no `MCPClient`, `ApprovalGate`, `AuditLog` or Node prerequisite.
 - The boundary is the HTTP endpoint and nothing else; changes to it are Crisol's contract with
   every client.
