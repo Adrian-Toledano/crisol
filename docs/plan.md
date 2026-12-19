@@ -886,7 +886,7 @@ Install: `uv tool install .`, then `systemctl --user enable --now crisol-server`
 | Server reachable | llama-swap health / `/v1/models` | non-2xx or timeout 2 s | FAIL | `docker compose -f deploy/runtime/compose.yaml up -d` |
 | Default model configured | `/v1/models` vs `config` | alias missing | FAIL | Add to `llama-swap.yaml` |
 | Model files present | registry + model store | a registered `file` is not in `models_dir` (subfolders are not checked) | WARN | `crisol model pull <id>`, or `crisol model remove <id> --all` |
-| Models folder matches the container | settings + compose `.env` | `CRISOL_MODELS_DIR` differs from `MODELS_DIR` (WARN "not checked" when the `.env` has none) | WARN | Set both to the same folder, then `crisol ui start` |
+| Models folder matches the .env | settings + compose `.env` | `CRISOL_MODELS_DIR` differs from `MODELS_DIR` (WARN "not checked" when the `.env` has none) | WARN | Set both to the same folder, then `crisol ui start` |
 | TTL policy | config reader | any model with no `ttl` or `ttl: 0` | WARN | "Model never unloads; set ttl (ADR-0005)" |
 | Multiple running | running models | count > 1 | WARN | "Remove llama-swap groups; concurrent models block GPU idle" |
 | Orphaned GPU process | nvidia-smi compute processes vs running models | GPU process exists while nothing is running | WARN | `crisol runtime unload --all`, then recreate the container if the GPU stays held |

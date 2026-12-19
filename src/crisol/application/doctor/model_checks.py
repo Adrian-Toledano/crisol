@@ -93,15 +93,16 @@ class ModelFilesCheck:
 
 class ModelsFolderCheck:
     """
-    Tells whether Crisol and the container use the same models folder.
+    Tells whether Crisol and the `.env` use the same models folder.
 
     Crisol reads `CRISOL_MODELS_DIR`; Compose mounts `MODELS_DIR` from
-    `deploy/runtime/.env`. Nothing keeps them equal.
+    `deploy/runtime/.env`. The check reads that file, not the container;
+    Nothing keeps them equal.
 
     :ivar str name: The label of the check.
     """
 
-    name = "Models folder matches the container"
+    name = "Models folder matches the .env"
 
     def __init__(
         self,
@@ -158,11 +159,13 @@ class ModelsFolderCheck:
         mounted_dir = normalize(Path(mounted), self._compose_dir)
         configured = normalize(self._models_dir, Path.cwd())
         if mounted_dir == configured:
-            message = f"Crisol and the container both use {configured}"
+            message = (
+                f"Crisol and the .env next to the config both use {configured}"
+            )
             return CheckResult(Status.PASS, message, None)
         message = (
-            f"CRISOL_MODELS_DIR is {configured} but the container "
-            f"mounts {mounted_dir}"
+            f"CRISOL_MODELS_DIR is {configured} but the .env next to "
+            f"the config sets MODELS_DIR to {mounted_dir}"
         )
         return CheckResult(Status.WARN, message, FOLDER_HINT)
 

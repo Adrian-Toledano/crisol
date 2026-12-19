@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `model remove` no longer repeats the id; `model pull` prints a line per
   10% when output is not a terminal; `runtime unload <id>` says
   `not loaded: <id>` for an idle model.
+- `doctor`: the models-folder check says it compares the `.env` next to
+  the config (not the container), and the orphaned-GPU warning says the
+  process may belong to another llama-swap instance.
 
 ### Added
 

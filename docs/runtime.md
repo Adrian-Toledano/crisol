@@ -314,7 +314,7 @@ Known limits:
 | Open WebUI reachable | `GET http://127.0.0.1:3001` (2 s) | WARN if it does not answer 2xx (the UI is optional) |
 | Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) |
 | Model files present | the registered models and `models_dir` | WARN for each model whose GGUF is not in the folder (a `file` in a subfolder is "not checked") |
-| Models folder matches the container | `CRISOL_MODELS_DIR` and `MODELS_DIR` in the `.env` | WARN if they differ; "not checked" when it cannot tell |
+| Models folder matches the .env | `CRISOL_MODELS_DIR` and `MODELS_DIR` in the `.env` | WARN if they differ; "not checked" when it cannot tell |
 
 Checks that depend on a running server are reported as skipped when the
 server is down. `doctor` exits with 1 when a check is a FAIL.

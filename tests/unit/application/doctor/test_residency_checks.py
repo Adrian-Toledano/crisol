@@ -308,3 +308,21 @@ def test_orphaned_process_is_skipped_when_listing_fails() -> None:
 
     assert result.status is Status.WARN
     assert result.message.startswith("skipped")
+
+
+def test_orphaned_warning_allows_another_instance() -> None:
+    """
+    The check cannot tell instances apart, and the message says so.
+
+    :returns: None. A pass means the WARN text says the process may belong
+        to another llama-swap instance.
+    :rtype: None
+    """
+    check = OrphanedGpuProcessCheck(
+        runtime_with(0), hardware_with("42:llama-server"), CONFIG_FILE
+    )
+
+    message = check.run().message
+
+    assert "42:llama-server" in message
+    assert "may belong to another llama-swap instance" in message

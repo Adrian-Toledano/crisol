@@ -37,7 +37,7 @@ CHECK_NAMES = [
     "Server reachable",
     "Default model configured",
     "Model files present",
-    "Models folder matches the container",
+    "Models folder matches the .env",
     "TTL policy",
     "Multiple models running",
     "Orphaned GPU process",
@@ -50,7 +50,7 @@ FAKE_DEFAULT_REPORT = [
     ("Server reachable", "pass", "the server answers"),
     ("Default model configured", "pass", "'fake-model' is served"),
     ("Model files present", "warn", "skipped: fake runtime"),
-    ("Models folder matches the container", "warn", NOT_CHECKED_FAKE),
+    ("Models folder matches the .env", "warn", NOT_CHECKED_FAKE),
     ("TTL policy", "pass", "every model has a ttl"),
     ("Multiple models running", "pass", "at most one model is running"),
     ("Orphaned GPU process", "warn", "skipped: no GPU detected"),
@@ -530,7 +530,7 @@ def test_build_checks_wires_the_settings_paths(tmp_path: Path) -> None:
         check.name: check.run()
         for check in doctor_module.build_checks(container, settings)
     }
-    folder = by_name["Models folder matches the container"]
+    folder = by_name["Models folder matches the .env"]
     assert str(config_dir / ".env") in folder.message
     orphan = by_name["Orphaned GPU process"]
     assert orphan.fix_hint is not None
@@ -538,7 +538,7 @@ def test_build_checks_wires_the_settings_paths(tmp_path: Path) -> None:
     other = replace(container, compose_env=lambda: {"MODELS_DIR": "/else"})
     checks = doctor_module.build_checks(other, settings)
     message = {c.name: c.run() for c in checks}[
-        "Models folder matches the container"
+        "Models folder matches the .env"
     ].message
     assert str(models) in message
     assert "/else" in message

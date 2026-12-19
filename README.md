@@ -280,7 +280,7 @@ Each current `crisol doctor` WARN or FAIL and its fix:
 | Default model configured | FAIL | The `default_model` alias is not registered. | Set `default_model` to a registered alias. |
 | Default model configured | FAIL | The server does not list the model, or the list cannot be read. | Add it to `llama-swap.yaml` (or start the server). |
 | Model files present | WARN | A registered model's GGUF is not in the models folder. | `crisol model pull <id>`, or `crisol model remove <id> --all` if abandoned. |
-| Models folder matches the container | WARN | `CRISOL_MODELS_DIR` differs from `MODELS_DIR` in `deploy/runtime/.env`, or it cannot be compared. | Set both to the same folder, then `crisol ui start` to recreate the container. |
+| Models folder matches the .env | WARN | `CRISOL_MODELS_DIR` differs from `MODELS_DIR` in `deploy/runtime/.env`, or it cannot be compared. | Set both to the same folder, then `crisol ui start` to recreate the container. |
 | TTL policy | WARN | A model has no ttl or `ttl: 0`. | Set a `ttl` on it ([ADR-0005](docs/adr/0005-finite-ttl-one-resident-model.md)). |
 | TTL policy | WARN | The llama-swap file cannot be read. | Set `llama_swap_config` to the file in use. |
 | Multiple models running | WARN | More than one model is loaded. | Remove llama-swap groups or matrix entries. |

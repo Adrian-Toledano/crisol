@@ -162,7 +162,8 @@ class OrphanedGpuProcessCheck:
         if processes and not running:
             return CheckResult(
                 Status.WARN,
-                f"GPU held while no model runs: {', '.join(processes)}",
+                f"GPU held while no model runs: {', '.join(processes)} "
+                "(it may belong to another llama-swap instance)",
                 orphan_hint(self._config_file),
             )
         return CheckResult(Status.PASS, "no orphaned GPU process", None)

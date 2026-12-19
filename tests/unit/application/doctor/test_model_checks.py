@@ -403,3 +403,22 @@ def test_folder_follows_symlinks_on_both_sides(tmp_path: Path) -> None:
     link.symlink_to(real)
     assert folder_check({"MODELS_DIR": str(real)}, link).status is Status.PASS
     assert folder_check({"MODELS_DIR": str(link)}, real).status is Status.PASS
+
+
+def test_folder_messages_name_the_env_not_the_container() -> None:
+    """
+    The messages say they compare the `.env`, not what a container mounts.
+
+    :returns: None. A pass means both texts name `MODELS_DIR` in the `.env`
+        next to the config and neither says "container".
+    :rtype: None
+    """
+    same = folder_check({"MODELS_DIR": str(MODELS)})
+    other = folder_check({"MODELS_DIR": "/elsewhere"})
+
+    assert "the .env" in same.message
+    assert "MODELS_DIR" in other.message
+    assert "/elsewhere" in other.message
+    assert "the .env next to the config sets MODELS_DIR to" in other.message
+    for result in (same, other):
+        assert "container" not in result.message
