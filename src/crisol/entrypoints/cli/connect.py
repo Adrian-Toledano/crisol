@@ -1,21 +1,30 @@
 """`crisol connect`: settings that connect other programs.
 
 `continue` prints a Continue (VS Code) `config.yaml` for the local models
-to standard output and nothing else, so it can be redirected or piped.
-`copilot` prints the Copilot Chat JSON fragment to standard output and
-where to paste it to standard error. Both read `models.yaml` and write no
-file.
+to standard output and nothing else, so it can be redirected or piped; with
+`--write` it merges the models into the Continue config file instead, after
+a backup. `copilot` prints the Copilot Chat JSON fragment to standard output
+and where to paste it to standard error and writes no file. Both read
+`models.yaml`.
 
 The file is ordered constants, then functions.
 """
 
 import importlib.metadata
 from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
 from typing import Annotated
 
 import typer
+import yaml
 
 from crisol.application.continue_config import render_continue_config
+from crisol.application.continue_merge import (
+    ContinueMerge,
+    InvalidContinueConfig,
+    merge_continue_config,
+)
 from crisol.application.copilot_config import (
     copilot_instructions,
     render_copilot_config,
@@ -35,8 +44,26 @@ CONNECT_HELP = (
 )
 CONTINUE_HELP = (
     "Print a Continue config.yaml for the local models (VS Code). Nothing "
-    "is written: redirect or paste it."
+    "is written unless you pass --write: redirect or paste it. With --write "
+    "the models are merged into ~/.continue/config.yaml (or --path): your "
+    "other keys and models stay, models whose name already exists are "
+    "skipped (--yes replaces them), and the old file is saved first as "
+    "config.yaml.bak-<time>. Rewriting the file drops its YAML comments; the "
+    "backup keeps them."
 )
+WRITE_HELP = (
+    "Merge the models into the Continue config file instead of printing "
+    "them. A backup of an existing file is made first."
+)
+PATH_HELP = (
+    "With --write: the Continue config file to create or merge into. "
+    "Default: ~/.continue/config.yaml."
+)
+YES_HELP = (
+    "With --write: replace models whose name already exists in the file "
+    "instead of skipping them."
+)
+DEFAULT_CONFIG = Path("~/.continue/config.yaml")
 COPILOT_HELP = (
     "Print a Copilot Chat chatLanguageModels.json fragment for the local "
     "models (VS Code). The JSON goes to standard output; where to paste it "
@@ -70,25 +97,43 @@ ModelOption = Annotated[
     typer.Option("--model", "-m", help=MODEL_HELP),
 ]
 PresetsOption = Annotated[bool, typer.Option("--presets", help=PRESETS_HELP)]
+WriteOption = Annotated[bool, typer.Option("--write", help=WRITE_HELP)]
+PathOption = Annotated[
+    Path | None, typer.Option("--path", dir_okay=False, help=PATH_HELP)
+]
+YesOption = Annotated[bool, typer.Option("--yes", help=YES_HELP)]
 
 
 @connect_app.command(name="continue", help=CONTINUE_HELP)
 def continue_command(
-    model: ModelOption = None, presets: PresetsOption = False
+    model: ModelOption = None,
+    presets: PresetsOption = False,
+    write: WriteOption = False,
+    path: PathOption = None,
+    yes: YesOption = False,
 ) -> None:
     """
-    Print the Continue config for the local models.
+    Print the Continue config for the local models, or merge it into a file.
 
     :param list[str] | None model: Names to keep; None keeps all.
     :param bool presets: Whether to list presets.
-    :returns: Nothing. Prints the YAML text to standard output; on a
-        problem writes a message and a hint to standard error.
+    :param bool write: Whether to merge into the config file.
+    :param Path | None path: The file for `write`; None means the default.
+    :param bool yes: Whether `write` replaces same-name models.
+    :returns: Nothing. Prints the YAML text to standard output, or with
+        `write` a summary of the names added, skipped and replaced and the
+        backup path; on a problem writes a message to standard error.
     :rtype: None
     :raises typer.Exit: With code 1 on a bad setting, an unknown model, an
-        empty registry or a model without a context length.
+        empty registry, a model without a context length or an existing
+        file that cannot be merged.
     """
     text = rendered(tuple(model or ()), presets, continue_renderer())
-    typer.echo(text, nl=False)
+    if not write:
+        typer.echo(text, nl=False)
+        return
+    target = (path or DEFAULT_CONFIG).expanduser()
+    typer.echo(write_config(target, text, yes), nl=False)
 
 
 @connect_app.command(name="copilot", help=COPILOT_HELP)
@@ -203,3 +248,101 @@ def build_entries(
     return editor_entries(
         source.registry, source.shared, models, include_presets
     )
+
+
+def write_config(target: Path, text: str, replace: bool) -> str:
+    """
+    Create the file or merge into it, with a backup, or exit 1.
+
+    :param Path target: The Continue config file.
+    :param str text: The rendered document.
+    :param bool replace: Whether same-name models are replaced.
+    :returns: The summary to print.
+    :rtype: str
+    :raises typer.Exit: With code 1 if the existing file cannot be merged
+        or a file operation fails; nothing is changed then.
+    """
+    try:
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+            names = [str(i["name"]) for i in loaded_models(text)]
+            return summary(target, ContinueMerge(text, tuple(names), (), ()))
+        old = target.read_text(encoding="utf-8")
+        merge = merge_continue_config(old, text, replace)
+        if not (merge.added or merge.replaced):
+            return summary(target, merge)
+        backup = backup_path(target)
+        backup.write_text(old, encoding="utf-8")
+        target.write_text(merge.text, encoding="utf-8")
+        return summary(target, merge, backup)
+    except InvalidContinueConfig as error:
+        exit_with_error(f"{target}: {error}; the file was not changed")
+    except OSError as error:
+        exit_with_error(f"{target}: {error}")
+
+
+def loaded_models(text: str) -> list[dict[str, str]]:
+    """
+    Read the model items of a rendered document.
+
+    :param str text: The rendered document.
+    :returns: The items.
+    :rtype: list[dict[str, str]]
+    """
+    return list(yaml.safe_load(text)["models"])
+
+
+def backup_path(target: Path) -> Path:
+    """
+    Pick a backup name that does not exist yet.
+
+    :param Path target: The config file.
+    :returns: `<name>.bak-<time>`, with `-1`, `-2`... added when taken.
+    :rtype: Path
+    """
+    base = f"{target.name}.bak-{backup_stamp()}"
+    candidate = target.with_name(base)
+    number = 0
+    while candidate.exists():
+        number += 1
+        candidate = target.with_name(f"{base}-{number}")
+    return candidate
+
+
+def backup_stamp() -> str:
+    """
+    Name the current time for a backup file.
+
+    :returns: The local time as `YYYYMMDD-HHMMSS`.
+    :rtype: str
+    """
+    return datetime.now().strftime("%Y%m%d-%H%M%S")
+
+
+def summary(
+    target: Path, merge: ContinueMerge, backup: Path | None = None
+) -> str:
+    """
+    Describe what a write did.
+
+    :param Path target: The file written.
+    :param ContinueMerge merge: The names added, skipped and replaced.
+    :param Path | None backup: The backup made, if any.
+    :returns: Lines ending in a newline.
+    :rtype: str
+    """
+    changed = bool(merge.added or merge.replaced)
+    verb = "wrote" if changed else "unchanged"
+    lines = [f"{verb} {target}"]
+    labelled = (
+        ("added", merge.added),
+        ("skipped (name exists; --yes replaces)", merge.skipped),
+        ("replaced", merge.replaced),
+    )
+    for label, names in labelled:
+        if names:
+            lines.append(f"{label}: " + ", ".join(names))
+    if backup is not None:
+        lines.append(f"backup: {backup}")
+    return "\n".join(lines) + "\n"

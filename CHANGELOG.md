@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `crisol connect continue [--model M]... [--presets]` prints a Continue
   `config.yaml` for the local models to standard output (nothing is
   written).
+- `crisol connect continue --write [--path P] [--yes]` merges the models into
+  `~/.continue/config.yaml` (or `--path`) after saving a
+  `config.yaml.bak-<time>` backup: other keys and models stay, same-name
+  models are skipped (`--yes` replaces them), an unusable file exits 1
+  unchanged. Rewriting drops the file's YAML comments.
 - `crisol connect copilot [--model M]... [--presets]` prints the Copilot
   Chat `chatLanguageModels.json` fragment to standard output and where to
   paste it to standard error (nothing is written). The URL rule and the

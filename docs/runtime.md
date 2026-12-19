@@ -324,10 +324,33 @@ uv run crisol connect continue --presets             # presets too
 
 `--model/-m` (repeatable) takes an alias, a runtime id or `base:preset`;
 `--presets` lists each preset after its model. The text goes to standard
-output only and nothing is written to disk. Paste the entries under
-`models:` in `~/.continue/config.yaml`, or redirect the output to that file
-if you have none. An unknown name, an empty `models.yaml` or a model
+output only and nothing is written to disk unless you pass `--write`.
+Paste the entries under `models:` in `~/.continue/config.yaml`, or redirect
+the output to that file if you have none. An unknown name, an empty `models.yaml` or a model
 without `context_length` (`--ctx-size`) exits 1 with a hint on standard error.
+
+### Writing the file (`--write`)
+
+```bash
+uv run crisol connect continue --write              # ~/.continue/config.yaml
+uv run crisol connect continue --write --path ./c.yaml
+uv run crisol connect continue --write --yes        # replace same-name models
+```
+
+- File missing: it is created (with its folder) with the full document.
+- File exists: it is first copied to `config.yaml.bak-<YYYYMMDD-HHMMSS>`
+  (a `-1`, `-2` is added if that name is taken; a backup is never
+  overwritten). Every other key and model stays; only models whose `name`
+  is not in the file are appended. A same-name model is skipped and listed,
+  or replaced in place with `--yes`. If nothing would be added or replaced,
+  the file is left as it is and no backup is made.
+- The file is rewritten with PyYAML, so **its YAML comments are lost** (the
+  backup keeps them). The instruction comment header is not written into an
+  existing file.
+- A file that is not valid YAML, is not a mapping, or has a `models` that is
+  not a list exits 1 with a message; nothing is changed and no backup is made.
+- The command prints the names added, skipped and replaced and the backup
+  path.
 
 ## Connect VS Code (Copilot Chat)
 
