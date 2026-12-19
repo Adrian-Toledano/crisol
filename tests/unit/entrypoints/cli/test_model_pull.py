@@ -6,6 +6,7 @@ profile take the place of the real ones. Nothing touches the network.
 The file is ordered constants, functions, then tests.
 """
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -498,18 +499,20 @@ def test_a_bad_vram_size_is_an_error(
 
 
 def test_progress_prints_one_line_per_whole_percent(
-    capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
-    Several updates in the same percent print once.
+    On a terminal, several updates in the same percent print once.
 
     :param pytest.CaptureFixture[str] capsys: The pytest fixture.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :returns: Nothing. Passes when updates at 0, 5, 5, 5, 10 and 100
         percent print four progress lines and then the summary.
     :rtype: None
     """
     counts = [0, 5, 5, 5, 10, 100]
     updates = iter(Progress("a.gguf", count, 100) for count in counts)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
     model_module.show_progress(updates, SOURCE)
     output = capsys.readouterr().out
     lines = [part for part in output.split("\r") if part]
@@ -523,3 +526,25 @@ def test_progress_prints_one_line_per_whole_percent(
     ]
     assert len(lines) == 4
     assert lines[-1].endswith("downloaded a.gguf\n")
+
+
+def test_progress_off_a_terminal_prints_a_line_per_ten_percent(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    Piped output gets whole lines, at most one per ten percent.
+
+    :param pytest.CaptureFixture[str] capsys: The pytest fixture.
+    :returns: Nothing. Passes when 101 updates give lines for 0, 10, 20 up
+        to 100 percent and the summary, with no carriage return.
+    :rtype: None
+    """
+    updates = iter(Progress("a.gguf", count, 100) for count in range(101))
+    model_module.show_progress(updates, SOURCE)
+    output = capsys.readouterr().out
+    lines = output.splitlines()
+    assert "\r" not in output
+    assert len(lines) == 12
+    assert lines[1].startswith("a.gguf: 10%")
+    assert lines[-2].startswith("a.gguf: 100%")
+    assert lines[-1] == "downloaded a.gguf"

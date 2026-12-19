@@ -364,3 +364,36 @@ def test_the_question_names_every_running_model() -> None:
     question = unload_question(lambda: ["model-a", "model-b"])
     assert question == "this unloads model-a, model-b; continue?"
     assert unload_question(list) is None
+
+
+def test_the_report_records_what_was_loaded_when_it_asked() -> None:
+    """
+    The report carries the ids found loaded; `--yes` never asks.
+
+    :returns: None; a pass means a loaded id is kept, nothing loaded is an
+        empty tuple, and `--yes` leaves it unknown (None).
+    :rtype: None
+    """
+    assert apply(Rig(running=(BASE_ID,), answer=True)).loaded == (BASE_ID,)
+    assert apply(Rig()).loaded == ()
+    assert apply(Rig(running=(BASE_ID,)), assume_yes=True).loaded is None
+
+
+def test_the_unload_sentence_only_appears_when_a_model_was_loaded() -> None:
+    """
+    No sentence about unloading when nothing was loaded.
+
+    :returns: None; a pass means "unloads" is absent for an empty loaded
+        tuple and present for a loaded one or an unknown one.
+    :rtype: None
+    """
+    written = ConfigWrite(True, True)
+
+    def text(loaded: tuple[str, ...] | None) -> str:
+        report = ApplyReport(written, loaded)
+        return render_apply_report(report, CONFIG_FILE)
+
+    assert "reloads it within about 2 seconds" in text(())
+    assert "unloads" not in text(())
+    assert "this unloads the running model" in text((BASE_ID,))
+    assert "this unloads the running model" in text(None)

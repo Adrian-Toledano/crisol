@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `crisol chat --model <id>:<preset>` (and `bench`) accept a preset id
   of a registered model; an unknown base or preset says which part.
+- `model apply` only says it unloads the running model when one was loaded;
+  `model remove` no longer repeats the id; `model pull` prints a line per
+  10% when output is not a terminal; `runtime unload <id>` says
+  `not loaded: <id>` for an idle model.
 
 ### Added
 

@@ -558,7 +558,7 @@ def test_all_still_removes_the_entry_when_the_file_is_missing() -> None:
     assert report.parts == (
         f"file {FILE} (already missing)",
         "presets long, short",
-        f"entry {BASE_ID}",
+        f"the entry {BASE_ID}",
     )
 
 
@@ -663,5 +663,30 @@ def test_the_all_report_lists_file_presets_and_entry_in_order() -> None:
     assert report.parts == (
         f"file {FILE}",
         "presets long, short",
-        f"entry {BASE_ID}",
+        f"the entry {BASE_ID}",
     )
+
+
+def test_the_report_does_not_repeat_the_id_for_a_preset() -> None:
+    """
+    A preset removal reads "removed preset 'x' from <base>".
+
+    :returns: None; a pass means the first line is exactly that.
+    :rtype: None
+    """
+    report = remove(Disk(), f"{BASE_ID}:long", RemoveScope())
+    first = render_remove_report(report).splitlines()[0]
+    assert first == f"removed preset 'long' from {BASE_ID}"
+
+
+def test_the_report_does_not_repeat_the_id_for_the_entry() -> None:
+    """
+    An entry removal says "the entry <id>" with no " of <id>" after it.
+
+    :returns: None; a pass means the id appears once on the first line.
+    :rtype: None
+    """
+    report = remove(Disk(), BASE_ID, EVERYTHING)
+    first = render_remove_report(report).splitlines()[0]
+    assert first.endswith(f"the entry {BASE_ID}")
+    assert first.count(BASE_ID) == 1

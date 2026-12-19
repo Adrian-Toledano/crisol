@@ -14,6 +14,7 @@ and asks first when that would unload a running model.
 The file is ordered constants, then functions.
 """
 
+import sys
 from collections.abc import Iterator
 from typing import Annotated
 
@@ -393,19 +394,31 @@ def stop_if_refused(plan: PullPlan, force: bool) -> None:
 
 def show_progress(updates: Iterator[Progress], source: ModelSource) -> None:
     """
-    Print a line each time the whole percent changes, then a summary.
+    Print the download progress, then a summary.
+
+    On a terminal one line is redrawn each time the whole percent changes.
+    Otherwise (a pipe or a log) a line with a newline is printed each time
+    the percent enters a new tenth.
 
     :param Iterator[Progress] updates: The download, read to its end.
     :param ModelSource source: What is being downloaded.
     :returns: Nothing.
     :rtype: None
     """
+    on_terminal = sys.stdout.isatty()
+    step = 1 if on_terminal else 10
     shown = -1
     for update in updates:
-        if percent_of(update) != shown:
-            shown = percent_of(update)
-            typer.echo(f"\r{format_progress(update)}", nl=False)
-    typer.echo(f"\ndownloaded {source.file}")
+        bucket = percent_of(update) // step
+        if bucket != shown:
+            shown = bucket
+            line = format_progress(update)
+            if on_terminal:
+                typer.echo(f"\r{line}", nl=False)
+            else:
+                typer.echo(line)
+    lead = "\n" if on_terminal else ""
+    typer.echo(f"{lead}downloaded {source.file}")
 
 
 @model_app.command(name="add")

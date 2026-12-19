@@ -118,9 +118,29 @@ def run_unload(
     if (target is None) == (not everything):
         raise RuntimeCommandError(UNLOAD_HINT)
     if target is not None:
-        runtime.unload(target)
-        return f"unloaded {target}"
+        return unload_one(runtime, target)
     return unload_all(runtime)
+
+
+def unload_one(runtime: ModelRuntime, target: str) -> str:
+    """
+    Unload one model and say whether it was loaded.
+
+    The runtime is asked to unload it either way, so an unknown id still
+    raises; llama-swap treats unloading an idle model as a no-op.
+
+    :param ModelRuntime runtime: The inference engine.
+    :param str target: The id to unload.
+    :returns: `unloaded <id>`, or `not loaded: <id>` when it was idle.
+    :rtype: str
+    :raises ModelNotFound: If the runtime does not know the id.
+    :raises ProviderError: If the runtime cannot be asked.
+    """
+    was_loaded = target in [model.id for model in runtime.running()]
+    runtime.unload(target)
+    if not was_loaded:
+        return f"not loaded: {target}"
+    return f"unloaded {target}"
 
 
 def unload_all(runtime: ModelRuntime) -> str:

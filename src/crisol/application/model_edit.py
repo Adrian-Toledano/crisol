@@ -493,20 +493,22 @@ def render_report(report: EditReport, models_file: Path) -> str:
     return f"{verb} {report.model_id} in {models_file}\n{APPLY_HINT}"
 
 
-def reload_hint() -> str:
+def reload_hint(unloads: bool = True) -> str:
     """
     Tell what llama-swap does with the config it was just given.
 
     Compose mounts the config directory, so the atomic write reaches the
     container and its watcher reloads the file by itself.
 
+    :param bool unloads: False when no model was loaded, so nothing is
+        unloaded.
     :returns: The hint.
     :rtype: str
     """
-    return (
-        "llama-swap reloads it within about 2 seconds; this unloads the "
-        "running model"
-    )
+    hint = "llama-swap reloads it within about 2 seconds"
+    if not unloads:
+        return hint
+    return f"{hint}; this unloads the running model"
 
 
 def migration_note() -> str:

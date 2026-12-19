@@ -138,7 +138,8 @@ def test_apply_generates_the_config_from_models_yaml(
 
     :param Project project: The temporary files.
     :returns: None; a pass means exit 0, the base and its preset in the
-        config, models.yaml byte for byte as before, and the reload hint.
+        config, models.yaml byte for byte as before, and the reload hint
+        without the unload sentence (nothing was loaded).
     :rtype: None
     """
     result = RUNNER.invoke(app, APPLY)
@@ -148,7 +149,7 @@ def test_apply_generates_the_config_from_models_yaml(
     assert "--ctx-size 32768" in config[f"{BASE_ID}:long"]["cmd"]
     assert project.models.read_text() == MODELS
     assert "reloads it within about 2 seconds" in result.output
-    assert "unloads the running model" in result.output
+    assert "unloads" not in result.output
     assert "crisol ui start" in result.output
 
 

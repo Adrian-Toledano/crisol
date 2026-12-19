@@ -233,3 +233,17 @@ def test_model_line_without_ttl_is_exact() -> None:
     :rtype: None
     """
     assert model_line(BETA) == "beta: starting, never unloads"
+
+
+def test_unload_of_an_idle_model_says_it_was_not_loaded() -> None:
+    """
+    A known model that is not loaded is reported as such.
+
+    :returns: None; a pass means the text is `not loaded: gamma` and the
+        loaded model stays.
+    :rtype: None
+    """
+    runtime = make_runtime(ALPHA)
+    assert run_unload(runtime, "gamma", False) == "not loaded: gamma"
+    assert [m.id for m in runtime.running()] == ["alpha"]
+    assert run_unload(runtime, "alpha", False) == "unloaded alpha"

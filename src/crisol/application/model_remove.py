@@ -237,7 +237,7 @@ def plan_preset(
     names = [preset.name for preset in base.presets]
     if model_id.preset not in names:
         raise unknown_model(model_id)
-    parts = (f"preset {model_id.preset}",)
+    parts = (f"preset '{model_id.preset}' from {base.runtime_id}",)
     return RemovePlan(base, model_id.preset, False, False, None, parts)
 
 
@@ -328,7 +328,7 @@ def describe_parts(
         names = ", ".join(preset.name for preset in base.presets)
         parts.append(f"presets {names}")
     if entry:
-        parts.append(f"entry {base.runtime_id}")
+        parts.append(f"the entry {base.runtime_id}")
     return tuple(parts)
 
 
@@ -520,7 +520,22 @@ def render_remove_report(report: RemoveReport) -> str:
         changed, a second line says to run `crisol model apply`.
     :rtype: str
     """
-    lines = [f"removed {', '.join(report.parts)} of {report.model_id}"]
+    lines = [f"removed {', '.join(report.parts)}{owner_suffix(report)}"]
     if report.models_changed:
         lines.append(APPLY_HINT)
     return "\n".join(lines)
+
+
+def owner_suffix(report: RemoveReport) -> str:
+    """
+    Name the model after the parts, unless a part already names it.
+
+    :param RemoveReport report: The outcome.
+    :returns: ` of <id>`, or an empty text when a part is a preset or the
+        entry, which name the base themselves.
+    :rtype: str
+    """
+    named = ("preset '", "the entry ")
+    if any(part.startswith(named) for part in report.parts):
+        return ""
+    return f" of {report.model_id}"

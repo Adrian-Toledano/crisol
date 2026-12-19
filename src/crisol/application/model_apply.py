@@ -68,9 +68,12 @@ class ApplyReport:
     The outcome of an apply.
 
     :ivar ConfigWrite config: What happened to the llama-swap config.
+    :ivar tuple[str, ...] | None loaded: The ids found loaded before the
+        write, or None when the runtime was not asked or could not be.
     """
 
     config: ConfigWrite
+    loaded: tuple[str, ...] | None = None
 
 
 def run_apply(
@@ -95,9 +98,8 @@ def run_apply(
     config = generate_current(tools)
     if tools.read_config() == config:
         return ApplyReport(ConfigWrite(False, False))
-    if not assume_yes:
-        agree_to_unload(tools, confirm)
-    return ApplyReport(tools.edit.write_config(config))
+    loaded = None if assume_yes else agree_to_unload(tools, confirm)
+    return ApplyReport(tools.edit.write_config(config), loaded)
 
 
 def generate_current(tools: ApplyTools) -> str:
@@ -115,19 +117,32 @@ def generate_current(tools: ApplyTools) -> str:
     return generate_checked(specs, shared)
 
 
-def agree_to_unload(tools: ApplyTools, confirm: Callable[[str], bool]) -> None:
+def agree_to_unload(
+    tools: ApplyTools, confirm: Callable[[str], bool]
+) -> tuple[str, ...] | None:
     """
     Ask before a write that would unload a running model.
 
     :param ApplyTools tools: Supplies `running_ids`.
     :param Callable[[str], bool] confirm: Asks the user a question.
-    :returns: Nothing. It returns at once when no model is running.
-    :rtype: None
+    :returns: The ids found loaded (empty when none), or None when the
+        runtime could not be asked. It asks nobody when none is loaded.
+    :rtype: tuple[str, ...] | None
     :raises ModelEditError: If the user declines.
     """
-    question = unload_question(tools.running_ids)
+    seen: list[str] = []
+    asked = False
+
+    def ask_runtime() -> list[str]:
+        nonlocal asked
+        seen.extend(tools.running_ids())
+        asked = True
+        return seen
+
+    question = unload_question(ask_runtime)
     if question is not None and not confirm(question):
         raise ModelEditError("cancelled: nothing was written")
+    return tuple(seen) if asked else None
 
 
 def unload_question(running_ids: Callable[[], list[str]]) -> str | None:
@@ -164,7 +179,7 @@ def render_apply_report(report: ApplyReport, config_file: Path) -> str:
     """
     lines = [config_line(report.config, config_file)]
     if report.config.written:
-        lines.append(reload_hint())
+        lines.append(reload_hint(report.loaded != ()))
     lines.append(migration_note())
     return "\n".join(lines)
 
