@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs) is in progress: 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and ships as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is started: commit 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`) and commit 90 (its end-to-end tests, `20ce841`) are built, and the rest of B (80-84, 88, 85) is next (ADR-0030); 5b (MCP tool loop and DOM automation) waits for its own plan, and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029).
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs) is in progress: 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and ships as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built except the release: 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, is the only one left (ADR-0030); 5b (MCP tool loop and DOM automation) waits for its own plan, and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029).
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -687,7 +687,7 @@ opts out) and the extraction of the pure launch command helpers (`expand`, `buil
 `effective_command`, `has_flag`) from the llama-swap config generator into
 `application/launch_command.py`, so the generator and the editor entries read the same command.
 The Copilot item is as VS Code writes it (see the Copilot item below).
-Checkpoint B (80-85, 88, 89, 90) is started: 89 (`43a4957`, `2e42857`) and 90 (`20ce841`) are built; 80-84, 88 and 85 are not. Facts and sources:
+Checkpoint B (80-83, 85, 88, 89, 90): 89 (`43a4957`, `2e42857`), 90 (`20ce841`), 80-83 and 88 are built; 84 was dropped by the user; 85 is the only one left. Facts and sources:
 [`docs/research/phase-5-editor-integration.md`](research/phase-5-editor-integration.md).
 Decision: [ADR-0029](adr/0029-localhost-only-client-server-kept-open.md).
 
@@ -766,10 +766,10 @@ New command: `crisol connect copilot [--model <alias>]... [--presets]` (decision
 New shell completion (commit 88, decision 1b): `crisol ... --model <TAB>` completes model ids
 (aliases and runtime ids) and, after `:`, the presets of that model (two steps). It uses Typer
 `autocompletion=` callbacks on every argument that takes a model id (`chat`, `bench`,
-`model show|pull|set|remove|apply`, `runtime unload`), reading the registry through the
+`model show|pull|set|remove`, `runtime unload`, and `connect continue|copilot --model`), reading the registry through the
 existing container. No new dependency and no new port. Typer's `--install-completion` already
 exists (`add_completion` is not disabled in `main.py`).
-- How bash treats `:` (checked in the installed sources, not run in an interactive shell):
+- How bash treats `:` (read in the installed sources, then confirmed in a throwaway interactive bash):
   bash's default `COMP_WORDBREAKS` contains `:`, so `qwen3:lo` reaches the completion function
   as the three words `qwen3`, `:`, `lo`. The generated Click and Typer bash scripts pass
   `COMP_WORDS="${COMP_WORDS[*]}"` and do no colon handling (no `__ltrim_colon_completions`),
@@ -806,7 +806,7 @@ review decides this needs a port, stop and flag it (P4). `MCPClient` stays out (
 Commit order is test-first inside each commit (failing test, then code). Numbers are
 identifiers: 86-88 were appended after the first plan (decisions of 2026-12-18) and nothing was
 renumbered. Execution order: checkpoint A is 74-79, 86, 87 (79 was built at the user's request);
-checkpoint B is 89, 90 (ADR-0030, accepted), 80-84, 88, then 85, the release commit, last.
+checkpoint B is 89, 90 (ADR-0030, accepted), 80-83, 88, then 85, the release commit, last (84 was dropped by the user).
 
 **Checkpoint A: registry fields, `connect continue` and `connect copilot`**
 74. `feat(domain): editor roles and capabilities on ModelSpec` (new `EditorRole` and
@@ -864,11 +864,12 @@ checkpoint B is 89, 90 (ADR-0030, accepted), 80-84, 88, then 85, the release com
 82. `feat(infra): deep editor probes (streamed chat, tool call, /v1/completions, /infill,
     preset id)` (status, JSON shape and SSE framing only; real-server cases are `slow`)
 83. `feat(cli): 'doctor --deep' and the editor group in the output and --json`
-84. `feat(app): the generated llama-swap config carries capabilities and context length`
-    (optional, droppable: first verify the key name that `/v1/models` reads (research A5,
+84. DROPPED by the user (not built; backlog: verify the capability key with
+    `llama-swap -validate` first). Was: `feat(app): the generated llama-swap config carries
+    capabilities and context length` (optional, droppable: first verify the key name that `/v1/models` reads (research A5,
     `ModelCapConfig`, unverified) with a `slow` test against `llama-swap -validate` and a
     throwaway server, like commit 54; if it is not accepted, drop this commit, because
-    `connect continue` reads the registry, not `/v1/models`, so nothing else depends on it)
+    `connect continue` reads the registry, not `/v1/models`, so nothing else depends on it).
 88. `feat(cli): tab completion for model ids and presets` (Typer `autocompletion=` callbacks
     on the model arguments, registry read through the container; unit tests call the callbacks
     with a fake registry and check ids, then `<id>:<preset>` candidates; no new dependency or
@@ -1187,11 +1188,12 @@ Install: `uv tool install .`, then `systemctl --user enable --now crisol-server`
 | Editor endpoint answers (commit 81) | `GET /v1/models` | no answer or not a model list (a 401 counts as an answer) | FAIL | `docker compose -f deploy/runtime/compose.yaml up -d` |
 | Editor key consistent (commit 81) | `GET /v1/models`, no key sent | 401 | FAIL | Remove `apiKeys` from the llama-swap config (crisol sends no key yet) |
 | Editor models listed (commit 81) | generated config vs `/v1/models` | a generated id (presets too) is not listed | FAIL | `crisol model apply`, then check llama-swap loaded it |
-| Editor tool calling advertised (commit 81) | models generated with `tool_use` | `function_calling` not advertised (key name UNVERIFIED) | WARN | See `docs/editor.md` |
+| Editor tool calling advertised (commit 81) | models generated with `tool_use` | `function_calling` not advertised (key name UNVERIFIED) | WARN | Editors may not offer tools for this model; the capability key name is UNVERIFIED, so llama-swap may simply not advertise it (`docs/editor.md` arrives in commit 85) |
 | Editor context length (commit 81) | `--ctx-size` vs `context_length` | advertised below the window | FAIL | Compare with `config/models.yaml`; `crisol model apply` |
 | Editor context length (commit 81) | same | not advertised | WARN | Same |
-| Editor deep: streamed chat, tool call, /v1/completions, preset id (commit 83, `--deep` only) | real requests to the model | wrong status, shape or SSE framing | FAIL | Run the request by hand; `docker compose logs llama-swap` |
-| Editor deep: /infill (commit 83, `--deep` only) | `POST /infill` | the engine says it is not supported | WARN | None needed unless you use FIM through `/infill` |
+| Editor deep: streamed chat, tool call, /v1/completions, preset id (commits 82/83, `--deep` only) | real requests to the model | wrong status, shape or SSE framing | FAIL | Run the request by hand; `docker compose logs llama-swap` |
+| Editor deep: /infill (commits 82/83, `--deep` only) | `POST /infill` | the engine says it is not supported | WARN | None needed unless you use FIM through `/infill` |
+| (all checks) | `run()` is read-only, except `--deep`: it loads models, and the preset probe can swap the resident model | | | |
 | Idle state (planned, not implemented) | running models + nvidia-smi | nothing running, no GPU process | PASS (info) | "GPU idle" |
 
 Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.

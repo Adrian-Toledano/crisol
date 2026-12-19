@@ -20,7 +20,9 @@ reflection loop and `crisol server` are deferred (ADR-0022). Next planned:
 Phase 5a, VS Code through Continue.dev and Copilot Chat (`crisol connect
 continue`, `crisol connect copilot`, plan §4, ADR-0029); both commands print
 their settings, or with `--write` merge them into the editor's file (with a
-backup); they are not yet tried against a real editor.
+backup). The doctor also checks the editor entries of `/v1/models`, `doctor
+--deep` sends the requests an editor sends, and `--model` tab-completes.
+None of it is tried yet against a real editor session.
 
 Not verified or not done yet:
 
@@ -282,8 +284,9 @@ The two files, the id grammar and presets are explained in
 
 The default settings use fake adapters, so this needs no server and no GPU.
 The reply is canned text, not a model answer. With the fake runtime the
-doctor WARNs "skipped: fake runtime" for the two Open WebUI checks (nothing
-is probed or read) and "skipped: no GPU detected" for the GPU one:
+doctor WARNs "skipped: fake runtime" for every check that needs a server
+(Open WebUI, the image tags and the editor checks; nothing is probed or
+read) and "skipped: no GPU detected" for the GPU one:
 
 ```bash
 uv run crisol chat "hello" --provider fake
@@ -295,7 +298,7 @@ uv run crisol doctor --provider fake
 | Command | What it does |
 |---|---|
 | `crisol chat [PROMPT] [--model ALIAS] [--provider P] [--think/--no-think]` | Streams a reply; without a prompt it starts a conversation. A model that thinks shows it dimmed first; `--no-think` (or `think: false` in the config) turns it off; `--think` cancels that setting and sends nothing. |
-| `crisol doctor [--json] [--provider P]` | Checks the setup; exit 1 on a FAIL. |
+| `crisol doctor [--json] [--deep] [--provider P]` | Checks the setup; exit 1 on a FAIL. `--deep` is opt-in: it also sends the requests an editor sends, which loads a model and can swap the one that is loaded. |
 | `crisol bench [--model M] [--provider P]` | Runs the fixed prompts, appends rows to `~/.local/share/crisol/bench.csv`. |
 | `crisol ui` | Runs `ui start` (which waits up to 30 s for Open WebUI) and then `ui open`; does not open the browser if the start fails or Open WebUI is still starting. |
 | `crisol ui start` | Starts llama-swap and Open WebUI (`docker compose up -d`), waits until Open WebUI answers, then prints the URL. If it is still starting after 30 s it says so and exits 0. |
@@ -312,7 +315,12 @@ uv run crisol doctor --provider fake
 | `crisol runtime unload <id>` / `--all` | Unloads one model or all of them; with neither it unloads nothing and exits 1. |
 
 Deferred (ADR-0022): `crisol server`, `crisol loop run`, `crisol loop eval`.
-Planned (Phase 5a, not built): tab completion for model ids and presets.
+Tab completion: `crisol --install-completion` installs it for your shell (restart the shell). Then
+`crisol chat --model <TAB>` (also `bench`, `model show|pull|set|remove`, `runtime unload` and
+`connect continue|copilot --model`) completes aliases and runtime ids, and `<id>:<TAB>` the presets. In
+bash, `:` splits words, so after the colon nothing completes unless you add
+`COMP_WORDBREAKS=${COMP_WORDBREAKS//:}` to `~/.bashrc` before the completion script (Crisol does not edit
+it).
 
 ## GPU idle policy
 

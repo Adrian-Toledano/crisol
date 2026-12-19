@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Tab completion of model ids: `crisol chat --model`, `crisol bench
-  --model`, `crisol model show|pull|set|remove` and `crisol runtime unload`
-  complete the aliases and runtime ids of `config/models.yaml`, and
+  --model`, `crisol model show|pull|set|remove`, `crisol runtime unload`
+  and `crisol connect continue|copilot --model` complete the aliases and runtime ids of `config/models.yaml`, and
   `<id>:<preset>` after the colon. Install it with `crisol
   --install-completion`. It never prints a traceback: any error (for
   example a broken models file) gives no candidates. Bash caveat, checked
@@ -25,7 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `crisol doctor --deep` (opt-in): also sends the requests the editors
   send, which loads a model: a streamed chat, a forced tool call,
   `/v1/completions`, `/infill` (a clear "not supported" is a WARN) and one
-  request to a preset id. Without `--deep` nothing is sent. With the fake
+  request to a preset id. It loads a model and the preset probe can swap
+  the one that is loaded now, so it is the one doctor mode that is not
+  read-only. A stream whose lines read `data:` with no space is accepted.
+  Without `--deep` nothing is sent. With the fake
   runtime, or no model in the registry, it adds one skipped WARN.
 - `crisol doctor` now prints an "Editor" heading before the editor checks,
   and `--json` gives every check a `group` field (`server` or `editor`).
