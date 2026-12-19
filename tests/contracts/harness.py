@@ -29,6 +29,7 @@ STUB_BASE_URL = "http://stub.test/v1"
 STUB_MODEL = "stub-model"
 STUB_PIECES = ("Hello ", "from the ", "stub server.")
 STUB_THOUGHT = ("Let me ", "think.")
+STUB_FINGERPRINT = "b9999-stub"
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,12 +43,15 @@ class ProviderHarness:
     :ivar str unknown_model: A model id that `provider` does not know.
     :ivar Callable[[], LLMProvider] make_unreachable: Builds a provider of
         the same kind whose server cannot be reached.
+    :ivar str | None fingerprint: The server fingerprint `provider` is set
+        to report, or None when the server decides it (a live server).
     """
 
     provider: LLMProvider
     model: str
     unknown_model: str
     make_unreachable: Callable[[], LLMProvider]
+    fingerprint: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,11 +80,14 @@ def build_fake_harness() -> ProviderHarness:
     """
     return ProviderHarness(
         provider=FakeLLMProvider(
-            known_models=("fake-model",), reasoning="Let me think."
+            known_models=("fake-model",),
+            reasoning="Let me think.",
+            fingerprint=STUB_FINGERPRINT,
         ),
         model="fake-model",
         unknown_model="not-a-model",
         make_unreachable=lambda: FakeLLMProvider(unavailable=True),
+        fingerprint=STUB_FINGERPRINT,
     )
 
 
@@ -112,7 +119,10 @@ def stub_server(request: httpx.Request) -> httpx.Response:
         for t in STUB_THOUGHT
     ]
     events += [{"choices": [{"delta": {"content": p}}]} for p in STUB_PIECES]
-    events.append({"choices": [{"delta": {}, "finish_reason": "stop"}]})
+    finish = {"delta": {}, "finish_reason": "stop"}
+    events.append(
+        {"choices": [finish], "system_fingerprint": STUB_FINGERPRINT}
+    )
     text = "".join(f"data: {json.dumps(e)}\n\n" for e in events)
     return httpx.Response(200, text=text + "data: [DONE]\n\n")
 
@@ -151,6 +161,7 @@ def build_openai_compat_harness() -> ProviderHarness:
         model=STUB_MODEL,
         unknown_model="not-a-model",
         make_unreachable=lambda: build(refuse_connection),
+        fingerprint=STUB_FINGERPRINT,
     )
 
 

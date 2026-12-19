@@ -205,13 +205,18 @@ def test_the_final_chunk_has_a_text_server_fingerprint(
     """
     The server fingerprint is text on the last chunk, empty when unknown.
 
-    The value is opaque: no format is checked.
+    The value is opaque: no format is checked. When the harness sets the
+    server to report a known value, that exact value must arrive, so an
+    implementation that always returns "" fails.
 
     :param ProviderHarness harness: The implementation under test.
-    :returns: Nothing. Passes when the last chunk's fingerprint is a str and
-        the earlier chunks have none.
+    :returns: Nothing. Passes when the last chunk's fingerprint is a str,
+        equal to the one the server reports when it is known, and the
+        earlier chunks have none.
     :rtype: None
     """
     chunks = list(harness.provider.stream_chat(build_request(harness.model)))
     assert isinstance(chunks[-1].server_fingerprint, str)
+    if harness.fingerprint is not None:
+        assert chunks[-1].server_fingerprint == harness.fingerprint
     assert all(chunk.server_fingerprint == "" for chunk in chunks[:-1])

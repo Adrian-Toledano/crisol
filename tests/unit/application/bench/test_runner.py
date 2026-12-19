@@ -561,6 +561,7 @@ def test_an_unknown_ctx_is_none(cmd: str | None) -> None:
         ("server -c 2048 --ctx-size 8192", 8192),
         ("server --ctx-size 8192 -c 2048", 2048),
         ("server --ctx-size 8192 -c 0", None),
+        ("server -c 1", 1),
         ("server -c 0", None),
         ("server --ctx-size 0", None),
         ("server --ctx-size=-5", None),
@@ -794,7 +795,7 @@ def test_repeats_below_one_are_refused() -> None:
     :returns: Nothing. Passes when ValueError names repeats.
     :rtype: None
     """
-    with pytest.raises(ValueError, match="repeats"):
+    with pytest.raises(ValueError, match="repeats must be at least 1"):
         make_runner(repeats=0)
 
 
@@ -1109,3 +1110,214 @@ def test_load_time_does_not_need_a_gpu() -> None:
     hardware = FakeHardware(HardwareProfile((), 0))
     runner = make_runner(provider, FakeRuntime([MODEL]), hardware, clock=clock)
     assert runner.run(MODEL, CASES[:1])[0].load_s == 3.0
+
+
+class InterruptingProvider(TimedProvider):
+    """
+    A provider that is interrupted by the user (Ctrl+C) on its first call.
+    """
+
+    def stream_chat(self, _request: ChatRequest) -> Iterator[ChatChunk]:
+        """
+        Raise the interrupt.
+
+        :param ChatRequest _request: Ignored.
+        :returns: Never.
+        :rtype: Iterator[ChatChunk]
+        :raises KeyboardInterrupt: Always.
+        """
+        raise KeyboardInterrupt
+
+
+def test_an_interrupt_still_releases_the_gpu_and_propagates() -> None:
+    """
+    Ctrl+C is not an `Exception`, but the GPU must be released all the
+    same and the interrupt must reach the caller.
+
+    :returns: Nothing. Passes when KeyboardInterrupt propagates and no
+        model is running afterwards.
+    :rtype: None
+    """
+    runtime = FakeRuntime([MODEL], [LOADED])
+    runner = make_runner(InterruptingProvider(None), runtime)
+    with pytest.raises(KeyboardInterrupt):
+        runner.run(MODEL, CASES)
+    assert runtime.running() == []
+
+
+class CountingClock:
+    """
+    A clock that moves one second every time it is read.
+
+    :ivar datetime now: The last time given.
+    """
+
+    def __init__(self) -> None:
+        """
+        Start at `NOW`.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.now = NOW
+
+    def __call__(self) -> datetime:
+        """
+        Move one second and give the new time.
+
+        :returns: The time.
+        :rtype: datetime
+        """
+        self.now += timedelta(seconds=1)
+        return self.now
+
+
+class TwoTextProvider(TimedProvider):
+    """
+    A provider whose reply has two chunks with text before the final one.
+    """
+
+    def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
+        """
+        Record the request and stream two text chunks, then the final one.
+
+        :param ChatRequest request: The request.
+        :returns: The chunks.
+        :rtype: Iterator[ChatChunk]
+        """
+        self.requests.append(request)
+        return iter(
+            [
+                ChatChunk("a", False),
+                ChatChunk("b", False),
+                ChatChunk("", True, Usage(1, 1), TIMINGS),
+            ]
+        )
+
+
+def test_wall_ttft_stops_at_the_first_text_chunk() -> None:
+    """
+    With a clock that moves on every read, the wall time is one tick when
+    the first text chunk stops it, and more if a later chunk did.
+
+    :returns: Nothing. Passes when the wall time is exactly 1.0.
+    :rtype: None
+    """
+    runner = make_runner(TwoTextProvider(TIMINGS), clock=CountingClock())
+    assert runner.run(MODEL, CASES[:1])[0].wall_ttft_s == 1.0
+
+
+def test_the_median_ignores_one_outlier() -> None:
+    """
+    The median of 10, 10 and 40 is 10: a mean (20) or a maximum would
+    not be.
+
+    :returns: Nothing. Passes when the generation speed is 10.
+    :rtype: None
+    """
+    script = [
+        timings(1.0, 1.0, 1.0),
+        timings(10.0, 10.0, 1.0),
+        timings(10.0, 10.0, 1.0),
+        timings(40.0, 40.0, 1.0),
+    ]
+    runner = make_runner(ScriptedProvider(script), repeats=3)
+    result = runner.run(MODEL, CASES[:1])[0]
+    assert result.timings.gen_tps == 10.0
+    assert result.timings.prompt_tps == 10.0
+
+
+class BuildScriptProvider(TimedProvider):
+    """
+    A provider whose n-th reply carries the n-th server build.
+    """
+
+    def __init__(self, builds: list[str]) -> None:
+        """
+        Build the provider.
+
+        :param list[str] builds: The fingerprint per call, in call order.
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__(TIMINGS)
+        self._builds = builds
+
+    def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
+        """
+        Record the request and end with the next scripted build.
+
+        :param ChatRequest request: The request.
+        :returns: A text chunk, then the final chunk.
+        :rtype: Iterator[ChatChunk]
+        """
+        self.requests.append(request)
+        build = self._builds[len(self.requests) - 1]
+        return iter(
+            [
+                ChatChunk("x", False),
+                ChatChunk(
+                    "", True, Usage(1, 1), TIMINGS, server_fingerprint=build
+                ),
+            ]
+        )
+
+
+def test_the_server_build_of_the_last_repeat_is_recorded() -> None:
+    """
+    If the server was updated during a run, the build of the last measured
+    request is the one stored, not the warmup's or the first repeat's.
+
+    :returns: Nothing. Passes when the result holds the last build.
+    :rtype: None
+    """
+    provider = BuildScriptProvider(["b1", "b2", "b3", "b4"])
+    result = make_runner(provider, repeats=3).run(MODEL, CASES[:1])[0]
+    assert result.server_build == "b4"
+
+
+def test_a_model_without_a_cmd_still_has_its_preset() -> None:
+    """
+    The preset comes from the id, not from the cmd, so a model the config
+    does not describe keeps it.
+
+    :returns: Nothing. Passes when the preset is read and the fingerprint
+        is unknown.
+    :rtype: None
+    """
+    model_id = "m1:agent"
+    runner = make_runner(
+        runtime=FakeRuntime([model_id]), models=[ConfiguredModel("x", None)]
+    )
+    result = runner.run(model_id, CASES)[0]
+    assert (result.preset, result.flags_fingerprint) == ("agent", "unknown")
+
+
+class SilentProvider(TimedProvider):
+    """
+    A provider whose reply has no chunk at all.
+    """
+
+    def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
+        """
+        Record the request and stream nothing.
+
+        :param ChatRequest request: The request.
+        :returns: An empty iterator.
+        :rtype: Iterator[ChatChunk]
+        """
+        self.requests.append(request)
+        return iter([])
+
+
+def test_a_reply_with_no_chunks_leaves_every_measure_unknown() -> None:
+    """
+    No chunk means no timings, no build and no wall time, not an error.
+
+    :returns: Nothing. Passes when each value is the unknown one.
+    :rtype: None
+    """
+    result = make_runner(SilentProvider(None)).run(MODEL, CASES[:1])[0]
+    assert result.timings == Timings(None, None, None)
+    assert result.server_build == ""
+    assert result.wall_ttft_s is None

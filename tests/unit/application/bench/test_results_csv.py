@@ -4,6 +4,7 @@ The file is ordered constants, functions, then tests.
 """
 
 import csv
+import os
 import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -546,3 +547,104 @@ def test_a_seventeen_column_file_is_migrated_too(tmp_path: Path) -> None:
     assert lines[1] == row + ",,"
     old = read_results(path)[0]
     assert (old.wall_ttft_s, old.load_s) == (None, None)
+
+
+def full_row(**changes: str) -> dict[str, str]:
+    """
+    Build the cells of one current-format row, with some replaced.
+
+    :param str changes: Column names and the text to put in them.
+    :returns: The cells by column name.
+    :rtype: dict[str, str]
+    """
+    row = dict.fromkeys(COLUMNS, "")
+    row.update(
+        at=NOW.isoformat(),
+        model="m1",
+        case="short",
+        flags_fingerprint="abc",
+        repeats="1",
+    )
+    row.update(changes)
+    return row
+
+
+def write_rows(path: Path, rows: list[dict[str, str]]) -> None:
+    """
+    Write rows as a CSV with the current header.
+
+    :param Path path: The file.
+    :param list[dict[str, str]] rows: The rows.
+    :returns: Nothing.
+    :rtype: None
+    """
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def test_the_new_vram_column_wins_over_the_legacy_one(tmp_path: Path) -> None:
+    """
+    When both VRAM columns are filled and differ, the new one is read; the
+    legacy one is used only when the new one is empty.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the values are 111 and 222.
+    :rtype: None
+    """
+    path = tmp_path / "bench.csv"
+    both = full_row(vram_after_case_mb="111", peak_vram_mb="999")
+    legacy = full_row(case="long", peak_vram_mb="222")
+    write_rows(path, [both, legacy])
+    results = read_results(path)
+    assert [r.vram_after_case_mb for r in results] == [111, 222]
+
+
+def test_think_reads_true_and_false_and_refuses_anything_else(
+    tmp_path: Path,
+) -> None:
+    """
+    The think cell is exactly `true`, `false` or empty; another word is an
+    error that names the file and the row.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the three good values read back and
+        `maybe` raises `BenchCsvError` naming row 3.
+    :rtype: None
+    """
+    path = tmp_path / "bench.csv"
+    good = [full_row(think=text) for text in ("true", "false", "")]
+    write_rows(path, good)
+    assert [r.think for r in read_results(path)] == [True, False, None]
+    write_rows(path, [full_row(), full_row(think="maybe")])
+    with pytest.raises(BenchCsvError, match=r"bench\.csv: row 3: .*maybe"):
+        read_results(path)
+    write_rows(path, [full_row(think="True")])
+    with pytest.raises(BenchCsvError, match="row 2"):
+        read_results(path)
+
+
+def test_a_migration_syncs_the_new_file_to_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The shared writer flushes the rewritten file with `fsync` before the
+    replace, so a crash cannot leave a half-written CSV.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture.
+    :returns: Nothing. Passes when `os.fsync` was called during a
+        migration.
+    :rtype: None
+    """
+    calls: list[int] = []
+    real = os.fsync
+
+    def spy(descriptor: int) -> None:
+        calls.append(descriptor)
+        real(descriptor)
+
+    monkeypatch.setattr(os, "fsync", spy)
+    append_results(copy_old_file(tmp_path), [make_result()])
+    assert calls
