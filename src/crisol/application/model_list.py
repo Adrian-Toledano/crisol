@@ -17,23 +17,52 @@ GIB = 2**30
 COLUMN_GAP = "  "
 
 
-def render_list(catalog: ModelCatalog, files: tuple[ModelFile, ...]) -> str:
+def render_list(
+    catalog: ModelCatalog,
+    files: tuple[ModelFile, ...],
+    default_model: str | None = None,
+) -> str:
     """
     Build the table: a header, then a row per base model and preset.
 
+    The default model, when registered, comes first (with its presets) and
+    is marked `(default)`; the rest keep the order of the models file.
+
     :param ModelCatalog catalog: The registered models.
     :param tuple[ModelFile, ...] files: The files on disk.
+    :param str | None default_model: The alias `chat` uses by default.
     :returns: Left-aligned columns separated by two spaces, no colours.
     :rtype: str
     """
     rows = [
-        build_row(spec, files, catalog.shared) for spec in all_entries(catalog)
+        build_row(spec, files, catalog.shared, default_model)
+        for spec in all_entries(default_first(catalog, default_model))
     ]
     return format_table([HEADER, *rows])
 
 
+def default_first(
+    catalog: ModelCatalog, default_model: str | None
+) -> ModelCatalog:
+    """
+    Move the default model to the front, keeping the order of the rest.
+
+    :param ModelCatalog catalog: The registered models.
+    :param str | None default_model: The default alias.
+    :returns: The same catalog with the default spec first; unchanged when
+        the alias is not registered.
+    :rtype: ModelCatalog
+    """
+    chosen = tuple(s for s in catalog.specs if s.alias == default_model)
+    rest = tuple(s for s in catalog.specs if s.alias != default_model)
+    return ModelCatalog((*chosen, *rest), catalog.shared)
+
+
 def build_row(
-    spec: ModelSpec, files: tuple[ModelFile, ...], shared: SharedSettings
+    spec: ModelSpec,
+    files: tuple[ModelFile, ...],
+    shared: SharedSettings,
+    default_model: str | None,
 ) -> tuple[str, ...]:
     """
     Build the cells of one entry, in the order of `HEADER`.
@@ -41,18 +70,34 @@ def build_row(
     :param ModelSpec spec: The effective spec of the entry.
     :param tuple[ModelFile, ...] files: The files on disk.
     :param SharedSettings shared: Supplies the ttl default.
+    :param str | None default_model: The alias to mark `(default)`.
     :returns: The cells.
     :rtype: tuple[str, ...]
     """
     state = file_state(spec, files)
     size = "-" if state.size_bytes is None else format_size(state.size_bytes)
     return (
-        spec.runtime_id,
+        label_id(spec, default_model),
         state.status,
         size,
         format_optional(spec.context_length),
         ",".join(sorted(role.value for role in spec.roles)),
         format_ttl(spec.effective_ttl(shared.ttl)),
+    )
+
+
+def label_id(spec: ModelSpec, default_model: str | None) -> str:
+    """
+    Write the id, followed by `(default)` for the default base model.
+
+    :param ModelSpec spec: The entry.
+    :param str | None default_model: The default alias.
+    :returns: The text of the ID cell.
+    :rtype: str
+    """
+    is_default_base = spec.runtime_id == spec.alias == default_model
+    return (
+        f"{spec.runtime_id} (default)" if is_default_base else spec.runtime_id
     )
 
 

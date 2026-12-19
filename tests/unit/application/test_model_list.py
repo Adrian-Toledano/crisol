@@ -46,6 +46,32 @@ def test_the_table_has_a_header_and_one_row_per_entry() -> None:
     assert firsts == ["ID", "a", "a:long", "b"]
 
 
+def test_the_default_model_comes_first_and_is_marked() -> None:
+    """
+    The default alias is listed first, with its presets, marked `(default)`.
+
+    :returns: Nothing. Passes when `b` leads, only it is marked, and the
+        rest keep their order.
+    :rtype: None
+    """
+    text = render_list(make_catalog(), (), default_model="b")
+    lines = text.splitlines()
+    assert [line.split()[0] for line in lines] == ["ID", "b", "a", "a:long"]
+    assert lines[1].split()[1] == "(default)"
+    assert text.count("(default)") == 1
+
+
+def test_a_default_that_is_not_registered_changes_nothing() -> None:
+    """
+    An unknown default alias leaves the order and marks no row.
+
+    :returns: Nothing. Passes when the table equals the one with no default.
+    :rtype: None
+    """
+    plain = render_list(make_catalog(), ())
+    assert render_list(make_catalog(), (), default_model="zzz") == plain
+
+
 def test_a_row_shows_file_size_context_roles_and_ttl() -> None:
     """
     The base row carries every column; the preset row its own context/ttl.

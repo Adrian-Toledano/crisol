@@ -1,6 +1,9 @@
 # The models Crisol knows, in priority order: the first model with a role is
 # that role's default, so the small 1.7B is the first-run chat model and the
 # 8B is the opt-in upgrade (`--model qwen3-8b-q4_k_m`). Read when `registry: yaml` is set.
+# The order of this file is the priority order, and `crisol model apply`
+# keeps it in llama-swap.yaml. `crisol model list` shows `default_model`
+# (settings; what `crisol chat` uses) first, marked `(default)`.
 #
 # alias:          the short name you use (`crisol chat --model qwen3-8b-q4_k_m`)
 # id:             the model name llama-swap serves; it must be a key of

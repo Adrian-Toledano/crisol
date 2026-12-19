@@ -139,6 +139,8 @@ def list_command() -> None:
     """
     List every model and preset, and whether its file is on disk.
 
+    The `default_model` is listed first and marked `(default)`.
+
     :returns: Nothing. Prints a table, then a line when the llama-swap
         config is out of date or missing; on a problem writes a message to
         standard error and exits with code 1.
@@ -152,7 +154,7 @@ def list_command() -> None:
         files = build_model_store(settings).files()
     except (ConfigError, OSError) as error:
         exit_with_error(str(error))
-    typer.echo(render_list(catalog, files))
+    typer.echo(render_list(catalog, files, settings.default_model))
     report_config_state(settings)
 
 

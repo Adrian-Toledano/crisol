@@ -117,6 +117,9 @@ throwaway container.
 
 ### Fixed
 
+- `crisol model list` shows `default_model` first and marks it `(default)`;
+  the rest keep the order of `config/models.yaml`, which is the priority
+  order (documented in the file header and `docs/runtime.md`).
 - `crisol ui up` no longer refuses to run when port 3001 is held by
   Crisol's own Open WebUI container; it runs the idempotent `compose up -d`
   (needed for the one-time llama-swap recreate).

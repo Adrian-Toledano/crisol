@@ -190,3 +190,29 @@ def test_an_unreadable_config_goes_to_stderr_and_keeps_the_table(
     assert "llama-swap config not checked" in result.stderr
     assert "Traceback" not in result.output
     assert result.exception is None
+
+
+def test_list_puts_the_configured_default_model_first(
+    files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    `default_model` from the settings leads the table with `(default)`.
+
+    :param tuple[Path, Path] files: The models file and the config file.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means the second registered model is listed
+        first and marked.
+    :rtype: None
+    """
+    models, _ = files
+    models.write_text(
+        MODELS
+        + "  - alias: other\n    id: other\n    file: o.gguf\n"
+        + "    roles: [chat]\n    context_length: 4096\n"
+    )
+    monkeypatch.setenv("CRISOL_DEFAULT_MODEL", "other")
+    result = RUNNER.invoke(app, ["model", "list"])
+    assert result.exit_code == 0, result.output
+    rows = result.output.splitlines()[1:3]
+    assert [row.split()[0] for row in rows] == ["other", "qwen3-8b-q4_k_m"]
+    assert "(default)" in rows[0]

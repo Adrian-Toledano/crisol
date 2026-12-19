@@ -191,7 +191,11 @@ should be listed.
 `config/models.yaml` lists the models Crisol knows: an `alias` (what you type,
 `crisol chat --model qwen3-8b-q4_k_m`), the `id` llama-swap serves it under, its
 `roles` (`chat`, `code`, `critic`) and an optional `context_length`. The first
-model with a role is that role's default. Each `id` must be a key of `models`
+model with a role is that role's default, so the order of the file is the
+priority order. `crisol model list` shows `default_model` (the model
+`crisol chat` uses) first and marks it `(default)`; the other models keep
+the file order, and `crisol model apply` writes `llama-swap.yaml` in the
+file order too. Each `id` must be a key of `models`
 in `deploy/runtime/llama-swap.yaml`; a unit test checks it. Set
 `registry: yaml` in the settings to use it (`models_file` changes the path).
 The default `registry: fake` ignores the file. A missing or invalid file stops
@@ -241,7 +245,7 @@ llama-swap, so editing the registry does not unload the running model. Only
 
 | Command | What it does |
 |---|---|
-| `crisol model list` | Every model and preset, whether its file is on disk, and a line when `llama-swap.yaml` is out of date or missing. |
+| `crisol model list` | Every model and preset (the `default_model` first, marked `(default)`), whether its file is on disk, and a line when `llama-swap.yaml` is out of date or missing. |
 | `crisol model show <id>` | One model's parameters and its numbers from `bench.csv`. |
 | `crisol model add <id> [options]` | Registers a base (`--repo`, `--file`, `--source-file`, `--revision`, `--alias`, `--role`) or a preset on a registered base (`--ctx-size`, `--flag`, `--ttl`). |
 | `crisol model set <id> [options]` | Changes an existing base or preset; an unknown id is an error, so a typo creates nothing. |
