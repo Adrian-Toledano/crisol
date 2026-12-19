@@ -111,6 +111,18 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   existing agent or browser-automation tool (Open WebUI tools, an open-source
   browser agent) already works with Crisol as the model server (UNVERIFIED).
   Reference: `docs/research/phase-5b-tool-loop.md`.
+- **Reword the job-application example for the portfolio.** This project will
+  also be a professional portfolio, and a stated goal of automating job
+  applications may look bad to a reader. Later, in a small separate docs PR,
+  change that use case to a more nuanced, harmless one (for example a neutral
+  pipeline built on local AI) everywhere it appears. Not done yet. Places
+  found 2026-12-19 (README.md, CHANGELOG.md and `config/` have none):
+  `docs/plan.md` lines 30, 45, 50, 185, 243, 945-966, 1302, 1358-1359, 1412;
+  `docs/backlog.md` lines 18 and 107-113; `docs/research/phase-5b-tool-loop.md`
+  lines 3-4, 162-163, 192, 197, 218 (file name and title included);
+  `docs/adr/0031-job-automation-lives-outside-crisol.md` lines 1 and 9-11, the
+  Decision paragraph, the use-case section and the Consequences (file name
+  included).
 - **Tool-call support in `LLMProvider` (only when a Crisol feature needs
   it).** Not built (P4, ADR-0031); the endpoint already passes tool calls
   through to clients.
