@@ -6,6 +6,7 @@ the model through the `LLMProvider` and `ModelRegistry` ports only.
 
 from collections.abc import Generator
 
+from crisol.application.model_names import resolve_runtime_id
 from crisol.domain.chat import (
     ChatChunk,
     ChatRequest,
@@ -149,7 +150,7 @@ class ChatSession:
         """
         if alias is None:
             return self._registry.default_for(ModelRole.CHAT).runtime_id
-        return self._registry.get(alias).runtime_id
+        return resolve_runtime_id(self._registry, alias)
 
     @staticmethod
     def _system_messages(system_prompt: str | None) -> tuple[Message, ...]:

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `crisol chat --model <id>:<preset>` (and `bench`) accept a preset id
+  of a registered model; an unknown base or preset says which part.
+
 ### Added
 
 - `crisol ui` with no subcommand starts Open WebUI (it does nothing new if
