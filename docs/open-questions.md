@@ -37,3 +37,36 @@ Candidate alternatives:
 What would settle it: a measure to choose, such as how often the human
 catches a wrong claim, or the time from a change to its approval, compared
 across the alternatives above.
+
+## Parallel work with less oversight
+
+Question: for the next project, or the next phase, can we plan as much as
+possible upfront so the assistant can develop with less oversight? Phases
+would remain, but be split into small pieces so several agents can work in
+parallel. An agent whose piece is stuck moves on to another piece.
+
+What we know:
+
+- So far coders ran one after another, because commits share `bootstrap.py`,
+  `CHANGELOG.md` and `tests/contracts/harness.py`.
+- The author agreed in principle to parallel coders if they cannot collide.
+
+What we do not know:
+
+- How much upfront planning is enough.
+- How to detect a hidden dependency between pieces.
+- What an integration failure costs.
+
+Candidate alternatives:
+
+- One git worktree per agent.
+- A clear owner for each file.
+- A design that avoids shared-file conflicts, for example one CHANGELOG
+  fragment per piece, and registration without editing a central file.
+- Someone who owns merge order and integration checks.
+- A stuck piece must not block the others.
+- Pieces small enough that the upfront plan states each one's files and
+  acceptance test.
+
+What would settle it: try it on one phase and compare time, conflicts and
+defects with the sequential flow.
