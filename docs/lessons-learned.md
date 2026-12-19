@@ -62,21 +62,30 @@ evidence.
 
 - Lesson: ask for evidence before acting on a claim that something is
   broken or that a command will work. Check environment assumptions.
-- What happened: a report that a file was "unchanged after write" had to
-  be checked, and the behavior was then pinned with tests (commit
-  `36322ae`). Setup commands were also first given without the settings a
-  real run needs; [editor.md](editor.md) now says to set them for real
+- What happened: the assistant told the author that
+  `connect copilot --write --yes` had a bug: it printed "unchanged" while
+  the file had changed. That was wrong. Tracing the code found no bug, and
+  the likely explanation is that the author had already run the command in
+  his own terminal moments before. Only two tests were added to pin the
+  behavior (commit `36322ae`). Setup commands were also first given
+  without the three settings a real run needs (provider, runtime,
+  registry), which made `crisol doctor` print misleading output; this was
+  corrected, and [editor.md](editor.md) now says to set them for real
   runs.
 - Next time: ask "show me" (the output, the file, the failing test) before
-  accepting a diagnosis. After a fix, add a test that pins the behavior.
+  accepting a diagnosis, and have the assistant check before it claims a
+  bug. After a fix, add a test that pins the behavior.
 
 ### 2.5 Isolate tests from the real home directory from day one
 
 - Lesson: tests must never read or write the user's real files.
 - What happened: commit `623dd0b` made every test run with a temporary
   home ([tests/conftest.py](../tests/conftest.py)), with a test that guards
-  it ([tests/unit/test_isolation.py](../tests/unit/test_isolation.py)).
-  This came after code that writes editor settings existed.
+  it ([tests/unit/test_isolation.py](../tests/unit/test_isolation.py)). It
+  was done after a test or mutation run is believed to have written to the
+  real editor settings folder. The cause is an inference (a mutated test
+  ignoring `XDG_CONFIG_HOME`) and was not reproduced. The isolation came
+  after code that writes editor settings existed.
 - Next time: add the isolation fixture in the first commit that has tests.
 
 ### 2.6 Docs drift faster than code
