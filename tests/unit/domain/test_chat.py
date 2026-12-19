@@ -495,3 +495,18 @@ def test_chat_entities_are_exported_from_the_domain_package() -> None:
     for name in names:
         assert name in crisol.domain.__all__
         assert hasattr(crisol.domain, name)
+
+
+def test_chunk_fingerprint_is_optional_and_last_chunk_only() -> None:
+    """
+    The server fingerprint is optional and belongs to the last chunk only.
+
+    :returns: Nothing. Passes when the default is empty, the final chunk keeps
+        a value and an intermediate chunk with one raises ValueError.
+    :rtype: None
+    """
+    assert ChatChunk(delta="", done=True).server_fingerprint == ""
+    final = ChatChunk(delta="", done=True, server_fingerprint="b1-abc")
+    assert final.server_fingerprint == "b1-abc"
+    with pytest.raises(ValueError, match="done"):
+        ChatChunk(delta="x", done=False, server_fingerprint="b1-abc")

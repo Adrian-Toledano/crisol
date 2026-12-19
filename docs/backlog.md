@@ -70,9 +70,9 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   28-40) and the server (42-46) wait: self-critique without verifier feedback
   may not help an 8B model, Qwen3 already thinks, and Open WebUI works with
   llama-swap directly. See ADR-0022 for what would reopen it.
-- **`bench` with an unknown preset.** `crisol bench --model <base>:<typo>`
-  passes the raw name to the server instead of checking it against the
-  registry first, so the failure comes from llama-swap.
+- **`bench` with an unknown preset (resolved in v0.6.0).** `crisol bench
+  --model <base>:<typo>` now checks the id against the registry before any
+  request, so the failure is a short message and not llama-swap's.
 - **Open WebUI default model and order, unverified.** Whether the model
   picker of Open WebUI starts on `default_model` and follows the order of
   `models.yaml` (which `model apply` writes in file order) has not been

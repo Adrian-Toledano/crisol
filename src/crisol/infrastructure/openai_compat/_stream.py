@@ -16,6 +16,7 @@ from typing import Any
 from crisol.domain.chat import ChatChunk, Timings, Usage
 from crisol.domain.errors import ProviderError
 from crisol.infrastructure.openai_compat._wire import (
+    parse_fingerprint,
     parse_timings,
     parse_usage,
     require_mapping,
@@ -32,6 +33,7 @@ class StreamEvent:
     :ivar Timings | None timings: Speeds, if this event has them.
     :ivar bool is_done: True for the `[DONE]` marker.
     :ivar str reasoning: New thinking text. Empty for events that carry none.
+    :ivar str fingerprint: The `system_fingerprint`, or empty when absent.
     """
 
     delta: str
@@ -39,6 +41,7 @@ class StreamEvent:
     timings: Timings | None
     is_done: bool
     reasoning: str = ""
+    fingerprint: str = ""
 
 
 def chunks_from_data(data: Iterable[str]) -> Iterator[ChatChunk]:
@@ -46,8 +49,8 @@ def chunks_from_data(data: Iterable[str]) -> Iterator[ChatChunk]:
     Turn the payloads of a stream into chunks, one of them final.
 
     Text chunks are produced as events arrive. The final chunk comes at
-    `[DONE]` and carries the last usage and timings seen. Payloads after
-    `[DONE]` are never read.
+    `[DONE]` and carries the last usage, timings and fingerprint seen.
+    Payloads after `[DONE]` are never read.
 
     :param Iterable[str] data: The `data` payloads of the SSE events, in
         order.
@@ -58,15 +61,23 @@ def chunks_from_data(data: Iterable[str]) -> Iterator[ChatChunk]:
     """
     usage: Usage | None = None
     timings: Timings | None = None
+    fingerprint = ""
     for payload in data:
         if not payload.strip():
             continue
         event = parse_stream_event(payload)
         if event.is_done:
-            yield ChatChunk(delta="", done=True, usage=usage, timings=timings)
+            yield ChatChunk(
+                delta="",
+                done=True,
+                usage=usage,
+                timings=timings,
+                server_fingerprint=fingerprint,
+            )
             return
         usage = event.usage or usage
         timings = event.timings or timings
+        fingerprint = event.fingerprint or fingerprint
         if event.delta or event.reasoning:
             yield ChatChunk(
                 delta=event.delta, done=False, reasoning=event.reasoning
@@ -79,8 +90,8 @@ def parse_stream_event(payload: str) -> StreamEvent:
     Read one SSE payload.
 
     :param str payload: The `data` of one event: `[DONE]` or JSON.
-    :returns: The text, thinking, usage and timings it carries, or the done
-        marker.
+    :returns: The text, thinking, usage, timings and fingerprint it carries,
+        or the done marker.
     :rtype: StreamEvent
     :raises ProviderError: If the payload is not JSON, not an object, holds
         a server error, or has malformed choices, usage or timings.
@@ -96,6 +107,7 @@ def parse_stream_event(payload: str) -> StreamEvent:
         timings=parse_timings(event.get("timings")),
         is_done=False,
         reasoning=read_reasoning(event),
+        fingerprint=parse_fingerprint(event.get("system_fingerprint")),
     )
 
 

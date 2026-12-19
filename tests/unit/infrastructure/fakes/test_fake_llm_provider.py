@@ -7,6 +7,8 @@ script is chosen, how it cuts a reply into chunks, and what usage it reports.
 The file is ordered constants, functions, then tests.
 """
 
+from dataclasses import replace
+
 import pytest
 
 import crisol.infrastructure.fakes
@@ -41,6 +43,22 @@ def test_fake_answers_with_the_scripted_reply_for_the_last_user_message() -> (
     provider = FakeLLMProvider(replies={"ping": "pong", "one": "two"})
     assert provider.chat(ask("ping")).message.content == "pong"
     assert provider.chat(ask("one")).message.content == "two"
+
+
+def test_fake_records_the_requests_it_receives() -> None:
+    """
+    The fake keeps each request, so tests can check what was asked.
+
+    :returns: Nothing. Passes when `chat` and `stream_chat` requests are
+        both recorded in call order, with their `cache_prompt` value.
+    :rtype: None
+    """
+    fake = FakeLLMProvider(known_models=(MODEL,))
+    cold = replace(ask("a"), cache_prompt=False)
+    fake.chat(cold)
+    list(fake.stream_chat(ask("b")))
+    assert [r.cache_prompt for r in fake.requests] == [False, True]
+    assert fake.requests[0] == cold
 
 
 def test_fake_uses_the_default_reply_for_an_unscripted_message() -> None:

@@ -38,6 +38,11 @@ class LLMProvider(Protocol):
       and never appears in the reply text.
     - `stream_chat()` yields at least one chunk, and exactly the last chunk
       has `done=True`.
+    - The last chunk may carry `server_fingerprint`, an opaque id of the
+      server build; it is empty when the server does not say. Since: 0.6.
+    - `ChatRequest.cache_prompt` is True by default. When False the server
+      must not reuse a cached prompt, so prompt eval is measured cold.
+      Since: 0.6.
     - An unknown model raises `ModelNotFound`. An unreachable server raises
       `ProviderUnavailable`. Raw library errors never escape.
     - Engine-agnostic: it speaks the OpenAI chat-completions contract only.

@@ -164,6 +164,8 @@ def test_bench_shows_the_latest_row_and_count_per_case() -> None:
     assert short.startswith("  short: 10.0 tok/s generation")
     assert "2 runs," in short
     assert "5000 MiB VRAM" in short
+    assert "s prompt eval" in short
+    assert "to first token" not in short
     assert LATE.isoformat() in short
 
 

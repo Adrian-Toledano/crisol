@@ -681,3 +681,17 @@ def test_other_errors_do_not_get_the_thinking_hint() -> None:
     with pytest.raises(ProviderError) as raised:
         reply_with(response).chat(THINKING_REQUEST)
     assert THINK_HINT not in str(raised.value)
+
+
+def test_the_recorded_stream_reports_the_server_build_fingerprint() -> None:
+    """
+    The real stream repeats `system_fingerprint` on every event, which
+    llama-server fills with `b<build>-<commit>`.
+
+    :returns: Nothing. Passes when the final chunk carries that value.
+    :rtype: None
+    """
+    body = RECORDED_STREAM.read_bytes()
+    provider = reply_with(httpx.Response(200, content=body))
+    chunks = list(provider.stream_chat(REQUEST))
+    assert chunks[-1].server_fingerprint == "b13119-d26407674"

@@ -86,11 +86,16 @@ class ChatRequest:
     :ivar str model: The runtime model id. Not blank.
     :ivar tuple[Message, ...] messages: The conversation so far. Not empty.
     :ivar GenerationOptions options: Sampling options.
+    :ivar bool cache_prompt: True (the default) lets the server reuse the
+        cached prompt of an earlier request. False asks it to process the
+        whole prompt again; only the bench sets it, so repeats measure
+        prompt eval and not the cache.
     """
 
     model: str
     messages: tuple[Message, ...]
     options: GenerationOptions = field(default_factory=GenerationOptions)
+    cache_prompt: bool = True
 
     def __post_init__(self) -> None:
         """
@@ -142,7 +147,9 @@ class Timings:
         second, zero or greater.
     :ivar float | None gen_tps: Generation speed in tokens per second, zero or
         greater.
-    :ivar timedelta | None ttft: Time to first token, not negative.
+    :ivar timedelta | None ttft: Time the server spent processing the
+        prompt (llama-server's `prompt_ms`), not negative. It is not the
+        wall time to the first token and leaves out the model load time.
     """
 
     prompt_tps: float | None
@@ -168,7 +175,7 @@ class Timings:
     @property
     def ttft_seconds(self) -> float | None:
         """
-        Give the time to first token in seconds.
+        Give the prompt processing time in seconds.
 
         :returns: The seconds, or None when the server omitted it.
         :rtype: float | None
@@ -187,6 +194,9 @@ class ChatChunk:
     :ivar Timings | None timings: Speeds. Only the last chunk may have them.
     :ivar str reasoning: New thinking text, apart from the reply. It may be
         empty and it is never part of `delta`.
+    :ivar str server_fingerprint: Opaque id of the server build, from the
+        OpenAI `system_fingerprint`. Empty when unknown. Only the last chunk
+        may have it.
     """
 
     delta: str
@@ -194,6 +204,7 @@ class ChatChunk:
     usage: Usage | None = None
     timings: Timings | None = None
     reasoning: str = ""
+    server_fingerprint: str = ""
 
     def __post_init__(self) -> None:
         """
@@ -201,11 +212,18 @@ class ChatChunk:
 
         :returns: Nothing.
         :rtype: None
-        :raises ValueError: If usage or timings are set while done is False.
+        :raises ValueError: If usage, timings or the fingerprint are set
+            while done is False.
         """
-        has_extras = self.usage is not None or self.timings is not None
+        has_extras = (
+            self.usage is not None
+            or self.timings is not None
+            or bool(self.server_fingerprint)
+        )
         if has_extras and not self.done:
-            raise ValueError("usage and timings need done=True (last chunk)")
+            raise ValueError(
+                "usage, timings and fingerprint need done=True (last chunk)"
+            )
 
 
 @dataclass(frozen=True, slots=True)

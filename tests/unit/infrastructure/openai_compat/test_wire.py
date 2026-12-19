@@ -93,6 +93,22 @@ def test_body_has_model_messages_and_no_options_by_default() -> None:
     }
 
 
+def test_cache_prompt_false_is_sent_only_when_asked() -> None:
+    """
+    A request that turns the prompt cache off sends `cache_prompt: false`;
+    the default request leaves the key out so the server keeps its cache.
+
+    :returns: Nothing. Passes when the key is False when asked and absent
+        by default, for both stream settings.
+    :rtype: None
+    """
+    messages = (Message(Role.USER, "hello"),)
+    cold = ChatRequest(model="m", messages=messages, cache_prompt=False)
+    for stream in (False, True):
+        assert build_request_body(cold, stream)["cache_prompt"] is False
+        assert "cache_prompt" not in build_request_body(make_request(), stream)
+
+
 def test_messages_keep_their_order_and_role_names() -> None:
     """
     Every role is sent under its OpenAI name, in conversation order.

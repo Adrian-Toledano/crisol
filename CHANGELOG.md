@@ -7,6 +7,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-19
+
+Phase 6, step 1: `crisol bench` is repeatable and comparable, and the numbers
+can be read side by side. Decision record: ADR-0032.
+
+### Added
+
+- `crisol bench` does one discarded warmup and then `--repeat N` measured
+  requests per prompt (3 by default) and stores the median, with the spread
+  `(max - min) / median * 100` for generation and prompt speed.
+- `crisol bench --think/--no-think` turns thinking on or off for the run; the
+  switch, the context size and the preset are recorded in each row.
+- `crisol bench -m A -m B` benches several models in one run, and `--presets`
+  adds every preset of each base model.
+- `crisol bench` checks that a `model:preset` id exists in the registry before
+  sending anything.
+- `crisol bench report` prints a table by model, preset and case, with the
+  presets next to the base model, the change against the base, and a `*` on
+  noisy rows (one repeat or a spread above 10%).
+- New CSV columns: `think`, `ctx`, `preset`, `vram_baseline_mb`,
+  `server_build` (from `system_fingerprint`, `b<build>-<commit>`), `repeats`,
+  `gen_spread_pct`, `prompt_spread_pct`, `vram_after_case_mb`, `wall_ttft_s`
+  (client-side time to the first token) and `load_s` (warmup time when the
+  model was not loaded).
+- The VRAM baseline is read once per run, only when nothing is running.
+
+### Changed
+
+- The CSV header is the schema version. A file with an older header is read
+  as it is and rewritten with the new header on the next append; an unknown
+  header raises an error and the file is not touched.
+- The VRAM reading is named `vram_after_case_mb` (one reading after the case,
+  not a peak). The legacy `peak_vram_mb` column stays in the header and is
+  empty in new rows.
+- `ttft_s` is documented as the server's prompt-evaluation time; the wait the
+  user sees is `wall_ttft_s`.
+
+### Fixed
+
+- `crisol bench` sends `cache_prompt: false` on every request (warmup and
+  repeats), so repeats of a prompt no longer hit llama-server's prompt cache.
+  Before, repeats reported a near-zero prompt eval and a wrong prompt speed
+  (about 11 ms instead of 204 ms for 2016 tokens on a 1.7B model).
+  Generation speed was not affected. Normal chat keeps the cache on.
+- The `*` note of `crisol bench report` says that rows from before this
+  version were single runs, which is why old rows are marked noisy.
+- `crisol bench` warns on standard error when a plain name is not in the
+  registry (it is still used as a llama-swap id) and when `--presets` finds
+  no presets for a model; the help no longer says every id is checked.
+- `crisol bench` reads the context size from `--ctx-size=N` and `-cN` too,
+  takes the last occurrence as llama-server does, and ignores 0; a wall
+  clock that steps back during a reply no longer stops the run.
+- The chat footer and `crisol model show` call the server's prompt
+  processing time "prompt eval" instead of "to first token", which it is
+  not; `crisol bench` already used the right words.
+- `crisol bench report` fits a 100-column terminal: the default table has 13
+  columns and `--wide` adds `spread %`, `base MiB`, `build`, `date` and
+  `fingerprint`. A long model id folds onto the next line instead of ending
+  in an ellipsis.
+- `crisol bench --model <base>:<typo>` fails with a short message from the
+  registry check instead of an error from llama-swap.
+
 ## [0.5.1] - 2026-12-19
 
 ### Fixed

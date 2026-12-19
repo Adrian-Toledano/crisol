@@ -6,6 +6,7 @@ the bench CSV at a temporary file.
 The file is ordered constants, functions, then tests.
 """
 
+import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -13,7 +14,6 @@ import pytest
 import typer.main
 from typer.testing import CliRunner
 
-from crisol.application.bench.results_csv import append_results
 from crisol.application.model_catalog import ModelCatalog
 from crisol.config.settings import Settings
 from crisol.domain.bench import BenchResult
@@ -24,6 +24,7 @@ from crisol.domain.ports import ModelStore
 from crisol.entrypoints.cli import model as model_module
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes.model_store import FakeModelStore
+from tests.unit.csv_support import append_results
 
 RUNNER = CliRunner()
 BASE_ID = "qwen3-8b-q4_k_m"
@@ -268,3 +269,24 @@ def test_show_reports_a_broken_bench_file(
     result = RUNNER.invoke(app, ["model", "show", BASE_ID])
     assert result.exit_code == 1
     assert "bench.csv" in result.output
+
+
+def test_show_reads_a_bench_file_in_the_old_format(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A bench.csv with the 8-column header still shows its rows.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit code is 0 and the fixture's
+        generation speed is printed.
+    :rtype: None
+    """
+    csv_path = install(monkeypatch, tmp_path)
+    fixture = Path(__file__).parents[3] / "fixtures" / "bench_old_format.csv"
+    shutil.copy(fixture, csv_path)
+    result = RUNNER.invoke(app, ["model", "show", BASE_ID])
+    assert result.exit_code == 0
+    assert "tok/s generation" in result.output
+    assert "40.1" in result.output

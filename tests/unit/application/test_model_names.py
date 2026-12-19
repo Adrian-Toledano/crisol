@@ -66,6 +66,17 @@ def test_unknown_preset_names_the_preset() -> None:
         resolve_runtime_id(REGISTRY, "small:big")
 
 
+def test_unknown_preset_lists_the_known_presets() -> None:
+    """
+    The error for an unknown preset lists the presets the base has.
+
+    :returns: Nothing. Passes when the message holds `known presets: long`.
+    :rtype: None
+    """
+    with pytest.raises(ModelNotFound, match="known presets: long"):
+        resolve_runtime_id(REGISTRY, "small:big")
+
+
 def test_unknown_base_names_the_base() -> None:
     """
     An unknown base with a preset says the base is unknown.

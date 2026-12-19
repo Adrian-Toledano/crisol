@@ -297,7 +297,7 @@ def format_footer(usage: Usage | None, timings: Timings | None) -> str | None:
     :param Usage | None usage: Token counts, if reported.
     :param Timings | None timings: Speeds, if reported.
     :returns: Text such as "7 prompt + 3 completion tokens | 42.5 tok/s |
-        0.25 s to first token", or None when nothing is known.
+        0.25 s prompt eval", or None when nothing is known.
     :rtype: str | None
     """
     parts = [*usage_parts(usage), *timing_parts(timings)]
@@ -324,6 +324,9 @@ def timing_parts(timings: Timings | None) -> list[str]:
     """
     Describe the speeds that are known.
 
+    `Timings.ttft` is llama-server's prompt processing time, not the wait
+    for the first token, so it is labelled "prompt eval".
+
     :param Timings | None timings: Speeds, if reported.
     :returns: A text per known value, possibly none.
     :rtype: list[str]
@@ -335,7 +338,7 @@ def timing_parts(timings: Timings | None) -> list[str]:
         parts.append(f"{timings.gen_tps:.1f} tok/s")
     if timings.ttft is not None:
         seconds = timings.ttft.total_seconds()
-        parts.append(f"{seconds:.2f} s to first token")
+        parts.append(f"{seconds:.2f} s prompt eval")
     return parts
 
 

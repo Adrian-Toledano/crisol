@@ -1,0 +1,4 @@
+at,model,case,prompt_tps,gen_tps,ttft_s,peak_vram_mb,flags_fingerprint
+2026-12-13T12:00:00+00:00,qwen3-8b-q4_k_m,short,812.5,41.2,0.31,6120,a1b2c3d4
+2026-12-13T12:00:09+00:00,qwen3-8b-q4_k_m,long,790.0,39.8,1.75,6480,a1b2c3d4
+2026-12-14T09:30:00+00:00,qwen3-8b-q4_k_m,short,,40.1,,,e5f6a7b8

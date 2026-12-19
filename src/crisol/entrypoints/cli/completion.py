@@ -8,9 +8,7 @@ The file is ordered constants, then functions.
 
 from crisol.bootstrap import build_registry
 from crisol.config.settings import load_settings
-from crisol.domain.models import ModelSpec
-
-PRESET_SEPARATOR = ":"
+from crisol.domain.models import PRESET_SEPARATOR, ModelSpec
 
 
 def complete_model(incomplete: str) -> list[str]:

@@ -50,6 +50,7 @@ from crisol.infrastructure.fakes import (
     FakeRuntime,
 )
 from crisol.infrastructure.fakes.model_store import FakeModelStore
+from crisol.infrastructure.files.atomic_write import write_if_changed
 from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
@@ -398,6 +399,17 @@ def test_default_container_has_no_ui_checks_inputs() -> None:
     container = build_default_container()
     assert container.ui_probe is None
     assert container.image_tags is None
+
+
+def test_container_carries_the_atomic_file_writer() -> None:
+    """
+    The container hands the CLI the shared atomic writer, so the bench CSV
+    migration does not carry its own copy.
+
+    :returns: Nothing. Passes when `write_file` is `write_if_changed`.
+    :rtype: None
+    """
+    assert build_default_container().write_file is write_if_changed
 
 
 def test_container_defaults_for_ui_checks_are_not_wired() -> None:

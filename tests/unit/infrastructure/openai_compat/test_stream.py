@@ -413,3 +413,59 @@ def test_a_delta_field_that_is_not_text_is_a_provider_error(
     text = payload(choices=[{"delta": {key: value}}])
     with pytest.raises(ProviderError, match=f"delta {name} is not text"):
         parse_stream_event(text)
+
+
+def test_the_final_chunk_carries_the_fingerprint_seen_earlier() -> None:
+    """
+    The fingerprint of any event ends up on the final chunk only.
+
+    :returns: Nothing. Passes when the last chunk has the fingerprint and
+        the text chunks keep the empty default.
+    :rtype: None
+    """
+    events = [
+        payload(
+            choices=[{"delta": {"content": "a"}}],
+            system_fingerprint="b13119-d26407674",
+        ),
+        payload(choices=[], timings=TIMINGS),
+        DONE,
+    ]
+    chunks = list(chunks_from_data(events))
+    assert chunks[-1].server_fingerprint == "b13119-d26407674"
+    assert chunks[0].server_fingerprint == ""
+
+
+def test_the_final_chunk_carries_the_latest_fingerprint() -> None:
+    """
+    When two events report different fingerprints, the later one wins, and
+    an event without one does not erase it.
+
+    :returns: Nothing. Passes when the last chunk has the second value.
+    :rtype: None
+    """
+    events = [
+        payload(
+            choices=[{"delta": {"content": "a"}}], system_fingerprint="b1-aaa"
+        ),
+        payload(
+            choices=[{"delta": {"content": "b"}}], system_fingerprint="b2-bbb"
+        ),
+        payload(choices=[{"delta": {"content": "c"}}]),
+        DONE,
+    ]
+    assert list(chunks_from_data(events))[-1].server_fingerprint == "b2-bbb"
+
+
+@pytest.mark.parametrize("value", [None, 7, ["b1"], {"a": 1}, True])
+def test_a_missing_or_non_text_fingerprint_is_empty(value: object) -> None:
+    """
+    The fingerprint is opaque and optional: anything but text means unknown.
+
+    :param object value: A `system_fingerprint` that is not a string.
+    :returns: Nothing. Passes when the event has the empty fingerprint.
+    :rtype: None
+    """
+    event = parse_stream_event(payload(system_fingerprint=value))
+    assert event.fingerprint == ""
+    assert parse_stream_event(payload()).fingerprint == ""

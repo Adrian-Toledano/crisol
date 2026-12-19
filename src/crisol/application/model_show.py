@@ -162,8 +162,8 @@ def case_line(case: str, own: list[BenchResult]) -> str:
     parts = [
         f"{show(timings.gen_tps, '.1f')} tok/s generation",
         f"{show(timings.prompt_tps, '.1f')} tok/s prompt",
-        f"{show(timings.ttft_seconds, '.2f')} s to first token",
-        f"{show(latest.peak_vram_mb, 'd')} MiB VRAM",
+        f"{show(timings.ttft_seconds, '.2f')} s prompt eval",
+        f"{show(latest.vram_after_case_mb, 'd')} MiB VRAM",
     ]
     unit = "run" if len(rows) == 1 else "runs"
     tail = f"({len(rows)} {unit}, latest {latest.at.isoformat()})"
