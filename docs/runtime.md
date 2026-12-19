@@ -594,19 +594,24 @@ uv run crisol bench -m <a> -m <b> --no-think     # several models, one run
 ```bash
 uv run crisol bench report                 # latest run of each combination
 uv run crisol bench report --all           # every run
+uv run crisol bench report --wide          # add date, fingerprint, build
 uv run crisol bench report -m qwen3-8b-q4_k_m
 uv run crisol bench report --csv /path/to/bench.csv
 ```
 
 The report is read only. It shows a table by model, preset, case and think
-switch, with the presets next to the base model. Columns: `model`, `preset`,
-`case`, `think`, `gen tok/s`, `spread %`, `vs base %`, `prompt tok/s` (long
-case only; a short prompt gives a meaningless speed), `prompt eval s`,
-`first token s` (wall time), `load s`, `VRAM MiB`, `base MiB` (the idle
-baseline), `vs base MiB`, `runs`, `build`, `date` and `fingerprint`. A `*`
-after a number marks a noisy row: one repeat, or a spread above 10%. Do not
-trust small differences on those rows. A `-` means unknown or not shown (for
-example columns missing in an old row).
+switch, with the presets next to the base model. The default columns fit a
+100-column terminal: `model`, `preset`, `case`, `think`, `gen tok/s`,
+`vs base %`, `prompt tok/s` (long case only; a short prompt gives a
+meaningless speed), `prompt eval s`, `first token s` (wall time), `load s`,
+`VRAM MiB`, `vs base MiB` and `runs`. A narrower terminal folds a long model
+id onto a second line instead of cutting it. `--wide` adds `spread %`,
+`base MiB` (the idle baseline), `build`, `date` and `fingerprint`; use it on
+a terminal of about 150 columns or more. `--all` lists every run instead of
+the latest of each combination (add `--wide` to tell the runs apart by date
+and fingerprint). A `*` after a number marks a noisy row: one repeat, or a
+spread above 10%. Do not trust small differences on those rows. A `-` means
+unknown or not shown (for example columns missing in an old row).
 
 Figures recorded on this machine on 2026-12-19, in the research spikes
 (`docs/research/phase-6-benchmarks.md`), before the repeats and the median:

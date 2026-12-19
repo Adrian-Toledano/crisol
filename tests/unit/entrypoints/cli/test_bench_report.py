@@ -135,6 +135,52 @@ def test_table_lists_base_and_preset_with_differences(
     assert "+50.0%" in text
 
 
+def test_default_table_fits_a_100_column_terminal(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means that at 100 columns nothing is cut with
+        an ellipsis, the full model id and the base values show, and no
+        line of the table is wider than the terminal.
+    :rtype: None
+    """
+    path = tmp_path / "bench.csv"
+    model = "qwen3-8b-q4_k_m"
+    base = make_result(model=model, gen=20.0)
+    preset = make_result(
+        model=f"{model}:fast", preset="fast", gen=30.0, minutes=1
+    )
+    append_results(path, [base, preset])
+    command = ["bench", "report", "--csv", str(path)]
+    result = RUNNER.invoke(app, command, env={"COLUMNS": "100"})
+    text = plain(result)
+    assert result.exit_code == 0
+    assert "\u2026" not in text
+    assert f"{model}" in text
+    assert "20.0" in text
+    assert "+50.0%" in text
+    assert "111.0" in text
+    assert max(len(line) for line in text.splitlines()[:3]) <= 100
+
+
+def test_wide_adds_the_identity_columns(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means the fingerprint and the date show only
+        with `--wide`.
+    :rtype: None
+    """
+    path = tmp_path / "bench.csv"
+    append_results(path, [make_result()])
+    default = plain(run_report(path))
+    wide = plain(run_report(path, "--wide"))
+    assert "fp1" not in default
+    assert "2026-12-19" not in default
+    assert "fp1" in wide
+    assert "2026-12-19" in wide
+    assert "build" in wide
+    assert "build" not in default
+
+
 def test_prompt_speed_is_dash_for_the_short_case(tmp_path: Path) -> None:
     """
     :param Path tmp_path: A temporary directory.

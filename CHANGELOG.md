@@ -46,6 +46,10 @@ can be read side by side. Decision record: ADR-0032.
 
 ### Fixed
 
+- `crisol bench report` fits a 100-column terminal: the default table has 13
+  columns and `--wide` adds `spread %`, `base MiB`, `build`, `date` and
+  `fingerprint`. A long model id folds onto the next line instead of ending
+  in an ellipsis.
 - `crisol bench --model <base>:<typo>` fails with a short message from the
   registry check instead of an error from llama-swap.
 

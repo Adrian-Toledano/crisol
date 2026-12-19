@@ -37,7 +37,7 @@ pytestmark = pytest.mark.slow
 
 MODEL_ID = "qwen3-1.7b-q8_0"
 REPEATS = 2
-WIDE_TERMINAL = "250"
+WIDE_TERMINAL = "120"
 BENCH_CONTAINER_PREFIX = f"{CONTAINER_PREFIX}-bench"
 CONFIG_TEXT = f"""\
 healthCheckTimeout: 240

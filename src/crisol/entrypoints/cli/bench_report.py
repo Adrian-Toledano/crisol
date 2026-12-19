@@ -6,7 +6,8 @@ and case, with each preset beside its base model. It never writes.
 The file is ordered constants, functions.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
 
@@ -27,27 +28,75 @@ from crisol.entrypoints.cli.completion import complete_model
 
 NOISY_MARK = "*"
 MISSING = "-"
-COLUMN_TITLES = (
-    "model",
-    "preset",
-    "case",
-    "think",
-    "gen tok/s",
-    "spread %",
-    "vs base %",
-    "prompt tok/s",
-    "prompt eval s",
-    "first token s",
-    "load s",
-    "VRAM MiB",
-    "base MiB",
-    "vs base MiB",
-    "runs",
-    "build",
-    "date",
-    "fingerprint",
+
+
+@dataclass(frozen=True, slots=True)
+class Column:
+    """
+    One column of the report table.
+
+    :ivar str title: The header.
+    :ivar Callable[[ReportRow], str] cell: Formats the cell of a row.
+    :ivar bool numeric: Right-aligned, and never cut or folded.
+    :ivar bool wide: Shown only with `--wide`.
+    """
+
+    title: str
+    cell: Callable[[ReportRow], str]
+    numeric: bool = False
+    wide: bool = False
+
+
+COLUMNS = (
+    Column("model", lambda row: row.model),
+    Column("preset", lambda row: row.preset),
+    Column("case", lambda row: row.case),
+    Column("think", lambda row: think_text(row.think)),
+    Column("gen tok/s", lambda row: gen_text(row), numeric=True),
+    Column(
+        "spread %",
+        lambda row: number(row.gen_spread_pct, ".1f"),
+        numeric=True,
+        wide=True,
+    ),
+    Column(
+        "vs base %",
+        lambda row: number(row.gen_delta_pct, "+.1f", "%"),
+        numeric=True,
+    ),
+    Column(
+        "prompt tok/s",
+        lambda row: number(row.prompt_tps, ".1f"),
+        numeric=True,
+    ),
+    Column(
+        "prompt eval s",
+        lambda row: number(row.prompt_eval_s, ".2f"),
+        numeric=True,
+    ),
+    Column(
+        "first token s",
+        lambda row: number(row.wall_ttft_s, ".2f"),
+        numeric=True,
+    ),
+    Column("load s", lambda row: number(row.load_s, ".1f"), numeric=True),
+    Column("VRAM MiB", lambda row: number(row.vram_mb, "d"), numeric=True),
+    Column(
+        "base MiB",
+        lambda row: number(row.vram_baseline_mb, "d"),
+        numeric=True,
+        wide=True,
+    ),
+    Column(
+        "vs base MiB",
+        lambda row: number(row.vram_delta_mb, "+d"),
+        numeric=True,
+    ),
+    Column("runs", lambda row: str(row.repeats), numeric=True),
+    Column("build", lambda row: row.server_build or MISSING, wide=True),
+    Column("date", lambda row: row.at.strftime("%Y-%m-%d"), wide=True),
+    Column("fingerprint", lambda row: row.fingerprint, wide=True),
 )
-NUMBER_COLUMNS = range(4, 15)
 
 
 def report_command(
@@ -75,6 +124,14 @@ def report_command(
             help="List every run, not only the latest of each combination.",
         ),
     ] = False,
+    wide: Annotated[
+        bool,
+        typer.Option(
+            "--wide",
+            help="Also show the date, fingerprint, build, spread and "
+            "baseline VRAM columns (needs a wide terminal).",
+        ),
+    ] = False,
 ) -> None:
     """
     Print the bench table: speed and VRAM by model, preset and case.
@@ -82,6 +139,7 @@ def report_command(
     :param Path | None csv: The CSV to read, or None for the settings.
     :param list[str] | None model: Models to keep, or None for all.
     :param bool show_all: Whether to list every run.
+    :param bool wide: Whether to add the identity and detail columns.
     :returns: Nothing. Prints the table; a missing or empty file prints a
         hint and exits with code 0. On a settings or CSV problem writes a
         message to standard error and exits with code 1.
@@ -98,7 +156,7 @@ def report_command(
     if not rows:
         print_empty(console, path)
         return
-    console.print(make_table(rows))
+    console.print(make_table(rows, wide))
     print_notes(console, rows)
 
 
@@ -115,54 +173,83 @@ def print_empty(console: Console, path: Path) -> None:
     console.print(message, markup=False, highlight=False, soft_wrap=True)
 
 
-def make_table(rows: Sequence[ReportRow]) -> Table:
+def make_table(rows: Sequence[ReportRow], wide: bool = False) -> Table:
     """
     Build the rich table.
 
+    Every column except the model has a fixed width, that of its longest
+    cell or header word, so only the header lines wrap and no cell is cut.
+    The model column takes what is left and its id folds onto the next
+    line when the terminal is too narrow, instead of ending in an
+    ellipsis.
+
     :param Sequence[ReportRow] rows: The report rows.
+    :param bool wide: Whether to include the `wide` columns.
     :returns: The table.
     :rtype: Table
     """
-    table = Table(box=None, pad_edge=False)
-    for position, title in enumerate(COLUMN_TITLES):
-        justify: JustifyMethod = (
-            "right" if position in NUMBER_COLUMNS else "left"
+    table = Table(box=None, pad_edge=False, padding=(0, 1, 0, 0))
+    columns = shown_columns(wide)
+    texts = [cells(row, wide) for row in rows]
+    for position, column in enumerate(columns):
+        widest = max(len(line[position]) for line in texts)
+        keep = max(widest, longest_word(column.title))
+        justify: JustifyMethod = "right" if column.numeric else "left"
+        table.add_column(
+            column.title,
+            justify=justify,
+            overflow="fold",
+            width=None if position == 0 else keep,
         )
-        table.add_column(title, justify=justify, no_wrap=True)
-    for row in rows:
-        table.add_row(*cells(row))
+    for line in texts:
+        table.add_row(*line)
     return table
 
 
-def cells(row: ReportRow) -> list[str]:
+def longest_word(title: str) -> int:
+    """
+    Measure the longest word of a header, the narrowest it can wrap to.
+
+    :param str title: The header.
+    :returns: The length of its longest word.
+    :rtype: int
+    """
+    return max(len(word) for word in title.split())
+
+
+def shown_columns(wide: bool) -> tuple[Column, ...]:
+    """
+    Pick the columns to show.
+
+    :param bool wide: Whether to include the `wide` columns.
+    :returns: The columns, in table order.
+    :rtype: tuple[Column, ...]
+    """
+    return tuple(column for column in COLUMNS if wide or not column.wide)
+
+
+def cells(row: ReportRow, wide: bool = False) -> list[str]:
     """
     Format one row as text cells, with "-" for unknown values.
 
     :param ReportRow row: The row.
-    :returns: One text per column of `COLUMN_TITLES`.
+    :param bool wide: Whether to include the `wide` columns.
+    :returns: One text per shown column.
     :rtype: list[str]
     """
+    return [column.cell(row) for column in shown_columns(wide)]
+
+
+def gen_text(row: ReportRow) -> str:
+    """
+    Format the generation speed, marked when the row is noisy.
+
+    :param ReportRow row: The row.
+    :returns: The speed, followed by `*` for a noisy row.
+    :rtype: str
+    """
     mark = NOISY_MARK if row.noisy else ""
-    return [
-        row.model,
-        row.preset,
-        row.case,
-        think_text(row.think),
-        number(row.gen_tps, ".1f") + mark,
-        number(row.gen_spread_pct, ".1f"),
-        number(row.gen_delta_pct, "+.1f", "%"),
-        number(row.prompt_tps, ".1f"),
-        number(row.prompt_eval_s, ".2f"),
-        number(row.wall_ttft_s, ".2f"),
-        number(row.load_s, ".1f"),
-        number(row.vram_mb, "d"),
-        number(row.vram_baseline_mb, "d"),
-        number(row.vram_delta_mb, "+d"),
-        str(row.repeats),
-        row.server_build or MISSING,
-        row.at.strftime("%Y-%m-%d"),
-        row.fingerprint,
-    ]
+    return number(row.gen_tps, ".1f") + mark
 
 
 def number(value: float | int | None, spec: str, suffix: str = "") -> str:
