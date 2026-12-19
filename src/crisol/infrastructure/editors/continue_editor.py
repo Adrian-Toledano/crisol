@@ -179,6 +179,17 @@ def model_item(
     return item
 
 
+def rendered_names(rendered: str) -> tuple[str, ...]:
+    """
+    Read the model names of a rendered document.
+
+    :param str rendered: The text from `render_continue_config`.
+    :returns: The names, in order.
+    :rtype: tuple[str, ...]
+    """
+    return tuple(str(item["name"]) for item in incoming_items(rendered))
+
+
 def merge_continue_config(
     existing: str, rendered: str, replace: bool
 ) -> MergeResult:
@@ -222,17 +233,6 @@ def merge_continue_config(
         0,
         bool(added or replaced),
     )
-
-
-def rendered_names(rendered: str) -> tuple[str, ...]:
-    """
-    Read the model names of a rendered document.
-
-    :param str rendered: The text from `render_continue_config`.
-    :returns: The names, in order.
-    :rtype: tuple[str, ...]
-    """
-    return tuple(str(item["name"]) for item in incoming_items(rendered))
 
 
 def validate_continue_write(

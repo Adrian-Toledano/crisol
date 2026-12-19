@@ -103,7 +103,7 @@ class CopilotIntegration:
         :rtype: MergeResult
         :raises InvalidEditorConfig: If the file cannot take a merge.
         """
-        base = existing_text if existing_text.strip() else EMPTY_ARRAY
+        base = blank_as_empty_array(existing_text)
         return merge_copilot_config(base, rendered, replace)
 
     def check(self, written: str, original: str, rendered: str) -> None:
@@ -117,7 +117,7 @@ class CopilotIntegration:
         :rtype: None
         :raises InvalidEditorConfig: If the written file is not usable.
         """
-        base = original if original.strip() else EMPTY_ARRAY
+        base = blank_as_empty_array(original)
         validate_copilot_write(written, base, rendered)
 
 
@@ -136,6 +136,17 @@ class ModelTally:
     skipped: list[str]
     replaced: list[str]
     dropped: int
+
+
+def blank_as_empty_array(text: str) -> str:
+    """
+    Stand a blank file for a new one: an empty array.
+
+    :param str text: The file text.
+    :returns: `text`, or `[]` when it is empty or only whitespace.
+    :rtype: str
+    """
+    return text if text.strip() else EMPTY_ARRAY
 
 
 def render_copilot_config(
