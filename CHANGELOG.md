@@ -7,22 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-19
+
 ### Fixed
 
 - The `qwen3-1.7b-q8_0:agent` preset is 40960 tokens, not 49152:
   llama-server caps `--ctx-size` at the trained context of Qwen3-1.7B, so
   the real window was already 40960 and `crisol doctor` reported it below
   the agent window. Run `crisol model apply` to regenerate the runtime file.
-- `crisol <command> --help` shows the command summary instead of the raw
-  reST docstring fields (`:param`, `:returns:`, `:rtype:`, `:raises`).
 
 ## [0.5.0] - 2026-12-19
 
 Phase 5a: connect VS Code (Continue.dev and the Copilot Chat custom endpoint)
 to the local models. New guide: [docs/editor.md](docs/editor.md). It was tried
 by the user in a real VS Code session on 2026-12-19 with Copilot Chat in the
-Local harness: Agent mode answers with `Qwen3 1.7B · agent`. Continue is not
-installed and untested; tool-call quality is unverified.
+Local harness: Agent mode answers with `Qwen3 1.7B · agent`. Continue was tried
+on the same day: chat works, agent edits failed (see
+[docs/backlog.md](docs/backlog.md)), and edit and apply are untested;
+tool-call quality is unverified.
+
+### Fixed
+
+- `crisol <command> --help` shows the command summary instead of the raw
+  reST docstring fields (`:param`, `:returns:`, `:rtype:`, `:raises`).
 
 ### Added
 
@@ -506,7 +513,9 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/Adrian-Toledano/crisol/compare/v0.3.1...v0.3.2
