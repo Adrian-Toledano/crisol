@@ -219,10 +219,13 @@ Timeline (dates from the git log and the ADRs):
 ### 2.13 Plain language before a decision
 
 - Lesson: a decision question full of internal jargon cannot be answered.
-- What happened: several times the author answered "What?" or "I do not
-  understand the question".
-- How we learned it: the questions used project terms the author had not
-  been given.
+- What happened: at least five times the author answered "What?" or said
+  he did not understand the question.
+- How we learned it: it happened on when a model would start running,
+  on whether localhost was enough or another machine should reach the
+  models, on a list that mentioned Continue models and llama-swap API
+  keys ("What are continue models?"), and on two numbered decisions. Each
+  needed an extra round of explanation before he could decide.
 - Next time: explain the options and tradeoffs in plain words first, then
   ask.
 
@@ -230,8 +233,10 @@ Timeline (dates from the git log and the ADRs):
 
 - Lesson: the human cannot see what the agents are doing, so silence looks
   like a stall.
-- What happened: the author asked "Any update?" about 20 times.
-- How we learned it: the same question kept coming back while agents ran.
+- What happened: the author asked "Any update?" at least 16 times, and
+  twice asked whether a stuck mutation checker was done.
+- How we learned it: he cannot see the agents, so all he saw while they
+  worked was silence.
 - Next time: report progress proactively, in a line or two, at each
   step or wait.
 
@@ -241,7 +246,12 @@ Timeline (dates from the git log and the ADRs):
 - What happened: the author asked that `runtime unload` with no argument do
   nothing, and that deleting the model file, the presets and the entry be
   independent choices, with "all" written out.
-- How we learned it: the author reviewed the design and asked for it.
+- How we learned it: reviewing the runtime commands, the author asked
+  that `crisol runtime unload` with no argument do nothing, with a special
+  value or a separate command to unload everything. Later, on
+  `model remove`, he said it was easy to confuse deleting the model file,
+  its presets and its config entry, and decided they must be independent
+  choices, plus a third option to delete all.
 - Next time: make destructive commands do nothing without an argument, one
   flag per thing deleted, and "all" explicit.
 
@@ -251,7 +261,12 @@ Timeline (dates from the git log and the ADRs):
   you have not confirmed.
 - What happened: for Copilot the config was printed for the author to
   paste until the layout was confirmed. Writing came after, with a backup.
-- How we learned it: the layout of the third-party file was not certain.
+- How we learned it: asked to make `crisol connect copilot` write the
+  editor settings, the assistant recommended printing the config to paste,
+  because the file layout was a guess and a wrong write could break the
+  author's real VS Code setup. The layout was confirmed with his help in
+  the VS Code UI (custom endpoint, response format), and only then was
+  `--write` used on the real file, with a backup.
 - Next time: print first, confirm the layout, then write, with a backup.
 
 ### 2.17 Naming is a deliberate decision
@@ -260,8 +275,11 @@ Timeline (dates from the git log and the ADRs):
   is expensive.
 - What happened: "profile", "variant" and "preset" took three rounds, and
   ids were held until it was settled.
-- How we learned it: the name was used in several places before it was
-  agreed.
+- How we learned it: the author questioned "profile", preferred
+  "variant", the assistant noted "preset" is technically more correct, and
+  he settled on "preset" after three rounds. Making model ids readable
+  waited until the word was settled. The default, lightest model's display
+  name was also changed so it identified the model.
 - Next time: settle names before they appear in ids, files and commands.
 
 ### 2.18 Third-party UI is part of the product
@@ -269,7 +287,11 @@ Timeline (dates from the git log and the ADRs):
 - Lesson: what the user sees in someone else's tool is part of our result.
 - What happened: the Copilot models appeared on a different tab and looked
   missing.
-- How we learned it: the author could not find them where he expected.
+- How we learned it: after `connect copilot --write`, the author opened
+  Copilot chat, saw only the project's agents and no models to run, and
+  asked if that was expected. The models were on another tab (Manage
+  Language Models). He found it himself and suggested making that tab
+  easier to find.
 - Next time: check where the third-party tool shows our output, and say so
   in the docs.
 
@@ -278,8 +300,11 @@ Timeline (dates from the git log and the ADRs):
 - Lesson: the author decides better with options laid out.
 - What happened: he regularly asked for options with advantages and
   disadvantages before deciding.
-- How we learned it: decisions asked without options were postponed or
-  asked again.
+- How we learned it: he asked "elaborate on the options, tell me the
+  advantages and disadvantages", and to compare options A and B and say
+  whether there were others. He also asked the assistant to justify its
+  recommendations, for example why the assistant should author benchmark
+  tests at all.
 - Next time: present each choice with its options, advantages and
   disadvantages, and a recommendation.
 
