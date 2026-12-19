@@ -263,14 +263,18 @@ llama-swap, so editing the registry does not unload the running model. Only
 | `crisol model set <id> [options]` | Changes an existing base or preset; an unknown id is an error, so a typo creates nothing. |
 | `crisol model pull <id> [--force] [--dry-run] [--vram 8GiB]` | Checks that weights plus KV cache fit, then downloads. `--force` downloads anyway; `--dry-run` only checks. |
 | `crisol model remove <base> --file\|--presets\|--all` | Deletes the GGUF, the presets, or both and the entry. `<base>:<preset>` removes that preset and takes no flag. `--file` and `--all` refuse while the model is loaded. |
-| `crisol model apply [--yes]` | Generates the config, validates it with `llama-swap -validate` when the container runs, and writes it. |
+| `crisol model apply [--yes\|-y]` | Generates the config, validates it with `llama-swap -validate` when the container runs, and writes it. |
 | `crisol runtime status` | Loaded models, state, configured idle ttl and GPU memory when `nvidia-smi` can be read. |
-| `crisol runtime unload <id>` / `--all` | Unloads one model or every model. With neither it prints a hint and unloads nothing. There is no `restart` (ADR-0028). |
+| `crisol runtime unload <id>` / `--all` | Unloads one model or every model. With neither it prints a hint, unloads nothing and exits 1. There is no `restart` (ADR-0028). |
 
 Any change to the generated file unloads the running model and cuts
 in-flight requests: llama-swap watches the file and reloads it within about
 2 seconds. So `apply` asks before writing when a model is running (or when
 it cannot ask llama-swap which one is); `--yes` skips the question.
+
+The folder mount also makes `deploy/runtime/.env` and `compose.yaml` visible
+inside the llama-swap container (read-only, host network), so keep secrets
+out of that folder.
 
 One-time migration: Compose now mounts the `deploy/runtime` directory
 (`./:/app/cfg:ro`) instead of the single file. If llama-swap was started
@@ -317,19 +321,19 @@ Known limits:
 
 ## How `doctor` relates
 
-`crisol doctor` checks the policy above. The checks that exist today:
+`crisol doctor` checks the policy above. The nine checks that exist today, in the order they run:
 
 | Check | Looks at | Result |
 |---|---|---|
 | Server reachable | the server's model list | FAIL if it does not answer |
 | Default model configured | the registry and the server | FAIL if the alias is unknown or not served |
+| Model files present | the registered models and `models_dir` | WARN for each model whose GGUF is not in the folder (a `file` in a subfolder is "not checked") |
+| Models folder matches the .env | `CRISOL_MODELS_DIR` and `MODELS_DIR` in the `.env` | WARN if they differ; "not checked" when it cannot tell |
 | TTL policy | the llama-swap YAML | WARN if a model has no ttl or `ttl: 0` |
 | Multiple models running | running models | WARN if more than one |
 | Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs |
 | Open WebUI reachable | `GET http://127.0.0.1:3001` (2 s) | WARN if it does not answer 2xx (the UI is optional) |
 | Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) |
-| Model files present | the registered models and `models_dir` | WARN for each model whose GGUF is not in the folder (a `file` in a subfolder is "not checked") |
-| Models folder matches the .env | `CRISOL_MODELS_DIR` and `MODELS_DIR` in the `.env` | WARN if they differ; "not checked" when it cannot tell |
 
 Checks that depend on a running server are reported as skipped when the
 server is down. `doctor` exits with 1 when a check is a FAIL.
@@ -442,7 +446,7 @@ Compose file path is relative to the current directory; Compose reads
 `deploy/runtime/.env` because it sits next to the file):
 
 ```bash
-crisol ui         # start, wait until Open WebUI answers, then open
+crisol ui         # start, wait until Open WebUI answers (up to 30 s), then open
 crisol ui start   # docker compose -f deploy/runtime/compose.yaml up -d llama-swap open-webui
 crisol ui open    # opens http://127.0.0.1:3001 and prints it (no waiting)
 crisol ui stop    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-webui
@@ -452,8 +456,10 @@ crisol ui stop    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-
   leaves a running, unchanged llama-swap alone.
 - After `docker compose up -d`, `start` waits until Open WebUI answers
   HTTP on `http://127.0.0.1:3001` (2xx, asked once per second, up to 30 s)
-  and prints "Waiting for Open WebUI to start (up to 30 s)..." once. If it
-  answers at once there is no message. On the timeout it says Open WebUI is
+  and prints "Waiting for Open WebUI to start (up to 30 s)..." once, then
+  "Open WebUI is ready at http://127.0.0.1:3001". If it answers at once
+  there is no waiting message. This wait was added after v0.4.0 (CHANGELOG
+  `[Unreleased]`). On the timeout it says Open WebUI is
   still starting and exits 0 (the containers are up); bare `crisol ui` then
   does not open the browser. Check again with `crisol ui open` or
   `docker compose -f deploy/runtime/compose.yaml logs open-webui`.

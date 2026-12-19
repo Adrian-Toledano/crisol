@@ -15,25 +15,26 @@ and the `.env` reader was not compared with a real `docker compose`
 
 ## The big picture
 
+`build_checks` asks `bootstrap` for the probe and the `.env` reader and hands
+them to the two checks as plain functions (or None, which skips the check).
+
 ```mermaid
 flowchart LR
-    cli["entrypoints/cli/doctor.py<br/>build_checks"] --> boot
+    cli["cli/doctor.py<br/>build_checks"]
     boot["bootstrap.py<br/>build_ui_probe, build_image_tags"]
-    subgraph application/doctor
-        reach["ui_checks.py<br/>OpenWebUiReachableCheck"]
-        pin["ui_checks.py<br/>ImagePinnedCheck"]
-    end
-    subgraph infrastructure
-        probes["compose/probes.py<br/>http_status, read_env_file"]
-        fakes["fakes/ui.py<br/>RecordingProbe, fake_pinned_tags"]
-    end
-    cli --> reach
-    cli --> pin
+    reach["ui_checks.py<br/>OpenWebUiReachableCheck"]
+    pin["ui_checks.py<br/>ImagePinnedCheck"]
+    probes["compose/probes.py<br/>http_status, read_env_file"]
+    webui["Open WebUI"]
+    env["deploy/runtime/.env"]
+
+    cli --> boot
     boot -->|"plain function or None"| reach
     boot -->|"plain function or None"| pin
-    boot --> probes
-    probes -->|"GET :3000"| webui["Open WebUI"]
-    probes -->|"read"| env["deploy/runtime/.env"]
+    reach -.->|"GET :3001"| probes
+    pin -.->|"read"| probes
+    probes --> webui
+    probes --> env
 ```
 
 `ui_checks.py` imports no adapter. It declares two function types,

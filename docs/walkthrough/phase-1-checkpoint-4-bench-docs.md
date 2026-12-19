@@ -18,20 +18,31 @@ Nothing here was run against a real llama-swap, GPU or `nvidia-smi`. See
 
 ## The big picture
 
+`bench_command` wires the runner, the prompts and the CSV; the runner reports
+each result back to the command through `on_result`.
+
 ```mermaid
 flowchart LR
-    cmd["cli/bench.py<br/>bench_command"] --> cases["config/bench_cases.py<br/>load_bench_cases"]
-    cmd --> runner["BenchRunner<br/>application/bench/runner.py"]
-    cmd --> csv["results_csv.py<br/>append_results"]
-    runner --> prov["LLMProvider"]
-    runner --> rt["ModelRuntime"]
-    runner --> hw["HardwareDetector"]
-    runner --> cfg["ModelConfigSource"]
-    cfg -.-> rdr["LlamaSwapConfigReader<br/>(cmd + macros)"]
-    runner -- "on_result(result)" --> cmd
-    csv --> file[("bench.csv")]
-    boot["bootstrap.build_container"] --> runner
-    cmd --> boot
+    cmd["cli/bench.py<br/>bench_command"]
+    cases["config/bench_cases.py<br/>load_bench_cases"]
+    runner["BenchRunner<br/>application/bench/runner.py"]
+    csv["results_csv.py<br/>append_results"]
+    file[("bench.csv")]
+    prov["LLMProvider"]
+    rt["ModelRuntime"]
+    hw["HardwareDetector"]
+    cfg["ModelConfigSource"]
+    rdr["LlamaSwapConfigReader<br/>(cmd + macros)"]
+
+    cmd --> cases
+    cmd --> runner
+    cmd --> csv
+    csv --> file
+    runner --> prov
+    runner --> rt
+    runner --> hw
+    runner --> cfg
+    cfg -.-> rdr
 ```
 
 Dotted means "implements". The runner knows nothing about files or the

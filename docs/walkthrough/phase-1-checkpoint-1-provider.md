@@ -9,7 +9,7 @@ nothing calls it yet: the `chat` command comes at the next checkpoints.
 ```mermaid
 flowchart LR
     caller["caller (later: ChatSession)"] -->|ChatRequest| provider
-    subgraph infrastructure/openai_compat
+    subgraph oc ["infrastructure/openai_compat"]
         provider["provider.py<br/>OpenAICompatProvider"]
         wire["_wire.py<br/>request body, reply mapping"]
         sse["_sse.py<br/>bytes to SSE payloads"]
