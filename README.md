@@ -5,12 +5,11 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
 > Demo GIF: deferred (not recorded yet; there is no image here).
 
-Status: v0.4.0 (Phase 4, model management) is released, on top of
+Status: v0.4.1 is released (Phase 4, model management, v0.4.0, plus a fix), on top of
 Phase 3 (v0.3.0): chat, `doctor`, `bench`, the thinking switch, a model
 registry in `config/models.yaml`, Open WebUI on llama-swap (`crisol ui`),
-and the `crisol model` and `crisol runtime` commands. A fix made after
-v0.4.0 (`crisol ui` waits for Open WebUI before opening the browser) is
-merged but not released yet.
+and the `crisol model` and `crisol runtime` commands. v0.4.1 adds the
+wait in `crisol ui` for Open WebUI before opening the browser.
 
 Phase 4 was run end to end once by hand on 2026-12-18 on a throwaway
 llama-swap with Qwen3-0.6B (add, pull, apply, chat with a preset id,

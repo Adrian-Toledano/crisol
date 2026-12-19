@@ -1,8 +1,7 @@
 # Architecture (Phase 4)
 
-This describes what exists today: v0.4.0 is released (Phase 4, model
-management), and a fix for the Open WebUI start wait is merged under
-"Unreleased" in the CHANGELOG. The target design is in `docs/plan.md`; the
+This describes what exists today: v0.4.1 is released (Phase 4, model
+management, v0.4.0, plus the Open WebUI start wait fix in v0.4.1). The target design is in `docs/plan.md`; the
 rules are ADR-0002. Parts that arrive in later phases are marked.
 
 ## Layers

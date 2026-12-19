@@ -95,5 +95,5 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   `runtime status|unload`, presets, the generated llama-swap config, the
   `ModelStore` port and the two doctor model checks.
 - `crisol ui` waits (up to 30 s) for Open WebUI before opening the browser
-  (merged after v0.4.0, `[Unreleased]` in the CHANGELOG).
+  (released in v0.4.1).
 - Open WebUI on llama-swap (v0.3.0) and the doctor checks for it.
