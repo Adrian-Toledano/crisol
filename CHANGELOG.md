@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Tab completion of model ids: `crisol chat --model`, `crisol bench
+  --model`, `crisol model show|pull|set|remove` and `crisol runtime unload`
+  complete the aliases and runtime ids of `config/models.yaml`, and
+  `<id>:<preset>` after the colon. Install it with `crisol
+  --install-completion`. It never prints a traceback: any error (for
+  example a broken models file) gives no candidates. Bash caveat, checked
+  in a throwaway interactive bash: bash's default `COMP_WORDBREAKS`
+  contains `:`, so `<id>:` and `<id>:lo` give no candidates (Typer's
+  script does not rejoin the words). The ids and the part before the colon
+  work. To complete after the colon, add
+  `COMP_WORDBREAKS=${COMP_WORDBREAKS//:}` to `~/.bashrc` before the
+  completion script is loaded; then `qwen3-8b-q4_k_m:l` completes to
+  `qwen3-8b-q4_k_m:long`. Crisol does not edit your `~/.bashrc`.
 - `crisol doctor --deep` (opt-in): also sends the requests the editors
   send, which loads a model: a streamed chat, a forced tool call,
   `/v1/completions`, `/infill` (a clear "not supported" is a WARN) and one

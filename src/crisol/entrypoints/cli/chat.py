@@ -27,6 +27,7 @@ from crisol.entrypoints.cli.common import (
     exit_with_error,
     think_option,
 )
+from crisol.entrypoints.cli.completion import complete_model
 
 CHAT_HELP = "Chat with a model. Without a prompt, start a conversation."
 THOUGHT_STYLE = "dim italic"
@@ -142,7 +143,10 @@ def chat_command(
     model: Annotated[
         str | None,
         typer.Option(
-            "--model", "-m", help="Model alias or id, or <id>:<preset>."
+            "--model",
+            "-m",
+            help="Model alias or id, or <id>:<preset>.",
+            autocompletion=complete_model,
         ),
     ] = None,
     provider: Annotated[

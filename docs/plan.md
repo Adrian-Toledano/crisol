@@ -778,6 +778,13 @@ exists (`add_completion` is not disabled in `main.py`).
   the candidates; if bash splits them, the callback joins the previous words itself, or
   `docs/editor.md` documents the limit. Zsh and fish do not split on `:` by default (not
   verified). The commit's manual check in an interactive bash decides.
+  Result of the check (commit 88, throwaway interactive bash with a temp HOME, bash 5.2,
+  Typer 0.29): with the default `COMP_WORDBREAKS` the callback is never called for
+  `qwen3:` or `qwen3:lo` (the words are split, Click sees `:` as a stray argument and bash
+  falls back to file names); ids without a colon complete. With
+  `COMP_WORDBREAKS=${COMP_WORDBREAKS//:}` set before loading the script, the callback gets
+  `qwen3-8b-q4_k_m:l` whole and `...:long` completes. So the limit is documented in the
+  CHANGELOG, not worked around. Zsh and fish are still not verified.
 
 `crisol doctor` gains an editor group (all against `settings.base_url`, status codes, JSON
 shape and SSE framing only; never generated text):

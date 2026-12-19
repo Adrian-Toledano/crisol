@@ -32,6 +32,7 @@ from crisol.entrypoints.cli.common import (
     exit_with_error,
     think_option,
 )
+from crisol.entrypoints.cli.completion import complete_model
 
 BENCH_HELP = "Measure a model's speed and VRAM with fixed prompts."
 
@@ -44,6 +45,7 @@ def bench_command(
             "-m",
             help="Registry alias or llama-swap model id. Default: the "
             "default model of the settings.",
+            autocompletion=complete_model,
         ),
     ] = None,
     provider: Annotated[

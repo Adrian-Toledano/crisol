@@ -18,6 +18,7 @@ from crisol.bootstrap import build_runtime_tools
 from crisol.config.settings import ConfigError, load_settings
 from crisol.domain.errors import ProviderError
 from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.completion import complete_model
 
 RUNTIME_HELP = "Show and unload the models llama-swap has loaded."
 
@@ -45,7 +46,11 @@ def status_command() -> None:
 @runtime_app.command(name="unload")
 def unload_command(
     model: Annotated[
-        str | None, typer.Argument(help="The id of the model to unload.")
+        str | None,
+        typer.Argument(
+            help="The id of the model to unload.",
+            autocompletion=complete_model,
+        ),
     ] = None,
     everything: Annotated[
         bool,
