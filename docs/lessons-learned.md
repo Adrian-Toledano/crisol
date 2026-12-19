@@ -17,6 +17,18 @@ evidence.
 
 ## 2. Lessons
 
+Timeline (dates from the git log and the ADRs):
+
+- 2026-12-13: the reflection loop and the server are deferred
+  ([ADR-0022](adr/0022-defer-reflection-loop-and-server.md)).
+- 2026-12-19: tests are moved to a temporary home (`623dd0b`).
+- 2026-12-19: docs that called v0.5.0 released are corrected (`5e92fef`).
+- 2026-12-19: the `connect copilot --write` claim is checked (`36322ae`).
+- 2026-12-19: a 49152 preset is added for the 1.7B model (`d9fb97c`).
+- 2026-12-19: the real window is found to be 40960 (PR #19).
+- 2026-12-19: a drafted phase is withdrawn after a scope check
+  ([ADR-0031](adr/0031-web-automation-lives-outside-crisol.md)).
+
 ### 2.1 Plan longer before executing
 
 - Lesson: with AI assistance, execution is fast, so ideation and planning
@@ -26,9 +38,10 @@ evidence.
   ([ADR-0022](adr/0022-defer-reflection-loop-and-server.md)), and a drafted
   phase withdrawn after a scope check
   ([ADR-0031](adr/0031-web-automation-lives-outside-crisol.md)). The
-  phase notes in [plan.md](plan.md) record them. That was planning work
-  that earlier, longer planning could have done first. This is the
-  author's own conclusion.
+  phase notes in [plan.md](plan.md) record them.
+- How we learned it: two planned pieces of work were later deferred or
+  withdrawn. The author concluded that, since execution is now fast,
+  planning longer is the cheaper place to find those mistakes.
 - Next time: do the planning gate (section 3) before the first commit of
   the project and of each phase.
 
@@ -41,6 +54,9 @@ evidence.
   nothing else in the project would use the ports the drafted phase needed,
   and that a separate project could use the existing endpoint unchanged.
   The ADR keeps a "stay lean and on objective" principle.
+- How we learned it: a phase had already been fully drafted. Then the
+  author asked whether it belonged in the project at all, the scope check
+  said no, and the phase was moved out (ADR-0031).
 - Next time: write the project's objective in one sentence. For each new
   feature ask whether it serves that sentence or a different product.
 
@@ -54,6 +70,11 @@ evidence.
   `daa74b6`; see [editor.md](editor.md)). The editor's agent mode sends
   about 36k tokens before the user types, which decides the minimum window
   ([editor.md](editor.md)).
+- How we learned it: in the author's real VS Code session, agent mode sent
+  36-38k prompt tokens, so a 16384 window failed with HTTP 400. A 49152
+  preset was added and the author got it working. Later `crisol doctor`
+  flagged the preset as below its window, and a one-token request showed
+  the server really used 40960 (PR #19).
 - Next time: when the plan depends on a real system (hardware, a server, a
   third-party tool), run a small spike against it first and record the
   numbers.
@@ -62,16 +83,19 @@ evidence.
 
 - Lesson: ask for evidence before acting on a claim that something is
   broken or that a command will work. Check environment assumptions.
-- What happened: the assistant told the author that
-  `connect copilot --write --yes` had a bug: it printed "unchanged" while
-  the file had changed. That was wrong. Tracing the code found no bug, and
-  the likely explanation is that the author had already run the command in
-  his own terminal moments before. Only two tests were added to pin the
-  behavior (commit `36322ae`). Setup commands were also first given
-  without the three settings a real run needs (provider, runtime,
-  registry), which made `crisol doctor` print misleading output; this was
-  corrected, and [editor.md](editor.md) now says to set them for real
+- What happened: the assistant claimed that
+  `connect copilot --write --yes` printed "unchanged" while the file had
+  changed. That was wrong; the likely explanation is that the author had
+  already run the command in his own terminal moments before. Two tests
+  were added to pin the behavior (commit `36322ae`). Setup commands were
+  first given without the three settings a real run needs (provider,
+  runtime, registry); this was corrected, and [editor.md](editor.md) now says to set them for real
   runs.
+- How we learned it: the assistant reported a bug in `connect copilot
+  --write`, and tracing the code showed there was none. Setup commands it
+  had given also left out three settings, which made `crisol doctor` print
+  misleading output. Both were corrected, and the author now asks for
+  evidence first.
 - Next time: ask "show me" (the output, the file, the failing test) before
   accepting a diagnosis, and have the assistant check before it claims a
   bug. After a fix, add a test that pins the behavior.
@@ -81,11 +105,13 @@ evidence.
 - Lesson: tests must never read or write the user's real files.
 - What happened: commit `623dd0b` made every test run with a temporary
   home ([tests/conftest.py](../tests/conftest.py)), with a test that guards
-  it ([tests/unit/test_isolation.py](../tests/unit/test_isolation.py)). It
-  was done after a test or mutation run is believed to have written to the
-  real editor settings folder. The cause is an inference (a mutated test
-  ignoring `XDG_CONFIG_HOME`) and was not reproduced. The isolation came
-  after code that writes editor settings existed.
+  it ([tests/unit/test_isolation.py](../tests/unit/test_isolation.py)). The
+  cause is an inference (a mutated test
+  ignoring `XDG_CONFIG_HOME`) and was not reproduced.
+- How we learned it: the isolation came after code that writes editor
+  settings already existed. A test or mutation run is believed to have
+  written to the real settings folder, so every test was moved to a
+  temporary home.
 - Next time: add the isolation fixture in the first commit that has tests.
 
 ### 2.6 Docs drift faster than code
@@ -96,6 +122,9 @@ evidence.
   released when it was only built and waiting for the merge. The
   [docs-auditor](../.claude/agents/docs-auditor.md) agent now checks the
   docs at each checkpoint.
+- How we learned it: the docs said v0.5.0 was released while it was only
+  built and waiting for the merge. The error was found and fixed
+  (`5e92fef`), and a docs audit was added to every checkpoint.
 - Next time: put a docs audit in the checkpoint routine from the start.
 
 ### 2.7 A robust test suite helps greatly
@@ -106,6 +135,8 @@ evidence.
   for every port ([tests/contracts/](../tests/contracts/)), fakes kept in
   the repository, and tests written before the code. This is the author's
   own observation.
+- How we learned it: the author reports that the suite helped greatly. It
+  let fast AI-written changes be accepted with confidence.
 - Next time: write the test first, give every port a contract test, keep
   fakes in the source tree, and keep the suite fast.
 
@@ -118,6 +149,9 @@ evidence.
   works great. It runs at every checkpoint with `make mutate FILES=...`
   (see the checkpoint rules in [CLAUDE.md](../CLAUDE.md) and the
   [Makefile](../Makefile)), next to a reviewer agent.
+- How we learned it: the author stopped reading the tests closely, so the
+  assistant suggested mutation testing as a second check. The author tried
+  it and says it works great.
 - Next time: add it once the suite is large enough to trust, and review
   the surviving mutants at each checkpoint.
 
@@ -128,6 +162,9 @@ evidence.
 - What happened: this is the workflow in [CLAUDE.md](../CLAUDE.md) and
   [ADR-0018](adr/0018-development-workflow.md). It keeps each change easy
   to review and to revert.
+- How we learned it: the workflow was written down as a rule
+  ([ADR-0018](adr/0018-development-workflow.md)) and has been followed
+  since. Even the docs work in this file goes through a branch and a PR.
 - Next time: set the same workflow up before the first feature.
 
 ### 2.10 Decisions in ADRs; the plan stays the source of truth
@@ -138,6 +175,9 @@ evidence.
 - What happened: [docs/adr/](adr/) holds the decisions and
   [plan.md](plan.md) the phases. The assistant is told to stop and report a
   conflict ([CLAUDE.md](../CLAUDE.md)).
+- How we learned it: the deferrals and the withdrawn phase (2.1) were
+  each recorded as an ADR and in the plan, so the reasons stayed findable.
+  That is why this file can point to them.
 - Next time: start the ADR folder and the plan in the first week.
 
 ### 2.11 Steering is not understanding: stay curious
@@ -148,6 +188,9 @@ evidence.
   assistant executes. [CLAUDE.md](../CLAUDE.md) says the author will read a
   walkthrough at each checkpoint
   ([docs/walkthrough/](walkthrough/)) and be quizzed on it.
+- How we learned it: the author directed the work and the assistant
+  executed it, and the author found he learned a lot anyway. He asked that
+  this be kept as a lesson: stay curious.
 - Next time: read the walkthroughs, ask the assistant to explain a
   decision, and try to predict the answer before asking.
 
