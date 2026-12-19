@@ -1,6 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
+> Progress (2026-12-18): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). A fix for the Open WebUI start wait is merged and listed under `[Unreleased]` in the CHANGELOG.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -374,6 +375,8 @@ class AuditLog(Protocol):
 > `finetune` item in §9, risk 2 (Unsloth in its own env), which stays in the backlog.
 
 ### Phase 0: Skeleton → tag `v0.1.0`
+Status: released 2026-12-08.
+
 1. `chore: init uv project, src layout, pyproject, .gitignore, LICENSE`
 2. `ci: GitHub Actions running ruff, mypy --strict, lint-imports, pytest (not slow)`
 3. `docs: ADR template + ADR-0001, 0002, 0017 (name), 0018 (development workflow)`
@@ -389,6 +392,8 @@ class AuditLog(Protocol):
 13. `docs: architecture.md v0, backlog.md, dod.md, salvage.md, CHANGELOG; release v0.1.0`
 
 ### Phase 1: Chat + doctor + bench + background readiness → `v0.2.0`
+Status: released 2026-12-13.
+
 14. `ops: deploy/runtime compose (pinned llama-swap CUDA image) + llama-swap.yaml with one dense model`
 15. `feat(openai_compat): wire mapping (options, timings extraction)` + unit tests
 16. `feat(openai_compat): SSE parser (split events, [DONE], error payloads, final usage chunk)` + fixture tests
@@ -406,7 +411,7 @@ class AuditLog(Protocol):
 
 ### Phase 2: Reflection loop (DEFERRED on 2026-12-13, ADR-0022)
 Deferred, not removed: no measured value yet, so it does not block Phase 3. Commit numbers and
-titles stay as they are. It would ship as `v0.4.0` or later. See
+titles stay as they are. It would ship as `v0.5.0` or later (`v0.4.0` is taken). See
 [ADR-0022](adr/0022-defer-reflection-loop-and-server.md).
 
 28. `feat(domain): loop entities, LoopStage + StopPolicy ports` (deferred)
@@ -424,6 +429,8 @@ titles stay as they are. It would ship as `v0.4.0` or later. See
 40. `docs: how to add a loop stage; ADR-0011, ADR-0016; demo results in README; release (was v0.3.0)` (deferred)
 
 ### Phase 3: Open WebUI on llama-swap → `v0.3.0`
+Status: released 2026-12-14 (patches v0.3.1 and v0.3.2 on 2026-12-17). The clean-machine timed onboarding run is still open (see `docs/backlog.md`).
+
 Scope since 2026-12-13 (ADR-0022): Phase 3 ships without the reflection loop and without the
 server. Open WebUI connects to llama-swap directly. Commits 42-46 are deferred with Phase 2 and
 keep their numbers (no renumbering).
@@ -444,6 +451,8 @@ keep their numbers (no renumbering).
 Open WebUI connects to llama-swap directly (plain chat, model switching for free, because llama-swap lists its configured models on `/v1/models`). When the server is built (deferred, ADR-0022), Open WebUI will also connect to `crisol server` as a second OpenAI connection, where `reflect/qwen3` etc. appear as selectable models. Intermediate critiques stream inside a collapsible `<details>` block in the response, so no UI code is needed.
 
 ### Phase 4: Model management → `v0.4.0`
+Status: released 2026-12-18 (commits 51-73, including 68a-68c). Run end to end once by hand on a throwaway llama-swap; the paths listed as unverified in `docs/runtime.md` and `docs/backlog.md` have not been run on a real server.
+
 Scope: install, describe, check and remove models from the CLI, and generate the llama-swap
 config from `config/models.yaml`, so that file is the single source of truth. Facts and sources:
 [`docs/research/phase-4-model-management.md`](research/phase-4-model-management.md) (29

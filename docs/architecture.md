@@ -1,7 +1,9 @@
 # Architecture (Phase 4)
 
-This describes what exists today (Phase 4: v0.3.x is released and v0.4.0 is in progress). The target design is in `docs/plan.md`;
-the rules are ADR-0002. Parts that arrive in later phases are marked.
+This describes what exists today: v0.4.0 is released (Phase 4, model
+management), and a fix for the Open WebUI start wait is merged under
+"Unreleased" in the CHANGELOG. The target design is in `docs/plan.md`; the
+rules are ADR-0002. Parts that arrive in later phases are marked.
 
 ## Layers
 
@@ -27,8 +29,12 @@ Only the arrows that carry the rule are drawn: `entrypoints` and
 - `domain`: standard library only. Frozen, slotted dataclasses and `Protocol`
   ports.
 - `application`: use cases. Depends only on `domain`: `ChatSession`, the
-  doctor checks and the bench runner.
-- `infrastructure`: adapters that implement ports (`openai_compat`, `llamaswap`, `hardware`) and the fakes.
+  doctor checks, the bench runner, the `model` use cases (list, show, pull,
+  edit, remove, apply), the llama-swap config generator, runtime control
+  and `UiController`.
+- `infrastructure`: adapters that implement ports (`openai_compat`,
+  `llamaswap`, `hardware`, `registry`, `modelstore`), helpers that are not
+  ports (`compose`, `files`, `gguf`) and the fakes.
 - `entrypoints`: the CLI. Reaches adapters only through `bootstrap`.
 - `config`: reads the user's settings (`Settings`, `load_settings`).
 - `bootstrap.py`: the one module that instantiates adapters.
@@ -41,15 +47,22 @@ the build; it is not left to discipline.
 | Piece | Where |
 |---|---|
 | Chat entities (`Message`, `ChatRequest`, `ChatResult`, ...) | `src/crisol/domain/chat.py` |
-| `ModelSpec`, `ModelRole` | `src/crisol/domain/models.py` |
+| `ModelSpec`, `Preset`, `SharedSettings`, `ModelRole`, `RunningModel` | `src/crisol/domain/models.py` |
+| `ModelId` (`<family>-<size>-<quant>[:<preset>]`) | `src/crisol/domain/model_ids.py` |
+| `ModelSource`, `RemoteFile`, `ModelFile`, `Progress` | `src/crisol/domain/model_files.py` |
+| `GgufHeader` | `src/crisol/domain/gguf.py` |
 | `HardwareProfile` and GPU entities | `src/crisol/domain/hardware.py` |
-| Ports `LLMProvider`, `ModelRegistry`, `ModelRuntime`, `HardwareDetector`, `ModelConfigSource` | `src/crisol/domain/ports.py` |
+| Ports `LLMProvider`, `ModelRegistry`, `ModelRuntime`, `HardwareDetector`, `ModelConfigSource`, `ModelStore` | `src/crisol/domain/ports.py` |
 | Errors | `src/crisol/domain/errors.py` |
 | `ChatSession` | `src/crisol/application/chat_session.py` |
-| Doctor checks (`ServerReachableCheck`, `DefaultModelCheck`, `TtlPolicyCheck`, `MultipleRunningCheck`, `OrphanedGpuProcessCheck`, `OpenWebUiReachableCheck`, `ImagePinnedCheck`) | `src/crisol/application/doctor/` |
+| Doctor checks (`ServerReachableCheck`, `DefaultModelCheck`, `TtlPolicyCheck`, `MultipleRunningCheck`, `OrphanedGpuProcessCheck`, `OpenWebUiReachableCheck`, `ImagePinnedCheck`, `ModelFilesCheck`, `ModelsFolderCheck`) | `src/crisol/application/doctor/` |
 | `OpenAICompatProvider` | `src/crisol/infrastructure/openai_compat/` |
 | `LlamaSwapRuntime`, `LlamaSwapConfigReader` | `src/crisol/infrastructure/llamaswap/` |
-| `YamlModelRegistry` (`config/models.yaml`) | `src/crisol/infrastructure/registry/` |
+| `YamlModelRegistry` (`config/models.yaml`) and the text writer that keeps untouched lines (`splice_entry`, `delete_entry`) | `src/crisol/infrastructure/registry/` |
+| `HttpModelStore`, `HubModelStore` (the `ModelStore` adapters) | `src/crisol/infrastructure/modelstore/` |
+| GGUF header reader (`read_gguf_header`, `parse_gguf_head`) | `src/crisol/infrastructure/gguf/reader.py` |
+| `write_validated`: validates a candidate config in the container, then replaces the file | `src/crisol/infrastructure/llamaswap/validate.py` |
+| `write_if_changed` (atomic write by rename) | `src/crisol/infrastructure/files/atomic_write.py` |
 | `NvidiaSmiDetector` | `src/crisol/infrastructure/hardware/` |
 | Fakes for every port | `src/crisol/infrastructure/fakes/` |
 | `Settings` | `src/crisol/config/settings.py` |
@@ -58,14 +71,121 @@ the build; it is not left to discipline.
 | `crisol chat` | `src/crisol/entrypoints/cli/chat.py` |
 | `crisol doctor` | `src/crisol/entrypoints/cli/doctor.py` |
 | `crisol bench` | `src/crisol/entrypoints/cli/bench.py` |
-| `crisol ui start\|stop\|open` | `src/crisol/entrypoints/cli/ui.py` |
-| `UiController` (Compose driven by injected functions, no port) | `src/crisol/application/ui.py` |
-| `run_command`, `port_in_use` | `src/crisol/infrastructure/compose/commands.py` |
+| `crisol ui start\|stop\|open` (bare `crisol ui` = start, wait, open) | `src/crisol/entrypoints/cli/ui.py` |
+| `crisol model list\|show\|pull\|add\|set\|remove\|apply` | `src/crisol/entrypoints/cli/model.py` |
+| `crisol runtime status\|unload` | `src/crisol/entrypoints/cli/runtime.py` |
+| `UiController`, `UiReadiness` (Compose and the 30 s wait, driven by injected functions, no port) | `src/crisol/application/ui.py` |
+| Model use cases: `plan_pull`, `run_edit`, `run_remove`, `run_apply`, list and show | `src/crisol/application/model_*.py` |
+| `check_fit` (weights plus KV cache against the VRAM) | `src/crisol/application/fit_check.py` |
+| `generate_llama_swap_config` | `src/crisol/application/llama_swap_config.py` |
+| `run_status`, `run_unload` | `src/crisol/application/runtime_control.py` |
+| `run_command`, `port_in_use`, `http_status`, `read_env_file` | `src/crisol/infrastructure/compose/` |
 | Bench runner (prompts, CSV rows, launch-command fingerprint) | `src/crisol/application/bench/` |
 | Reasoning text and the `think` switch: `ChatChunk.reasoning`, `ChatResult.reasoning`, `GenerationOptions.think`, sent as `chat_template_kwargs.enable_thinking` ([ADR-0021](adr/0021-reasoning-text-and-thinking-switch.md)) | `src/crisol/domain/chat.py`, `src/crisol/infrastructure/openai_compat/` |
 
 Not built yet: the reflection loop, the SQLite run store, the
-HTTP server. See the phases in the plan.
+HTTP server (deferred, ADR-0022). See the phases in the plan.
+
+## Phase 4: how models are managed
+
+Two files describe the models, and only one is edited by hand:
+
+- `config/models.yaml` is the source of truth. `crisol model add`, `set` and
+  `remove` edit it and nothing else.
+- `deploy/runtime/llama-swap.yaml` is generated from it by `crisol model
+  apply`. It is what llama-swap reads. A hand edit is overwritten by the
+  next `apply` (ADR-0024).
+
+The pictures below split the Phase 4 code into small flows.
+
+Edit flow (`model add`, `set`, `remove`): only `models.yaml` changes (and
+`remove --file` or `--all` also deletes the GGUF through the `ModelStore`). The
+text is spliced entry by entry, so the rest of the file is kept byte for
+byte; a candidate config is generated only to check that the edit is valid.
+
+```mermaid
+flowchart LR
+    cli["cli/model.py<br/>add, set, remove"]
+    edit["application<br/>run_edit, run_remove"]
+    writer["registry/yaml_writer.py<br/>splice_entry, delete_entry"]
+    models["config/models.yaml"]
+
+    cli --> edit --> writer --> models
+```
+
+Apply flow (`model apply`): generate, validate, replace. When a model is
+running, `apply` asks first, because llama-swap reloads the file within
+about 2 seconds and unloads that model.
+
+```mermaid
+flowchart LR
+    models["config/models.yaml"]
+    registry["YamlModelRegistry"]
+    gen["application<br/>generate_llama_swap_config"]
+    valid["llamaswap/validate.py<br/>write_validated"]
+    live["deploy/runtime/<br/>llama-swap.yaml"]
+
+    models --> registry --> gen --> valid --> live
+```
+
+`write_validated` writes a temporary file next to the live one, runs
+`llama-swap -validate` on the text inside the running Compose container, and
+only then renames the temporary file over the live one (`files/atomic_write.py`).
+If llama-swap rejects the text, nothing changes. If there is no running
+container to ask, it writes anyway and says "NOT validated".
+
+Compose mounts the whole `deploy/runtime` folder read-only (`./:/app/cfg:ro`)
+instead of the single file. A rename gives the file a new inode, which a
+single-file mount never sees; with the folder mounted, llama-swap's
+`-watch-config` sees the new file. Existing setups recreate the container
+once with `crisol ui start`.
+
+Download flow (`model pull`): read the header, check the fit, then download.
+The application reaches the file through the `ModelStore` port and receives
+the GGUF header parser as a plain function from `bootstrap`.
+
+```mermaid
+flowchart LR
+    cli["cli/model.py<br/>pull"]
+    plan["application<br/>plan_pull, check_fit"]
+    port["domain port<br/>ModelStore"]
+    stores["HttpModelStore<br/>HubModelStore"]
+    hf["Hugging Face"]
+
+    cli --> plan --> port
+    stores -.->|implements| port
+    stores --> hf
+```
+
+`plan_pull` calls `inspect` (size and SHA-256) and `read_head` (the first
+bytes, never the whole file), parses the header with `parse_gguf_head`, and
+runs `check_fit` against the detected VRAM (or `--vram`). Only if the model
+fits (or `--force` is given) does the command call `download`, which is
+resumable and verifies the checksum before the file gets its final name.
+`model_download: http` picks `HttpModelStore`; `hub` picks `HubModelStore`,
+the only module that imports the optional `huggingface_hub` (ADR-0026).
+
+Runtime control (`crisol runtime`): a thin read and unload of what
+llama-swap has loaded.
+
+```mermaid
+flowchart LR
+    cli["cli/runtime.py<br/>status, unload"]
+    ctl["application<br/>run_status, run_unload"]
+    ports["ModelRuntime<br/>HardwareDetector"]
+    adapters["LlamaSwapRuntime<br/>NvidiaSmiDetector"]
+
+    cli --> ctl --> ports
+    adapters -.->|implements| ports
+```
+
+There is no `restart` command: llama-swap reloads its config by itself
+(ADR-0028).
+
+Presets (ADR-0027): `qwen3-8b-q4_k_m:long` is a variant of a base model with
+its own flags, context and ttl. It shares the base's GGUF, so it needs no
+second download, and `generate_llama_swap_config` writes it as its own
+llama-swap model.
 
 ## How to add a new X
 
@@ -82,6 +202,11 @@ and the items of `docs/dod.md` that apply are ticked.
 3. Add one branch for it in `build_container` (`src/crisol/bootstrap.py`) and
    its name to the `provider` values in `Settings`.
 4. Tests that need a server, a GPU or Docker are marked `slow`.
+
+### A new model store (a `ModelStore` adapter)
+Same as a provider, using `tests/contracts/model_store_harness.py` and
+`test_model_store.py`, one branch in `build_model_store` (`bootstrap.py`) and
+a value for the `model_download` setting.
 
 ### A new model registry implementation
 Same as a provider, using `tests/contracts/model_registry_harness.py`

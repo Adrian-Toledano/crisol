@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Documentation: the README, architecture and walkthrough diagrams are cut
+  into small ones with few crossing arrows. The README, `docs/architecture.md`
+  (Phase 4 flows), `docs/runtime.md`, `docs/plan.md` and `docs/backlog.md` are
+  brought up to date with v0.4.0 and the `crisol ui` wait.
+
 ### Fixed
 
 - `crisol ui` and `crisol ui start` wait (up to 30 s) until Open WebUI

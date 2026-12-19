@@ -5,17 +5,23 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
 > Demo GIF: deferred (not recorded yet; there is no image here).
 
-Status: Phase 4 (model management) is done in code (v0.4.0), on top of
-Phase 3: chat, `doctor`, `bench`, the
-thinking switch, a model registry in `config/models.yaml`, and Open WebUI on
-llama-swap (`crisol ui start`), plus the `crisol model` and `crisol runtime`
-commands. Phase 3 was verified live on an RTX 4060 (8 GB) with
+Status: v0.4.0 (Phase 4, model management) is released, on top of
+Phase 3 (v0.3.0): chat, `doctor`, `bench`, the thinking switch, a model
+registry in `config/models.yaml`, Open WebUI on llama-swap (`crisol ui`),
+and the `crisol model` and `crisol runtime` commands. A fix made after
+v0.4.0 (`crisol ui` waits for Open WebUI before opening the browser) is
+merged but not released yet. Phase 4 was run end to end once by hand on
+2026-12-18 on a throwaway llama-swap with Qwen3-0.6B (add, pull, apply,
+chat with a preset id, runtime, doctor, remove). Phase 3 was verified live on an RTX 4060 (8 GB) with
 llama-swap v280 and Qwen3-1.7B and Qwen3-8B, and Open WebUI v0.14.0 once (login, the 8B
 model in the picker, a reply from the model). The reflection loop and `crisol
 server` are deferred (ADR-0022).
 
 Not verified or not done yet:
 
+- On a real server, not yet run: `model_download: hub`, a gated repo with a
+  token, `model pull --force`, larger models and a ttl expiring (see
+  `docs/backlog.md`).
 - The onboarding has not been timed on a clean machine yet. The goal is the
   setup excluding downloads (under 2 minutes), with downloads reported and
   not capped (ADR-0023); that definition-of-done item stays open, see
@@ -30,11 +36,19 @@ Not verified or not done yet:
 
 Today:
 
-- `crisol chat` streams a reply from any OpenAI-compatible server.
+- `crisol chat` streams a reply from any OpenAI-compatible server (one
+  prompt, or a conversation when you give none).
 - `crisol doctor` checks the server, the GPU idle policy, Open WebUI and
   the pinned image tags.
 - `crisol bench` measures speed and VRAM (one reading of GPU 0 per prompt,
   not a true peak) per model and flag set.
+- `crisol model` manages the models of `config/models.yaml` (list, show, add,
+  set, remove, pull with a VRAM fit check) and `crisol model apply` generates
+  `deploy/runtime/llama-swap.yaml` from it. Presets (`<base>:<preset>`) give a
+  model variants that share one GGUF.
+- `crisol runtime` shows and unloads the models llama-swap has loaded.
+- `crisol ui` starts Open WebUI on llama-swap, waits until it answers (up to
+  30 s) and opens the browser.
 
 Deliberately not:
 
@@ -146,8 +160,9 @@ The clean-machine timed run of the whole path is still to do.
    Then set `provider: openai_compat`, `runtime: llamaswap`,
    `hardware: nvidia-smi` and `registry: yaml` in that file. The last one
    makes Crisol read its models (alias, llama-swap id, role) from
-   `config/models.yaml` instead of the one-model fake registry; edit that
-   file to add a model.
+   `config/models.yaml` instead of the one-model fake registry. Add a model
+   with `crisol model add` (see "Add a model" below) or by editing that
+   file.
 4. Download the default GGUF (Qwen3-1.7B Q8_0, 1,834,426,016 bytes, sha256
    `061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a`;
    network-bound, about 15 minutes measured at about 2 MB/s, see "Models" in
@@ -212,9 +227,12 @@ for short, fast replies. `--think` sends nothing: it only cancels
 `think: false` from the settings, and the server default applies.
 
 8. Open the chat UI (2 min). This starts llama-swap (if it is not running)
-   and Open WebUI, which listens on `http://127.0.0.1:3001`:
+   and Open WebUI, which listens on `http://127.0.0.1:3001`, waits until it
+   answers (up to 30 s) and opens the browser:
 
    ```bash
+   uv run crisol ui
+   # the same, in two steps:
    uv run crisol ui start
    uv run crisol ui open
    ```
@@ -222,13 +240,37 @@ for short, fast replies. `--think` sends nothing: it only cancels
    Run `crisol ui` from the root of the checkout. Port 3001 must be free:
    stop any other Open WebUI container first. The first account you create
    is the admin. `uv run crisol ui stop` stops Open WebUI and keeps your
-   chats. `crisol server` is deferred (ADR-0022).
+   chats. `crisol server` is deferred (ADR-0022). Coming from v0.3.x: run
+   `crisol ui start` once so the llama-swap container is recreated with the
+   new config folder mount (see "Model management" in
+   [docs/runtime.md](docs/runtime.md#model-management)).
 
    The first `crisol ui start` pulls the Open WebUI image (about 7 GB) and the
    first start can take a minute or two before the page answers. A fresh
    clone has no `deploy/runtime/.env` until you copy `.env.example`, so
    `crisol doctor` WARNs "Image pinned" and, before `ui start`, "Open WebUI
    reachable"; both clear after those steps.
+
+### Add a model
+
+`config/models.yaml` is the source of truth for the models; `crisol model`
+edits it and generates the llama-swap config from it (a hand edit of
+`deploy/runtime/llama-swap.yaml` is overwritten by the next `apply`). Needs
+`registry: yaml` and, for the fit check, `hardware: nvidia-smi` (or pass
+`--vram 8GiB`):
+
+```bash
+uv run crisol model add qwen3-8b-q4_k_m --repo Qwen/Qwen3-8B-GGUF --file Qwen3-8B-Q4_K_M.gguf --ctx-size 16384
+uv run crisol model pull qwen3-8b-q4_k_m    # checks the fit, then downloads
+uv run crisol model apply                    # writes llama-swap.yaml (asks first if a model is running)
+uv run crisol model list                     # files on disk, and whether the config is up to date
+uv run crisol runtime status                 # what llama-swap has loaded
+```
+
+The two files, the id grammar and presets are explained in
+[docs/runtime.md](docs/runtime.md#model-management). The bundled
+`config/models.yaml` has no download source for its two models, so use the
+`curl` commands above for them, or `crisol model set <id> --repo <owner>/<repo>` to give one.
 
 ## No GPU? Try it anyway
 
@@ -246,20 +288,20 @@ uv run crisol doctor --provider fake
 
 | Command | What it does |
 |---|---|
-| `crisol chat TEXT [--model ALIAS] [--provider P] [--think/--no-think]` | Streams a reply. A model that thinks shows it dimmed first; `--no-think` (or `think: false` in the config) turns it off; `--think` cancels that setting and sends nothing. |
+| `crisol chat [PROMPT] [--model ALIAS] [--provider P] [--think/--no-think]` | Streams a reply; without a prompt it starts a conversation. A model that thinks shows it dimmed first; `--no-think` (or `think: false` in the config) turns it off; `--think` cancels that setting and sends nothing. |
 | `crisol doctor [--json] [--provider P]` | Checks the setup; exit 1 on a FAIL. |
 | `crisol bench [--model M] [--provider P]` | Runs the fixed prompts, appends rows to `~/.local/share/crisol/bench.csv`. |
-| `crisol ui` | Runs `ui start` and then `ui open`; does not open the browser if the start fails. |
-| `crisol ui start` | Starts llama-swap and Open WebUI (`docker compose up -d`); prints the URL. |
+| `crisol ui` | Runs `ui start` (which waits up to 30 s for Open WebUI) and then `ui open`; does not open the browser if the start fails or Open WebUI is still starting. |
+| `crisol ui start` | Starts llama-swap and Open WebUI (`docker compose up -d`), waits until Open WebUI answers, then prints the URL. If it is still starting after 30 s it says so and exits 0. |
 | `crisol ui stop` | Stops and removes only the Open WebUI container; llama-swap and the chat volume stay. |
-| `crisol ui open` | Opens `http://127.0.0.1:3001` in the browser and prints it. |
+| `crisol ui open` | Opens `http://127.0.0.1:3001` in the browser and prints it; does not wait. |
 | `crisol model list` / `show <id>` | Lists every model and preset and whether its file is on disk (and whether `llama-swap.yaml` is out of date); shows one model's parameters and bench numbers. |
 | `crisol model add\|set <id> [options]` | Registers or changes a base model or a `<base>:<preset>` in `config/models.yaml`. Does not touch llama-swap. |
 | `crisol model pull <id> [--force] [--dry-run] [--vram SIZE]` | Checks that the model fits the VRAM, then downloads its GGUF. |
 | `crisol model remove <id> [--file\|--presets\|--all]` | Deletes the file, the presets or the entry; a loaded model's file is refused. |
-| `crisol model apply [--yes]` | Generates `deploy/runtime/llama-swap.yaml` from `models.yaml`; asks first when a model is running, because the change unloads it. |
-| `crisol runtime status` | Shows the loaded models, their ttl and the GPU memory. |
-| `crisol runtime unload <id>` / `--all` | Unloads one model or all of them. |
+| `crisol model apply [--yes\|-y]` | Generates `deploy/runtime/llama-swap.yaml` from `models.yaml`; asks first when a model is running, because the change unloads it. |
+| `crisol runtime status` | Shows the loaded models, their state and ttl, and the GPU memory. |
+| `crisol runtime unload <id>` / `--all` | Unloads one model or all of them; with neither it unloads nothing and exits 1. |
 
 Deferred (ADR-0022): `crisol server`, `crisol loop run`, `crisol loop eval`.
 
