@@ -129,9 +129,7 @@ class FailsOnSecondCase(FakeLLMProvider):
 
 class RecordingProvider(FakeLLMProvider):
     """
-    A fake provider that keeps the requests it receives.
-
-    :ivar list[ChatRequest] requests: Every request, in order.
+    A fake provider that knows `id-a`; it keeps its requests in `requests`.
     """
 
     def __init__(self) -> None:
@@ -142,18 +140,6 @@ class RecordingProvider(FakeLLMProvider):
         :rtype: None
         """
         super().__init__(known_models=["id-a"])
-        self.requests: list[ChatRequest] = []
-
-    def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
-        """
-        Record the request, then stream the scripted reply.
-
-        :param ChatRequest request: The request.
-        :returns: The chunks of the scripted reply.
-        :rtype: Iterator[ChatChunk]
-        """
-        self.requests.append(request)
-        return super().stream_chat(request)
 
 
 def assert_short_failure(result: Result) -> None:

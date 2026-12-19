@@ -29,6 +29,8 @@ def build_request_body(request: ChatRequest, stream: bool) -> dict[str, Any]:
     Build the JSON body of a chat completion request.
 
     :param ChatRequest request: The conversation, model and options.
+        `cache_prompt: false` is sent only when the request turns the cache
+        off; otherwise the key is left out and the server keeps its cache.
     :param bool stream: True to ask for a streamed reply. Streamed requests
         also ask the server to report token usage in the last event.
     :returns: A dictionary that holds only JSON types.
@@ -40,6 +42,8 @@ def build_request_body(request: ChatRequest, stream: bool) -> dict[str, Any]:
         "stream": stream,
     }
     body.update(options_to_json(request.options))
+    if not request.cache_prompt:
+        body["cache_prompt"] = False
     if stream:
         body["stream_options"] = {"include_usage": True}
     return body

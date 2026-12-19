@@ -241,11 +241,13 @@ def test_each_case_is_sent_as_one_user_message_with_its_limit() -> None:
             MODEL,
             (Message(Role.USER, "Hi."),),
             GenerationOptions(max_tokens=32),
+            cache_prompt=False,
         ),
         ChatRequest(
             MODEL,
             (Message(Role.USER, "Long text."),),
             GenerationOptions(max_tokens=64),
+            cache_prompt=False,
         ),
     ]
 
@@ -494,6 +496,20 @@ def test_another_flag_changes_the_fingerprint() -> None:
     :rtype: None
     """
     assert fingerprint_of("server --a 1") != fingerprint_of("server --a 2")
+
+
+def test_every_request_turns_the_prompt_cache_off() -> None:
+    """
+    Warmup and each repeat ask the server not to reuse the cached prompt, so
+    prompt eval is measured cold every time.
+
+    :returns: Nothing. Passes when every request has `cache_prompt` False.
+    :rtype: None
+    """
+    provider = TimedProvider(TIMINGS)
+    make_runner(provider, repeats=3).run(MODEL, CASES)
+    assert len(provider.requests) == 1 + 2 * 3
+    assert {r.cache_prompt for r in provider.requests} == {False}
 
 
 def test_the_thinking_switch_reaches_every_request() -> None:

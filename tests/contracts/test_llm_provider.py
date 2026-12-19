@@ -7,6 +7,8 @@ swapped for any other without the application layer noticing.
 The file is ordered constants, functions, then tests.
 """
 
+from dataclasses import replace
+
 import pytest
 
 from crisol.domain.chat import (
@@ -220,3 +222,24 @@ def test_the_final_chunk_has_a_text_server_fingerprint(
     if harness.fingerprint is not None:
         assert chunks[-1].server_fingerprint == harness.fingerprint
     assert all(chunk.server_fingerprint == "" for chunk in chunks[:-1])
+
+
+def test_a_request_with_the_prompt_cache_off_is_accepted(
+    harness: ProviderHarness,
+) -> None:
+    """
+    `cache_prompt=False` is a valid request for every implementation.
+
+    The cache is a speed matter, not a text one, so only the shape of the
+    answer is checked.
+
+    :param ProviderHarness harness: The implementation under test.
+    :returns: Nothing. Passes when chat and stream_chat both answer, the
+        stream ends with a done chunk, and the reply is from the assistant.
+    :rtype: None
+    """
+    request = replace(build_request(harness.model), cache_prompt=False)
+    result = harness.provider.chat(request)
+    chunks = list(harness.provider.stream_chat(request))
+    assert result.message.role is Role.ASSISTANT
+    assert chunks[-1].done

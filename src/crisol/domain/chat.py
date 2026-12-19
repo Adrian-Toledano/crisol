@@ -86,11 +86,16 @@ class ChatRequest:
     :ivar str model: The runtime model id. Not blank.
     :ivar tuple[Message, ...] messages: The conversation so far. Not empty.
     :ivar GenerationOptions options: Sampling options.
+    :ivar bool cache_prompt: True (the default) lets the server reuse the
+        cached prompt of an earlier request. False asks it to process the
+        whole prompt again; only the bench sets it, so repeats measure
+        prompt eval and not the cache.
     """
 
     model: str
     messages: tuple[Message, ...]
     options: GenerationOptions = field(default_factory=GenerationOptions)
+    cache_prompt: bool = True
 
     def __post_init__(self) -> None:
         """

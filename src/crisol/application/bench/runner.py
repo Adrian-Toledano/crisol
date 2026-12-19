@@ -301,6 +301,8 @@ class BenchRunner:
         """
         Stream the reply, timing it, and read the end timings and build.
 
+        The request turns the server's prompt cache off, so every run (the
+        warmup and each repeat) processes the whole prompt.
         The clock starts before the first chunk is asked for. A clock that
         steps back during the reply gives 0.0, never a negative time.
 
@@ -317,6 +319,7 @@ class BenchRunner:
             options=GenerationOptions(
                 max_tokens=case.max_tokens, think=self._think
             ),
+            cache_prompt=False,
         )
         started = self._clock()
         first_text_s: float | None = None

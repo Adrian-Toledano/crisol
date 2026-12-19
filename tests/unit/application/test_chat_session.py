@@ -205,6 +205,22 @@ def test_send_returns_the_reply_and_keeps_both_messages() -> None:
     )
 
 
+def test_chat_requests_keep_the_prompt_cache_on() -> None:
+    """
+    Normal chat never turns the prompt cache off.
+
+    :returns: Nothing. Passes when every request has `cache_prompt` True.
+    :rtype: None
+    """
+    spy = make_spy()
+    session = make_session(spy)
+
+    session.send("one")
+    session.send("two")
+
+    assert [r.cache_prompt for r in spy.requests] == [True, True]
+
+
 def test_second_turn_sends_the_whole_history() -> None:
     """
     The request of turn two carries turn one and the new user message.
