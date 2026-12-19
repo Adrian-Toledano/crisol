@@ -54,6 +54,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol doctor` has two new checks. "Model files present" warns for each
+  registered model whose GGUF is not in the models folder, with
+  `crisol model pull <id>` or `crisol model remove <id> --all`, and says
+  which ids have no `source`; a `file` in a subfolder is reported as not
+  checked, not as missing. "Models folder matches the container" warns when
+  `CRISOL_MODELS_DIR` differs from `MODELS_DIR` in the `.env` next to the
+  llama-swap config, and says "not checked" when it cannot tell. Both are
+  WARNs, never FAILs.
 - `crisol runtime status` shows the loaded models with their state and
   idle ttl (the configured value; llama-swap does not report the time
   left) and the GPU memory when `nvidia-smi` can be read, and says so when

@@ -8,7 +8,6 @@ The file is ordered constants, classes, then functions.
 
 import json
 from collections.abc import Sequence
-from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -21,6 +20,10 @@ from crisol.application.doctor.check import (
     Status,
     exit_code,
     run_checks,
+)
+from crisol.application.doctor.model_checks import (
+    ModelFilesCheck,
+    ModelsFolderCheck,
 )
 from crisol.application.doctor.residency_checks import (
     MultipleRunningCheck,
@@ -36,7 +39,7 @@ from crisol.application.doctor.ui_checks import (
     OpenWebUiReachableCheck,
 )
 from crisol.bootstrap import Container, build_container
-from crisol.config.settings import ConfigError, load_settings
+from crisol.config.settings import ConfigError, Settings, load_settings
 from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
@@ -101,9 +104,7 @@ def run_report(provider: ProviderChoice | None) -> Report:
     """
     settings = apply_provider(load_settings(), provider)
     container = build_container(settings)
-    checks = build_checks(
-        container, settings.default_model, settings.llama_swap_config
-    )
+    checks = build_checks(container, settings)
     results = run_checks(checks)
     return tuple(
         (check.name, result)
@@ -111,22 +112,25 @@ def run_report(provider: ProviderChoice | None) -> Report:
     )
 
 
-def build_checks(
-    container: Container, default_alias: str, config_file: Path
-) -> list[Check]:
+def build_checks(container: Container, settings: Settings) -> list[Check]:
     """
     Make the checks, each with only the ports it needs.
 
     :param Container container: The wired ports.
-    :param str default_alias: The configured default model alias.
-    :param Path config_file: The llama-swap config file.
+    :param Settings settings: Supplies the default model alias, the
+        models folder and the llama-swap config file.
     :returns: The checks, in the order they are shown.
     :rtype: list[Check]
     """
     runtime = container.runtime
+    config_file = settings.llama_swap_config
     return [
         ServerReachableCheck(runtime),
-        DefaultModelCheck(runtime, container.registry, default_alias),
+        DefaultModelCheck(runtime, container.registry, settings.default_model),
+        ModelFilesCheck(container.registry, container.model_files),
+        ModelsFolderCheck(
+            settings.models_dir, container.compose_env, config_file.parent
+        ),
         TtlPolicyCheck(container.model_config),
         MultipleRunningCheck(runtime),
         OrphanedGpuProcessCheck(runtime, container.hardware, config_file),

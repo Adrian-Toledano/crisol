@@ -411,6 +411,8 @@ def test_container_defaults_for_ui_checks_are_not_wired() -> None:
     )
     assert bare.ui_probe is None
     assert bare.image_tags is None
+    assert bare.model_files is None
+    assert bare.compose_env is None
 
 
 def test_llamaswap_runtime_wires_the_real_probe_and_env_reader(
@@ -433,6 +435,35 @@ def test_llamaswap_runtime_wires_the_real_probe_and_env_reader(
     assert container.ui_probe is http_status
     assert container.image_tags is not None
     assert container.image_tags() == {"OPEN_WEBUI_TAG": "v9.9.9"}
+
+
+def test_llamaswap_runtime_wires_the_model_file_sources(
+    tmp_path: Path,
+) -> None:
+    """
+    The doctor's model checks read the store and the `.env` next to the
+    configured llama-swap config.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when the listing shows the GGUF in
+        `models_dir` and the env reader returns the sibling `.env`.
+    :rtype: None
+    """
+    models = tmp_path / "models"
+    models.mkdir()
+    (models / "a.gguf").write_bytes(b"x")
+    config = tmp_path / "runtime" / "llama-swap.yaml"
+    config.parent.mkdir()
+    (config.parent / ".env").write_text("MODELS_DIR=/m\n")
+    container = build_container(
+        Settings(
+            runtime="llamaswap", models_dir=models, llama_swap_config=config
+        )
+    )
+    assert container.model_files is not None
+    assert [f.name for f in container.model_files()] == ["a.gguf"]
+    assert container.compose_env is not None
+    assert container.compose_env() == {"MODELS_DIR": "/m"}
 
 
 def test_default_settings_build_the_http_model_store(tmp_path: Path) -> None:

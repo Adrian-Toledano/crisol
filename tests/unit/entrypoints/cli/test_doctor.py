@@ -35,6 +35,8 @@ ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 CHECK_NAMES = [
     "Server reachable",
     "Default model configured",
+    "Model files present",
+    "Models folder matches the container",
     "TTL policy",
     "Multiple models running",
     "Orphaned GPU process",
@@ -42,9 +44,12 @@ CHECK_NAMES = [
     "Image pinned",
 ]
 JSON_KEYS = {"name", "status", "message", "fix_hint"}
+NOT_CHECKED_FAKE = "not checked: fake runtime"
 FAKE_DEFAULT_REPORT = [
     ("Server reachable", "pass", "the server answers"),
     ("Default model configured", "pass", "'fake-model' is served"),
+    ("Model files present", "warn", "skipped: fake runtime"),
+    ("Models folder matches the container", "warn", NOT_CHECKED_FAKE),
     ("TTL policy", "pass", "every model has a ttl"),
     ("Multiple models running", "pass", "at most one model is running"),
     ("Orphaned GPU process", "warn", "skipped: no GPU detected"),
@@ -296,8 +301,8 @@ def test_json_is_pure_and_has_the_fields(
     assert all(set(c) == JSON_KEYS for c in checks)
     assert checks[0]["status"] == "fail"
     assert checks[0]["fix_hint"] is not None
-    assert checks[2]["status"] == "pass"
-    assert checks[2]["fix_hint"] is None
+    assert checks[4]["status"] == "pass"
+    assert checks[4]["fix_hint"] is None
 
 
 def test_json_ok_and_exit_follow_the_fails(

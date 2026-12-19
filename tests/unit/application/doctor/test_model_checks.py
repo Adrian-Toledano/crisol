@@ -1,0 +1,290 @@
+"""Tests for the model-file doctor checks (plan section 7).
+
+They run on injected functions and in-memory fakes, so no disk, Docker or
+`.env` file is touched.
+
+The file is ordered constants, functions, then tests.
+"""
+
+from collections.abc import Mapping
+from pathlib import Path
+
+from crisol.application.doctor.check import CheckResult, Status
+from crisol.application.doctor.model_checks import (
+    ModelFilesCheck,
+    ModelsFolderCheck,
+)
+from crisol.domain.errors import SourceUnavailable
+from crisol.domain.model_files import ModelFile, ModelSource
+from crisol.domain.models import ModelRole, ModelSpec
+from crisol.infrastructure.fakes import InMemoryRegistry
+
+SOURCE = ModelSource("org/repo", "a.gguf")
+MODELS = Path("/srv/models")
+COMPOSE_DIR = Path("/srv/crisol/deploy/runtime")
+
+
+def spec(
+    alias: str,
+    file: str | None = None,
+    source: ModelSource | None = None,
+) -> ModelSpec:
+    """
+    Build a base model spec.
+
+    :param str alias: The id.
+    :param str | None file: The GGUF file name.
+    :param ModelSource | None source: Where `pull` fetches it from.
+    :returns: The spec.
+    :rtype: ModelSpec
+    """
+    roles = frozenset(ModelRole)
+    return ModelSpec(alias, alias, roles, None, file, source)
+
+
+def files_of(*names: str) -> tuple[ModelFile, ...]:
+    """
+    Build the files a store would list.
+
+    :param str names: The file names.
+    :returns: One file of 1 byte per name.
+    :rtype: tuple[ModelFile, ...]
+    """
+    return tuple(ModelFile(name, 1) for name in names)
+
+
+def files_check(specs: list[ModelSpec], *on_disk: str) -> ModelFilesCheck:
+    """
+    Build the check over a registry and a store listing `on_disk`.
+
+    :param list[ModelSpec] specs: The registered models.
+    :param str on_disk: The names the store lists.
+    :returns: The check.
+    :rtype: ModelFilesCheck
+    """
+    return ModelFilesCheck(InMemoryRegistry(specs), lambda: files_of(*on_disk))
+
+
+def broken_store() -> tuple[ModelFile, ...]:
+    """
+    Fail like a store whose folder cannot be listed.
+
+    :returns: Never.
+    :rtype: tuple[ModelFile, ...]
+    :raises OSError: Always.
+    """
+    raise OSError("permission denied")
+
+
+def folder_check(
+    env: Mapping[str, str] | None, models_dir: Path = MODELS
+) -> CheckResult:
+    """
+    Run the folder check over a fixed `.env` content.
+
+    :param Mapping[str, str] | None env: What the reader returns.
+    :param Path models_dir: The configured folder.
+    :returns: Its result.
+    :rtype: CheckResult
+    """
+    return ModelsFolderCheck(models_dir, lambda: env, COMPOSE_DIR).run()
+
+
+def test_files_pass_when_every_file_is_present() -> None:
+    """
+    Every registered file on disk is a PASS with no hint.
+
+    :returns: Nothing. Passes when PASS and no hint.
+    :rtype: None
+    """
+    result = files_check([spec("a", "a.gguf")], "a.gguf").run()
+    assert result.status is Status.PASS
+    assert result.fix_hint is None
+
+
+def test_files_pass_when_no_model_names_a_file() -> None:
+    """
+    A model with no `file` has nothing to be missing.
+
+    :returns: Nothing. Passes when PASS.
+    :rtype: None
+    """
+    assert files_check([spec("a")]).run().status is Status.PASS
+
+
+def test_files_warn_names_the_missing_ids_and_the_commands() -> None:
+    """
+    A missing file with a source is a WARN naming the pull and remove cmds.
+
+    :returns: Nothing. Passes when WARN, the id is in the message and the
+        hint holds both commands for it; the present one is not named.
+    :rtype: None
+    """
+    specs = [spec("a", "a.gguf", SOURCE), spec("b", "b.gguf", SOURCE)]
+    result = files_check(specs, "b.gguf").run()
+    assert result.status is Status.WARN
+    assert "a" in result.message
+    assert result.fix_hint is not None
+    assert "crisol model pull a" in result.fix_hint
+    assert "crisol model remove a --all" in result.fix_hint
+    assert "model pull b" not in result.fix_hint
+
+
+def test_files_warn_says_which_missing_ids_have_no_source() -> None:
+    """
+    A missing file with no source cannot be pulled and the hint says so.
+
+    :returns: Nothing. Passes when the hint does not offer a pull and says
+        the id has no source.
+    :rtype: None
+    """
+    result = files_check([spec("a", "a.gguf")]).run()
+    assert result.status is Status.WARN
+    assert result.fix_hint is not None
+    assert "model pull" not in result.fix_hint
+    assert "no source" in result.fix_hint
+
+
+def test_files_in_a_subfolder_are_not_reported_missing() -> None:
+    """
+    A `file` with a folder part cannot be seen by the store, so it is
+    said to be not checked instead of missing.
+
+    :returns: Nothing. Passes when PASS and the message says not checked.
+    :rtype: None
+    """
+    result = files_check([spec("a", "sub/a.gguf")]).run()
+    assert result.status is Status.PASS
+    assert "not checked" in result.message
+    assert "sub/a.gguf" not in result.message
+
+
+def test_files_warn_skipped_when_the_store_cannot_be_read() -> None:
+    """
+    A store that fails is a "skipped" WARN, never an exception.
+
+    :returns: Nothing. Passes when WARN and the message starts "skipped".
+    :rtype: None
+    """
+    registry = InMemoryRegistry([spec("a", "a.gguf")])
+    check = ModelFilesCheck(registry, broken_store)
+    result = check.run()
+    assert result.status is Status.WARN
+    assert result.message.startswith("skipped")
+
+
+def test_files_warn_skipped_for_a_store_error() -> None:
+    """
+    A store-level error is also a "skipped" WARN.
+
+    :returns: Nothing. Passes when WARN and the message starts "skipped".
+    :rtype: None
+    """
+
+    def unreachable() -> tuple[ModelFile, ...]:
+        raise SourceUnavailable("down")
+
+    registry = InMemoryRegistry([spec("a", "a.gguf")])
+    check = ModelFilesCheck(registry, unreachable)
+    assert check.run().message.startswith("skipped")
+
+
+def test_files_warn_skipped_when_nothing_is_wired() -> None:
+    """
+    No store (the fake runtime) is a "skipped" WARN.
+
+    :returns: Nothing. Passes when WARN and the message starts "skipped".
+    :rtype: None
+    """
+    result = ModelFilesCheck(InMemoryRegistry([]), None).run()
+    assert result.status is Status.WARN
+    assert result.message.startswith("skipped")
+
+
+def test_folder_passes_when_both_are_the_same() -> None:
+    """
+    The same folder on both sides is a PASS.
+
+    :returns: Nothing. Passes when PASS and no hint.
+    :rtype: None
+    """
+    result = folder_check({"MODELS_DIR": "/srv/models"})
+    assert result.status is Status.PASS
+    assert result.fix_hint is None
+
+
+def test_folder_ignores_a_trailing_slash() -> None:
+    """
+    `/srv/models/` and `/srv/models` are the same folder.
+
+    :returns: Nothing. Passes when PASS.
+    :rtype: None
+    """
+    assert folder_check({"MODELS_DIR": "/srv/models/"}).status is Status.PASS
+
+
+def test_folder_resolves_a_relative_value_against_the_compose_dir() -> None:
+    """
+    Compose reads a relative `MODELS_DIR` from its own folder.
+
+    :returns: Nothing. Passes when PASS for a value that points at the
+        configured folder from the compose folder.
+    :rtype: None
+    """
+    models = Path("/srv/crisol/deploy/runtime/models")
+    result = folder_check({"MODELS_DIR": "./models"}, models)
+    assert result.status is Status.PASS
+
+
+def test_folder_warns_when_they_differ() -> None:
+    """
+    Different folders are a WARN naming both and a fix.
+
+    :returns: Nothing. Passes when WARN, both paths are in the message and
+        the hint names both variables.
+    :rtype: None
+    """
+    result = folder_check({"MODELS_DIR": "/other/models"})
+    assert result.status is Status.WARN
+    assert "/srv/models" in result.message
+    assert "/other/models" in result.message
+    assert result.fix_hint is not None
+    assert "CRISOL_MODELS_DIR" in result.fix_hint
+    assert "MODELS_DIR" in result.fix_hint
+
+
+def test_folder_not_checked_when_the_env_cannot_be_read() -> None:
+    """
+    An unreadable `.env` is a WARN that says "not checked".
+
+    :returns: Nothing. Passes when WARN and "not checked" is in the message.
+    :rtype: None
+    """
+    result = folder_check(None)
+    assert result.status is Status.WARN
+    assert "not checked" in result.message
+
+
+def test_folder_not_checked_when_models_dir_is_not_set() -> None:
+    """
+    An `.env` without `MODELS_DIR` (or an empty one) is "not checked".
+
+    :returns: Nothing. Passes when both cases are a WARN "not checked".
+    :rtype: None
+    """
+    for env in ({}, {"MODELS_DIR": ""}):
+        result = folder_check(env)
+        assert result.status is Status.WARN
+        assert "not checked" in result.message
+
+
+def test_folder_not_checked_when_nothing_is_wired() -> None:
+    """
+    No reader (the fake runtime) is "not checked" too.
+
+    :returns: Nothing. Passes when WARN and "not checked" is in the message.
+    :rtype: None
+    """
+    result = ModelsFolderCheck(MODELS, None, COMPOSE_DIR).run()
+    assert result.status is Status.WARN
+    assert "not checked" in result.message

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
+from crisol.application.doctor.model_checks import EnvSource, FilesSource
 from crisol.application.doctor.ui_checks import (
     ENV_FILE,
     TagSource,
@@ -102,6 +103,11 @@ class Container:
         check is skipped, never a healthy PASS.
     :ivar TagSource | None image_tags: Reads the Compose `.env` values
         (the doctor's image-pinned check). None (the default) means not wired.
+    :ivar FilesSource | None model_files: Lists the model files on disk (the
+        doctor's model-files check). None (the default) means not wired.
+    :ivar EnvSource | None compose_env: Reads the `.env` next to the
+        llama-swap config (the doctor's models-folder check). None (the
+        default) means not wired.
     """
 
     provider: LLMProvider
@@ -111,6 +117,8 @@ class Container:
     model_config: ModelConfigSource
     ui_probe: UrlProbe | None = None
     image_tags: TagSource | None = None
+    model_files: FilesSource | None = None
+    compose_env: EnvSource | None = None
 
 
 def build_container(settings: Settings) -> Container:
@@ -129,6 +137,8 @@ def build_container(settings: Settings) -> Container:
         model_config=build_model_config_source(settings),
         ui_probe=build_ui_probe(settings),
         image_tags=build_image_tags(settings),
+        model_files=build_model_files(settings),
+        compose_env=build_compose_env(settings),
     )
 
 
@@ -467,4 +477,32 @@ def build_image_tags(settings: Settings) -> TagSource | None:
     """
     if settings.runtime == "llamaswap":
         return lambda: read_env_file(ENV_FILE)
+    return None
+
+
+def build_model_files(settings: Settings) -> FilesSource | None:
+    """
+    Create the lister of model files the settings ask for.
+
+    :param Settings settings: Supplies `runtime` and the store settings.
+    :returns: The store's `files` for "llamaswap", else None (not wired).
+    :rtype: FilesSource | None
+    """
+    if settings.runtime == "llamaswap":
+        return build_model_store(settings).files
+    return None
+
+
+def build_compose_env(settings: Settings) -> EnvSource | None:
+    """
+    Create the reader of the `.env` next to the llama-swap config.
+
+    :param Settings settings: Supplies `runtime` and `llama_swap_config`.
+    :returns: A reader of that `.env` for "llamaswap", else None (not
+        wired).
+    :rtype: EnvSource | None
+    """
+    if settings.runtime == "llamaswap":
+        env_file = settings.llama_swap_config.with_name(".env")
+        return lambda: read_env_file(env_file)
     return None
