@@ -259,6 +259,20 @@ def is_count(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def parse_fingerprint(payload: object) -> str:
+    """
+    Read the server build id from an OpenAI `system_fingerprint`.
+
+    The value is opaque: llama-server sends `b<build>-<commit>`, other
+    servers send something else or nothing.
+
+    :param object payload: The `system_fingerprint` value, or None.
+    :returns: The text, or "" when it is missing or not text.
+    :rtype: str
+    """
+    return payload if isinstance(payload, str) else ""
+
+
 def parse_timings(payload: object) -> Timings | None:
     """
     Read speeds from llama-server's `timings` object.

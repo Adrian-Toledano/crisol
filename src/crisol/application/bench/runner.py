@@ -35,6 +35,19 @@ PRESET_SEPARATOR = ":"
 
 
 @dataclass(frozen=True, slots=True)
+class Measure:
+    """
+    What one streamed reply reported at its end.
+
+    :ivar Timings timings: The reported speeds, or empty ones.
+    :ivar str server_build: The server fingerprint, or empty when unknown.
+    """
+
+    timings: Timings
+    server_build: str
+
+
+@dataclass(frozen=True, slots=True)
 class Entry:
     """
     What the runner knows about the model entry it measures.
@@ -185,27 +198,28 @@ class BenchRunner:
         :rtype: BenchResult
         :raises ProviderError: If the provider fails.
         """
-        timings = self._measure(model_id, case)
+        measure = self._measure(model_id, case)
         return BenchResult(
             model=model_id,
             case=case.name,
-            timings=timings,
+            timings=measure.timings,
             peak_vram_mb=self._vram_used_mb(),
             flags_fingerprint=entry.fingerprint,
             at=self._clock(),
             think=self._think,
             ctx=entry.ctx,
             preset=entry.preset,
+            server_build=measure.server_build,
         )
 
-    def _measure(self, model_id: str, case: BenchCase) -> Timings:
+    def _measure(self, model_id: str, case: BenchCase) -> Measure:
         """
-        Stream the reply and take the timings of its last chunk.
+        Stream the reply and read the timings and build of its last chunk.
 
         :param str model_id: The runtime model id.
         :param BenchCase case: The prompt to run.
-        :returns: The reported timings, or empty ones.
-        :rtype: Timings
+        :returns: The reported timings (or empty ones) and server build.
+        :rtype: Measure
         :raises ProviderError: If the provider fails.
         """
         request = ChatRequest(
@@ -218,9 +232,10 @@ class BenchRunner:
         final: ChatChunk | None = None
         for chunk in self._provider.stream_chat(request):
             final = chunk
-        if final is None or final.timings is None:
-            return Timings(None, None, None)
-        return final.timings
+        if final is None:
+            return Measure(Timings(None, None, None), "")
+        timings = final.timings or Timings(None, None, None)
+        return Measure(timings, final.server_fingerprint)
 
     def _vram_used_mb(self) -> int | None:
         """

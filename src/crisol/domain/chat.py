@@ -187,6 +187,9 @@ class ChatChunk:
     :ivar Timings | None timings: Speeds. Only the last chunk may have them.
     :ivar str reasoning: New thinking text, apart from the reply. It may be
         empty and it is never part of `delta`.
+    :ivar str server_fingerprint: Opaque id of the server build, from the
+        OpenAI `system_fingerprint`. Empty when unknown. Only the last chunk
+        may have it.
     """
 
     delta: str
@@ -194,6 +197,7 @@ class ChatChunk:
     usage: Usage | None = None
     timings: Timings | None = None
     reasoning: str = ""
+    server_fingerprint: str = ""
 
     def __post_init__(self) -> None:
         """
@@ -201,11 +205,18 @@ class ChatChunk:
 
         :returns: Nothing.
         :rtype: None
-        :raises ValueError: If usage or timings are set while done is False.
+        :raises ValueError: If usage, timings or the fingerprint are set
+            while done is False.
         """
-        has_extras = self.usage is not None or self.timings is not None
+        has_extras = (
+            self.usage is not None
+            or self.timings is not None
+            or bool(self.server_fingerprint)
+        )
         if has_extras and not self.done:
-            raise ValueError("usage and timings need done=True (last chunk)")
+            raise ValueError(
+                "usage, timings and fingerprint need done=True (last chunk)"
+            )
 
 
 @dataclass(frozen=True, slots=True)

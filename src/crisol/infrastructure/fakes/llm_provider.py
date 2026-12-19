@@ -31,6 +31,7 @@ class FakeLLMProvider:
         chunk_size: int = 4,
         unavailable: bool = False,
         reasoning: str = "",
+        fingerprint: str = "",
     ) -> None:
         """
         Build the fake.
@@ -44,6 +45,8 @@ class FakeLLMProvider:
             ProviderUnavailable, as if the server were down.
         :param str reasoning: Thinking text sent before every reply, apart
             from the reply text. Empty means the fake does not think.
+        :param str fingerprint: Server build id put on the final chunk.
+            Empty means the fake does not report one.
         :returns: Nothing.
         :rtype: None
         :raises ValueError: If `chunk_size` is below 1.
@@ -56,6 +59,7 @@ class FakeLLMProvider:
         self._chunk_size = chunk_size
         self._unavailable = unavailable
         self._reasoning = reasoning
+        self._fingerprint = fingerprint
 
     def chat(self, request: ChatRequest) -> ChatResult:
         """
@@ -158,4 +162,9 @@ class FakeLLMProvider:
         for start in range(0, len(reply), size):
             end = start + size
             yield ChatChunk(delta=reply[start:end], done=False)
-        yield ChatChunk(delta="", done=True, usage=usage)
+        yield ChatChunk(
+            delta="",
+            done=True,
+            usage=usage,
+            server_fingerprint=self._fingerprint,
+        )

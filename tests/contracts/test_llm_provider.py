@@ -197,3 +197,21 @@ def test_stream_chat_raises_provider_unavailable_when_unreachable(
     unreachable = harness.make_unreachable()
     with pytest.raises(ProviderUnavailable):
         list(unreachable.stream_chat(build_request(harness.model)))
+
+
+def test_the_final_chunk_has_a_text_server_fingerprint(
+    harness: ProviderHarness,
+) -> None:
+    """
+    The server fingerprint is text on the last chunk, empty when unknown.
+
+    The value is opaque: no format is checked.
+
+    :param ProviderHarness harness: The implementation under test.
+    :returns: Nothing. Passes when the last chunk's fingerprint is a str and
+        the earlier chunks have none.
+    :rtype: None
+    """
+    chunks = list(harness.provider.stream_chat(build_request(harness.model)))
+    assert isinstance(chunks[-1].server_fingerprint, str)
+    assert all(chunk.server_fingerprint == "" for chunk in chunks[:-1])

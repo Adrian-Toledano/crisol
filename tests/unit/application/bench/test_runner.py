@@ -56,7 +56,10 @@ class TimedProvider:
     """
 
     def __init__(
-        self, timings: Timings | None, fail_from: int | None = None
+        self,
+        timings: Timings | None,
+        fail_from: int | None = None,
+        fingerprint: str = "",
     ) -> None:
         """
         Build the provider.
@@ -64,11 +67,13 @@ class TimedProvider:
         :param Timings | None timings: Timings of the final chunk.
         :param int | None fail_from: The zero-based call from which every
             call raises ProviderUnavailable. None means never.
+        :param str fingerprint: The server fingerprint of the final chunk.
         :returns: Nothing.
         :rtype: None
         """
         self._timings = timings
         self._fail_from = fail_from
+        self._fingerprint = fingerprint
         self._calls = 0
         self.requests: list[ChatRequest] = []
 
@@ -100,7 +105,13 @@ class TimedProvider:
         return iter(
             [
                 ChatChunk("x", False),
-                ChatChunk("", True, Usage(1, 1), self._timings),
+                ChatChunk(
+                    "",
+                    True,
+                    Usage(1, 1),
+                    self._timings,
+                    server_fingerprint=self._fingerprint,
+                ),
             ]
         )
 
@@ -502,3 +513,18 @@ def test_an_unknown_ctx_is_none(cmd: str | None) -> None:
     """
     models = [ConfiguredModel(MODEL, None, cmd)]
     assert make_runner(models=models).run(MODEL, CASES)[0].ctx is None
+
+
+def test_the_server_build_comes_from_the_final_chunk() -> None:
+    """
+    The result records the fingerprint the server sent, and no build when it
+    sent none.
+
+    :returns: Nothing. Passes when the build equals the fingerprint, and is
+        empty for a provider without one.
+    :rtype: None
+    """
+    provider = TimedProvider(TIMINGS, fingerprint="b13119-d26407674")
+    results = make_runner(provider).run(MODEL, CASES)
+    assert all(r.server_build == "b13119-d26407674" for r in results)
+    assert make_runner().run(MODEL, CASES)[0].server_build == ""
