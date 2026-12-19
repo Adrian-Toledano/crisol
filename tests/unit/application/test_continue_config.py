@@ -197,3 +197,22 @@ def test_golden_file() -> None:
     """
     text = render_continue_config(EXAMPLE, BASE_URL, KEY)
     assert text == GOLDEN.read_text(encoding="utf-8")
+
+
+def test_long_values_are_not_wrapped_over_lines() -> None:
+    """
+    A long name and id stay on one line and round-trip.
+
+    :returns: None; a pass means each long value sits on one line of the
+        text and parses back unchanged.
+    :rtype: None
+    """
+    name = " ".join(["Very", "long", "model", "name"] * 20)
+    model_id = "-".join(["segment"] * 40)
+    entry = EditorEntry(name, model_id, DEFAULT_ROLES, (), 8192)
+    text = render_continue_config((entry,), BASE_URL, KEY)
+    assert f"name: {name}\n" in text
+    assert f"model: {model_id}\n" in text
+    item = parse(text)["models"][0]
+    assert item["name"] == name
+    assert item["model"] == model_id

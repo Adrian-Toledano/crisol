@@ -139,3 +139,17 @@ def test_golden_file() -> None:
     """
     text = render_copilot_config(EXAMPLE, BASE_URL, KEY)
     assert text == GOLDEN.read_text(encoding="utf-8")
+
+
+def test_non_ascii_names_are_written_as_they_are() -> None:
+    """
+    A display name with non-ASCII characters is not escaped.
+
+    :returns: None; a pass means the raw text holds the characters and no
+        `\\u` escape.
+    :rtype: None
+    """
+    entry = EditorEntry("Qwën 8B · lång", "a", DEFAULT_ROLES, (), 8192)
+    text = render_copilot_config((entry,), BASE_URL, KEY)
+    assert "Qwën 8B · lång" in text
+    assert "\\u" not in text

@@ -311,3 +311,51 @@ def test_collision_names_do_not_depend_on_the_filter() -> None:
     specs = (make("qwen3-8b-q4_k_m"), make("qwen3-8b-q8_0"))
     found = entries_of(specs, models=("qwen3-8b-q8_0",))
     assert found == (("Qwen3 8B Q8_0", "qwen3-8b-q8_0"),)
+
+
+def test_include_presets_defaults_to_off_in_the_function() -> None:
+    """
+    Called without the argument, the function lists no presets.
+
+    :returns: Nothing. Passes when only the base entry comes back.
+    :rtype: None
+    """
+    spec = make(presets=(LONG,))
+    found = editor_entries(InMemoryRegistry((spec,)), SHARED)
+    assert [entry.model_id for entry in found] == [spec.runtime_id]
+
+
+def test_presets_with_a_named_model_keep_only_that_base_presets() -> None:
+    """
+    Naming a model with presets on lists its presets, not the others'.
+
+    :returns: Nothing. Passes when the other base and its preset are out.
+    :rtype: None
+    """
+    first = make(presets=(LONG,))
+    second = make("code-1b-q8_0", presets=(LONG,))
+    found = entries_of(
+        (first, second), models=("code-1b-q8_0",), include_presets=True
+    )
+    assert [model_id for _, model_id in found] == [
+        "code-1b-q8_0",
+        "code-1b-q8_0:long",
+    ]
+
+
+def test_a_named_preset_with_presets_on_keeps_its_base_presets() -> None:
+    """
+    `base:preset` plus presets on lists that preset, not other bases'.
+
+    :returns: Nothing. Passes when only the named preset is listed, as the
+        base itself is not named and no other base leaks in.
+    :rtype: None
+    """
+    first = make(presets=(LONG, NO_TEMPLATE))
+    second = make("code-1b-q8_0", presets=(LONG,))
+    found = entries_of(
+        (first, second),
+        models=("qwen3-8b-q4_k_m:long",),
+        include_presets=True,
+    )
+    assert [model_id for _, model_id in found] == ["qwen3-8b-q4_k_m:long"]

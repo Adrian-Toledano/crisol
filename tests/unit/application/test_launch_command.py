@@ -3,9 +3,12 @@
 The file is ordered constants, classes, functions, then tests.
 """
 
+import dataclasses
+
 import pytest
 
 from crisol.application.launch_command import (
+    build_cmd,
     effective_command,
     has_flag,
 )
@@ -80,3 +83,18 @@ def test_has_flag_matches_whole_words(command: str, expected: bool) -> None:
     :rtype: None
     """
     assert has_flag(command, "--jinja") is expected
+
+
+def test_build_cmd_names_the_file_only_when_set() -> None:
+    """
+    A spec with a file has a `--model` line; one without has none.
+
+    :returns: Nothing. Passes when the two commands differ in that line.
+    :rtype: None
+    """
+    bare = dataclasses.replace(SPEC, file=None)
+    with_file = build_cmd(SPEC)
+    without = build_cmd(bare)
+    assert "--model /models/a.gguf\n" in with_file
+    assert "--model" not in without
+    assert without == "${base}\n--ctx-size 4096\n--temp 0.2\n"
