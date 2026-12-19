@@ -656,6 +656,98 @@ def test_bench_leaves_thinking_to_the_server_by_default(
     assert sent_think(monkeypatch) == {None}
 
 
+def test_repeat_sets_the_requests_per_case(
+    monkeypatch: pytest.MonkeyPatch, bench_files: Path
+) -> None:
+    """
+    `--repeat 2` sends one warmup, then two measured requests per case.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path bench_files: The CSV path, from the fixture.
+    :returns: Nothing. Passes when the provider got five requests and each
+        row records two repeats.
+    :rtype: None
+    """
+    provider = RecordingProvider()
+    container = make_container(FakeRuntime(["id-a"]), ["id-a"])
+    install(monkeypatch, replace(container, provider=provider))
+    result = RUNNER.invoke(app, ["bench", "--repeat", "2"])
+    assert result.exit_code == 0
+    assert len(provider.requests) == 5
+    assert {row["repeats"] for row in read_csv(bench_files)} == {"2"}
+
+
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_repeat_below_one_is_rejected(bench_files: Path, value: str) -> None:
+    """
+    A repeat count under 1 is a validation error and writes nothing.
+
+    :param Path bench_files: The CSV path, from the fixture.
+    :param str value: The rejected count, from the table.
+    :returns: Nothing. Passes when the exit code is not 0, the message
+        names `--repeat` and no CSV exists.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["bench", "--repeat", value])
+    assert result.exit_code != 0
+    assert "--repeat" in plain(result.output)
+    assert not bench_files.exists()
+
+
+@pytest.mark.parametrize(
+    ("flag", "config", "expected"),
+    [
+        ("--think", "think: false\n", True),
+        ("--no-think", "", False),
+        ("--no-think", "think: true\n", False),
+    ],
+)
+def test_think_flags_override_the_setting(
+    monkeypatch: pytest.MonkeyPatch,
+    bench_files: Path,
+    flag: str,
+    config: str,
+    expected: bool,
+) -> None:
+    """
+    An explicit flag wins over the `think` setting, in the requests and
+    in the CSV.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path bench_files: The CSV path, from the fixture.
+    :param str flag: The flag, from the table.
+    :param str config: Config text, from the table.
+    :param bool expected: The think value expected, from the table.
+    :returns: Nothing. Passes when every request and row has that value.
+    :rtype: None
+    """
+    provider = RecordingProvider()
+    container = make_container(FakeRuntime(["id-a"]), ["id-a"])
+    install(monkeypatch, replace(container, provider=provider))
+    if config:
+        path = Path(os.environ["XDG_CONFIG_HOME"]) / "crisol" / "config.yaml"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(config)
+    assert RUNNER.invoke(app, ["bench", flag]).exit_code == 0
+    sent = {request.options.think for request in provider.requests}
+    assert sent == {expected}
+    written = {row["think"] for row in read_csv(bench_files)}
+    assert written == {str(expected).lower()}
+
+
+def test_help_lists_repeat_and_think() -> None:
+    """
+    `bench --help` documents the new options.
+
+    :returns: Nothing. Passes when all three flags show.
+    :rtype: None
+    """
+    text = plain(RUNNER.invoke(app, ["bench", "--help"]).stdout)
+    assert "--repeat" in text
+    assert "--think" in text
+    assert "--no-think" in text
+
+
 def test_a_model_with_a_known_preset_resolves_to_its_runtime_id() -> None:
     """
     `<alias>:<preset>` becomes `<runtime id>:<preset>`.

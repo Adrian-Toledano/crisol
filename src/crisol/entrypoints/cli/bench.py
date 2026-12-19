@@ -13,7 +13,7 @@ import typer
 from rich.console import Console
 
 from crisol.application.bench.results_csv import append_results
-from crisol.application.bench.runner import BenchRunner
+from crisol.application.bench.runner import DEFAULT_REPEATS, BenchRunner
 from crisol.application.model_names import resolve_runtime_id
 from crisol.bootstrap import Container, build_container
 from crisol.config.bench_cases import load_bench_cases
@@ -52,12 +52,30 @@ def bench_command(
         ProviderChoice | None,
         typer.Option(help="Provider for this run, instead of the settings."),
     ] = None,
+    repeat: Annotated[
+        int,
+        typer.Option(
+            "--repeat",
+            min=1,
+            help="Measured requests per prompt, after one warmup.",
+        ),
+    ] = DEFAULT_REPEATS,
+    think: Annotated[
+        bool | None,
+        typer.Option(
+            "--think/--no-think",
+            help="Turn thinking on or off for every prompt. Default: the "
+            "`think` setting.",
+        ),
+    ] = None,
 ) -> None:
     """
     Run the bench, turning domain errors into a short message.
 
     :param str | None model: Alias or model id, or None for the default.
     :param ProviderChoice | None provider: Provider override, or None.
+    :param int repeat: Measured requests per prompt, at least 1.
+    :param bool | None think: Thinking switch, or None for the setting.
     :returns: Nothing. Prints one line per prompt and the CSV path; on a
         domain error writes a message to standard error and exits with
         code 1.
@@ -65,7 +83,7 @@ def bench_command(
     :raises typer.Exit: With code 1 when a domain error happens.
     """
     try:
-        run_bench(Console(), model, provider)
+        run_bench(Console(), model, provider, repeat, think)
     except (
         ProviderError,
         ConfigError,
@@ -76,7 +94,11 @@ def bench_command(
 
 
 def run_bench(
-    console: Console, model: str | None, provider: ProviderChoice | None
+    console: Console,
+    model: str | None,
+    provider: ProviderChoice | None,
+    repeat: int = DEFAULT_REPEATS,
+    think: bool | None = None,
 ) -> None:
     """
     Load the settings, run the prompts, report and save.
@@ -84,6 +106,8 @@ def run_bench(
     :param Console console: Where output goes.
     :param str | None model: Alias or model id, or None for the default.
     :param ProviderChoice | None provider: Provider override, or None.
+    :param int repeat: Measured requests per prompt, at least 1.
+    :param bool | None think: Thinking switch, or None for the setting.
     :returns: Nothing.
     :rtype: None
     :raises ProviderError: If the provider fails.
@@ -104,7 +128,9 @@ def run_bench(
         report_and_save(console, settings, result)
         saved.append(result)
 
-    runner = make_runner(container, think_option(settings.think))
+    if think is None:
+        think = think_option(settings.think)
+    runner = make_runner(container, think, repeat)
     runner.run(model_id, cases, record)
     summarize(console, settings, saved)
 
@@ -132,12 +158,15 @@ def warn_if_runtime_is_fake(settings: Settings) -> None:
         typer.echo(warning, err=True)
 
 
-def make_runner(container: Container, think: bool | None) -> BenchRunner:
+def make_runner(
+    container: Container, think: bool | None, repeats: int
+) -> BenchRunner:
     """
     Wire the runner with the ports it needs.
 
     :param Container container: The wired ports.
     :param bool | None think: The thinking switch for every prompt.
+    :param int repeats: Measured requests per prompt, at least 1.
     :returns: The runner.
     :rtype: BenchRunner
     """
@@ -147,6 +176,7 @@ def make_runner(container: Container, think: bool | None) -> BenchRunner:
         container.hardware,
         container.model_config,
         think=think,
+        repeats=repeats,
     )
 
 
