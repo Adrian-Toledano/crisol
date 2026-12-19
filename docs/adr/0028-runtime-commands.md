@@ -48,10 +48,10 @@ mount change that makes config reloads reliable is recorded in ADR-0024.
   remove`) and then runs `crisol model apply` (ADR-0024, update 2026-12-18).
   The watcher is on through the image ENTRYPOINT, but while the single file
   is bind-mounted the rename-based write is not seen (ADR-0024), so until
-  commit 71 `apply` prints a recreate hint and warns that the model
-  unloads. After commit 71 the config reloads by itself, so the hint goes
-  (B2), and `apply` still asks before a write that unloads a running model.
-- The doctor hint `RESTART_HINT` (`docker compose ... restart`) predates
-  this and is a B2 item (commit 70).
+  commit 71 `apply` printed a recreate hint. Since commit 71 the config
+  reloads by itself, `apply` says so (with a one-time migration note), and `apply` still asks before a
+  write that unloads a running model.
+- The doctor hint `RESTART_HINT` (`docker compose ... restart`) predated
+  this and was replaced in commit 70.
 - A user who wants a clean slate uses `unload --all`; a stuck container is
   restarted with `docker compose`, outside Crisol.

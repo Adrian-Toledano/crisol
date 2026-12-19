@@ -519,7 +519,7 @@ reload llama-swap; supersedes "regenerate on add|set", ADR-0024):
 68b. `feat(cli): 'model apply' regenerates the llama-swap config (asks first when a model is running)`
 68c. `feat(cli): 'model list' says when the generated config is out of date`
 
-**Checkpoint B2: runtime CLI, compose, doctor, release**
+**Checkpoint B2: runtime CLI, compose, doctor, release** (commits 69-73 done)
 69. `feat(cli): 'runtime status', 'runtime unload <model>' and 'runtime unload --all'`
 70. `fix(doctor): orphaned GPU process hint names 'crisol runtime unload --all'`
 71. `ops: compose mounts the config's parent directory, not the single file` (one-time recreate with `crisol ui up`)
@@ -630,13 +630,10 @@ types must be equal and one of f16, q8_0, q4_0.
   replace").
 - A reload of the generated config unloads the running model and does not drain in-flight
   requests. The image ENTRYPOINT enables `-watch-config`, so a rewritten config reloads within
-  about 2 s and unloads the running model. While compose bind-mounts the single file
-  `./llama-swap.yaml`, our atomic rename gives the host path a new inode that the container's
-  watcher never sees (the "rename trap"), so until commit 71 (parent-directory mount, one-time
-  recreate with `crisol ui up`) the recreate hint of `model apply` is accurate.
-  B2 items: after commit 71 the config reloads by itself and that hint must go; the doctor
-  `RESTART_HINT` (`docker compose ... restart`, `application/doctor/residency_checks.py`) is
-  stale in the same way (commit 70 area). Resolved by 68b: `apply` asks first (`--yes` skips)
+  about 2 s and unloads the running model. A single-file bind mount of `./llama-swap.yaml`
+  would hide our atomic rename (the "rename trap"), so commit 71 mounts the parent directory
+  (one-time recreate with `crisol ui up`) and `model apply` now says it reloads by itself, with a one-time migration note.
+  Done in B2: the stale doctor `RESTART_HINT` was replaced in commit 70. Resolved by 68b: `apply` asks first (`--yes` skips)
   when a model is running; `add|set|remove` no longer touch the config.
 
 **Checkpoint B1 decisions (commits 62-68)**
@@ -660,7 +657,7 @@ types must be equal and one of f16, q8_0, q4_0.
   splicing (PyYAML only, no ruamel), keeps CRLF, and refuses flow-style `models: [...]`.
   This settles the "who edits `models.yaml`" item above.
 - Known limits: `models_dir` (`CRISOL_MODELS_DIR`) can drift from the compose `MODELS_DIR`
-  (doctor will check it in B2); a spec `file` in a subfolder always shows as missing;
+  (`doctor` checks it since commit 72); a spec `file` in a subfolder always shows as missing;
   `bench.csv` can hold old ids that `model show` rejects; the fit-check overhead is calibrated
   on two models and MoE is not estimated; `crisol model list|show` show repo models only with
   `CRISOL_REGISTRY=yaml`.

@@ -82,13 +82,14 @@ mount: no reload) and the fix (directory mount: reload within 2 s).
 - A change to the config unloads the running model and cuts in-flight
   requests. The image ENTRYPOINT enables `-watch-config` (compose `command:`
   only replaces CMD), so a rewritten config reloads within about 2 s and
-  unloads the running model. While compose bind-mounts the single file, our
-  atomic rename gives the host path a new inode that the container's watcher
-  never sees (the "rename trap"), so until commit 71 the recreate hint that
-  `model apply` prints is still accurate. After commit 71 the config reloads
-  by itself and that hint must go (B2).
-- The mount change needs one container recreate. A test on the real container
-  must confirm the reload fires after a rename (open item in the plan).
+  unloads the running model. A single-file bind mount would hide our atomic
+  rename (the "rename trap": the host path gets a new inode the container
+  never sees), so commit 71 mounts the config's parent directory and the
+  config reloads by itself; `model apply` says so and prints a one-time
+  migration note instead of a recreate hint.
+- The mount change needs one container recreate (`crisol ui up`, once). A
+  slow test with a throwaway container confirmed that the reload fires after
+  a rename.
 - Without a running container, validation is skipped with a visible notice;
   the old config stays active if the new one is invalid, but only a log line
   shows it.
@@ -118,8 +119,9 @@ New rule:
   it would change the file and a model is running, it asks first
   ("this unloads <model>; continue? [y/N]"); `--yes` skips the question and
   declining exits 1 and writes nothing. When llama-swap cannot be asked
-  which model is loaded it says so and asks the same way. The recreate hint
-  is printed only while it applies (single-file mount, until commit 71).
+  which model is loaded it says so and asks the same way. Since commit 71 it
+  says the config reloads within about 2 seconds, plus a one-time note to
+  run `crisol ui up` if the container predates the directory mount.
 - `crisol model list` says when the generated config is out of date, by
   comparing the text the generator would write now with the file on disk.
 - `remove --file` and `--all` keep the loaded check (they delete a GGUF a

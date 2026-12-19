@@ -5,9 +5,11 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
 > Demo GIF: deferred (not recorded yet; there is no image here).
 
-Status: Phase 3 is done in code (v0.3.0): chat, `doctor`, `bench`, the
+Status: Phase 4 (model management) is done in code (v0.4.0), on top of
+Phase 3: chat, `doctor`, `bench`, the
 thinking switch, a model registry in `config/models.yaml`, and Open WebUI on
-llama-swap (`crisol ui up`). Verified live on an RTX 4060 (8 GB) with
+llama-swap (`crisol ui up`), plus the `crisol model` and `crisol runtime`
+commands. Phase 3 was verified live on an RTX 4060 (8 GB) with
 llama-swap v280 and Qwen3-1.7B and Qwen3-8B, and Open WebUI v0.14.0 once (login, the 8B
 model in the picker, a reply from the model). The reflection loop and `crisol
 server` are deferred (ADR-0022).
@@ -103,7 +105,8 @@ codename from `/etc/os-release` (`noble` on Mint 22). On a distribution that
 is not Ubuntu or Debian based, install by hand from the
 [Docker](https://docs.docker.com/engine/install/) and
 [NVIDIA container toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
-guides. More detail: "Docker setup" in [docs/runtime.md](docs/runtime.md).
+guides. More detail: "Docker setup" in [docs/runtime.md](docs/runtime.md). The model commands, the id grammar and presets are
+there too ("Model management").
 
 Problems:
 
@@ -249,6 +252,13 @@ uv run crisol doctor --provider fake
 | `crisol ui up` | Starts llama-swap and Open WebUI (`docker compose up -d`); prints the URL. |
 | `crisol ui down` | Stops and removes only the Open WebUI container; llama-swap and the chat volume stay. |
 | `crisol ui open` | Opens `http://127.0.0.1:3001` in the browser and prints it. |
+| `crisol model list` / `show <id>` | Lists every model and preset and whether its file is on disk (and whether `llama-swap.yaml` is out of date); shows one model's parameters and bench numbers. |
+| `crisol model add\|set <id> [options]` | Registers or changes a base model or a `<base>:<preset>` in `config/models.yaml`. Does not touch llama-swap. |
+| `crisol model pull <id> [--force] [--dry-run] [--vram SIZE]` | Checks that the model fits the VRAM, then downloads its GGUF. |
+| `crisol model remove <id> [--file\|--presets\|--all]` | Deletes the file, the presets or the entry; a loaded model's file is refused. |
+| `crisol model apply [--yes]` | Generates `deploy/runtime/llama-swap.yaml` from `models.yaml`; asks first when a model is running, because the change unloads it. |
+| `crisol runtime status` | Shows the loaded models, their ttl and the GPU memory. |
+| `crisol runtime unload <id>` / `--all` | Unloads one model or all of them. |
 
 Deferred (ADR-0022): `crisol server`, `crisol loop run`, `crisol loop eval`.
 

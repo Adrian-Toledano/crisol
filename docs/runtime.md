@@ -197,6 +197,95 @@ in `deploy/runtime/llama-swap.yaml`; a unit test checks it. Set
 The default `registry: fake` ignores the file. A missing or invalid file stops
 the command with an error that names the file and the entry.
 
+## Model ids and presets
+
+An id is `<family>-<size>-<quant>` with an optional `:<preset>` suffix:
+
+| Part | Meaning | Examples |
+|---|---|---|
+| family | the model line: lowercase letters, digits and `.`, no hyphen | `qwen3`, `qwen3.5` |
+| size | parameters in billions; a MoE adds the active ones as `-a<N>b` | `8b`, `1.7b`, `30b-a3b` |
+| quant | the quantization of the weights: lowercase letters and digits, groups joined by `_` | `q4_k_m`, `q8_0`, `bf16` |
+| `:<preset>` | a variant of the base model (see below) | `qwen3-8b-q4_k_m:long` |
+
+Rules for every id: the characters are `[A-Za-z0-9._-]`, the only
+separator is one `:`, no part is empty, and `@` and `/` are rejected. Parsing
+is lenient, so old ids such as `code-moe` still work. `model add` is strict:
+a new base id must be canonical (lowercase, in the shape above); the preset
+name is never checked for shape. See ADR-0027.
+
+A preset is a variant entry of a base model. It shares the base's GGUF file
+(no second download) and has its own flags, context length and ttl, stored
+as only what differs from the base. llama-swap serves it as its own model
+`<base>:<preset>`, so switching between the base and a preset, or between
+two presets, unloads one `llama-server` and starts another: expect a reload.
+
+## Model management
+
+`config/models.yaml` is the source of truth. `deploy/runtime/llama-swap.yaml`
+is generated from it and must never be edited by hand (the header of the
+file says so; a hand edit is overwritten by the next `apply`).
+
+The flow for a new model:
+
+```bash
+uv run crisol model add qwen3-8b-q4_k_m --repo Qwen/Qwen3-8B-GGUF --file Qwen3-8B-Q4_K_M.gguf --ctx-size 16384
+uv run crisol model pull qwen3-8b-q4_k_m      # checks the fit, then downloads
+uv run crisol model apply                      # writes llama-swap.yaml
+uv run crisol chat "hello" --model qwen3-8b-q4_k_m
+```
+
+`add`, `set` and `remove` only edit `models.yaml`; they never touch
+llama-swap, so editing the registry does not unload the running model. Only
+`apply` writes the generated file.
+
+| Command | What it does |
+|---|---|
+| `crisol model list` | Every model and preset, whether its file is on disk, and a line when `llama-swap.yaml` is out of date or missing. |
+| `crisol model show <id>` | One model's parameters and its numbers from `bench.csv`. |
+| `crisol model add <id> [options]` | Registers a base (`--repo`, `--file`, `--source-file`, `--revision`, `--alias`, `--role`) or a preset on a registered base (`--ctx-size`, `--flag`, `--ttl`). |
+| `crisol model set <id> [options]` | Changes an existing base or preset; an unknown id is an error, so a typo creates nothing. |
+| `crisol model pull <id> [--force] [--dry-run] [--vram 8GiB]` | Checks that weights plus KV cache fit, then downloads. `--force` downloads anyway; `--dry-run` only checks. |
+| `crisol model remove <base> --file\|--presets\|--all` | Deletes the GGUF, the presets, or both and the entry. `<base>:<preset>` removes that preset and takes no flag. `--file` and `--all` refuse while the model is loaded. |
+| `crisol model apply [--yes]` | Generates the config, validates it with `llama-swap -validate` when the container runs, and writes it. |
+| `crisol runtime status` | Loaded models, state, configured idle ttl and GPU memory when `nvidia-smi` can be read. |
+| `crisol runtime unload <id>` / `--all` | Unloads one model or every model. With neither it prints a hint and unloads nothing. There is no `restart` (ADR-0028). |
+
+Any change to the generated file unloads the running model and cuts
+in-flight requests: llama-swap watches the file and reloads it within about
+2 seconds. So `apply` asks before writing when a model is running (or when
+it cannot ask llama-swap which one is); `--yes` skips the question.
+
+One-time migration: Compose now mounts the `deploy/runtime` directory
+(`./:/app/cfg:ro`) instead of the single file. If llama-swap was started
+before this change, run `crisol ui up` once to recreate the container.
+
+Downloads and folders:
+
+- `model_download: http` (default) uses plain HTTP. `model_download: hub`
+  uses `huggingface_hub` and needs `pip install 'crisol-ai[hf]'`. There is
+  no fallback from one to the other. Gated repositories need `HF_TOKEN` in
+  the environment.
+- `models_dir` (or `CRISOL_MODELS_DIR`) is where Crisol writes and looks for
+  GGUF files. Compose mounts `MODELS_DIR` from `deploy/runtime/.env`. Keep
+  them equal; `crisol doctor` warns when they differ.
+- Real use needs `registry: yaml` (the default `fake` ignores
+  `models.yaml` for `list` and `show`; `add` and `set` still edit it) and
+  `hardware: nvidia-smi` (with the default `fake`, `pull` needs `--vram`).
+
+Known limits:
+
+- The fit check is calibrated on two models and does not estimate
+  `--n-cpu-moe` (MoE) models. `code-moe` keeps its placeholder file.
+- A `file` in a subfolder of the models folder always shows as missing.
+- `bench.csv` can hold old ids that `model show` rejects.
+- `--force` without `--vram` skips the fit check.
+- Comments inside an entry changed by `add`, `set` or `--presets` are lost,
+  and a flow-style `models: [...]` is refused.
+- None of this has been run end to end against a real download and a real
+  llama-swap reload by hand; the tests use fakes, recorded responses and
+  one throwaway container for the mount.
+
 ## How `doctor` relates
 
 `crisol doctor` checks the policy above. The checks that exist today:
@@ -210,14 +299,15 @@ the command with an error that names the file and the entry.
 | Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs |
 | Open WebUI reachable | `GET http://127.0.0.1:3001` (2 s) | WARN if it does not answer 2xx (the UI is optional) |
 | Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) |
+| Model files present | the registered models and `models_dir` | WARN for each model whose GGUF is not in the folder (a `file` in a subfolder is "not checked") |
+| Models folder matches the container | `CRISOL_MODELS_DIR` and `MODELS_DIR` in the `.env` | WARN if they differ; "not checked" when it cannot tell |
 
 Checks that depend on a running server are reported as skipped when the
 server is down. `doctor` exits with 1 when a check is a FAIL.
 Open WebUI is optional, so its check is never a FAIL. On the first start
 the container can take a minute or two to answer (it downloads an embedding
-model): wait, then run `crisol doctor` again. Planned checks from the plan
-(model files present, VRAM headroom) are not implemented yet, so check those
-by hand when you tune.
+model): wait, then run `crisol doctor` again. The planned VRAM headroom check from
+the plan is not implemented yet, so check it by hand when you tune.
 
 ## Thinking models (Qwen3)
 
