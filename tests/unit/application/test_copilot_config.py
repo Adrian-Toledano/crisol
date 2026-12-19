@@ -165,6 +165,7 @@ def test_instructions_say_where_and_what_is_unverified() -> None:
     assert "unused" in text
     assert "maxOutputTokens" in text
     assert text.count("UNVERIFIED") == 3
+    assert "connect copilot --write" in text
 
 
 def test_instructions_say_tab_completion_cannot_use_a_local_server() -> None:

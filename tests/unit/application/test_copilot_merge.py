@@ -1,0 +1,274 @@
+"""Tests for merging a rendered Copilot group into chatLanguageModels.json.
+
+The file is ordered constants, functions, then tests.
+"""
+
+import json
+from typing import Any
+
+import pytest
+
+from crisol.application.copilot_merge import (
+    InvalidCopilotConfig,
+    merge_copilot_config,
+    validate_copilot_write,
+)
+
+KEY_REFERENCE = "${input:chat.lm.secret.-302051a9}"
+OTHER_GROUP = {
+    "name": "Mine",
+    "vendor": "customendpoint",
+    "apiKey": "${input:chat.lm.secret.1}",
+    "models": [{"id": "x", "name": "X", "url": "http://x/v1"}],
+}
+NAMED_ELSEWHERE = {"name": "Crisol", "vendor": "other", "models": []}
+INCOMING_MODELS = [
+    {"id": "a", "name": "A", "url": "http://h/v1", "toolCalling": True},
+    {"id": "b", "name": "B", "url": "http://h/v1", "toolCalling": False},
+]
+INCOMING = [
+    {
+        "name": "Crisol",
+        "vendor": "customendpoint",
+        "apiType": "chat-completions",
+        "models": INCOMING_MODELS,
+    }
+]
+PLACEHOLDER = {"id": "", "name": "", "url": "", "toolCalling": True}
+OLD_A = {"id": "a", "name": "A old", "url": "http://old/v1"}
+
+
+def dumped(document: Any) -> str:
+    """
+    Write a document as the tab-indented JSON VS Code keeps.
+
+    :param Any document: The value.
+    :returns: The text.
+    :rtype: str
+    """
+    return json.dumps(document, indent="\t") + "\n"
+
+
+def crisol_group(models: list[dict[str, Any]]) -> dict[str, Any]:
+    """
+    Build an existing Crisol group with a key reference.
+
+    :param list[dict[str, Any]] models: Its models.
+    :returns: The group.
+    :rtype: dict[str, Any]
+    """
+    return {
+        "name": "Crisol",
+        "vendor": "customendpoint",
+        "apiKey": KEY_REFERENCE,
+        "apiType": "chat-completions",
+        "models": models,
+    }
+
+
+def merged(existing: Any, replace: bool = False) -> Any:
+    """
+    Merge the incoming group into a document.
+
+    :param Any existing: The existing document value.
+    :param bool replace: Whether same-id models are replaced.
+    :returns: The merge result.
+    :rtype: Any
+    """
+    return merge_copilot_config(dumped(existing), dumped(INCOMING), replace)
+
+
+def test_empty_array_gets_the_group() -> None:
+    """
+    An empty array gets the rendered group, without a key.
+
+    :returns: None; a pass means the group is the only item, no apiKey, and
+        both names are added.
+    :rtype: None
+    """
+    result = merged([])
+    assert json.loads(result.text) == INCOMING
+    assert result.added == ("A", "B")
+    assert result.changed is True
+
+
+def test_other_groups_are_untouched_and_ours_is_appended() -> None:
+    """
+    A file without our group keeps its groups and gets ours after them.
+
+    :returns: None; a pass means the old group is equal and ours is last.
+    :rtype: None
+    """
+    result = merged([OTHER_GROUP, NAMED_ELSEWHERE])
+    document = json.loads(result.text)
+    assert document == [OTHER_GROUP, NAMED_ELSEWHERE, *INCOMING]
+
+
+def test_existing_group_keeps_its_fields_and_adds_models() -> None:
+    """
+    Our group keeps its key reference and own fields; missing ids are added.
+
+    :returns: None; a pass means the apiKey stays and the ids are a, b, c.
+    :rtype: None
+    """
+    own = {"id": "c", "name": "C", "url": "http://c/v1"}
+    result = merged([crisol_group([own])])
+    group = json.loads(result.text)[0]
+    assert group["apiKey"] == KEY_REFERENCE
+    assert group["apiType"] == "chat-completions"
+    assert [m["id"] for m in group["models"]] == ["c", "a", "b"]
+    assert result.added == ("A", "B")
+
+
+def test_placeholder_models_are_dropped() -> None:
+    """
+    A model with an empty id is removed from our group.
+
+    :returns: None; a pass means no empty id remains and the drop is counted.
+    :rtype: None
+    """
+    result = merged([crisol_group([PLACEHOLDER])])
+    group = json.loads(result.text)[0]
+    assert [m["id"] for m in group["models"]] == ["a", "b"]
+    assert result.dropped == 1
+
+
+def test_a_placeholder_alone_is_a_change() -> None:
+    """
+    Dropping a placeholder counts as a change even with nothing to add.
+
+    :returns: None; a pass means `changed` is true and nothing is added.
+    :rtype: None
+    """
+    group = crisol_group([PLACEHOLDER, *INCOMING_MODELS])
+    result = merged([group])
+    assert result.added == ()
+    assert result.changed is True
+
+
+def test_same_id_is_skipped_unless_replace() -> None:
+    """
+    A same-id model is kept as it was; `replace` swaps it in place.
+
+    :returns: None; a pass means skipped without replace, replaced with it,
+        in the same position.
+    :rtype: None
+    """
+    existing = [crisol_group([OLD_A])]
+    kept = merged(existing)
+    assert kept.skipped == ("A",)
+    assert json.loads(kept.text)[0]["models"][0] == OLD_A
+    swapped = merged(existing, replace=True)
+    assert swapped.replaced == ("A",)
+    assert json.loads(swapped.text)[0]["models"][0] == INCOMING_MODELS[0]
+
+
+def test_nothing_to_do_is_unchanged() -> None:
+    """
+    A file that already has every model is not a change.
+
+    :returns: None; a pass means `changed` is false and all are skipped.
+    :rtype: None
+    """
+    result = merged([crisol_group(list(INCOMING_MODELS))])
+    assert result.changed is False
+    assert result.skipped == ("A", "B")
+
+
+def test_output_is_tab_indented() -> None:
+    """
+    The new text is indented with tabs and ends in a newline.
+
+    :returns: None; a pass means the second line starts with a tab.
+    :rtype: None
+    """
+    text = merged([]).text
+    assert text.splitlines()[1].startswith("\t{")
+    assert text.endswith("\n")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "// comment\n[]\n",
+        '[\n\t// note\n\t{"name": "x"}\n]\n',
+        "[1, 2,]",
+        "[NaN]",
+        "{}",
+        '{"name": "Crisol"}',
+        "[1]",
+    ],
+)
+def test_unusable_files_are_refused(text: str) -> None:
+    """
+    JSONC, bad JSON, a non-array or a non-group item raises.
+
+    :param str text: The bad file text.
+    :returns: None; a pass means InvalidCopilotConfig is raised.
+    :rtype: None
+    """
+    with pytest.raises(InvalidCopilotConfig):
+        merge_copilot_config(text, dumped(INCOMING), False)
+
+
+def test_a_group_with_models_that_is_not_a_list_is_refused() -> None:
+    """
+    Our group with a `models` that is not a list raises.
+
+    :returns: None; a pass means InvalidCopilotConfig is raised.
+    :rtype: None
+    """
+    group = {"name": "Crisol", "vendor": "customendpoint", "models": 3}
+    with pytest.raises(InvalidCopilotConfig):
+        merged([group])
+
+
+def test_validation_accepts_a_good_write() -> None:
+    """
+    The check passes for the merge's own output.
+
+    :returns: None; a pass means nothing is raised.
+    :rtype: None
+    """
+    existing = dumped([OTHER_GROUP, crisol_group([PLACEHOLDER, OLD_A])])
+    result = merge_copilot_config(existing, dumped(INCOMING), True)
+    validate_copilot_write(result.text, existing, dumped(INCOMING))
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda doc: doc[1:],
+        lambda doc: [{**doc[0], "name": "Changed"}, *doc[1:]],
+        lambda doc: [*doc[:-1], {**doc[-1], "models": []}],
+        lambda _doc: {"not": "an array"},
+    ],
+)
+def test_validation_catches_a_bad_write(mutate: Any) -> None:
+    """
+    The check raises when another group changes, or ours loses its models.
+
+    :param Any mutate: Turns the good document into a broken one.
+    :returns: None; a pass means InvalidCopilotConfig is raised.
+    :rtype: None
+    """
+    existing = dumped([OTHER_GROUP])
+    good = json.loads(
+        merge_copilot_config(existing, dumped(INCOMING), False).text
+    )
+    with pytest.raises(InvalidCopilotConfig):
+        validate_copilot_write(
+            dumped(mutate(good)), existing, dumped(INCOMING)
+        )
+
+
+def test_validation_refuses_text_that_is_not_json() -> None:
+    """
+    The check raises for text that no longer parses.
+
+    :returns: None; a pass means InvalidCopilotConfig is raised.
+    :rtype: None
+    """
+    with pytest.raises(InvalidCopilotConfig):
+        validate_copilot_write("[", "[]", dumped(INCOMING))

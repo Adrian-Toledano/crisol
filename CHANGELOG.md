@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Code writes, tab-indented, no `apiKey`) to standard output and where to
   paste it to standard error (nothing is written). `maxOutputTokens`, the
   key and tool-calling quality are marked UNVERIFIED.
+- `crisol connect copilot --write [--editor code|insiders|vscodium]
+  [--path P] [--yes]` merges the group into VS Code's
+  `chatLanguageModels.json`: other groups stay, same-id models are skipped
+  (`--yes` replaces them), empty placeholder models are dropped. It saves a
+  `chatLanguageModels.json.bak-<time>` backup, checks a temp file and swaps
+  it in atomically; a file with comments or that is not a JSON array exits 1
+  untouched, and on any failure the old file stays. Named VS Code profiles
+  need `--path`.
 - `crisol connect` with the default fake registry points at
   `CRISOL_REGISTRY=yaml` instead of the model-add hint.
 - `config/models.yaml` accepts the optional `editor_roles` (chat, edit, apply,

@@ -372,6 +372,43 @@ the group into the array of the file: `~/.config/Code/User/` on Linux,
 on Windows. The same hints and exit code 1 apply as for `continue`. Copilot
 gives chat and agent mode only, not tab completion.
 
+### Write it for me: `--write`
+
+```bash
+uv run crisol connect copilot --write                    # VS Code
+uv run crisol connect copilot --write --editor insiders  # or vscodium
+uv run crisol connect copilot --write --path ~/x/chatLanguageModels.json
+uv run crisol connect copilot --write --yes              # replace same ids
+```
+
+With `--write` the group is merged into VS Code's `chatLanguageModels.json`
+instead of printed. The default file is `~/.config/Code/User/` on Linux
+(`$XDG_CONFIG_HOME` when set), `~/Library/Application Support/Code/User/` on
+macOS and `%APPDATA%\Code\User\` on Windows; `--editor insiders` and
+`--editor vscodium` use `Code - Insiders` and `VSCodium` instead. `--path`
+overrides all of that. Named VS Code profiles live under
+`User/profiles/<id>/` and are not detected: pass their file with `--path`.
+
+What it does to an existing file:
+
+- Only a strict JSON array is accepted. A file with comments (JSONC), bad
+  JSON or another top level exits 1 and is left as it was (no backup).
+- Our group is the one with `vendor` `customendpoint` and `name` `Crisol`.
+  Without it, the group is appended (no `apiKey`). With it, the group keeps
+  its other fields (the `apiKey` reference, `apiType`) and the models are
+  merged by `id`: missing ids are added, same ids are skipped (`--yes`
+  replaces them), and empty placeholder models (empty `id`, the row VS Code
+  adds for a new group) are dropped. Other groups are not touched. The file
+  is written tab-indented, like VS Code.
+- Safe write: the old file is copied to `chatLanguageModels.json.bak-<time>`
+  (an older backup is never overwritten); the new text goes to a temp file
+  in the same directory; that file is read back and checked (strict JSON, an
+  array, our group with every model, every other group equal to the
+  original); only then is it swapped in with an atomic `os.replace`. On any
+  failure the temp file is deleted and the old file stays; exit 1.
+- When there is nothing to change it prints `unchanged` and touches nothing
+  (no backup). A missing file (and its folder) is created the same way.
+
 The fragment has no `apiKey`: VS Code asks for the key or keeps it in its own
 secret storage, and the local server does not check it, so any text such as
 `unused` works. The layout and the `url` rule (VS Code appends

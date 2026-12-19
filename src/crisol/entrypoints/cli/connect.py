@@ -3,14 +3,17 @@
 `continue` prints a Continue (VS Code) `config.yaml` for the local models
 to standard output and nothing else, so it can be redirected or piped; with
 `--write` it merges the models into the Continue config file instead, after
-a backup. `copilot` prints the Copilot Chat JSON fragment to standard output
-and where to paste it to standard error and writes no file. Both read
-`models.yaml`.
+a backup. `copilot` prints the Copilot Chat JSON group to standard output
+and where to paste it to standard error; with `--write` it merges the group
+into VS Code's `chatLanguageModels.json` through a backup, a checked temp
+file and an atomic swap. Both read `models.yaml`.
 
 The file is ordered constants, then functions.
 """
 
 import importlib.metadata
+import os
+import sys
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -29,6 +32,10 @@ from crisol.application.copilot_config import (
     copilot_instructions,
     render_copilot_config,
 )
+from crisol.application.copilot_paths import (
+    VsCodeEdition,
+    copilot_config_path,
+)
 from crisol.application.editor_entries import (
     EditorEntry,
     EditorSource,
@@ -38,6 +45,7 @@ from crisol.bootstrap import build_editor_source
 from crisol.config.settings import ConfigError, Settings, load_settings
 from crisol.domain.errors import ModelNotFound
 from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.copilot_write import write_copilot_config
 
 CONNECT_HELP = (
     "Print the settings that connect other programs to the local models."
@@ -67,7 +75,32 @@ DEFAULT_CONFIG = Path("~/.continue/config.yaml")
 COPILOT_HELP = (
     "Print a Copilot Chat chatLanguageModels.json group for the local "
     "models (VS Code). The JSON goes to standard output; where to paste it "
-    "goes to standard error. Nothing is written."
+    "goes to standard error. Nothing is written unless you pass --write. "
+    "With --write the group is merged into VS Code's "
+    "chatLanguageModels.json (see --editor and --path): other groups stay, "
+    "models whose id already exists are skipped (--yes replaces them), "
+    "empty placeholder models are dropped, and an existing file is saved "
+    "first as chatLanguageModels.json.bak-<time>. The new file is checked "
+    "before it replaces the old one; on any failure the old file stays. A "
+    "file with comments or that is not a JSON array is refused. VS Code "
+    "profiles are not detected: use --path."
+)
+COPILOT_WRITE_HELP = (
+    "Merge the group into VS Code's chatLanguageModels.json instead of "
+    "printing it. A backup of an existing file is made first."
+)
+COPILOT_PATH_HELP = (
+    "With --write: the chatLanguageModels.json to create or merge into. "
+    "Overrides --editor. Use it for a named VS Code profile "
+    "(User/profiles/<id>/)."
+)
+COPILOT_YES_HELP = (
+    "With --write: replace models whose id already exists in the file "
+    "instead of skipping them."
+)
+EDITOR_HELP = (
+    "With --write: which VS Code build's user folder to use: code, "
+    "insiders or vscodium."
 )
 MODEL_HELP = (
     "Keep only this model (alias, runtime id or base:preset). Repeat for "
@@ -102,6 +135,19 @@ PathOption = Annotated[
     Path | None, typer.Option("--path", dir_okay=False, help=PATH_HELP)
 ]
 YesOption = Annotated[bool, typer.Option("--yes", help=YES_HELP)]
+CopilotWriteOption = Annotated[
+    bool, typer.Option("--write", help=COPILOT_WRITE_HELP)
+]
+CopilotPathOption = Annotated[
+    Path | None,
+    typer.Option("--path", dir_okay=False, help=COPILOT_PATH_HELP),
+]
+CopilotYesOption = Annotated[
+    bool, typer.Option("--yes", help=COPILOT_YES_HELP)
+]
+EditorOption = Annotated[
+    VsCodeEdition, typer.Option("--editor", help=EDITOR_HELP)
+]
 
 
 @connect_app.command(name="continue", help=CONTINUE_HELP)
@@ -138,23 +184,50 @@ def continue_command(
 
 @connect_app.command(name="copilot", help=COPILOT_HELP)
 def copilot_command(
-    model: ModelOption = None, presets: PresetsOption = False
+    model: ModelOption = None,
+    presets: PresetsOption = False,
+    write: CopilotWriteOption = False,
+    path: CopilotPathOption = None,
+    yes: CopilotYesOption = False,
+    editor: EditorOption = VsCodeEdition.CODE,
 ) -> None:
     """
-    Print the Copilot Chat fragment for the local models.
+    Print the Copilot Chat group for the local models, or merge it.
 
     :param list[str] | None model: Names to keep; None keeps all.
     :param bool presets: Whether to list presets.
+    :param bool write: Whether to merge into chatLanguageModels.json.
+    :param Path | None path: The file for `write`; None means the default
+        of `editor`.
+    :param bool yes: Whether `write` replaces same-id models.
+    :param VsCodeEdition editor: The VS Code build, for the default path.
     :returns: Nothing. Prints the JSON to standard output and the paste
-        instructions to standard error; on a problem writes a message and a
-        hint to standard error only.
+        instructions to standard error; with `write` a summary of the names
+        added, skipped and replaced and the backup path instead; on a
+        problem writes a message and a hint to standard error only.
     :rtype: None
     :raises typer.Exit: With code 1 on a bad setting, an unknown model, an
-        empty registry or a model without a context length.
+        empty registry, a model without a context length or an existing
+        file that cannot be merged.
     """
     text = rendered(tuple(model or ()), presets, copilot_renderer)
-    typer.echo(text, nl=False)
-    typer.echo(copilot_instructions(), nl=False, err=True)
+    if not write:
+        typer.echo(text, nl=False)
+        typer.echo(copilot_instructions(), nl=False, err=True)
+        return
+    target = path.expanduser() if path else default_copilot_path(editor)
+    typer.echo(write_copilot_config(target, text, yes, backup_path), nl=False)
+
+
+def default_copilot_path(editor: VsCodeEdition) -> Path:
+    """
+    Find the default chatLanguageModels.json of an edition.
+
+    :param VsCodeEdition editor: The VS Code build.
+    :returns: The path for this platform and environment.
+    :rtype: Path
+    """
+    return copilot_config_path(editor, sys.platform, os.environ, Path.home())
 
 
 def continue_renderer() -> Renderer:
