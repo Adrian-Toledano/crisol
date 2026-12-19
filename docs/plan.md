@@ -228,8 +228,8 @@ Progress(name: str, downloaded_bytes: int, total_bytes: int)    # total >= 1; .d
 
 BenchCase(name: str, prompt: str, max_tokens: int)          # as shipped in v0.2.0
 BenchResult(model: str, case: str, timings: Timings, peak_vram_mb: int | None,
-            flags_fingerprint: str, at: datetime)   # as shipped in v0.2.0
-            # peak_vram_mb: VRAM in use on the first GPU, None when no GPU; fingerprint = short hash of the model's launch cmd
+            flags_fingerprint: str, at: datetime)   # as shipped in v0.2.0; since v0.6.0 the field is vram_after_case_mb (ADR-0032)
+            # peak_vram_mb (now vram_after_case_mb, one reading after the case, not a peak): VRAM in use on the first GPU, None when no GPU; fingerprint = short hash of the model's launch cmd
 
 SandboxJob(code: str, tests: str, timeout: timedelta)
 SandboxResult(passed: int, failed: int, errored: bool, output: str)  # output truncated to N KB

@@ -5,7 +5,7 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
 > Demo GIF: deferred (not recorded yet; there is no image here).
 
-Status: v0.5.1 is released (Phase 5a, released as v0.5.0, VS Code through Continue.dev and Copilot
+Status: v0.6.0 is released (Phase 6, bench hardening and `crisol bench report`; before it Phase 5a, released as v0.5.0, VS Code through Continue.dev and Copilot
 Chat), on top of Phase 4 (model management, v0.4.0, with a fix in v0.4.1) and
 Phase 3 (v0.3.0): chat, `doctor`, `bench`, the thinking switch, a model
 registry in `config/models.yaml`, Open WebUI on llama-swap (`crisol ui`),
@@ -51,8 +51,9 @@ Today:
 - `crisol doctor` checks the server, the GPU idle policy, Open WebUI, the
   pinned image tags and the editor entries of `/v1/models`; `doctor --deep`
   also sends the requests an editor sends (loads a model).
-- `crisol bench` measures speed and VRAM (one reading of GPU 0 per prompt,
-  not a true peak) per model and flag set.
+- `crisol bench` measures speed, load time and VRAM (one reading of GPU 0 per
+  prompt, not a true peak) per model, preset and flag set, with repeats and a
+  median; `crisol bench report` shows the results side by side.
 - `crisol model` manages the models of `config/models.yaml` (list, show, add,
   set, remove, pull with a VRAM fit check) and `crisol model apply` generates
   `deploy/runtime/llama-swap.yaml` from it. Presets (`<base>:<preset>`) give a
@@ -302,7 +303,8 @@ uv run crisol doctor --provider fake
 |---|---|
 | `crisol chat [PROMPT] [--model ALIAS] [--provider P] [--think/--no-think]` | Streams a reply; without a prompt it starts a conversation. A model that thinks shows it dimmed first; `--no-think` (or `think: false` in the config) turns it off; `--think` cancels that setting and sends nothing. |
 | `crisol doctor [--json] [--deep] [--provider P]` | Checks the setup; exit 1 on a FAIL. `--deep` is opt-in: it also sends the requests an editor sends, which loads a model and can swap the one that is loaded. |
-| `crisol bench [--model M] [--provider P]` | Runs the fixed prompts, appends rows to `~/.local/share/crisol/bench.csv`. |
+| `crisol bench [-m M]... [--presets] [--repeat N] [--think/--no-think] [--provider P]` | Runs the fixed prompts (one warmup, then N repeats, median), appends rows to `~/.local/share/crisol/bench.csv`. |
+| `crisol bench report [--csv F] [-m M]... [--all]` | Shows the bench CSV as a table, read only. |
 | `crisol ui` | Runs `ui start` (which waits up to 30 s for Open WebUI) and then `ui open`; does not open the browser if the start fails or Open WebUI is still starting. |
 | `crisol ui start` | Starts llama-swap and Open WebUI (`docker compose up -d`), waits until Open WebUI answers, then prints the URL. If it is still starting after 30 s it says so and exits 0. |
 | `crisol ui stop` | Stops and removes only the Open WebUI container; llama-swap and the chat volume stay. |

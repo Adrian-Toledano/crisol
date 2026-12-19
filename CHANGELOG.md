@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-19
+
+Phase 6, step 1: `crisol bench` is repeatable and comparable, and the numbers
+can be read side by side. Decision record: ADR-0032.
+
+### Added
+
+- `crisol bench` does one discarded warmup and then `--repeat N` measured
+  requests per prompt (3 by default) and stores the median, with the spread
+  `(max - min) / median * 100` for generation and prompt speed.
+- `crisol bench --think/--no-think` turns thinking on or off for the run; the
+  switch, the context size and the preset are recorded in each row.
+- `crisol bench -m A -m B` benches several models in one run, and `--presets`
+  adds every preset of each base model.
+- `crisol bench` checks that a `model:preset` id exists in the registry before
+  sending anything.
+- `crisol bench report` prints a table by model, preset and case, with the
+  presets next to the base model, the change against the base, and a `*` on
+  noisy rows (one repeat or a spread above 10%).
+- New CSV columns: `think`, `ctx`, `preset`, `vram_baseline_mb`,
+  `server_build` (from `system_fingerprint`, `b<build>-<commit>`), `repeats`,
+  `gen_spread_pct`, `prompt_spread_pct`, `vram_after_case_mb`, `wall_ttft_s`
+  (client-side time to the first token) and `load_s` (warmup time when the
+  model was not loaded).
+- The VRAM baseline is read once per run, only when nothing is running.
+
+### Changed
+
+- The CSV header is the schema version. A file with an older header is read
+  as it is and rewritten with the new header on the next append; an unknown
+  header raises an error and the file is not touched.
+- The VRAM reading is named `vram_after_case_mb` (one reading after the case,
+  not a peak). The legacy `peak_vram_mb` column stays in the header and is
+  empty in new rows.
+- `ttft_s` is documented as the server's prompt-evaluation time; the wait the
+  user sees is `wall_ttft_s`.
+
+### Fixed
+
+- `crisol bench --model <base>:<typo>` fails with a short message from the
+  registry check instead of an error from llama-swap.
+
 ## [0.5.1] - 2026-12-19
 
 ### Fixed

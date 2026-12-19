@@ -542,34 +542,105 @@ server default (thinking on) applies, and `--think` just cancels
 
 `crisol bench` sends the fixed prompts of `config/bench/prompts.yaml` (one
 short, one long) through a model and prints generation speed, prompt speed,
-time to first token and VRAM in use. It appends one row per prompt to a CSV
-file.
+the time to the first token, the load time and the VRAM in use. It appends
+one row per prompt to a CSV file. Run it when nothing else uses the GPU: the
+VRAM baseline is read once at the start and only when no model is running,
+and other loads change the speeds.
 
-1. Real runs need the settings `runtime: llamaswap` and
-   `hardware: nvidia-smi` (the defaults are `fake`) as well as the provider.
-   With the fake runtime, `bench` prints a warning on standard error: the
-   fingerprint is `unknown`, the VRAM is made up and nothing is unloaded.
-   Run the bench for the MoE model at several `--n-cpu-moe` values. For each
-   value, edit the model's flags in `config/models.yaml`, run
-   `crisol model apply` (llama-swap reloads the generated config within
-   about 2 seconds and unloads the running model), and run the bench again:
+### Settings for a real run
 
-   ```bash
-   uv run crisol model apply
-   uv run crisol bench --model <your-moe-id> --provider openai_compat
-   ```
+The defaults are fakes, so a real run needs the provider, the runtime, the
+registry and the hardware detector (for VRAM). With the fake runtime `bench`
+prints a warning on standard error: the fingerprint is `unknown`, the VRAM is
+made up and nothing is unloaded.
 
-   `--n-cpu-moe 28` is only a starting point. `docs/examples/models-moe.yaml`
-   shows an MoE entry to merge into your own `config/models.yaml` (set the
-   real GGUF `file` and `source` first).
-2. Pick the fastest setting that leaves about 0.8-1 GB of VRAM headroom at
+```bash
+export CRISOL_PROVIDER=openai_compat
+export CRISOL_RUNTIME=llamaswap
+export CRISOL_REGISTRY=yaml
+export CRISOL_HARDWARE=nvidia-smi
+# optional: CRISOL_BENCH_CSV=/path/to/bench.csv
+```
+
+### Running it
+
+```bash
+uv run crisol bench                              # the default model
+uv run crisol bench -m qwen3-1.7b-q8_0 --repeat 5
+uv run crisol bench -m qwen3-1.7b-q8_0 --presets # base, then each preset
+uv run crisol bench -m <a> -m <b> --no-think     # several models, one run
+```
+
+- Each prompt gets one warmup request, which is discarded, and then
+  `--repeat` measured requests (3 by default, at least 1). The row stores the
+  median. If the model was not loaded, the warmup wall time is stored as the
+  load time.
+- `--think` and `--no-think` turn thinking on or off for every prompt and are
+  recorded in the row. Without either, the `think` setting is used.
+- `-m` can be repeated; the models run one after another, each cold. With
+  `--presets` every preset of each given base model is benched too, as
+  `<base>:<preset>`, after the base. A failing model stops the run; the rows
+  already written stay.
+- A `<model>:<preset>` id is checked against the registry before anything is
+  sent, so a typo fails at once with a message instead of coming back from
+  llama-swap.
+- Reading the spread: it is `(max - min) / median * 100` over the measured
+  repeats, for generation and for prompt speed. A small spread (a few percent)
+  means the median can be trusted; a large one means the machine was busy or
+  the run is too short, so repeat it. One repeat has no spread.
+
+### Reading the results
+
+```bash
+uv run crisol bench report                 # latest run of each combination
+uv run crisol bench report --all           # every run
+uv run crisol bench report -m qwen3-8b-q4_k_m
+uv run crisol bench report --csv /path/to/bench.csv
+```
+
+The report is read only. It shows a table by model, preset, case and think
+switch, with the presets next to the base model. Columns: `model`, `preset`,
+`case`, `think`, `gen tok/s`, `spread %`, `vs base %`, `prompt tok/s` (long
+case only; a short prompt gives a meaningless speed), `prompt eval s`,
+`first token s` (wall time), `load s`, `VRAM MiB`, `base MiB` (the idle
+baseline), `vs base MiB`, `runs`, `build`, `date` and `fingerprint`. A `*`
+after a number marks a noisy row: one repeat, or a spread above 10%. Do not
+trust small differences on those rows. A `-` means unknown or not shown (for
+example columns missing in an old row).
+
+Figures recorded on this machine on 2026-12-19, in the research spikes
+(`docs/research/phase-6-benchmarks.md`), before the repeats and the median:
+generation about 109-117 tok/s on `qwen3-1.7b-q8_0` and about 44-48 tok/s on
+`qwen3-8b-q4_k_m`; the `agent` preset of the 1.7B used about 1.5 GB more
+VRAM than the base (a 40960-token window). They are single runs, not a
+preset-versus-base table; that table comes from real runs with the new bench
+and is not filled in yet.
+
+### Tuning the MoE model
+
+Run the bench for the MoE model at several `--n-cpu-moe` values. For each
+value, edit the model's flags in `config/models.yaml`, run
+`crisol model apply` (llama-swap reloads the generated config within
+about 2 seconds and unloads the running model), and run the bench again:
+
+```bash
+uv run crisol model apply
+uv run crisol bench --model <your-moe-id>
+```
+
+`--n-cpu-moe 28` is only a starting point. `docs/examples/models-moe.yaml`
+shows an MoE entry to merge into your own `config/models.yaml` (set the
+real GGUF `file` and `source` first).
+
+1. Pick the fastest setting that leaves about 0.8-1 GB of VRAM headroom at
    your target context. Running at the limit causes instability. Look at the
-   `peak_vram_mb` column (one reading of GPU 0 after each case, so the real
-   peak may be a little higher) and compare it with the card's total memory.
-3. Each row stores a fingerprint of the model's launch command with the
+   `vram_after_case_mb` column (one reading of GPU 0 after each case, not a
+   peak, so the real peak may be a little higher) and compare it with the
+   card's total memory.
+2. Each row stores a fingerprint of the model's launch command with the
    macros expanded, so results stay comparable after you change flags or
    hardware. Rows with the same fingerprint used the same flags.
-4. After a GPU upgrade, repeat the procedure. The likely outcome is fewer
+3. After a GPU upgrade, repeat the procedure. The likely outcome is fewer
    CPU-offloaded experts and a larger context. The tuning file changes, the
    code does not.
 
@@ -580,17 +651,31 @@ scalar is passed to `llama-server` verbatim.
 
 The default path is `~/.local/share/crisol/bench.csv` (setting
 `bench_csv`). The header is written once; runs accumulate in the same file.
+The header is the schema version (ADR-0032): an older file is read as it is
+and rewritten with the current header the next time a row is appended; a
+header Crisol does not know raises an error and the file is left alone.
 
 | Column | Meaning |
 |---|---|
 | `at` | When the row was measured. |
-| `model` | The llama-swap model id. |
+| `model` | The llama-swap model id (`model` or `model:preset`). |
 | `case` | The prompt case (`short` or `long`). |
-| `prompt_tps` | Prompt processing speed, tokens per second. |
-| `gen_tps` | Generation speed, tokens per second. |
-| `ttft_s` | Seconds to the first token. |
-| `peak_vram_mb` | VRAM in use on GPU 0 right after the case, in MiB. One reading, not a true peak, and other GPUs are not read. The name comes from the plan. |
+| `prompt_tps` | Prompt processing speed, tokens per second (median). |
+| `gen_tps` | Generation speed, tokens per second (median). |
+| `ttft_s` | The server's prompt-evaluation time in seconds (`prompt_ms`). Not the wait the user sees, and it leaves out the load. The name is kept for old files. |
+| `peak_vram_mb` | Legacy, empty in new rows. Old rows hold one reading, not a peak. |
 | `flags_fingerprint` | Short hash of the launch command. |
+| `think` | The thinking switch used (on, off, or empty for the server default). |
+| `ctx` | The context size of the model. |
+| `preset` | The preset name, empty for a base model. |
+| `vram_baseline_mb` | VRAM in use at the start of the run with nothing loaded, in MiB. |
+| `server_build` | llama.cpp build from the reply's `system_fingerprint`, `b<build>-<commit>`; empty if it has another form. |
+| `repeats` | Measured requests behind the medians. |
+| `gen_spread_pct` | Generation spread, `(max - min) / median * 100`. |
+| `prompt_spread_pct` | Prompt speed spread, same formula. |
+| `vram_after_case_mb` | VRAM in use on GPU 0 right after the case, in MiB. One reading, not a peak; other GPUs are not read. |
+| `wall_ttft_s` | Client-side seconds from the request to the first chunk with text. |
+| `load_s` | Warmup wall time when the model was not loaded; empty otherwise. Approximate. |
 
 The prompts must stay stable: rows are only comparable while the prompts do
 not change.
