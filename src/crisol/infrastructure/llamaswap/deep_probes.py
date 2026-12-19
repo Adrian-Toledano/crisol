@@ -28,7 +28,7 @@ PRESET = "preset"
 PROBE_NAMES = (CHAT_STREAM, TOOL_CALL, COMPLETIONS, INFILL, PRESET)
 DEFAULT_TIMEOUT_SECONDS = 300.0
 CONNECT_TIMEOUT_SECONDS = 2.0
-DONE_LINE = "data: [DONE]"
+DONE_PAYLOAD = "[DONE]"
 DATA_PREFIX = "data:"
 DUMMY_TOOL_NAME = "crisol_probe"
 OK = 200
@@ -147,12 +147,16 @@ def probe_chat_stream(
         if response.status_code != OK:
             return fail(CHAT_STREAM, f"status {response.status_code}")
         lines = [line.strip() for line in response.iter_lines()]
-    data_lines = [line for line in lines if line.startswith(DATA_PREFIX)]
-    if not data_lines:
+    payloads = [
+        line.removeprefix(DATA_PREFIX).strip()
+        for line in lines
+        if line.startswith(DATA_PREFIX)
+    ]
+    if not payloads:
         return fail(CHAT_STREAM, "no 'data:' lines in the stream")
-    if data_lines[-1] != DONE_LINE or len(data_lines) < 2:
+    if payloads[-1] != DONE_PAYLOAD or len(payloads) < 2:
         return fail(CHAT_STREAM, "stream does not end with data: [DONE]")
-    return ok(CHAT_STREAM, f"{len(data_lines) - 1} chunks then [DONE]")
+    return ok(CHAT_STREAM, f"{len(payloads) - 1} chunks then [DONE]")
 
 
 def chat_request_body(model: str, stream: bool) -> dict[str, Any]:
