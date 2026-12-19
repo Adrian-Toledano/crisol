@@ -52,6 +52,10 @@ in the guide.
   tool-use model (or preset of it) has the 40000 tokens that VS Code
   agent mode needs (it sends about 36k before you type). They are skipped
   with the fake runtime.
+- `crisol connect continue` and `crisol connect copilot` print one warning
+  line to standard error (never standard output, also with `--write`) when
+  no listed tool-use model, nor a preset of it, has the 40000 tokens VS Code
+  agent mode needs. It uses the same decision as the doctor check.
 - `crisol connect continue [--model M]... [--presets]` prints a Continue
   `config.yaml` for the local models to standard output (nothing is
   written).

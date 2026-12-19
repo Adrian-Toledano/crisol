@@ -424,7 +424,7 @@ def test_copilot_instructions_go_to_stderr_only(
     """
     install(monkeypatch)
     result = RUNNER.invoke(app, ["connect", "copilot"])
-    assert result.stderr == copilot_instructions()
+    assert copilot_instructions() in result.stderr
     assert copilot_instructions() not in result.stdout
 
 

@@ -6,7 +6,8 @@ to standard output and nothing else, so it can be redirected or piped; with
 a backup. `copilot` prints the Copilot Chat JSON group to standard output
 and where to paste it to standard error; with `--write` it merges the group
 into VS Code's `chatLanguageModels.json` through a backup, a checked temp
-file and an atomic swap. Both read `models.yaml`.
+file and an atomic swap. Both read `models.yaml`, and both warn on
+standard error when no listed model has a window big enough for agent mode.
 
 The file is ordered constants, then functions.
 """
@@ -19,6 +20,11 @@ from typing import Annotated
 
 import typer
 
+from crisol.application.agent_context import (
+    AGENT_HINT,
+    agent_context_gap,
+    describe_gap,
+)
 from crisol.application.copilot_instructions import copilot_instructions
 from crisol.application.editor_entries import EditorSource, editor_entries
 from crisol.bootstrap import build_editor_source, build_editors
@@ -160,15 +166,17 @@ def continue_command(
         file that cannot be merged.
     """
     editor = build_editors()[CONTINUE_EDITOR]
-    text = rendered(tuple(model or ()), presets, editor)
+    text, entries = rendered(tuple(model or ()), presets, editor)
     if not write:
         typer.echo(text, nl=False)
+        warn_agent_context(entries)
         return
     target = default_path(editor, VsCodeEdition.CODE, path)
     summary = write_editor_config(
         editor, target, text, yes, CONTINUE_SKIP_LABEL
     )
     typer.echo(summary, nl=False)
+    warn_agent_context(entries)
 
 
 @connect_app.command(name="copilot", help=COPILOT_HELP)
@@ -200,16 +208,34 @@ def copilot_command(
         file that cannot be merged.
     """
     adapter = build_editors()[COPILOT_EDITOR]
-    text = rendered(tuple(model or ()), presets, adapter)
+    text, entries = rendered(tuple(model or ()), presets, adapter)
     if not write:
         typer.echo(text, nl=False)
         typer.echo(copilot_instructions(), nl=False, err=True)
+        warn_agent_context(entries)
         return
     target = default_path(adapter, editor, path)
     summary = write_editor_config(
         adapter, target, text, yes, COPILOT_SKIP_LABEL
     )
     typer.echo(summary, nl=False)
+    warn_agent_context(entries)
+
+
+def warn_agent_context(entries: tuple[EditorEntry, ...]) -> None:
+    """
+    Warn on standard error when no listed model fits agent mode.
+
+    Uses the decision the doctor check uses. Standard output is never
+    touched, so the printed document stays clean.
+
+    :param tuple[EditorEntry, ...] entries: The entries that were listed.
+    :returns: Nothing. Writes one line to standard error, or nothing.
+    :rtype: None
+    """
+    gap = agent_context_gap(entries)
+    if gap is not None:
+        typer.echo(f"warning: {describe_gap(gap)}. {AGENT_HINT}", err=True)
 
 
 def default_path(
@@ -244,15 +270,15 @@ def package_version() -> str:
 
 def rendered(
     models: tuple[str, ...], include_presets: bool, editor: EditorIntegration
-) -> str:
+) -> tuple[str, tuple[EditorEntry, ...]]:
     """
     Load the settings, build the entries and render them, or exit 1.
 
     :param tuple[str, ...] models: Names to keep; empty keeps all.
     :param bool include_presets: Whether to list presets.
     :param EditorIntegration editor: The adapter that renders them.
-    :returns: The document text.
-    :rtype: str
+    :returns: The document text and the entries it was rendered from.
+    :rtype: tuple[str, tuple[EditorEntry, ...]]
     :raises typer.Exit: With code 1 on a bad setting, an unknown model, an
         empty registry or a model without a context length.
     """
@@ -261,7 +287,8 @@ def rendered(
         settings = load_settings()
         source = build_editor_source(settings)
         entries = build_entries(source, models, include_presets)
-        return editor.render(entries, settings.base_url, package_version())
+        text = editor.render(entries, settings.base_url, package_version())
+        return text, entries
     except ModelNotFound as error:
         exit_with_error(f"unknown model: {error.model}; {NOT_FOUND_HINT}")
     except ValueError as error:
