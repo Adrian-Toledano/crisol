@@ -85,6 +85,7 @@ class ContinueIntegration:
         :returns: `<home>/.continue/config.yaml`.
         :rtype: Path
         """
+        del edition, platform, env
         return home / ".continue" / "config.yaml"
 
     def merge(

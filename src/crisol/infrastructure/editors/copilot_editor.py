@@ -67,6 +67,7 @@ class CopilotIntegration:
         :returns: The JSON text, an array with one group.
         :rtype: str
         """
+        del version
         return render_copilot_config(entries, base_url)
 
     def locate(
