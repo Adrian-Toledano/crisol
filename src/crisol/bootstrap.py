@@ -81,7 +81,10 @@ from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
 )
-from crisol.infrastructure.llamaswap.deep_probes import run_deep_probes
+from crisol.infrastructure.llamaswap.deep_probes import (
+    DEFAULT_TIMEOUT_SECONDS,
+    run_deep_probes,
+)
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from crisol.infrastructure.llamaswap.served_models import read_served_models
 from crisol.infrastructure.llamaswap.validate import (
@@ -102,7 +105,6 @@ from crisol.infrastructure.registry.yaml_writer import (
 
 FAKE_RUNTIME_MODEL_ID = "fake-model"
 LLAMA_SWAP_SERVICE = "llama-swap"
-DEEP_PROBE_TIMEOUT_SECONDS = 300.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -620,6 +622,6 @@ def build_deep_probes(settings: Settings) -> DeepProbes | None:
         return partial(
             run_deep_probes,
             settings.base_url,
-            timeout_seconds=DEEP_PROBE_TIMEOUT_SECONDS,
+            timeout_seconds=DEFAULT_TIMEOUT_SECONDS,
         )
     return None

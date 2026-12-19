@@ -34,8 +34,6 @@ DUMMY_TOOL_NAME = "crisol_probe"
 OK = 200
 NOT_SUPPORTED_STATUSES = (400, 405, 501)
 
-type Probe = Callable[[httpx.Client, str], ProbeResult]
-
 
 def run_deep_probes(
     base_url: str,
@@ -130,23 +128,6 @@ def guarded(
         return fail(name, f"HTTP error: {error}")
 
 
-def chat_request_body(model: str, stream: bool) -> dict[str, Any]:
-    """
-    Build the smallest chat request.
-
-    :param str model: The model id.
-    :param bool stream: Whether to ask for a stream.
-    :returns: The JSON body, with `max_tokens` 1.
-    :rtype: dict[str, Any]
-    """
-    return {
-        "model": model,
-        "messages": [{"role": "user", "content": "Hi"}],
-        "max_tokens": 1,
-        "stream": stream,
-    }
-
-
 def probe_chat_stream(
     client: httpx.Client, root: str, model: str, timeout: httpx.Timeout
 ) -> ProbeResult:
@@ -172,6 +153,23 @@ def probe_chat_stream(
     if data_lines[-1] != DONE_LINE or len(data_lines) < 2:
         return fail(CHAT_STREAM, "stream does not end with data: [DONE]")
     return ok(CHAT_STREAM, f"{len(data_lines) - 1} chunks then [DONE]")
+
+
+def chat_request_body(model: str, stream: bool) -> dict[str, Any]:
+    """
+    Build the smallest chat request.
+
+    :param str model: The model id.
+    :param bool stream: Whether to ask for a stream.
+    :returns: The JSON body, with `max_tokens` 1.
+    :rtype: dict[str, Any]
+    """
+    return {
+        "model": model,
+        "messages": [{"role": "user", "content": "Hi"}],
+        "max_tokens": 1,
+        "stream": stream,
+    }
 
 
 def probe_tool_call(
