@@ -14,7 +14,6 @@ import pytest
 import typer.main
 from typer.testing import CliRunner
 
-from crisol.application.bench.results_csv import append_results
 from crisol.application.model_catalog import ModelCatalog
 from crisol.config.settings import Settings
 from crisol.domain.bench import BenchResult
@@ -25,6 +24,7 @@ from crisol.domain.ports import ModelStore
 from crisol.entrypoints.cli import model as model_module
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes.model_store import FakeModelStore
+from tests.unit.csv_support import append_results
 
 RUNNER = CliRunner()
 BASE_ID = "qwen3-8b-q4_k_m"

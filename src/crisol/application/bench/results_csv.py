@@ -29,8 +29,6 @@ The file is ordered constants, classes, then functions.
 
 import csv
 import io
-import os
-import tempfile
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -80,7 +78,7 @@ class BenchCsvError(Exception):
 def append_results(
     path: Path,
     results: Sequence[BenchResult],
-    rewrite: Rewrite | None = None,
+    rewrite: Rewrite,
 ) -> None:
     """
     Add the results to the file, creating it and its folder if needed.
@@ -91,8 +89,9 @@ def append_results(
 
     :param Path path: The CSV file.
     :param Sequence[BenchResult] results: The rows to add.
-    :param Rewrite | None rewrite: The atomic replace used for the
-        migration; None uses a temp file and `os.replace`.
+    :param Rewrite rewrite: The atomic replace used for the migration
+        (the container's `write_file`, so the temp-file logic lives in
+        one place).
     :returns: Nothing.
     :rtype: None
     :raises BenchCsvError: If the header is not a known one.
@@ -101,7 +100,7 @@ def append_results(
     path.parent.mkdir(parents=True, exist_ok=True)
     is_new = not path.exists() or path.stat().st_size == 0
     if not is_new:
-        migrate_header(path, rewrite or replace_file)
+        migrate_header(path, rewrite)
     with path.open("a", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         if is_new:
@@ -135,30 +134,6 @@ def migrate_header(path: Path, rewrite: Rewrite) -> None:
     for row in rows[1:]:
         writer.writerow([*row, *padding])
     rewrite(path, out.getvalue())
-
-
-def replace_file(path: Path, text: str) -> None:
-    """
-    Replace the file with the text through a temp file beside it.
-
-    :param Path path: The file to replace.
-    :param str text: The new content.
-    :returns: Nothing.
-    :rtype: None
-    :raises OSError: If it fails; the old file is left as it was.
-    """
-    handle, name = tempfile.mkstemp(dir=path.parent, prefix=".bench.")
-    temp = Path(name)
-    try:
-        with os.fdopen(handle, "w", newline="", encoding="utf-8") as stream:
-            stream.write(text)
-            stream.flush()
-            os.fsync(stream.fileno())
-        temp.chmod(path.stat().st_mode & 0o777)
-        temp.replace(path)
-    except BaseException:
-        temp.unlink(missing_ok=True)
-        raise
 
 
 def to_row(result: BenchResult) -> list[str]:

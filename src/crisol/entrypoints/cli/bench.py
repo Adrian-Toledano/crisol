@@ -10,6 +10,7 @@ The file is ordered constants, then functions.
 """
 
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Annotated, NoReturn
 
 import typer
@@ -166,7 +167,7 @@ def run_bench(
     saved: list[BenchResult] = []
 
     def record(result: BenchResult) -> None:
-        report_and_save(console, settings, result)
+        report_and_save(console, settings, result, container.write_file)
         saved.append(result)
 
     if think is None:
@@ -340,7 +341,10 @@ def resolve_model_id(registry: ModelRegistry, name: str) -> str:
 
 
 def report_and_save(
-    console: Console, settings: Settings, result: BenchResult
+    console: Console,
+    settings: Settings,
+    result: BenchResult,
+    write_file: Callable[[Path, str], object],
 ) -> None:
     """
     Print one result and append its row, so a later failure keeps it.
@@ -348,12 +352,14 @@ def report_and_save(
     :param Console console: Where output goes.
     :param Settings settings: Supplies `bench_csv`.
     :param BenchResult result: The finished case.
+    :param Callable[[Path, str], object] write_file: The atomic writer for
+        the CSV migration.
     :returns: Nothing.
     :rtype: None
     :raises OSError: If the file cannot be written.
     """
     console.print(format_result(result), markup=False, highlight=False)
-    append_results(settings.bench_csv, [result])
+    append_results(settings.bench_csv, [result], write_file)
 
 
 def summarize(

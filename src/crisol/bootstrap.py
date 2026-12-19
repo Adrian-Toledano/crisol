@@ -136,6 +136,8 @@ class Container:
     :ivar EditorSource | None editor_source: The registry and shared
         settings the editor checks compare the entries with. None (the
         default) means the registry with empty shared settings.
+    :ivar Callable[[Path, str], object] write_file: Replaces a file with
+        the text, atomically (the bench CSV migration uses it).
     """
 
     provider: LLMProvider
@@ -150,6 +152,7 @@ class Container:
     served_models: ServedSource | None = None
     editor_source: EditorSource | None = None
     deep_probes: DeepProbes | None = None
+    write_file: Callable[[Path, str], object] = write_if_changed
 
 
 def build_container(settings: Settings) -> Container:

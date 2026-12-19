@@ -17,11 +17,11 @@ from crisol.application.bench.results_csv import (
     V3_COLUMNS,
     V4_COLUMNS,
     BenchCsvError,
-    append_results,
     read_results,
 )
 from crisol.domain.bench import BenchResult
 from crisol.domain.chat import Timings
+from tests.unit.csv_support import append_results
 
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
 OLD_FIXTURE = Path(__file__).parents[3] / "fixtures" / "bench_old_format.csv"
@@ -344,6 +344,47 @@ def test_a_failed_migration_leaves_the_old_file_untouched(
     with pytest.raises(OSError, match="disk full"):
         append_results(path, [make_result()], rewrite=fail)
     assert path.read_bytes() == before
+
+
+def test_a_migration_keeps_the_file_mode(tmp_path: Path) -> None:
+    """
+    The rewritten file has the permission bits the old one had.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when a 0600 file is still 0600 after the
+        header migration.
+    :rtype: None
+    """
+    path = copy_old_file(tmp_path)
+    path.chmod(0o600)
+    append_results(path, [make_result()])
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert path.read_text(encoding="utf-8").startswith(",".join(COLUMNS))
+
+
+def test_a_failed_replace_leaves_no_temp_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    If the final replace fails, the error propagates, the old file is
+    unchanged and no `.bench.*` temp file stays beside it.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture.
+    :returns: Nothing. Passes when only the CSV is in the folder.
+    :rtype: None
+    """
+    path = copy_old_file(tmp_path)
+    before = path.read_bytes()
+
+    def broken(*_: object) -> Path:
+        raise OSError("replace failed")
+
+    monkeypatch.setattr(Path, "replace", broken)
+    with pytest.raises(OSError, match="replace failed"):
+        append_results(path, [make_result()])
+    assert path.read_bytes() == before
+    assert list(tmp_path.glob(".bench.*")) == []
 
 
 def test_an_unknown_header_is_refused(tmp_path: Path) -> None:

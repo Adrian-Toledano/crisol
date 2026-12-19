@@ -14,10 +14,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner, Result
 
-from crisol.application.bench.results_csv import append_results
 from crisol.domain.bench import BenchResult
 from crisol.domain.chat import Timings
 from crisol.entrypoints.cli.main import app
+from tests.unit.csv_support import append_results
 
 RUNNER = CliRunner()
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
