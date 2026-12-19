@@ -106,6 +106,23 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   "Qwen3 8B · long".
 - **MCP tool loop and DOM automation (Phase 5b).** Needs its own plan before
   any code (plan §4).
+- **Continue agent edits (maxTokens).** Tried 2026-12-19 in a real VS Code
+  session. `crisol connect continue --presets --write` wrote
+  `~/.continue/config.yaml` with 3 models (Qwen3 1.7B, Qwen3 1.7B · agent,
+  Qwen3 8B); the Continue extension loaded them and chat with Qwen3 1.7B
+  worked (reply in 0.9 s). Agent mode failed with both "Qwen3 1.7B" and
+  "Qwen3 1.7B · agent": "Error streaming edit diffs: Token limit reached.
+  File/range likely too large for this edit". The preset has the bigger
+  window, so the context window is not the cause. Hypothesis, UNVERIFIED: the
+  reply is cut at Continue's default output cap (the generated config has no
+  `maxTokens`) while Qwen3 spends tokens thinking; or a 1.7B model cannot
+  produce Continue's diff format. A test that was offered and not run: add
+  `maxTokens: 8192` under `defaultCompletionOptions`. Edit, apply and Qwen3 8B
+  as chat or autocomplete were not tried. The user is not pursuing Continue
+  now. If wanted later: test `maxTokens` by hand first; if it works, have
+  `connect continue` emit `maxTokens` in `defaultCompletionOptions` (a code
+  change with its own commit); otherwise record that a 1.7B model is not
+  reliable for Continue edits and try the 8B.
 
 ## Done
 

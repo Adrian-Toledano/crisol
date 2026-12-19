@@ -263,13 +263,23 @@ Known limits:
 - Later (5b, own plan): MCP tool loop and DOM automation.
 
 Tried on 2026-12-19 in a real VS Code session with Copilot Chat in the Local
-harness: Agent mode answers with `Qwen3 1.7B · agent`. Continue is not
-installed and untested.
+harness: Agent mode answers with `Qwen3 1.7B · agent`.
+
+Continue was tried on 2026-12-19 in the same VS Code session.
+`crisol connect continue --presets --write` wrote `~/.continue/config.yaml`
+with 3 models (Qwen3 1.7B, Qwen3 1.7B · agent, Qwen3 8B); the extension
+loaded them and chat with Qwen3 1.7B worked (reply in 0.9 s). Agent mode
+failed with both 1.7B entries: "Error streaming edit diffs: Token limit
+reached. File/range likely too large for this edit". The preset has the
+bigger window, so the context window is not the cause; the cause is
+UNVERIFIED (see the backlog item "Continue agent edits (maxTokens)"). Edit,
+apply and Qwen3 8B as chat or autocomplete were not tried. Continue is not
+being pursued for now.
 
 UNVERIFIED:
 
-- That Continue and Copilot Chat load the generated files and show the
-  models.
+- That Copilot Chat loads the generated file and shows the models (Continue
+  did load its file and show the models).
 - Tool-calling quality of an 8B Q4 model in agent mode (the 8B cannot fit
   the agent window on 8 GB; the 1.7B `agent` preset's quality is unverified).
 - The capability key `function_calling` that `/v1/models` should advertise.
@@ -296,7 +306,9 @@ files changed: use `--path` on a scratch file first if in doubt.
 1. `crisol doctor` (with the three settings): editor group has no FAIL;
    "Editor agent context" is PASS (the `agent` preset works; the 8B is
    named as below the window, which is information).
-2. Continue: `crisol connect continue --write`, reload VS Code. The models
+2. Continue (tried 2026-12-19: models load and chat works; agent edits
+   failed, edit and apply untested): `crisol connect continue --write`,
+   reload VS Code. The models
    show in the dropdown. Chat gets a reply; edit (Ctrl+I) changes a
    selection; apply puts a code block into the file.
 3. While chatting, read the llama-swap log (`docker compose -f
