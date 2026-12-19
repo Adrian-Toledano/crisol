@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from crisol.application.doctor.check import Check
 from crisol.application.doctor.ui_checks import TagSource
 from crisol.application.editor_entries import EditorSource
 from crisol.bootstrap import Container
@@ -164,6 +165,19 @@ def warning_only() -> Container:
     ]
     runtime = FakeRuntime(available=["id-a", "id-b"], running=running)
     return make_container(runtime)
+
+
+def all_checks(container: Container, settings: Settings) -> list[Check]:
+    """
+    Flatten the checks of every group, in the order they are shown.
+
+    :param Container container: The wired ports.
+    :param Settings settings: The settings.
+    :returns: The checks.
+    :rtype: list[Check]
+    """
+    groups = doctor_module.build_groups(container, settings)
+    return [check for _, members in groups for check in members]
 
 
 def _boom() -> list[RunningModel]:
@@ -549,8 +563,7 @@ def test_build_checks_wires_the_settings_paths(tmp_path: Path) -> None:
     hardware = FakeHardware(HardwareProfile((gpu,), 0))
     container = replace(base, hardware=hardware, compose_env=lambda: {})
     by_name = {
-        check.name: check.run()
-        for check in doctor_module.build_checks(container, settings)
+        check.name: check.run() for check in all_checks(container, settings)
     }
     folder = by_name["Models folder matches the .env"]
     assert str(config_dir / ".env") in folder.message
@@ -558,7 +571,7 @@ def test_build_checks_wires_the_settings_paths(tmp_path: Path) -> None:
     assert orphan.fix_hint is not None
     assert str(config_dir / "compose.yaml") in orphan.fix_hint
     other = replace(container, compose_env=lambda: {"MODELS_DIR": "/else"})
-    checks = doctor_module.build_checks(other, settings)
+    checks = all_checks(other, settings)
     message = {c.name: c.run() for c in checks}[
         "Models folder matches the .env"
     ].message
@@ -581,7 +594,7 @@ def test_image_pinned_names_the_env_next_to_the_config(
     settings = Settings(llama_swap_config=config)
     base = make_container(FakeRuntime(available=["id-a"]))
     container = replace(base, image_tags=lambda: None)
-    checks = doctor_module.build_checks(container, settings)
+    checks = all_checks(container, settings)
     result = {c.name: c.run() for c in checks}["Image pinned"]
     assert str(config.with_name(".env")) in result.message
 

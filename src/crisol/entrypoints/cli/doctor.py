@@ -132,12 +132,10 @@ def run_report(provider: ProviderChoice | None, deep: bool = False) -> Report:
     container = build_container(settings)
     groups = build_groups(container, settings, deep)
     checks = [check for _, members in groups for check in members]
-    names = [group for group, members in groups for _ in members]
+    check_groups = [group for group, members in groups for _ in members]
     results = run_checks(checks)
-    return tuple(
-        (group, check.name, result)
-        for group, check, result in zip(names, checks, results, strict=True)
-    )
+    rows = zip(check_groups, checks, results, strict=True)
+    return tuple((group, check.name, result) for group, check, result in rows)
 
 
 def build_groups(
@@ -161,23 +159,6 @@ def build_groups(
         (SERVER_GROUP, build_server_checks(container, settings)),
         (EDITOR_GROUP, editor),
     )
-
-
-def build_checks(
-    container: Container, settings: Settings, deep: bool = False
-) -> list[Check]:
-    """
-    Make the checks, each with only the ports it needs.
-
-    :param Container container: The wired ports.
-    :param Settings settings: Supplies the default model alias, the
-        models folder and the llama-swap config file.
-    :param bool deep: Add the deep probes.
-    :returns: The checks, in the order they are shown.
-    :rtype: list[Check]
-    """
-    groups = build_groups(container, settings, deep)
-    return [check for _, members in groups for check in members]
 
 
 def build_server_checks(
