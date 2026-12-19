@@ -12,24 +12,42 @@ Nothing here was run against a real llama-swap, a real GPU or a real
 
 ## The big picture
 
+Chat: `chat_command` builds a `ChatSession` from the container that
+`bootstrap.build_container` returns.
+
 ```mermaid
 flowchart LR
-    chat["cli/chat.py<br/>chat_command"] --> session["ChatSession<br/>application/chat_session.py"]
-    session --> prov["LLMProvider"]
-    session --> reg["ModelRegistry"]
-    doc["cli/doctor.py<br/>doctor_command"] --> runck["run_checks<br/>doctor/check.py"]
-    runck --> c1["ServerReachableCheck<br/>DefaultModelCheck"]
-    runck --> c2["TtlPolicyCheck<br/>MultipleRunningCheck<br/>OrphanedGpuProcessCheck"]
-    c1 --> rt["ModelRuntime"]
-    c1 --> reg
-    c2 --> cfg["ModelConfigSource (new)"]
-    c2 --> rt
-    c2 --> hw["HardwareDetector"]
-    cfg -.-> rdr["LlamaSwapConfigReader<br/>llamaswap/config_reader.py"]
-    cfg -.-> fcfg["FakeModelConfigSource"]
-    boot["bootstrap.build_container"] --> cfg
-    chat --> boot
-    doc --> boot
+    chat["cli/chat.py<br/>chat_command"]
+    session["ChatSession<br/>application/chat_session.py"]
+    prov["LLMProvider"]
+    reg["ModelRegistry"]
+
+    chat --> session
+    session --> prov
+    session --> reg
+```
+
+Doctor: `run_checks` runs two groups of checks; the dashed arrows are the
+two implementations of the new `ModelConfigSource` port.
+
+```mermaid
+flowchart LR
+    doc["cli/doctor.py<br/>doctor_command"]
+    runck["run_checks<br/>doctor/check.py"]
+    c1["ServerReachableCheck<br/>DefaultModelCheck"]
+    c2["TtlPolicyCheck<br/>MultipleRunningCheck<br/>OrphanedGpuProcessCheck"]
+    p1["ModelRuntime<br/>ModelRegistry"]
+    p2["ModelRuntime<br/>HardwareDetector<br/>ModelConfigSource (new)"]
+    rdr["LlamaSwapConfigReader<br/>llamaswap/config_reader.py"]
+    fcfg["FakeModelConfigSource"]
+
+    doc --> runck
+    runck --> c1
+    runck --> c2
+    c1 --> p1
+    c2 --> p2
+    p2 -.-> rdr
+    p2 -.-> fcfg
 ```
 
 Dotted means "implements". The CLI never builds an adapter: it calls

@@ -13,38 +13,56 @@ and real llama-swap are **not verified** (see the last section).
 
 ## The big picture
 
+The commands and the use case behind each.
+
 ```mermaid
 flowchart LR
-    subgraph entrypoints
-        cli["cli/model.py<br/>list show pull add set remove apply"]
-    end
-    subgraph application
-        pull["model_pull.py<br/>plan_pull, read_remote_header"]
-        edit["model_edit.py<br/>run_edit"]
-        rem["model_remove.py<br/>run_remove"]
-        app["model_apply.py<br/>run_apply"]
-        show["model_show.py, model_list.py"]
-    end
-    subgraph domain
-        port["ports.py ModelStore<br/>+ read_head"]
-        err["errors.py TruncatedGguf"]
-    end
-    subgraph infrastructure
-        http["modelstore/http_store.py<br/>HttpModelStore"]
-        hub["modelstore/hub_store.py<br/>HubModelStore"]
-        yw["registry/yaml_writer.py<br/>splice_entry, delete_entry"]
-        rd["gguf/reader.py"]
-    end
-    boot["bootstrap.py<br/>build_model_store, build_edit_tools,<br/>build_remove_tools"]
-    cli --> pull & edit & rem & app & show
+    cli["entrypoints/cli/model.py<br/>list show pull add set remove apply"]
+    pull["application/model_pull.py<br/>plan_pull, read_remote_header"]
+    edit["application/model_edit.py<br/>run_edit"]
+    rem["application/model_remove.py<br/>run_remove"]
+    app["application/model_apply.py<br/>run_apply"]
+    show["application/model_show.py,<br/>model_list.py"]
+
+    cli --> pull
+    cli --> edit
+    cli --> rem
+    cli --> app
+    cli --> show
+```
+
+Download: the `model_download` setting picks the adapter that implements
+`ModelStore`, which `plan_pull` uses.
+
+```mermaid
+flowchart LR
+    pull["application/model_pull.py<br/>plan_pull"]
+    port["domain/ports.py<br/>ModelStore + read_head"]
+    http["modelstore/http_store.py<br/>HttpModelStore"]
+    hub["modelstore/hub_store.py<br/>HubModelStore"]
+    boot["bootstrap.py<br/>build_model_store"]
+
     pull --> port
-    http -.implements.-> port
-    hub -.implements.-> port
+    http -.->|implements| port
+    hub -.->|implements| port
+    boot -->|"model_download"| http
+    boot -->|"model_download"| hub
+```
+
+Edits and a truncated header.
+
+```mermaid
+flowchart LR
+    edit["application/model_edit.py<br/>run_edit"]
+    rem["application/model_remove.py<br/>run_remove"]
+    yw["registry/yaml_writer.py<br/>splice_entry, delete_entry"]
+    rd["gguf/reader.py"]
+    err["domain/errors.py<br/>TruncatedGguf"]
+    pull["application/model_pull.py"]
+
     edit --> yw
     rem --> yw
-    rd -->|TruncatedGguf| err --> pull
-    boot -->|setting model_download| http & hub
-    cli --> boot
+    rd -->|raises| err -->|handled by| pull
 ```
 
 The commands hold no logic: they parse options, call a `run_*` or `plan_*`

@@ -11,25 +11,33 @@ still unverified, see "Not verified".
 
 ## The big picture
 
+`crisol ui`: `bootstrap` hands plain functions to the controller, which
+drives Docker Compose.
+
 ```mermaid
 flowchart LR
-    subgraph entrypoints
-        cli["cli/ui.py<br/>up, down, open"]
-    end
-    subgraph application
-        ctl["ui.py<br/>UiController"]
-    end
-    subgraph infrastructure
-        cmd["compose/commands.py<br/>run_command, port_in_use"]
-        reg["registry/yaml_registry.py<br/>YamlModelRegistry"]
-    end
-    boot["bootstrap.py<br/>build_ui_controller, build_registry"]
-    cli --> boot
-    boot -->|plain functions| ctl
+    cli["cli/ui.py<br/>up, down, open"]
+    ctl["application/ui.py<br/>UiController"]
+    cmd["infrastructure/compose/commands.py<br/>run_command, port_in_use"]
+    compose["deploy/runtime/compose.yaml"]
+    ws["open-webui :3000"]
+    ls["llama-swap :8080"]
+
+    cli --> ctl
     ctl -->|argv| cmd
-    cmd -->|docker compose| compose["deploy/runtime/compose.yaml"]
-    compose --> ws["open-webui :3000"] -->|/v1| ls["llama-swap :8080"]
-    boot --> reg --> yaml["config/models.yaml"]
+    cmd -->|docker compose| compose
+    compose --> ws -->|/v1| ls
+```
+
+The registry: `bootstrap.build_registry` reads `config/models.yaml`.
+
+```mermaid
+flowchart LR
+    boot["bootstrap.py<br/>build_registry"]
+    reg["registry/yaml_registry.py<br/>YamlModelRegistry"]
+    yaml["config/models.yaml"]
+
+    boot --> reg --> yaml
 ```
 
 Two independent features. The registry implements the existing

@@ -19,20 +19,34 @@ come from ADR-0021 and the commit messages; I did not re-run them.
 
 ## The big picture
 
+Request path: the `think` setting becomes `chat_template_kwargs.enable_thinking`
+in the request body. `chat` and `bench` share `think_option`.
+
 ```mermaid
 flowchart LR
-    cli["cli/chat.py<br/>chat_command"] --> opt["think_option<br/>cli/common.py"]
-    opt --> go["GenerationOptions.think<br/>domain/chat.py"]
-    cli --> rw["ReplyWriter"]
-    session["ChatSession"] --> prov["OpenAICompatProvider"]
-    go --> wire["_wire.py<br/>chat_template_kwargs.enable_thinking"]
-    prov --> wire
-    prov --> srv[("llama-swap v280")]
-    srv -- "reasoning_content" --> st["_stream.py / _wire.py<br/>read_reasoning"]
-    st --> chunk["ChatChunk.reasoning<br/>ChatResult.reasoning"]
-    chunk --> rw
-    bench["cli/bench.py<br/>make_runner"] --> opt
-    live["tests/integration<br/>(slow)"] -.-> srv
+    cli["cli/chat.py<br/>chat_command"]
+    bench["cli/bench.py<br/>make_runner"]
+    opt["think_option<br/>cli/common.py"]
+    go["GenerationOptions.think<br/>domain/chat.py"]
+    wire["_wire.py<br/>chat_template_kwargs.enable_thinking"]
+    srv[("llama-swap v280")]
+
+    cli --> opt
+    bench --> opt
+    opt --> go --> wire --> srv
+```
+
+Reply path: the server sends `reasoning_content`, which becomes
+`reasoning` on the chunk and the result, and `ReplyWriter` prints it dimmed.
+
+```mermaid
+flowchart LR
+    srv[("llama-swap v280")]
+    st["_stream.py / _wire.py<br/>read_reasoning"]
+    chunk["ChatChunk.reasoning<br/>ChatResult.reasoning"]
+    rw["ReplyWriter<br/>cli/chat.py"]
+
+    srv -->|reasoning_content| st --> chunk --> rw
 ```
 
 Thinking text travels in its own field from the wire to the screen. It never

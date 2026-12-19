@@ -13,31 +13,43 @@ is called only from tests.
 
 ## The big picture
 
+From `models.yaml` to the generated `llama-swap.yaml`: validate the text in
+the container, then replace the file atomically.
+
 ```mermaid
 flowchart LR
-    subgraph domain
-        ports["ports.py<br/>ModelStore"]
-        ids["model_ids.py<br/>ModelId"]
-        mdl["models.py<br/>ModelSpec, Preset,<br/>SharedSettings"]
-        gg["gguf.py<br/>GgufHeader"]
-    end
-    subgraph application
-        gen["llama_swap_config.py<br/>generate_llama_swap_config"]
-        fit["fit_check.py<br/>check_fit"]
-    end
-    subgraph infrastructure
-        reg["registry/yaml_registry.py<br/>fields.py"]
-        aw["files/atomic_write.py"]
-        val["llamaswap/validate.py<br/>write_validated"]
-        rd["gguf/reader.py<br/>read_gguf_header"]
-        fake["fakes/model_store.py<br/>FakeModelStore"]
-    end
-    yaml["config/models.yaml"] --> reg --> mdl
-    mdl --> gen -->|text| val
+    yaml["config/models.yaml"]
+    reg["registry/yaml_registry.py<br/>fields.py"]
+    mdl["domain/models.py<br/>ModelSpec, Preset,<br/>SharedSettings"]
+    gen["application/llama_swap_config.py<br/>generate_llama_swap_config"]
+    val["llamaswap/validate.py<br/>write_validated"]
+    aw["files/atomic_write.py"]
+    ls["llama-swap -validate<br/>(docker exec, stdin)"]
+
+    yaml --> reg --> mdl --> gen -->|text| val
     val --> aw
-    val -->|docker exec, stdin| ls["llama-swap -validate"]
+    val --> ls
+```
+
+The fit check: a GGUF header becomes the numbers `check_fit` needs.
+
+```mermaid
+flowchart LR
+    rd["gguf/reader.py<br/>read_gguf_header"]
+    gg["domain/gguf.py<br/>GgufHeader"]
+    fit["application/fit_check.py<br/>check_fit"]
+
     rd --> gg --> fit
-    fake -.implements.-> ports
+```
+
+The store port and its first fake (`FakeModelStore` implements `ModelStore`).
+
+```mermaid
+flowchart LR
+    fake["fakes/model_store.py<br/>FakeModelStore"]
+    ports["domain/ports.py<br/>ModelStore"]
+
+    fake -.->|implements| ports
 ```
 
 The generator is pure (specs in, text out). Writing and validating are

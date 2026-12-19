@@ -11,19 +11,31 @@ Nothing here was run against a real llama-swap or a real GPU. See
 
 ## The big picture
 
+The two ports and their adapters (`bootstrap` picks the real or the fake one
+from the settings; it is left out so no arrows cross).
+
 ```mermaid
 flowchart LR
-    caller["caller (later: doctor, models)"] --> runtime_port["ModelRuntime<br/>(domain/ports.py)"]
-    caller --> hw_port["HardwareDetector<br/>(domain/ports.py)"]
-    runtime_port -.-> swap["LlamaSwapRuntime<br/>llamaswap/runtime.py"]
-    runtime_port -.-> fakert["FakeRuntime<br/>fakes/runtime.py"]
-    hw_port -.-> smi["NvidiaSmiDetector<br/>hardware/nvidia_smi.py"]
-    hw_port -.-> fakehw["FakeHardware<br/>fakes/hardware.py"]
-    swap -->|HTTP| server["llama-swap"]
-    smi -->|subprocess| nvsmi["nvidia-smi"]
-    smi -->|psutil| ram["system RAM"]
-    boot["bootstrap.py"] --> swap
-    boot --> fakert
+    caller["caller (later: doctor, models)"]
+    runtime_port["ModelRuntime<br/>(domain/ports.py)"]
+    hw_port["HardwareDetector<br/>(domain/ports.py)"]
+    swap["LlamaSwapRuntime<br/>llamaswap/runtime.py"]
+    fakert["FakeRuntime<br/>fakes/runtime.py"]
+    smi["NvidiaSmiDetector<br/>hardware/nvidia_smi.py"]
+    fakehw["FakeHardware<br/>fakes/hardware.py"]
+    server["llama-swap"]
+    nvsmi["nvidia-smi"]
+    ram["system RAM"]
+
+    caller --> runtime_port
+    caller --> hw_port
+    runtime_port -.-> swap
+    runtime_port -.-> fakert
+    hw_port -.-> smi
+    hw_port -.-> fakehw
+    swap -->|HTTP| server
+    smi -->|subprocess| nvsmi
+    smi -->|psutil| ram
 ```
 
 Dotted lines mean "implements". `bootstrap.build_runtime` builds

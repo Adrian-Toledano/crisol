@@ -15,35 +15,42 @@ verified** except by one `slow` test (see the last section).
 
 ## The big picture
 
+Editing and applying: `add`, `set` and `remove` write `models.yaml`; only
+`apply` writes `llama-swap.yaml`, which llama-swap reloads from the mounted
+folder.
+
 ```mermaid
 flowchart LR
-    subgraph entrypoints
-        cm["cli/model.py<br/>add set remove | apply | list"]
-        cr["cli/runtime.py<br/>status, unload"]
-        cd["cli/doctor.py"]
-        cu["cli/ui.py"]
-    end
-    subgraph application
-        edit["model_edit.py<br/>run_edit (models.yaml only)"]
-        app["model_apply.py<br/>run_apply, config_state"]
-        ctl["runtime_control.py<br/>run_status, run_unload"]
-        chk["doctor/model_checks.py<br/>ModelFilesCheck, ModelsFolderCheck"]
-        res["doctor/residency_checks.py"]
-        ui["ui.py UiController.up"]
-    end
-    subgraph infrastructure
-        yml["models.yaml"]
-        cfg["llama-swap.yaml"]
-        rt["ModelRuntime (llama-swap)"]
-        dock["compose/commands.py"]
-    end
+    cm["cli/model.py<br/>add set remove, apply, list"]
+    edit["application/model_edit.py<br/>run_edit (models.yaml only)"]
+    app["application/model_apply.py<br/>run_apply, config_state"]
+    yml["models.yaml"]
+    cfg["llama-swap.yaml"]
+    rt["llama-swap<br/>(reloads on file change)"]
+
     cm --> edit --> yml
     cm --> app --> cfg
-    cm --> app
-    cr --> ctl --> rt
-    cd --> chk & res
-    cu --> ui --> dock
     cfg -. "directory mount, rename write" .-> rt
+```
+
+The other three commands, each with its use case.
+
+```mermaid
+flowchart LR
+    cr["cli/runtime.py<br/>status, unload"]
+    ctl["application/runtime_control.py<br/>run_status, run_unload"]
+    rt["ModelRuntime<br/>(llama-swap)"]
+    cd["cli/doctor.py"]
+    chk["doctor/model_checks.py<br/>ModelFilesCheck, ModelsFolderCheck"]
+    res["doctor/residency_checks.py"]
+    cu["cli/ui.py"]
+    ui["application/ui.py<br/>UiController.up"]
+    dock["compose/commands.py"]
+
+    cr --> ctl --> rt
+    cd --> chk
+    cd --> res
+    cu --> ui --> dock
 ```
 
 The commands hold no logic: they call a `run_*` function and turn errors
