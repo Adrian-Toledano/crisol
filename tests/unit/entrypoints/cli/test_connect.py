@@ -14,16 +14,14 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from crisol.application.continue_config import render_continue_config
-from crisol.application.copilot_config import (
-    copilot_instructions,
-    render_copilot_config,
-)
+from crisol.application.copilot_instructions import copilot_instructions
 from crisol.application.editor_entries import EditorSource, editor_entries
 from crisol.config.settings import ConfigError, Settings
 from crisol.domain.models import ModelRole, ModelSpec, Preset, SharedSettings
 from crisol.entrypoints.cli import connect as connect_module
 from crisol.entrypoints.cli.main import app
+from crisol.infrastructure.editors.continue_editor import ContinueIntegration
+from crisol.infrastructure.editors.copilot_editor import CopilotIntegration
 from crisol.infrastructure.fakes.registry import InMemoryRegistry
 
 RUNNER = CliRunner()
@@ -108,8 +106,8 @@ def expected_text(
     entries = editor_entries(
         source.registry, source.shared, models, include_presets
     )
-    return render_continue_config(
-        entries, BASE_URL, "unused", connect_module.package_version()
+    return ContinueIntegration().render(
+        entries, BASE_URL, connect_module.package_version()
     )
 
 
@@ -382,7 +380,7 @@ def copilot_expected(
     entries = editor_entries(
         source.registry, source.shared, models, include_presets
     )
-    return render_copilot_config(entries, BASE_URL)
+    return CopilotIntegration().render(entries, BASE_URL, "")
 
 
 def copilot_names(output: str) -> list[str]:

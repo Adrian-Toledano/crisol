@@ -13,9 +13,9 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from crisol.application.continue_merge import InvalidContinueConfig
-from crisol.entrypoints.cli import continue_write as write_module
+from crisol.domain.editors import InvalidEditorConfig
 from crisol.entrypoints.cli.main import app
+from crisol.infrastructure.editors import continue_editor as write_module
 from crisol.infrastructure.files import safe_write as safe_module
 from tests.unit.entrypoints.cli.test_connect import (
     BASE_ID,
@@ -362,7 +362,7 @@ def test_a_failing_validation_leaves_the_original(
     swapped: list[str] = []
 
     def reject(_written: str, _original: str, _rendered: str) -> None:
-        raise InvalidContinueConfig("forced validation failure")
+        raise InvalidEditorConfig("forced validation failure")
 
     monkeypatch.setattr(write_module, "validate_continue_write", reject)
     monkeypatch.setattr(os, "replace", lambda _s, _d: swapped.append("x"))
@@ -437,7 +437,7 @@ def test_the_new_file_goes_through_the_checked_swap(
     prepare(monkeypatch)
 
     def reject(_written: str, _original: str, _rendered: str) -> None:
-        raise InvalidContinueConfig("forced")
+        raise InvalidEditorConfig("forced")
 
     monkeypatch.setattr(write_module, "validate_continue_write", reject)
     result = RUNNER.invoke(app, write_args(tmp_path / "config.yaml"))

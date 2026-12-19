@@ -1,49 +1,123 @@
-"""Merge a rendered Copilot group into VS Code's `chatLanguageModels.json`.
+"""The Copilot Chat adapter of `EditorIntegration` (plan, Phase 5a).
 
-Pure functions: the existing text, the rendered text and a flag in, the new
-text and the names touched out; plus a check of a written text. No I/O. The
-file is strict JSON (an array of provider groups); a file that is not is
-refused so the caller leaves it alone.
+It knows the outside format: VS Code's `chatLanguageModels.json`, a strict
+JSON array of provider groups. It renders one customendpoint group named
+Crisol, says where the file lives for each VS Code build, merges the group
+into an existing file and checks a written one. The functions are pure: no
+file is read or written (the safe write does that). A file with comments or
+that is not an array is refused, so the caller leaves it alone. Named VS Code
+profiles live under `User/profiles/<id>/` and are not detected.
 
 The file is ordered constants, classes, then functions.
 """
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
+from crisol.domain.editors import (
+    EditorEntry,
+    InvalidEditorConfig,
+    MergeResult,
+    VsCodeEdition,
+)
+from crisol.domain.models import ModelCapability
+from crisol.domain.server_url import normalise_base_url
+
+NAME = "copilot"
 GROUP_NAME = "Crisol"
 VENDOR = "customendpoint"
+API_TYPE = "chat-completions"
 MODELS_KEY = "models"
 ID_KEY = "id"
 NAME_KEY = "name"
+EMPTY_ARRAY = "[]"
+FILE_NAME = "chatLanguageModels.json"
 
 
-class InvalidCopilotConfig(ValueError):
+class CopilotIntegration:
     """
-    The existing or written file is not usable.
-    """
+    The Copilot Chat custom endpoint: VS Code's `chatLanguageModels.json`.
 
-
-@dataclass(frozen=True, slots=True)
-class CopilotMerge:
-    """
-    The result of a merge.
-
-    :ivar str text: The new file text.
-    :ivar tuple[str, ...] added: Names of models appended.
-    :ivar tuple[str, ...] skipped: Names of models left as they were.
-    :ivar tuple[str, ...] replaced: Names of models swapped for the new one.
-    :ivar int dropped: Placeholder models (empty id) removed.
-    :ivar bool changed: Whether the new document differs from the old one.
+    A thin adapter over the functions below. It satisfies
+    `application.editor_integration.EditorIntegration` by shape.
     """
 
-    text: str
-    added: tuple[str, ...]
-    skipped: tuple[str, ...]
-    replaced: tuple[str, ...]
-    dropped: int
-    changed: bool
+    @property
+    def name(self) -> str:
+        """
+        Give the id that selects this editor.
+
+        :returns: "copilot".
+        :rtype: str
+        """
+        return NAME
+
+    def render(
+        self, entries: tuple[EditorEntry, ...], base_url: str, version: str
+    ) -> str:
+        """
+        Render the chatLanguageModels.json group.
+
+        :param tuple[EditorEntry, ...] entries: The models, in output order.
+        :param str base_url: The server URL.
+        :param str version: Ignored: the group has no version.
+        :returns: The JSON text, an array with one group.
+        :rtype: str
+        """
+        return render_copilot_config(entries, base_url)
+
+    def locate(
+        self,
+        edition: VsCodeEdition,
+        platform: str,
+        env: Mapping[str, str],
+        home: Path,
+    ) -> Path:
+        """
+        Give the default file of a VS Code build.
+
+        :param VsCodeEdition edition: Which build.
+        :param str platform: `sys.platform`.
+        :param Mapping[str, str] env: The environment.
+        :param Path home: The home directory.
+        :returns: `<config dir>/<folder>/User/chatLanguageModels.json`.
+        :rtype: Path
+        """
+        return copilot_config_path(edition, platform, env, home)
+
+    def merge(
+        self, existing_text: str, rendered: str, replace: bool
+    ) -> MergeResult:
+        """
+        Merge the rendered group into the file.
+
+        :param str existing_text: The file text; empty or blank for a new
+            file.
+        :param str rendered: The text from `render`.
+        :param bool replace: Whether a same-id model is replaced.
+        :returns: The new text and the names touched.
+        :rtype: MergeResult
+        :raises InvalidEditorConfig: If the file cannot take a merge.
+        """
+        base = existing_text if existing_text.strip() else EMPTY_ARRAY
+        return merge_copilot_config(base, rendered, replace)
+
+    def check(self, written: str, original: str, rendered: str) -> None:
+        """
+        Check a written file before it replaces the original.
+
+        :param str written: What was read back from the temp file.
+        :param str original: The text before the merge; blank for none.
+        :param str rendered: The rendered text that was merged.
+        :returns: Nothing.
+        :rtype: None
+        :raises InvalidEditorConfig: If the written file is not usable.
+        """
+        base = original if original.strip() else EMPTY_ARRAY
+        validate_copilot_write(written, base, rendered)
 
 
 @dataclass(slots=True)
@@ -63,9 +137,53 @@ class ModelTally:
     dropped: int
 
 
+def render_copilot_config(
+    entries: tuple[EditorEntry, ...], base_url: str
+) -> str:
+    """
+    Render the chatLanguageModels.json group.
+
+    :param tuple[EditorEntry, ...] entries: The models, in output order.
+    :param str base_url: The server URL, with or without `/v1` or a
+        trailing slash.
+    :returns: The JSON text (an array with one customendpoint group,
+        tab-indented like VS Code), ending in a newline. Same input, same
+        text.
+    :rtype: str
+    """
+    url = normalise_base_url(base_url)
+    models = [model_item(entry, url) for entry in entries]
+    group = {
+        "name": GROUP_NAME,
+        "vendor": VENDOR,
+        "apiType": API_TYPE,
+        "models": models,
+    }
+    return json.dumps([group], indent="\t", ensure_ascii=False) + "\n"
+
+
+def model_item(entry: EditorEntry, url: str) -> dict[str, Any]:
+    """
+    Build the item of one entry.
+
+    :param EditorEntry entry: The entry.
+    :param str url: The normalised server URL.
+    :returns: The item.
+    :rtype: dict[str, Any]
+    """
+    return {
+        "id": entry.model_id,
+        "name": entry.name,
+        "url": url,
+        "toolCalling": ModelCapability.TOOL_USE in entry.capabilities,
+        "vision": False,
+        "maxInputTokens": entry.context_length,
+    }
+
+
 def merge_copilot_config(
     existing_text: str, rendered_group: str, replace: bool
-) -> CopilotMerge:
+) -> MergeResult:
     """
     Merge the rendered group into an existing file.
 
@@ -78,8 +196,8 @@ def merge_copilot_config(
         replaced, the placeholders dropped and whether anything changed.
         Groups other than ours stay equal; our group keeps its other
         fields; its placeholder models (empty id) are dropped.
-    :rtype: CopilotMerge
-    :raises InvalidCopilotConfig: If `existing_text` is not strict JSON, is
+    :rtype: MergeResult
+    :raises InvalidEditorConfig: If `existing_text` is not strict JSON, is
         not an array of objects, or our group has a `models` that is not a
         list.
     """
@@ -95,7 +213,7 @@ def merge_copilot_config(
         document[position] = merged_group(
             document[position], incoming, replace, tally
         )
-    return CopilotMerge(
+    return MergeResult(
         dump(document),
         tuple(tally.added),
         tuple(tally.skipped),
@@ -118,20 +236,20 @@ def validate_copilot_write(
         our group with every rendered model id, and every other group
         equals the original.
     :rtype: None
-    :raises InvalidCopilotConfig: On any of those failing.
+    :raises InvalidEditorConfig: On any of those failing.
     """
     written = load_array(written_text)
     original = load_array(original_text)
     incoming = incoming_group(rendered_group)
     ours = find_group(written)
     if ours is None:
-        raise InvalidCopilotConfig("the Crisol group is missing")
+        raise InvalidEditorConfig("the Crisol group is missing")
     wanted = [m[ID_KEY] for m in incoming[MODELS_KEY]]
     present = written_ids(written[ours])
     if not all(model_id in present for model_id in wanted):
-        raise InvalidCopilotConfig("some Crisol models are missing")
+        raise InvalidEditorConfig("some Crisol models are missing")
     if others(written) != others(original):
-        raise InvalidCopilotConfig("another group differs from the original")
+        raise InvalidEditorConfig("another group differs from the original")
 
 
 def written_ids(group: dict[str, Any]) -> list[Any]:
@@ -153,17 +271,17 @@ def load_array(text: str) -> list[dict[str, Any]]:
     :param str text: The file text.
     :returns: The groups.
     :rtype: list[dict[str, Any]]
-    :raises InvalidCopilotConfig: On bad JSON (comments, trailing commas,
+    :raises InvalidEditorConfig: On bad JSON (comments, trailing commas,
         NaN), a non-array root or an item that is not an object.
     """
     try:
         loaded = json.loads(text, parse_constant=reject_constant)
     except ValueError as error:
-        raise InvalidCopilotConfig(f"not strict JSON ({error})") from error
+        raise InvalidEditorConfig(f"not strict JSON ({error})") from error
     if not isinstance(loaded, list):
-        raise InvalidCopilotConfig("the top level is not an array")
+        raise InvalidEditorConfig("the top level is not an array")
     if not all(isinstance(item, dict) for item in loaded):
-        raise InvalidCopilotConfig("an item of the array is not an object")
+        raise InvalidEditorConfig("an item of the array is not an object")
     return loaded
 
 
@@ -220,7 +338,7 @@ def merged_group(
     :param ModelTally tally: Filled with the names touched.
     :returns: A copy of the group with the merged `models`.
     :rtype: dict[str, Any]
-    :raises InvalidCopilotConfig: If `models` is not a list.
+    :raises InvalidEditorConfig: If `models` is not a list.
     """
     models = existing_models(group)
     kept = [m for m in models if not is_placeholder(m)]
@@ -237,13 +355,11 @@ def existing_models(group: dict[str, Any]) -> list[Any]:
     :param dict[str, Any] group: The group.
     :returns: A copy of the list; empty when missing.
     :rtype: list[Any]
-    :raises InvalidCopilotConfig: If `models` is not a list.
+    :raises InvalidEditorConfig: If `models` is not a list.
     """
     models = group.get(MODELS_KEY, [])
     if not isinstance(models, list):
-        raise InvalidCopilotConfig(
-            "'models' of the Crisol group is not a list"
-        )
+        raise InvalidEditorConfig("'models' of the Crisol group is not a list")
     return list(models)
 
 
@@ -319,3 +435,49 @@ def dump(document: list[dict[str, Any]]) -> str:
     :rtype: str
     """
     return json.dumps(document, indent="\t", ensure_ascii=False) + "\n"
+
+
+def copilot_config_path(
+    edition: VsCodeEdition,
+    platform: str,
+    env: Mapping[str, str],
+    home: Path,
+) -> Path:
+    """
+    Build the default location of the file.
+
+    :param VsCodeEdition edition: Which build.
+    :param str platform: `sys.platform`: "win32", "darwin" or other.
+    :param Mapping[str, str] env: The environment (`XDG_CONFIG_HOME`,
+        `APPDATA`).
+    :param Path home: The home directory.
+    :returns: `<config dir>/<folder>/User/chatLanguageModels.json`.
+    :rtype: Path
+    """
+    folders = {
+        VsCodeEdition.CODE: "Code",
+        VsCodeEdition.INSIDERS: "Code - Insiders",
+        VsCodeEdition.VSCODIUM: "VSCodium",
+    }
+    base = config_dir(platform, env, home)
+    return base / folders[edition] / "User" / FILE_NAME
+
+
+def config_dir(platform: str, env: Mapping[str, str], home: Path) -> Path:
+    """
+    Pick the per-user config directory of a platform.
+
+    :param str platform: `sys.platform`.
+    :param Mapping[str, str] env: The environment.
+    :param Path home: The home directory.
+    :returns: `%APPDATA%` on Windows, `~/Library/Application Support` on
+        macOS, else `$XDG_CONFIG_HOME` or `~/.config`.
+    :rtype: Path
+    """
+    if platform.startswith("win"):
+        appdata = env.get("APPDATA")
+        return Path(appdata) if appdata else home / "AppData" / "Roaming"
+    if platform == "darwin":
+        return home / "Library" / "Application Support"
+    xdg = env.get("XDG_CONFIG_HOME")
+    return Path(xdg) if xdg else home / ".config"

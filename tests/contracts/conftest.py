@@ -4,6 +4,11 @@ from collections.abc import Iterator
 
 import pytest
 
+from tests.contracts.editor_harness import (
+    EDITOR_FACTORIES,
+    EditorFactory,
+    EditorHarness,
+)
 from tests.contracts.hardware_harness import (
     HARDWARE_FACTORIES,
     HardwareFactory,
@@ -48,13 +53,14 @@ def parametrize_factory(
         | RuntimeFactory
         | ModelConfigFactory
         | ModelStoreFactory
+        | EditorFactory
     ),
 ) -> pytest.ParameterSet:
     """
     Turn a factory into a pytest parameter with a readable id and marks.
 
     :param ProviderFactory | RegistryFactory | HardwareFactory | RuntimeFactory
-        | ModelConfigFactory | ModelStoreFactory factory: The
+        | ModelConfigFactory | ModelStoreFactory | EditorFactory factory: The
         implementation to run against.
     :returns: A parameter whose id is the factory name, marked `slow` when the
         factory needs real infrastructure.
@@ -177,4 +183,18 @@ def harness_store(request: pytest.FixtureRequest) -> ModelStoreHarness:
     :rtype: ModelStoreHarness
     """
     factory: ModelStoreFactory = request.param
+    return factory.build()
+
+
+@pytest.fixture(params=[parametrize_factory(f) for f in EDITOR_FACTORIES])
+def editor_harness(request: pytest.FixtureRequest) -> EditorHarness:
+    """
+    A fresh harness for each adapter in EDITOR_FACTORIES.
+
+    :param pytest.FixtureRequest request: Pytest's request object, holding the
+        current factory in `request.param`.
+    :returns: The harness built by that factory.
+    :rtype: EditorHarness
+    """
+    factory: EditorFactory = request.param
     return factory.build()

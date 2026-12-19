@@ -750,7 +750,7 @@ New command: `crisol connect copilot [--model <alias>]... [--presets]` (decision
   `url` ends in `/v1`) was verified against that file. It writes nothing unless `--write`.
 - `--write [--editor code|insiders|vscodium] [--path P] [--yes]` (added on top of the plan)
   merges the group into VS Code's `chatLanguageModels.json`. Default paths per platform come from
-  `application/copilot_paths.py`; named VS Code profiles are not detected (use `--path`). A file
+  `infrastructure/editors/copilot_editor.py` (`copilot_config_path`; it was `application/copilot_paths.py` before commit 89); named VS Code profiles are not detected (use `--path`). A file
   with `//` comments (JSONC) is refused on purpose, because `--write` is strict JSON and a rewrite
   would drop the comments.
 - It reuses the entries of commit 76 (same `--model` and `--presets` rules, flat names as for

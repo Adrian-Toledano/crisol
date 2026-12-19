@@ -9,9 +9,11 @@ from typing import Any
 import pytest
 import yaml
 
-from crisol.application.continue_config import render_continue_config
-from crisol.application.editor_entries import EditorEntry
+from crisol.domain.editors import EditorEntry
 from crisol.domain.models import EditorRole, ModelCapability
+from crisol.infrastructure.editors.continue_editor import (
+    render_continue_config,
+)
 
 BASE_URL = "http://127.0.0.1:8080/v1"
 KEY = "unused"

@@ -23,9 +23,9 @@ from crisol.application.launch_command import (
     has_flag,
 )
 from crisol.application.model_names import resolve_runtime_id
+from crisol.domain.editors import EditorEntry
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import (
-    EditorRole,
     ModelCapability,
     ModelSpec,
     SharedSettings,
@@ -47,26 +47,6 @@ class EditorSource:
 
     registry: ModelRegistry
     shared: SharedSettings
-
-
-@dataclass(frozen=True, slots=True)
-class EditorEntry:
-    """
-    One model as an editor client lists it.
-
-    :ivar str name: The display name, flat: a preset shows its base name.
-    :ivar str model_id: The id sent to llama-swap (`<runtime_id>` or
-        `<runtime_id>:<preset>`).
-    :ivar tuple[EditorRole, ...] roles: The jobs the editor may give it.
-    :ivar tuple[ModelCapability, ...] capabilities: What it can do.
-    :ivar int context_length: Tokens of context of the effective command.
-    """
-
-    name: str
-    model_id: str
-    roles: tuple[EditorRole, ...]
-    capabilities: tuple[ModelCapability, ...]
-    context_length: int
 
 
 @dataclass(frozen=True, slots=True)

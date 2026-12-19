@@ -6,11 +6,11 @@ The file is ordered constants, classes, functions, then tests.
 import pytest
 
 from crisol.application.editor_entries import (
-    EditorEntry,
     build_entry,
     display_name,
     editor_entries,
 )
+from crisol.domain.editors import EditorEntry
 from crisol.domain.errors import ModelNotFound
 from crisol.domain.models import (
     EditorRole,

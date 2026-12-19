@@ -20,9 +20,12 @@ flowchart LR
     src --> cli["entrypoints/cli/connect.py<br/>continue, copilot"]
     cli --> ee["application/editor_entries.py<br/>editor_entries"]
     ee --> lc["application/launch_command.py<br/>effective_command, has_flag"]
-    cli --> rc["continue_config.py<br/>render_continue_config"]
-    cli --> rp["copilot_config.py<br/>render_copilot_config"]
-    rc --> su["server_url.py<br/>normalise_base_url"]
+    cli --> port["application/editor_integration.py<br/>EditorIntegration"]
+    boot["bootstrap.py<br/>build_editors"] --> rc["infrastructure/editors/continue_editor.py<br/>ContinueIntegration"]
+    boot --> rp["infrastructure/editors/copilot_editor.py<br/>CopilotIntegration"]
+    rc -.-> port
+    rp -.-> port
+    rc --> su["domain/server_url.py<br/>normalise_base_url"]
     rp --> su
     lsc["llama_swap_config.py"] --> lc
     dom["domain/models.py<br/>EditorRole, ModelCapability"] -.-> reg
@@ -30,9 +33,12 @@ flowchart LR
 ```
 
 Layers touched: `domain` (two enums, two `ModelSpec` fields, one port
-invariant), `infrastructure/registry` (read and write the new keys),
-`application` (entries, renderers, two shared helpers), `entrypoints` (the
-`connect` group), and `bootstrap.py` (the one new builder).
+invariant, the editor value types), `infrastructure/registry` (read and write
+the new keys), `infrastructure/editors` (the two adapters), `application`
+(entries and the `EditorIntegration` port), `entrypoints` (the `connect`
+group), and `bootstrap.py` (the builders). The editor port and the adapters
+were first free functions in `application`; plan commit 89 (ADR-0030) moved
+them behind the port. The text below says where each piece is now.
 
 ## Reading order
 
@@ -48,15 +54,21 @@ invariant), `infrastructure/registry` (read and write the new keys),
 4. [editor_entries.py](../../src/crisol/application/editor_entries.py):
    `editor_entries`, then `keep`, `build_entry`, `capabilities_of`,
    `base_names`, `display_name`.
-5. [server_url.py](../../src/crisol/application/server_url.py):
-   `normalise_base_url`.
-6. [continue_config.py](../../src/crisol/application/continue_config.py) and
-   [copilot_config.py](../../src/crisol/application/copilot_config.py):
-   `render_continue_config`, `render_copilot_config`, each `model_item`.
+5. [server_url.py](../../src/crisol/domain/server_url.py):
+   `normalise_base_url`, and [editors.py](../../src/crisol/domain/editors.py):
+   `EditorEntry`, `VsCodeEdition`, `MergeResult`, `InvalidEditorConfig`.
+6. [editor_integration.py](../../src/crisol/application/editor_integration.py):
+   the `EditorIntegration` port (`name`, `render`, `locate`, `merge`,
+   `check`). Then the adapters in
+   [continue_editor.py](../../src/crisol/infrastructure/editors/continue_editor.py)
+   and
+   [copilot_editor.py](../../src/crisol/infrastructure/editors/copilot_editor.py):
+   the class first, then `render_continue_config`, `render_copilot_config`,
+   each `model_item`.
 7. [connect.py](../../src/crisol/entrypoints/cli/connect.py): `rendered`,
-   `invalid_hint`, `build_entries`; and `build_editor_source` in
-   [bootstrap.py](../../src/crisol/bootstrap.py).
-8. The golden files in `tests/unit/application/golden/`
+   `invalid_hint`, `build_entries`; and `build_editor_source` and
+   `build_editors` in [bootstrap.py](../../src/crisol/bootstrap.py).
+8. The golden files in `tests/unit/infrastructure/editors/golden/`
    (`continue_config.yaml`, `copilot_config.json`) show the exact output.
 
 Then the tests in the same order. The registry contract
@@ -114,17 +126,18 @@ Commits after the first checkpoint A report (`git show <hash>`):
 - Then the safe-write batch: one shared `safe_write` for both commands
   (backup, checked temp file, mtime and size guard, atomic swap), symlinks
   followed, non-UTF-8 refused, blank `chatLanguageModels.json` as `[]`, and
-  the Continue write moved out of `connect.py` into `continue_write.py`.
+  the Continue write moved out of `connect.py` into its own module (now
+  `editor_write.py`, shared by both commands).
 
 New modules, in reading order:
 
-1. [continue_merge.py](../../src/crisol/application/continue_merge.py):
+1. [continue_editor.py](../../src/crisol/infrastructure/editors/continue_editor.py):
    `merge_continue_config` (pure: keys and models kept, same name skipped or
    replaced) and `validate_continue_write` (the check of the temp file).
-2. [copilot_merge.py](../../src/crisol/application/copilot_merge.py): the same
-   for the JSON array; our group is the `customendpoint` one named Crisol,
-   placeholders (empty `id`) are dropped, strict JSON only.
-3. [copilot_paths.py](../../src/crisol/application/copilot_paths.py): the
+2. [copilot_editor.py](../../src/crisol/infrastructure/editors/copilot_editor.py):
+   the same for the JSON array; our group is the `customendpoint` one named
+   Crisol, placeholders (empty `id`) are dropped, strict JSON only.
+3. The same file, `copilot_config_path`: the
    default file per platform and edition (`~/.config/Code/User/` on Linux with
    `XDG_CONFIG_HOME`, `~/Library/Application Support/Code/User/` on macOS,
    `%APPDATA%\Code\User\` on Windows; `Code`, `Code - Insiders`, `VSCodium`).
@@ -132,10 +145,10 @@ New modules, in reading order:
    routine. Read, `edit`, temp file in the real file's directory, fsync,
    `check` on the re-read temp, backup (name claimed with `O_EXCL`, never
    overwrites), mtime and size compared with the read, `os.replace`.
-5. [safe_edit.py](../../src/crisol/entrypoints/cli/safe_edit.py),
-   [continue_write.py](../../src/crisol/entrypoints/cli/continue_write.py),
-   [copilot_write.py](../../src/crisol/entrypoints/cli/copilot_write.py): run
-   the routine, turn its errors into exit 1, build the summary.
+5. [safe_edit.py](../../src/crisol/entrypoints/cli/safe_edit.py) and
+   [editor_write.py](../../src/crisol/entrypoints/cli/editor_write.py): run
+   the routine with whichever `EditorIntegration` the command picked, turn its
+   errors into exit 1, build the summary.
 
 Decisions worth understanding:
 
@@ -168,7 +181,7 @@ Marked UNVERIFIED in the code and in `docs/runtime.md`:
   VS Code 1.150.0 wrote (an array with one `customendpoint` group, no
   `apiKey` in our output). Still UNVERIFIED: `maxOutputTokens`, whether a
   key is needed and tool-calling quality. See `INSTRUCTIONS` in
-  `copilot_config.py`.
+  `application/copilot_instructions.py`.
 - Continue: the generated `config.yaml` follows schema v1 from memory of the
   docs; it was not loaded by a real Continue.
 - That llama-swap accepts the printed model ids from a real editor.

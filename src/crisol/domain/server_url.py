@@ -1,6 +1,6 @@
 """The server URL the editor configs point at.
 
-Shared by the Continue and Copilot renderers. No I/O.
+Shared by the Continue and Copilot adapters. No I/O.
 
 The file is ordered constants, then functions.
 """

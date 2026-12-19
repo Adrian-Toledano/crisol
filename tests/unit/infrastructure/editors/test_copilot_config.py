@@ -7,12 +7,11 @@ import json
 from pathlib import Path
 from typing import Any
 
-from crisol.application.copilot_config import (
-    copilot_instructions,
+from crisol.domain.editors import EditorEntry
+from crisol.domain.models import EditorRole, ModelCapability
+from crisol.infrastructure.editors.copilot_editor import (
     render_copilot_config,
 )
-from crisol.application.editor_entries import EditorEntry
-from crisol.domain.models import EditorRole, ModelCapability
 
 BASE_URL = "http://127.0.0.1:8080/v1"
 GOLDEN = Path(__file__).parent / "golden" / "copilot_config.json"
@@ -149,34 +148,6 @@ def test_the_fragment_carries_no_key() -> None:
     :rtype: None
     """
     assert "apiKey" not in render_copilot_config(EXAMPLE, BASE_URL)
-
-
-def test_instructions_say_where_and_what_is_unverified() -> None:
-    """
-    The instructions name the file, the key and the unverified limits.
-
-    :returns: None; a pass means the file, a per-platform path, the key
-        advice and the three UNVERIFIED notes are present.
-    :rtype: None
-    """
-    text = copilot_instructions()
-    assert "chatLanguageModels.json" in text
-    assert "~/.config/Code/User" in text
-    assert "unused" in text
-    assert "maxOutputTokens" in text
-    assert text.count("UNVERIFIED") == 3
-    assert "connect copilot --write" in text
-
-
-def test_instructions_say_tab_completion_cannot_use_a_local_server() -> None:
-    """
-    The instructions warn that Copilot tab completion has no local server.
-
-    :returns: None; a pass means the warning phrase is present.
-    :rtype: None
-    """
-    text = copilot_instructions()
-    assert "tab completion cannot use a local server" in text
 
 
 def test_golden_file() -> None:

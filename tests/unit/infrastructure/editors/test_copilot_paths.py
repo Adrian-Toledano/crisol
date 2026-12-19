@@ -9,10 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from crisol.application.copilot_paths import (
-    VsCodeEdition,
-    copilot_config_path,
-)
+from crisol.domain.editors import VsCodeEdition
+from crisol.infrastructure.editors.copilot_editor import copilot_config_path
 
 HOME = Path("/home/u")
 FILE = "chatLanguageModels.json"

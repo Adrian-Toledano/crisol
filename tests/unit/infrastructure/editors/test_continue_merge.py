@@ -8,8 +8,8 @@ from typing import Any
 import pytest
 import yaml
 
-from crisol.application.continue_merge import (
-    InvalidContinueConfig,
+from crisol.domain.editors import InvalidEditorConfig
+from crisol.infrastructure.editors.continue_editor import (
     merge_continue_config,
     rendered_names,
     validate_continue_write,
@@ -146,10 +146,10 @@ def test_invalid_existing_text_raises(existing: str) -> None:
     Check bad YAML, a non-list `models` or a non-mapping root is refused.
 
     :param str existing: The bad file text.
-    :returns: Nothing; a pass means InvalidContinueConfig is raised.
+    :returns: Nothing; a pass means InvalidEditorConfig is raised.
     :rtype: None
     """
-    with pytest.raises(InvalidContinueConfig):
+    with pytest.raises(InvalidEditorConfig):
         merge_continue_config(existing, rendered(), replace=False)
 
 
@@ -216,14 +216,14 @@ def test_the_check_catches_a_bad_write(mutate: Any) -> None:
     The check raises when a key or another model changed, or ours is gone.
 
     :param Any mutate: Turns the good document into a broken one.
-    :returns: None; a pass means InvalidContinueConfig is raised.
+    :returns: None; a pass means InvalidEditorConfig is raised.
     :rtype: None
     """
     good = yaml.safe_load(
         merge_continue_config(USER_CONFIG, rendered(), False).text
     )
     broken = yaml.safe_dump(mutate(good), sort_keys=False)
-    with pytest.raises(InvalidContinueConfig):
+    with pytest.raises(InvalidEditorConfig):
         validate_continue_write(broken, USER_CONFIG, rendered())
 
 
@@ -233,10 +233,10 @@ def test_the_check_refuses_text_that_is_not_a_mapping(text: str) -> None:
     The check raises for a written text that is not a YAML mapping.
 
     :param str text: The written text.
-    :returns: None; a pass means InvalidContinueConfig is raised.
+    :returns: None; a pass means InvalidEditorConfig is raised.
     :rtype: None
     """
-    with pytest.raises(InvalidContinueConfig):
+    with pytest.raises(InvalidEditorConfig):
         validate_continue_write(text, USER_CONFIG, rendered())
 
 
@@ -301,7 +301,7 @@ def test_the_check_catches_a_changed_or_lost_other_model() -> None:
     """
     A changed model that is not ours and a lost plain string both fail.
 
-    :returns: None; a pass means InvalidContinueConfig for each case.
+    :returns: None; a pass means InvalidEditorConfig for each case.
     :rtype: None
     """
     existing = "models:\n  - just a string\n  - name: Z\n    model: z\n"
@@ -318,7 +318,7 @@ def test_the_check_catches_a_changed_or_lost_other_model() -> None:
     }
     lost = {**good, "models": good["models"][1:]}
     for broken in (changed, lost):
-        with pytest.raises(InvalidContinueConfig, match=r"^another model"):
+        with pytest.raises(InvalidEditorConfig, match=r"^another model"):
             validate_continue_write(
                 yaml.safe_dump(broken, sort_keys=False), existing, rendered()
             )
@@ -353,7 +353,7 @@ def test_each_check_failure_has_its_own_message() -> None:
         ),
     )
     for broken, message in cases:
-        with pytest.raises(InvalidContinueConfig) as raised:
+        with pytest.raises(InvalidEditorConfig) as raised:
             validate_continue_write(
                 yaml.safe_dump(broken, sort_keys=False),
                 USER_CONFIG,
@@ -375,5 +375,5 @@ def test_each_refused_file_has_its_own_message() -> None:
         ("models: 3\n", "^'models' is not a list$"),
     )
     for text, pattern in cases:
-        with pytest.raises(InvalidContinueConfig, match=pattern):
+        with pytest.raises(InvalidEditorConfig, match=pattern):
             merge_continue_config(text, rendered(), False)

@@ -8,10 +8,9 @@ The file is ordered constants, then functions.
 
 from pathlib import Path
 
-from crisol.application.continue_merge import InvalidContinueConfig
-from crisol.application.copilot_merge import InvalidCopilotConfig
 from crisol.application.safe_write import Check, Edit, Written
 from crisol.bootstrap import build_safe_writer
+from crisol.domain.editors import InvalidEditorConfig
 from crisol.entrypoints.cli.common import exit_with_error
 
 UNCHANGED = "the file was not changed"
@@ -36,7 +35,7 @@ def edit_file(target: Path, edit: Edit, check: Check, blank: str) -> Written:
         return build_safe_writer()(target, edit, check, blank)
     except UnicodeDecodeError:
         exit_with_error(f"{target}: not valid UTF-8; {UNCHANGED}")
-    except (InvalidContinueConfig, InvalidCopilotConfig, OSError) as error:
+    except (InvalidEditorConfig, OSError) as error:
         exit_with_error(f"{target}: {error}; {UNCHANGED}")
 
 

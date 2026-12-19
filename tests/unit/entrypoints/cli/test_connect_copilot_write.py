@@ -16,9 +16,9 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from crisol.application.copilot_merge import InvalidCopilotConfig
-from crisol.entrypoints.cli import copilot_write as write_module
+from crisol.domain.editors import InvalidEditorConfig
 from crisol.entrypoints.cli.main import app
+from crisol.infrastructure.editors import copilot_editor as write_module
 from crisol.infrastructure.files import safe_write as safe_module
 from tests.unit.entrypoints.cli.test_connect import (
     BASE_ID,
@@ -351,7 +351,7 @@ def test_a_failing_validation_leaves_the_original(
     swapped: list[str] = []
 
     def reject(_written: str, _original: str, _rendered: str) -> None:
-        raise InvalidCopilotConfig("forced validation failure")
+        raise InvalidEditorConfig("forced validation failure")
 
     monkeypatch.setattr(write_module, "validate_copilot_write", reject)
     monkeypatch.setattr(os, "replace", lambda _s, _d: swapped.append("x"))

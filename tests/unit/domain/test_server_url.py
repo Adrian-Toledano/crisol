@@ -5,7 +5,7 @@ The file is ordered tests only.
 
 import pytest
 
-from crisol.application.server_url import normalise_base_url
+from crisol.domain.server_url import normalise_base_url
 
 
 @pytest.mark.parametrize(

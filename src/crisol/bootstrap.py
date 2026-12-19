@@ -8,7 +8,7 @@ The file is ordered classes, then functions.
 
 import time
 import webbrowser
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -19,6 +19,7 @@ from crisol.application.doctor.ui_checks import (
     UrlProbe,
 )
 from crisol.application.editor_entries import EditorSource
+from crisol.application.editor_integration import EditorIntegration
 from crisol.application.model_apply import ApplyTools
 from crisol.application.model_catalog import ModelCatalog
 from crisol.application.model_edit import (
@@ -60,6 +61,8 @@ from crisol.infrastructure.compose.commands import (
     run_command,
 )
 from crisol.infrastructure.compose.probes import http_status, read_env_file
+from crisol.infrastructure.editors.continue_editor import ContinueIntegration
+from crisol.infrastructure.editors.copilot_editor import CopilotIntegration
 from crisol.infrastructure.fakes import (
     FakeHardware,
     FakeLLMProvider,
@@ -325,6 +328,20 @@ def build_safe_writer() -> SafeWriter:
     :rtype: SafeWriter
     """
     return safe_write
+
+
+def build_editors() -> Mapping[str, EditorIntegration]:
+    """
+    Give the editor integrations by name.
+
+    :returns: The Continue and Copilot adapters, keyed by their `name`.
+    :rtype: Mapping[str, EditorIntegration]
+    """
+    adapters: tuple[EditorIntegration, ...] = (
+        ContinueIntegration(),
+        CopilotIntegration(),
+    )
+    return {adapter.name: adapter for adapter in adapters}
 
 
 def build_editor_source(settings: Settings) -> EditorSource:

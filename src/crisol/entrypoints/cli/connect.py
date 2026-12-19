@@ -14,32 +14,20 @@ The file is ordered constants, then functions.
 import importlib.metadata
 import os
 import sys
-from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from crisol.application.continue_config import render_continue_config
-from crisol.application.copilot_config import (
-    copilot_instructions,
-    render_copilot_config,
-)
-from crisol.application.copilot_paths import (
-    VsCodeEdition,
-    copilot_config_path,
-)
-from crisol.application.editor_entries import (
-    EditorEntry,
-    EditorSource,
-    editor_entries,
-)
-from crisol.bootstrap import build_editor_source
+from crisol.application.copilot_instructions import copilot_instructions
+from crisol.application.editor_entries import EditorSource, editor_entries
+from crisol.application.editor_integration import EditorIntegration
+from crisol.bootstrap import build_editor_source, build_editors
 from crisol.config.settings import ConfigError, Settings, load_settings
+from crisol.domain.editors import EditorEntry, VsCodeEdition
 from crisol.domain.errors import ModelNotFound
 from crisol.entrypoints.cli.common import exit_with_error
-from crisol.entrypoints.cli.continue_write import write_continue_config
-from crisol.entrypoints.cli.copilot_write import write_copilot_config
+from crisol.entrypoints.cli.editor_write import write_editor_config
 
 CONNECT_HELP = (
     "Print the settings that connect other programs to the local models."
@@ -65,7 +53,6 @@ YES_HELP = (
     "With --write: replace models whose name already exists in the file "
     "instead of skipping them."
 )
-DEFAULT_CONFIG = Path("~/.continue/config.yaml")
 COPILOT_HELP = (
     "Print a Copilot Chat chatLanguageModels.json group for the local "
     "models (VS Code). The JSON goes to standard output; where to paste it "
@@ -101,7 +88,10 @@ MODEL_HELP = (
     "several. Without it, every model is listed."
 )
 PRESETS_HELP = "Also list each model's presets, after the model."
-DUMMY_API_KEY = "unused"
+CONTINUE_EDITOR = "continue"
+COPILOT_EDITOR = "copilot"
+CONTINUE_SKIP_LABEL = "skipped (name exists; --yes replaces)"
+COPILOT_SKIP_LABEL = "skipped (id exists; --yes replaces)"
 PACKAGE_NAME = "crisol-ai"
 UNKNOWN_VERSION = "0.0.0"
 NOT_FOUND_HINT = "run 'crisol model list' to see the ids"
@@ -109,8 +99,6 @@ INVALID_HINT = (
     "add a model with 'crisol model add', or give each one a context "
     "length with 'crisol model set <id> --ctx-size N'"
 )
-
-Renderer = Callable[[tuple[EditorEntry, ...], str, str], str]
 
 FAKE_REGISTRY_HINT = (
     "'connect' reads config/models.yaml: set CRISOL_REGISTRY=yaml (or "
@@ -168,12 +156,16 @@ def continue_command(
         empty registry, a model without a context length or an existing
         file that cannot be merged.
     """
-    text = rendered(tuple(model or ()), presets, continue_renderer())
+    editor = build_editors()[CONTINUE_EDITOR]
+    text = rendered(tuple(model or ()), presets, editor)
     if not write:
         typer.echo(text, nl=False)
         return
-    target = (path or DEFAULT_CONFIG).expanduser()
-    typer.echo(write_continue_config(target, text, yes), nl=False)
+    target = default_path(editor, VsCodeEdition.CODE, path)
+    summary = write_editor_config(
+        editor, target, text, yes, CONTINUE_SKIP_LABEL
+    )
+    typer.echo(summary, nl=False)
 
 
 @connect_app.command(name="copilot", help=COPILOT_HELP)
@@ -204,65 +196,34 @@ def copilot_command(
         empty registry, a model without a context length or an existing
         file that cannot be merged.
     """
-    text = rendered(tuple(model or ()), presets, copilot_renderer)
+    adapter = build_editors()[COPILOT_EDITOR]
+    text = rendered(tuple(model or ()), presets, adapter)
     if not write:
         typer.echo(text, nl=False)
         typer.echo(copilot_instructions(), nl=False, err=True)
         return
-    target = path.expanduser() if path else default_copilot_path(editor)
-    typer.echo(write_copilot_config(target, text, yes), nl=False)
+    target = default_path(adapter, editor, path)
+    summary = write_editor_config(
+        adapter, target, text, yes, COPILOT_SKIP_LABEL
+    )
+    typer.echo(summary, nl=False)
 
 
-def default_copilot_path(editor: VsCodeEdition) -> Path:
+def default_path(
+    editor: EditorIntegration, edition: VsCodeEdition, path: Path | None
+) -> Path:
     """
-    Find the default chatLanguageModels.json of an edition.
+    Pick the file to write: the given one, or the editor's default.
 
-    :param VsCodeEdition editor: The VS Code build.
-    :returns: The path for this platform and environment.
+    :param EditorIntegration editor: The adapter that knows the default.
+    :param VsCodeEdition edition: The VS Code build, for the default.
+    :param Path | None path: The `--path` value, if any.
+    :returns: The path with `~` expanded.
     :rtype: Path
     """
-    return copilot_config_path(editor, sys.platform, os.environ, Path.home())
-
-
-def continue_renderer() -> Renderer:
-    """
-    Build the Continue renderer with Crisol's version filled in.
-
-    :returns: A renderer of entries, the server URL and a key.
-    :rtype: Renderer
-    """
-    version = package_version()
-
-    def render(
-        entries: tuple[EditorEntry, ...], base_url: str, api_key: str
-    ) -> str:
-        """
-        Render the Continue config with the version captured above.
-
-        :param tuple[EditorEntry, ...] entries: The models.
-        :param str base_url: The server URL.
-        :param str api_key: The key to write.
-        :returns: The YAML text.
-        :rtype: str
-        """
-        return render_continue_config(entries, base_url, api_key, version)
-
-    return render
-
-
-def copilot_renderer(
-    entries: tuple[EditorEntry, ...], base_url: str, _api_key: str
-) -> str:
-    """
-    Render the Copilot group; VS Code keeps the key, so it is not used.
-
-    :param tuple[EditorEntry, ...] entries: The models.
-    :param str base_url: The server URL.
-    :param str _api_key: Ignored: the fragment carries no key.
-    :returns: The JSON text.
-    :rtype: str
-    """
-    return render_copilot_config(entries, base_url)
+    if path is not None:
+        return path.expanduser()
+    return editor.locate(edition, sys.platform, os.environ, Path.home())
 
 
 def package_version() -> str:
@@ -279,15 +240,14 @@ def package_version() -> str:
 
 
 def rendered(
-    models: tuple[str, ...], include_presets: bool, render: Renderer
+    models: tuple[str, ...], include_presets: bool, editor: EditorIntegration
 ) -> str:
     """
     Load the settings, build the entries and render them, or exit 1.
 
     :param tuple[str, ...] models: Names to keep; empty keeps all.
     :param bool include_presets: Whether to list presets.
-    :param Renderer render: Turns entries, the server URL and a key into
-        text.
+    :param EditorIntegration editor: The adapter that renders them.
     :returns: The document text.
     :rtype: str
     :raises typer.Exit: With code 1 on a bad setting, an unknown model, an
@@ -298,7 +258,7 @@ def rendered(
         settings = load_settings()
         source = build_editor_source(settings)
         entries = build_entries(source, models, include_presets)
-        return render(entries, settings.base_url, DUMMY_API_KEY)
+        return editor.render(entries, settings.base_url, package_version())
     except ModelNotFound as error:
         exit_with_error(f"unknown model: {error.model}; {NOT_FOUND_HINT}")
     except ValueError as error:

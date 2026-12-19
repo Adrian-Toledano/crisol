@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from crisol.application.copilot_merge import (
-    InvalidCopilotConfig,
+from crisol.domain.editors import InvalidEditorConfig
+from crisol.infrastructure.editors.copilot_editor import (
     merge_copilot_config,
     validate_copilot_write,
 )
@@ -205,10 +205,10 @@ def test_unusable_files_are_refused(text: str) -> None:
     JSONC, bad JSON, a non-array or a non-group item raises.
 
     :param str text: The bad file text.
-    :returns: None; a pass means InvalidCopilotConfig is raised.
+    :returns: None; a pass means InvalidEditorConfig is raised.
     :rtype: None
     """
-    with pytest.raises(InvalidCopilotConfig):
+    with pytest.raises(InvalidEditorConfig):
         merge_copilot_config(text, dumped(INCOMING), False)
 
 
@@ -216,11 +216,11 @@ def test_a_group_with_models_that_is_not_a_list_is_refused() -> None:
     """
     Our group with a `models` that is not a list raises.
 
-    :returns: None; a pass means InvalidCopilotConfig is raised.
+    :returns: None; a pass means InvalidEditorConfig is raised.
     :rtype: None
     """
     group = {"name": "Crisol", "vendor": "customendpoint", "models": 3}
-    with pytest.raises(InvalidCopilotConfig):
+    with pytest.raises(InvalidEditorConfig):
         merged([group])
 
 
@@ -250,14 +250,14 @@ def test_validation_catches_a_bad_write(mutate: Any) -> None:
     The check raises when another group changes, or ours loses its models.
 
     :param Any mutate: Turns the good document into a broken one.
-    :returns: None; a pass means InvalidCopilotConfig is raised.
+    :returns: None; a pass means InvalidEditorConfig is raised.
     :rtype: None
     """
     existing = dumped([OTHER_GROUP])
     good = json.loads(
         merge_copilot_config(existing, dumped(INCOMING), False).text
     )
-    with pytest.raises(InvalidCopilotConfig):
+    with pytest.raises(InvalidEditorConfig):
         validate_copilot_write(
             dumped(mutate(good)), existing, dumped(INCOMING)
         )
@@ -267,10 +267,10 @@ def test_validation_refuses_text_that_is_not_json() -> None:
     """
     The check raises for text that no longer parses.
 
-    :returns: None; a pass means InvalidCopilotConfig is raised.
+    :returns: None; a pass means InvalidEditorConfig is raised.
     :rtype: None
     """
-    with pytest.raises(InvalidCopilotConfig):
+    with pytest.raises(InvalidEditorConfig):
         validate_copilot_write("[", "[]", dumped(INCOMING))
 
 
@@ -303,7 +303,7 @@ def refusal(text: str) -> str:
     :returns: The message.
     :rtype: str
     """
-    with pytest.raises(InvalidCopilotConfig) as raised:
+    with pytest.raises(InvalidEditorConfig) as raised:
         merge_copilot_config(text, dumped(INCOMING), False)
     return str(raised.value)
 
@@ -364,10 +364,10 @@ def test_each_refused_file_says_why(text: str, message: str) -> None:
 
     :param str text: The existing file text.
     :param str message: A regular expression the message must match.
-    :returns: None; a pass means InvalidCopilotConfig with that message.
+    :returns: None; a pass means InvalidEditorConfig with that message.
     :rtype: None
     """
-    with pytest.raises(InvalidCopilotConfig, match=message):
+    with pytest.raises(InvalidEditorConfig, match=message):
         merge_copilot_config(text, dumped(INCOMING), False)
 
 
@@ -394,10 +394,10 @@ def test_each_validation_failure_has_its_own_message(
 
     :param Any written: The broken document.
     :param str message: The exact message expected.
-    :returns: None; a pass means InvalidCopilotConfig with that message.
+    :returns: None; a pass means InvalidEditorConfig with that message.
     :rtype: None
     """
-    with pytest.raises(InvalidCopilotConfig) as raised:
+    with pytest.raises(InvalidEditorConfig) as raised:
         validate_copilot_write(
             dumped(written), dumped([OTHER_GROUP]), dumped(INCOMING)
         )
