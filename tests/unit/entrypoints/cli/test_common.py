@@ -10,6 +10,7 @@ from crisol.config.settings import Settings
 from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
+    docstring_summary,
     exit_with_error,
 )
 
@@ -60,3 +61,23 @@ def test_exit_with_error_prints_on_stderr_and_exits_1(
     assert caught.value.exit_code == 1
     assert captured.err == "error: it broke\n"
     assert captured.out == ""
+
+
+def test_docstring_summary_keeps_only_the_first_paragraph() -> None:
+    """
+    The summary joins the first paragraph and drops the field list.
+
+    :returns: Nothing. Passes when the two summary lines are joined and
+        the later paragraph is absent.
+    :rtype: None
+    """
+
+    def sample() -> None:
+        """
+        First line
+        second line.
+
+        :returns: Nothing.
+        """
+
+    assert docstring_summary(sample) == "First line second line."
