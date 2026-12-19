@@ -12,6 +12,7 @@ from crisol.application.runtime_control import (
     NOTHING_LOADED,
     RuntimeCommandError,
     RuntimeTools,
+    model_line,
     render_status,
     run_status,
     run_unload,
@@ -206,3 +207,29 @@ def test_unload_all_lists_the_ids_in_one_line() -> None:
     """
     runtime = make_runtime(ALPHA, BETA)
     assert run_unload(runtime, None, True) == "unloaded alpha, beta"
+
+
+def test_status_text_is_exact_one_line_per_model_then_gpu() -> None:
+    """
+    The whole status text is pinned, separators included.
+
+    :returns: None; a pass means the text is the model lines and the GPU
+        line, one per row, joined by a single newline.
+    :rtype: None
+    """
+    text = render_status([ALPHA], (GPU,))
+    assert text == (
+        "alpha: ready, unloads after 900 s idle\n"
+        "GPU memory: 5120 / 8188 MiB (RTX 4060)"
+    )
+
+
+def test_model_line_without_ttl_is_exact() -> None:
+    """
+    A model with no idle ttl is described with the exact words.
+
+    :returns: None; a pass means the line is the id, the state and
+        "never unloads", with nothing around them.
+    :rtype: None
+    """
+    assert model_line(BETA) == "beta: starting, never unloads"
