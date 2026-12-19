@@ -142,9 +142,10 @@ class ModelSpec:
     :ivar tuple[EditorRole, ...] editor_roles: The jobs an editor client may
         give the model. Not empty, no repeats. Defaults to chat, edit and
         apply.
-    :ivar tuple[ModelCapability, ...] capabilities: What the model can do
-        for an editor client. No repeats. Empty by default; the default
-        derived from `--jinja` is applied above the domain.
+    :ivar tuple[ModelCapability, ...] | None capabilities: What the model
+        can do for an editor client. No repeats. None (the default) means
+        not declared: the application derives it from the llama-server
+        command. An empty tuple is an explicit opt-out: no capability.
     """
 
     alias: str
@@ -157,7 +158,7 @@ class ModelSpec:
     presets: tuple[Preset, ...] = ()
     ttl: int | None = None
     editor_roles: tuple[EditorRole, ...] = DEFAULT_EDITOR_ROLES
-    capabilities: tuple[ModelCapability, ...] = ()
+    capabilities: tuple[ModelCapability, ...] | None = None
 
     def __post_init__(self) -> None:
         """
@@ -194,7 +195,8 @@ class ModelSpec:
             raise ValueError("editor_roles must not be empty")
         if len(set(self.editor_roles)) != len(self.editor_roles):
             raise ValueError("editor_roles must not repeat a role")
-        if len(set(self.capabilities)) != len(self.capabilities):
+        found = self.capabilities
+        if found is not None and len(set(found)) != len(found):
             raise ValueError("capabilities must not repeat a capability")
 
     def effective_ttl(self, shared_ttl: int | None) -> int | None:

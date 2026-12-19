@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `config/models.yaml` accepts the optional `editor_roles` (chat, edit, apply,
   autocomplete) and `capabilities` (tool_use) on a model; `model set` keeps
-  them.
+  them. Without `capabilities`, `tool_use` is derived from `--jinja`;
+  `capabilities: []` opts out.
 
 ## [0.4.1] - 2026-12-18
 

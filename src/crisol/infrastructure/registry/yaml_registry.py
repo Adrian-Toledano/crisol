@@ -7,8 +7,9 @@ no `:`), `roles` (a list of `chat`, `code` or `critic`) and, optionally,
 `file`, `revision`, for `pull`), `flags` (raw llama-server flags), `ttl`
 (idle seconds before unloading), `editor_roles` (a non-empty list of
 `chat`, `edit`, `apply` or `autocomplete`), `capabilities` (a list of
-`tool_use`) and `presets` (name -> only the `flags`, `context_length` and
-`ttl` that differ; a preset inherits the editor fields). `shared` holds `base`,
+`tool_use`; absent derives it from `--jinja`, `[]` opts out) and `presets`
+(name -> only the `flags`, `context_length` and `ttl` that differ; a preset
+inherits the editor fields). `shared` holds `base`,
 `health_check_timeout` and `ttl` (ADR-0024). An unknown key anywhere is a
 `ConfigError`, and so is a duplicate alias or runtime id (presets included).
 The order of the list decides each role's default: the first model with the

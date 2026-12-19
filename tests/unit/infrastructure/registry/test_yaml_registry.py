@@ -768,7 +768,8 @@ def test_the_editor_keys_are_optional_with_domain_defaults(
 
     :param Path tmp_path: Pytest fixture, an empty directory.
     :returns: Nothing. Passes when the defaults are chat, edit, apply and
-        no capability.
+        no capability
+        key (None).
     :rtype: None
     """
     spec = load(tmp_path, "models:\n" + VALID_ENTRY).get("a")
@@ -777,6 +778,21 @@ def test_the_editor_keys_are_optional_with_domain_defaults(
         EditorRole.EDIT,
         EditorRole.APPLY,
     )
+    assert spec.capabilities is None
+
+
+def test_empty_capabilities_list_is_an_explicit_opt_out(
+    tmp_path: Path,
+) -> None:
+    """
+    `capabilities: []` is read as an empty tuple, not as absent.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the value is () and not None.
+    :rtype: None
+    """
+    entry = "  - {alias: a, id: x, roles: [chat], capabilities: []}\n"
+    spec = load(tmp_path, "models:\n" + entry).get("a")
     assert spec.capabilities == ()
 
 

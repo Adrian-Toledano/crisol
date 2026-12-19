@@ -21,7 +21,8 @@
 #             [chat, edit, apply]. Add `autocomplete` to use the model for
 #             tab completion; no model has it by default. Presets inherit it.
 #   capabilities:  list of what the model can do, for editor clients: only
-#             `tool_use` today. Default: none declared here.
+#             `tool_use` today. Absent: derived from `--jinja` in the
+#             flags; `[]`: none, even with `--jinja`.
 #   presets:  name -> {flags, context_length, ttl}, only what differs from
 #             the base; served as `<id>:<name>`
 # ttl precedence: preset ttl, then the model's ttl, then `shared.ttl`.

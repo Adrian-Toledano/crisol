@@ -492,3 +492,32 @@ def test_default_editor_fields_are_not_written() -> None:
     new = splice_entry(HEAD, make_spec("c"))
     assert "editor_roles" not in new
     assert "capabilities" not in new
+
+
+def test_empty_capabilities_survive_a_splice_and_a_second_one() -> None:
+    """
+    An explicit opt-out is written as `capabilities: []`, read back as an
+    empty tuple, and a second splice leaves the text unchanged.
+
+    :returns: None; a pass means the parsed spec has () and the text is
+        stable.
+    :rtype: None
+    """
+    spec = make_spec("c", capabilities=())
+    added = splice_entry(HEAD, spec)
+    assert "capabilities: []" in added
+    assert splice_entry(added, spec) == added
+    specs, _ = parse_models_text(PATH, added)
+    assert specs[-1].capabilities == ()
+
+
+def test_absent_capabilities_are_not_written_and_read_back_as_none() -> None:
+    """
+    A spec with capabilities None gets no key and parses back to None.
+
+    :returns: None; a pass means no key is written and None is read.
+    :rtype: None
+    """
+    added = splice_entry(HEAD, make_spec("c"))
+    specs, _ = parse_models_text(PATH, added)
+    assert specs[-1].capabilities is None

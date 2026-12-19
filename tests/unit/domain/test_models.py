@@ -474,7 +474,7 @@ def test_editor_fields_default_to_chat_edit_apply_and_no_capability() -> None:
     A spec that sets neither field gets the default editor roles.
 
     :returns: Nothing. Passes when the roles are chat, edit, apply in that
-        order and the capabilities are empty.
+        order and the capabilities are None (derive them).
     :rtype: None
     """
     spec = make_spec()
@@ -483,7 +483,19 @@ def test_editor_fields_default_to_chat_edit_apply_and_no_capability() -> None:
         EditorRole.EDIT,
         EditorRole.APPLY,
     )
+    assert spec.capabilities is None
+
+
+def test_empty_capabilities_are_an_explicit_opt_out() -> None:
+    """
+    An empty tuple is valid and stays distinct from None.
+
+    :returns: Nothing. Passes when () is kept and is not None.
+    :rtype: None
+    """
+    spec = make_spec(capabilities=())
     assert spec.capabilities == ()
+    assert spec.capabilities is not None
 
 
 def test_editor_fields_keep_the_given_values_apart_from_roles() -> None:

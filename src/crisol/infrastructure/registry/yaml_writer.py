@@ -288,8 +288,9 @@ def entry_fields(spec: ModelSpec) -> list[str]:
 
 def editor_lines(spec: ModelSpec) -> list[str]:
     """
-    Write `editor_roles` and `capabilities` when they differ from the
-    defaults, so an edit of an entry keeps them.
+    Write `editor_roles` when it differs from the default and
+    `capabilities` when it is not None (`[]` is an opt-out), so an edit of
+    an entry keeps them.
 
     :param ModelSpec spec: The base spec.
     :returns: Zero, one or two lines.
@@ -299,7 +300,7 @@ def editor_lines(spec: ModelSpec) -> list[str]:
     if spec.editor_roles != DEFAULT_EDITOR_ROLES:
         roles = [role.value for role in spec.editor_roles]
         lines.append(f"editor_roles: {flow(roles)}")
-    if spec.capabilities:
+    if spec.capabilities is not None:
         found = [capability.value for capability in spec.capabilities]
         lines.append(f"capabilities: {flow(found)}")
     return lines

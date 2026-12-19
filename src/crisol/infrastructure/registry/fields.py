@@ -321,19 +321,22 @@ def parse_editor_roles(where: str, raw: Any) -> tuple[EditorRole, ...]:
     return roles
 
 
-def parse_capabilities(where: str, raw: Any) -> tuple[ModelCapability, ...]:
+def parse_capabilities(
+    where: str, raw: Any
+) -> tuple[ModelCapability, ...] | None:
     """
     Turn the raw `capabilities` value into capabilities, in file order.
 
     :param str where: The file and entry, for messages.
     :param Any raw: The value of `capabilities`, or None when absent.
-    :returns: The capabilities; empty when absent.
-    :rtype: tuple[ModelCapability, ...]
+    :returns: The capabilities; None when absent (derive them), an empty
+        tuple for an explicit `[]` (opt out).
+    :rtype: tuple[ModelCapability, ...] | None
     :raises ConfigError: If it is not a list, names an unknown capability
         or repeats one.
     """
     if raw is None:
-        return ()
+        return None
     found = parse_enum_list(
         where, "capabilities", "capability", raw, ModelCapability
     )
