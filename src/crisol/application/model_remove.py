@@ -356,7 +356,7 @@ def check_not_loaded(
         if is_affected(name, model_id):
             raise ModelEditError(
                 f"'{name}' is loaded in llama-swap: unload it first with "
-                "'crisol runtime unload' and try again"
+                "'crisol runtime unload <id>' (or '--all') and try again"
             )
 
 

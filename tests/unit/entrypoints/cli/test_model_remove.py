@@ -272,7 +272,8 @@ def test_a_loaded_preset_refuses_and_changes_nothing(
 
     :param Project project: The temporary files.
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: None; a pass means exit 1, the id named, files unchanged.
+    :returns: None; a pass means exit 1, the id named, the real unload
+        command suggested and files unchanged.
     :rtype: None
     """
     use_runtime(monkeypatch, running=[f"{BASE_ID}:long"])
@@ -280,6 +281,7 @@ def test_a_loaded_preset_refuses_and_changes_nothing(
     result = RUNNER.invoke(app, ["model", "remove", BASE_ID, "--all"])
     assert result.exit_code == 1
     assert f"{BASE_ID}:long" in result.output
+    assert "'crisol runtime unload <id>' (or '--all')" in result.output
     assert project.snapshot() == before
 
 

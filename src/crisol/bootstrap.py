@@ -27,6 +27,7 @@ from crisol.application.model_edit import (
 )
 from crisol.application.model_pull import HeaderParser
 from crisol.application.model_remove import RemoveTools
+from crisol.application.runtime_control import RuntimeTools
 from crisol.application.ui import UI_HOST, UI_PORT, UiController
 from crisol.config.settings import Settings
 from crisol.domain.hardware import HardwareProfile
@@ -211,6 +212,17 @@ def build_hardware(settings: Settings) -> HardwareDetector:
     if settings.hardware == "nvidia-smi":
         return NvidiaSmiDetector()
     return FakeHardware(HardwareProfile((), 0))
+
+
+def build_runtime_tools(settings: Settings) -> RuntimeTools:
+    """
+    Create what `crisol runtime` needs: the runtime and the hardware.
+
+    :param Settings settings: Supplies `runtime`, `base_url`, `hardware`.
+    :returns: The pair.
+    :rtype: RuntimeTools
+    """
+    return RuntimeTools(build_runtime(settings), build_hardware(settings))
 
 
 def build_model_config_source(settings: Settings) -> ModelConfigSource:

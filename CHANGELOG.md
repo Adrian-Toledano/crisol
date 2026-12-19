@@ -42,6 +42,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol runtime status` shows the loaded models with their state and
+  idle ttl (the configured value; llama-swap does not report the time
+  left) and the GPU memory when `nvidia-smi` can be read, and says so when
+  it cannot. `crisol runtime unload <model>` unloads one model and
+  `crisol runtime unload --all` every model, naming what was unloaded. With
+  neither it prints a hint and unloads nothing. An unknown id or an
+  unreachable llama-swap is `error: ...` with exit 1. There is no
+  `restart` (ADR-0028). The `model remove` refusal now names the real
+  command.
 - `crisol model list` ends with "llama-swap config is out of date: run
   'crisol model apply'" when the config the generator would write now
   differs from `llama-swap.yaml`, and says when that file is missing; it
