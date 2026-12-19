@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) waits for its own plan, and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029).
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) waits for its own plan, and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Expected order, decided 2026-12-19: 5b, then 6, then 7; after that the user chooses between Phase 2, Phase 8, Phase 9 and Phase 10.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -373,7 +373,9 @@ class AuditLog(Protocol):
 > below; 5b (MCP tool loop) does not, and needs its own plan before any code. Phase 6
 > (benchmarks) and Phase 7 (constrained tuning, including parameter tuning) are deferred and
 > modular: either may run before Phase 5, or before 5b. Phase 8 (remote access, client-server)
-> is only a placeholder with no commits (ADR-0029). See
+> is only a placeholder with no commits (ADR-0029). Phase 9 (consolidation review) and Phase 10
+> (performance measurement) are placeholders as well. The expected order (user, 2026-12-19) is
+> 5b, 6, 7; then the user picks among Phases 2, 8, 9 and 10. See
 > `docs/research/tuning-and-benchmarks.md`. Training model weights (fine-tuning) is an
 > undecided idea and out of scope: no phase owns it. This supersedes the `finetune` item in §9,
 > risk 2 (Unsloth in its own env), which stays in the backlog.
@@ -961,6 +963,36 @@ any code:
 - `doctor` checks for it (key set and accepted, 401 reported as a key problem, a non-loopback
   bind without a key is a FAIL).
 It is not scheduled; see the backlog entry "Remote / client-server access".
+
+### Phase 9: Consolidation review — DEFERRED
+Status: placeholder (2026-12-19). No commits, no version, no code; it needs its own plan
+before any work. Best scheduled after 5b so that it also covers the tool loop (the user's
+call). It reads the whole codebase, not one batch, and writes a findings list first; the
+fixes come after, as behavior-preserving refactor commits that go through the usual test,
+mutation and docs checks. It would look for:
+- repeated code (for example several readers or error mappers that do the same);
+- helpers that could be shared;
+- code, ports, options, fakes, config keys and docs that nothing uses, including leftovers
+  of the deferred Phase 2;
+- layer and port boundaries compared with the plan;
+- a bloated `bootstrap.py`;
+- duplicate tests and duplicate docs.
+
+### Phase 10: Performance measurement of the whole project — DEFERRED
+Status: placeholder (2026-12-19). No commits, no version, no code; it needs its own plan
+before any work. The goal is to find the bottlenecks, so that later improvements are focused.
+It would measure:
+- end-to-end timings of the CLI commands: startup and import time, `doctor`, `connect`,
+  `model apply`, `ui start`;
+- model load, unload and swap time;
+- first-token time and tokens/s through the real stack;
+- memory and VRAM;
+- test-suite time (`make check`, `make mutate`) and CI time.
+
+It differs from Phase 6: Phase 6 measures models and flag sets (tok/s, TTFT, VRAM per model,
+quality evals); Phase 10 measures the project as a system and its tooling. It may reuse
+Phase 6's harness and the existing `crisol bench` CSV where possible, instead of building a
+second one.
 
 ---
 
