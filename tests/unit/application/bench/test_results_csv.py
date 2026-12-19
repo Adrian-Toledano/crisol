@@ -14,6 +14,7 @@ from crisol.application.bench.results_csv import (
     COLUMNS,
     LEGACY_COLUMNS,
     V2_COLUMNS,
+    V3_COLUMNS,
     BenchCsvError,
     append_results,
     read_results,
@@ -113,7 +114,7 @@ def test_values_are_written_in_plain_units(tmp_path: Path) -> None:
         "prompt_tps": "100.5",
         "gen_tps": "20.25",
         "ttft_s": "0.25",
-        "peak_vram_mb": "5000",
+        "peak_vram_mb": "",
         "flags_fingerprint": "abc123",
         "think": "",
         "ctx": "",
@@ -123,6 +124,7 @@ def test_values_are_written_in_plain_units(tmp_path: Path) -> None:
         "repeats": "1",
         "gen_spread_pct": "",
         "prompt_spread_pct": "",
+        "vram_after_case_mb": "5000",
     }
 
 
@@ -139,7 +141,7 @@ def test_unknown_values_are_empty_cells(tmp_path: Path) -> None:
     append_results(path, [empty])
     row = read_rows(path)[0]
     unknown = (row["prompt_tps"], row["gen_tps"], row["ttft_s"])
-    assert (*unknown, row["peak_vram_mb"]) == ("", "", "", "")
+    assert (*unknown, row["vram_after_case_mb"]) == ("", "", "", "")
 
 
 def test_an_existing_empty_file_gets_the_header(tmp_path: Path) -> None:
@@ -228,12 +230,13 @@ def test_the_new_columns_follow_the_old_ones() -> None:
         "vram_baseline_mb",
         "server_build",
     )
-    assert COLUMNS[: len(V2_COLUMNS)] == V2_COLUMNS
-    assert COLUMNS[len(V2_COLUMNS) :] == (
+    assert V3_COLUMNS[: len(V2_COLUMNS)] == V2_COLUMNS
+    assert V3_COLUMNS[len(V2_COLUMNS) :] == (
         "repeats",
         "gen_spread_pct",
         "prompt_spread_pct",
     )
+    assert (*V3_COLUMNS, "vram_after_case_mb") == COLUMNS
 
 
 def test_the_new_fields_round_trip(tmp_path: Path) -> None:
@@ -269,7 +272,8 @@ def test_an_old_file_is_read_with_unknown_new_fields(
     results = read_results(copy_old_file(tmp_path))
     assert [r.case for r in results] == ["short", "long", "short"]
     assert results[0].timings.gen_tps == 41.2
-    assert results[2].peak_vram_mb is None
+    assert results[0].vram_after_case_mb == 6120
+    assert results[2].vram_after_case_mb is None
     unknown = (r.think for r in results)
     assert all(value is None for value in unknown)
     assert {r.preset for r in results} == {""}
@@ -396,5 +400,58 @@ def test_a_thirteen_column_file_is_migrated_too(tmp_path: Path) -> None:
     append_results(path, [make_result("fresh")])
     lines = path.read_text(encoding="utf-8").splitlines()
     assert lines[0] == ",".join(COLUMNS)
-    assert lines[1] == row + ",,,"
+    assert lines[1] == row + ",,,,"
     assert [r.repeats for r in read_results(path)] == [1, 1]
+
+
+def test_the_legacy_column_is_read_into_the_after_case_field(
+    tmp_path: Path,
+) -> None:
+    """
+    An old row has its VRAM only under the legacy name, and it still reads.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the old and the new row both read 6120
+        and 5000.
+    :rtype: None
+    """
+    path = copy_old_file(tmp_path)
+    append_results(path, [make_result("fresh")])
+    values = [r.vram_after_case_mb for r in read_results(path)]
+    assert values == [6120, 6480, None, 5000]
+
+
+def test_new_rows_leave_the_legacy_column_empty(tmp_path: Path) -> None:
+    """
+    The reading is written once, under its new name only.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the legacy cell is empty and the new
+        one holds the value.
+    :rtype: None
+    """
+    path = tmp_path / "bench.csv"
+    append_results(path, [make_result()])
+    row = read_rows(path)[0]
+    assert (row["peak_vram_mb"], row["vram_after_case_mb"]) == ("", "5000")
+
+
+def test_a_sixteen_column_file_is_migrated_too(tmp_path: Path) -> None:
+    """
+    A file with the 16-column header gets the new column, keeps its
+    legacy VRAM value, and reads it into the new field.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the header is current and values read.
+    :rtype: None
+    """
+    path = tmp_path / "bench.csv"
+    row = "2026-12-13T12:00:00+00:00,m,c,1.0,2.0,0.5,9,f,,,,,,2,1.5,0.5"
+    path.write_text(
+        ",".join(V3_COLUMNS) + "\r\n" + row + "\r\n", encoding="utf-8"
+    )
+    append_results(path, [make_result("fresh")])
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == ",".join(COLUMNS)
+    assert lines[1] == row + ","
+    assert [r.vram_after_case_mb for r in read_results(path)] == [9, 5000]

@@ -295,7 +295,7 @@ def test_a_model_the_registry_does_not_know_is_used_as_its_id(
     row = read_csv(bench_files)[0]
     assert row["model"] == "code-moe"
     assert row["flags_fingerprint"] != "unknown"
-    assert row["peak_vram_mb"] == "4321"
+    assert row["vram_after_case_mb"] == "4321"
 
 
 def test_an_alias_is_resolved_to_its_runtime_id(

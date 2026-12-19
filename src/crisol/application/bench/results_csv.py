@@ -5,8 +5,15 @@ many runs accumulate in one file and can be compared by fingerprint.
 `read_results` reads the same file back.
 
 The schema version is the header itself (no extra column): `LEGACY_COLUMNS`
-is version 1, `V2_COLUMNS` is version 2 (never released) and `COLUMNS` is
-the current one. Each only appends columns. Readers look cells up by name,
+is version 1, `V2_COLUMNS` and `V3_COLUMNS` are versions 2 and 3 (never
+released) and `COLUMNS` is the current one. Each only appends columns.
+
+The VRAM reading after a case lives in `vram_after_case_mb`. The legacy
+`peak_vram_mb` column is kept so old files stay valid, but new rows leave
+it empty: the old name promised a peak and the value is one reading. The
+reader takes the new column and falls back to the legacy one.
+
+Readers look cells up by name,
 so a missing column reads as unknown. Appending to an older file first
 rewrites it with the current header and padded rows.
 
@@ -42,13 +49,14 @@ V2_COLUMNS = (
     "vram_baseline_mb",
     "server_build",
 )
-COLUMNS = (
+V3_COLUMNS = (
     *V2_COLUMNS,
     "repeats",
     "gen_spread_pct",
     "prompt_spread_pct",
 )
-OLDER_HEADERS = (LEGACY_COLUMNS, V2_COLUMNS)
+COLUMNS = (*V3_COLUMNS, "vram_after_case_mb")
+OLDER_HEADERS = (LEGACY_COLUMNS, V2_COLUMNS, V3_COLUMNS)
 
 Rewrite = Callable[[Path, str], object]
 """Replace a file with the text, atomically; raises OSError on failure."""
@@ -161,7 +169,7 @@ def to_row(result: BenchResult) -> list[str]:
         cell(timings.prompt_tps),
         cell(timings.gen_tps),
         cell(timings.ttft_seconds),
-        cell(result.peak_vram_mb),
+        "",
         result.flags_fingerprint,
         "" if result.think is None else str(result.think).lower(),
         cell(result.ctx),
@@ -171,6 +179,7 @@ def to_row(result: BenchResult) -> list[str]:
         str(result.repeats),
         cell(result.gen_spread_pct),
         cell(result.prompt_spread_pct),
+        cell(result.vram_after_case_mb),
     ]
 
 
@@ -222,7 +231,7 @@ def parse_row(path: Path, number: int, row: dict[str, str]) -> BenchResult:
             number_or_none(row["gen_tps"]),
             seconds_or_none(row["ttft_s"]),
         )
-        vram = row["peak_vram_mb"]
+        vram = row.get("vram_after_case_mb") or row["peak_vram_mb"]
         ctx = row.get("ctx") or ""
         baseline = row.get("vram_baseline_mb") or ""
         gen_spread = row.get("gen_spread_pct") or ""
@@ -231,7 +240,7 @@ def parse_row(path: Path, number: int, row: dict[str, str]) -> BenchResult:
             model=row["model"],
             case=row["case"],
             timings=timings,
-            peak_vram_mb=int(vram) if vram else None,
+            vram_after_case_mb=int(vram) if vram else None,
             flags_fingerprint=row["flags_fingerprint"],
             at=datetime.fromisoformat(row["at"]),
             think=think_or_none(row.get("think") or ""),

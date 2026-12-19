@@ -68,7 +68,11 @@ def test_bench_result_keeps_its_fields() -> None:
         "short",
         NO_TIMINGS,
     )
-    assert (result.peak_vram_mb, result.flags_fingerprint, result.at) == (
+    assert (
+        result.vram_after_case_mb,
+        result.flags_fingerprint,
+        result.at,
+    ) == (
         4096,
         "abc",
         NOW,
@@ -80,7 +84,7 @@ def test_bench_result_keeps_its_fields() -> None:
     [
         (" ", "c", 1, "f", "model"),
         ("m", "", 1, "f", "case"),
-        ("m", "c", -1, "f", "peak_vram_mb"),
+        ("m", "c", -1, "f", "vram_after_case_mb"),
         ("m", "c", 1, " ", "flags_fingerprint"),
     ],
 )
@@ -106,21 +110,24 @@ def test_bench_result_allows_zero_vram() -> None:
     """
     Zero MiB is a valid reading (the limit is "0 or greater").
 
-    :returns: Nothing. Passes when peak_vram_mb 0 is accepted.
+    :returns: Nothing. Passes when vram_after_case_mb 0 is accepted.
     :rtype: None
     """
-    assert BenchResult("m", "c", NO_TIMINGS, 0, "f", NOW).peak_vram_mb == 0
+    assert (
+        BenchResult("m", "c", NO_TIMINGS, 0, "f", NOW).vram_after_case_mb == 0
+    )
 
 
 def test_bench_result_allows_unknown_vram() -> None:
     """
     No GPU reading is None, not an error.
 
-    :returns: Nothing. Passes when peak_vram_mb None is accepted.
+    :returns: Nothing. Passes when vram_after_case_mb None is accepted.
     :rtype: None
     """
     assert (
-        BenchResult("m", "c", NO_TIMINGS, None, "f", NOW).peak_vram_mb is None
+        BenchResult("m", "c", NO_TIMINGS, None, "f", NOW).vram_after_case_mb
+        is None
     )
 
 

@@ -33,7 +33,7 @@ from crisol.domain.errors import (
 )
 from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.models import ConfiguredModel, RunningModel
-from crisol.domain.ports import ModelRuntime
+from crisol.domain.ports import HardwareDetector, ModelRuntime
 from crisol.infrastructure.fakes import (
     FakeHardware,
     FakeModelConfigSource,
@@ -143,10 +143,40 @@ class LoadAwareHardware:
         return HardwareProfile((gpu,), 0)
 
 
+class CountingHardware:
+    """
+    A detector that notes how many requests were sent at each reading.
+
+    :ivar list[int] sent_at_reading: The provider's request count at each
+        `detect` call.
+    """
+
+    def __init__(self, provider: TimedProvider) -> None:
+        """
+        Build the detector.
+
+        :param TimedProvider provider: Whose requests are counted.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self._provider = provider
+        self.sent_at_reading: list[int] = []
+
+    def detect(self) -> HardwareProfile:
+        """
+        Note the request count and report one GPU.
+
+        :returns: A one-GPU profile.
+        :rtype: HardwareProfile
+        """
+        self.sent_at_reading.append(len(self._provider.requests))
+        return HardwareProfile((GPU,), 0)
+
+
 def make_runner(
     provider: TimedProvider | None = None,
     runtime: FakeRuntime | None = None,
-    hardware: FakeHardware | None = None,
+    hardware: HardwareDetector | None = None,
     models: list[ConfiguredModel] | None = None,
     think: bool | None = None,
     repeats: int = 1,
@@ -156,7 +186,7 @@ def make_runner(
 
     :param TimedProvider | None provider: The provider, or a default.
     :param FakeRuntime | None runtime: The runtime, or one with MODEL up.
-    :param FakeHardware | None hardware: The detector, or one GPU.
+    :param HardwareDetector | None hardware: The detector, or one GPU.
     :param list[ConfiguredModel] | None models: The config, or one model
         with a cmd.
     :param bool | None think: The thinking switch, None for the default.
@@ -271,13 +301,13 @@ def test_vram_is_read_from_the_first_gpu_only() -> None:
     """
     With two GPUs of different use, the reading is gpus[0], in MiB.
 
-    :returns: Nothing. Passes when peak_vram_mb is the first GPU's value.
+    :returns: Nothing. Passes when vram_after_case_mb is the first GPU's value.
     :rtype: None
     """
     second = GpuInfo(1, "gpu", 8192, 7000, None, ())
     hardware = FakeHardware(HardwareProfile((GPU, second), 0))
     results = make_runner(hardware=hardware).run(MODEL, CASES)
-    assert [result.peak_vram_mb for result in results] == [5000, 5000]
+    assert [result.vram_after_case_mb for result in results] == [5000, 5000]
 
 
 def test_the_default_clock_gives_timezone_aware_utc_times() -> None:
@@ -301,11 +331,11 @@ def test_no_gpu_gives_no_vram() -> None:
     """
     A machine without a GPU gives None, not an error.
 
-    :returns: Nothing. Passes when peak_vram_mb is None.
+    :returns: Nothing. Passes when vram_after_case_mb is None.
     :rtype: None
     """
     runner = make_runner(hardware=FakeHardware(HardwareProfile((), 0)))
-    assert runner.run(MODEL, CASES)[0].peak_vram_mb is None
+    assert runner.run(MODEL, CASES)[0].vram_after_case_mb is None
 
 
 def test_vram_is_read_while_the_model_is_still_loaded() -> None:
@@ -323,7 +353,7 @@ def test_vram_is_read_while_the_model_is_still_loaded() -> None:
         FakeModelConfigSource([ConfiguredModel(MODEL, None, "x")]),
         lambda: NOW,
     )
-    assert runner.run(MODEL, CASES)[-1].peak_vram_mb == 5000
+    assert runner.run(MODEL, CASES)[-1].vram_after_case_mb == 5000
 
 
 def test_the_gpu_is_released_when_the_run_ends() -> None:
@@ -745,3 +775,91 @@ def test_no_cases_means_no_requests() -> None:
     provider = TimedProvider(TIMINGS)
     assert make_runner(provider).run(MODEL, ()) == []
     assert provider.requests == []
+
+
+def test_the_baseline_is_read_once_before_the_warmup() -> None:
+    """
+    With nothing loaded, VRAM is read once before the first request and
+    once after each case.
+
+    :returns: Nothing. Passes when the readings happen at 0 requests, then
+        after the warmup plus each case.
+    :rtype: None
+    """
+    provider = TimedProvider(TIMINGS)
+    hardware = CountingHardware(provider)
+    runner = make_runner(provider, FakeRuntime([MODEL]), hardware)
+    runner.run(MODEL, CASES)
+    assert hardware.sent_at_reading == [0, 2, 3]
+
+
+def test_every_result_of_a_run_carries_the_same_baseline() -> None:
+    """
+    The one baseline reading is stored on every result of the run.
+
+    :returns: Nothing. Passes when both results hold the reading.
+    :rtype: None
+    """
+    runner = make_runner(runtime=FakeRuntime([MODEL]))
+    results = runner.run(MODEL, CASES)
+    assert [r.vram_baseline_mb for r in results] == [5000, 5000]
+
+
+def test_no_baseline_when_a_model_is_already_running() -> None:
+    """
+    A loaded model makes the reading meaningless, so it is left unknown,
+    and nothing is unloaded to get one.
+
+    :returns: Nothing. Passes when the baseline is None, only one
+        reading per case was taken, and the model was not unloaded before
+        the run.
+    :rtype: None
+    """
+    provider = TimedProvider(TIMINGS)
+    hardware = CountingHardware(provider)
+    runtime = FakeRuntime([MODEL], [LOADED])
+    results = make_runner(provider, runtime, hardware).run(MODEL, CASES)
+    assert {r.vram_baseline_mb for r in results} == {None}
+    assert hardware.sent_at_reading == [2, 3]
+
+
+class BrokenRunning(FakeRuntime):
+    """
+    A runtime whose `running()` fails, as when the engine just went away.
+    """
+
+    def running(self) -> list[RunningModel]:
+        """
+        Fail like an unreachable engine.
+
+        :returns: Nothing.
+        :rtype: list[RunningModel]
+        :raises ProviderUnavailable: Always.
+        """
+        raise ProviderUnavailable("down")
+
+
+def test_no_baseline_when_the_runtime_cannot_be_asked() -> None:
+    """
+    If `running()` fails, the baseline is unknown and the run goes on.
+
+    :returns: Nothing. Passes when the baseline is None and both cases ran.
+    :rtype: None
+    """
+    runner = make_runner(runtime=BrokenRunning([MODEL]))
+    results = runner.run(MODEL, CASES)
+    assert [r.vram_baseline_mb for r in results] == [None, None]
+
+
+def test_no_gpu_gives_no_baseline() -> None:
+    """
+    A machine without a GPU has no baseline, not an error.
+
+    :returns: Nothing. Passes when the baseline is None.
+    :rtype: None
+    """
+    runner = make_runner(
+        runtime=FakeRuntime([MODEL]),
+        hardware=FakeHardware(HardwareProfile((), 0)),
+    )
+    assert runner.run(MODEL, CASES)[0].vram_baseline_mb is None

@@ -215,7 +215,7 @@ def format_result(result: BenchResult) -> str:
         f"{show(timings.gen_tps, '.1f')} tok/s generation",
         f"{show(timings.prompt_tps, '.1f')} tok/s prompt",
         f"{show(timings.ttft_seconds, '.2f')} s to first token",
-        f"{show(result.peak_vram_mb, 'd')} MiB VRAM",
+        f"{show(result.vram_after_case_mb, 'd')} MiB VRAM",
     ]
     return f"{result.case}: " + ", ".join(parts)
 

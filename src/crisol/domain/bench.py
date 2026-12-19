@@ -46,8 +46,11 @@ class BenchResult:
     :ivar str case: The name of the `BenchCase`, not blank.
     :ivar Timings timings: The speeds the server reported. Fields the
         server omitted are None.
-    :ivar int | None peak_vram_mb: VRAM in use on the first GPU in MiB,
-        zero or greater, or None when no GPU was found.
+    :ivar int | None vram_after_case_mb: One reading of the VRAM in use on
+        the first GPU in MiB, taken right after the case, zero or greater,
+        or None when no GPU was found. It is not a peak and it includes
+        what the desktop and other programs use; subtract
+        `vram_baseline_mb` to estimate the model's share.
     :ivar str flags_fingerprint: A short hash of the model's launch
         command, so results stay comparable after a flag change. Not
         blank.
@@ -57,8 +60,9 @@ class BenchResult:
     :ivar int | None ctx: The context window of the entry in tokens, 1
         or greater, or None when unknown.
     :ivar str preset: The preset name, or empty for a base model.
-    :ivar int | None vram_baseline_mb: VRAM in use in MiB before the
-        case, zero or greater, or None when unknown.
+    :ivar int | None vram_baseline_mb: One reading of the VRAM in use in
+        MiB before the run, with no model loaded, zero or greater, or None
+        when a model was already loaded or no GPU was found.
     :ivar str server_build: The llama.cpp build id, or empty when
         unknown.
     :ivar int repeats: How many measured requests the speeds summarize
@@ -73,7 +77,7 @@ class BenchResult:
     model: str
     case: str
     timings: Timings
-    peak_vram_mb: int | None
+    vram_after_case_mb: int | None
     flags_fingerprint: str
     at: datetime
     think: bool | None = None
@@ -98,8 +102,8 @@ class BenchResult:
             raise ValueError("model must not be blank")
         if not self.case.strip():
             raise ValueError("case must not be blank")
-        if self.peak_vram_mb is not None and self.peak_vram_mb < 0:
-            raise ValueError("peak_vram_mb must be 0 or greater")
+        if self.vram_after_case_mb is not None and self.vram_after_case_mb < 0:
+            raise ValueError("vram_after_case_mb must be 0 or greater")
         if not self.flags_fingerprint.strip():
             raise ValueError("flags_fingerprint must not be blank")
         if self.ctx is not None and self.ctx < 1:

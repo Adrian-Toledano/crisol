@@ -8,7 +8,7 @@ The file is ordered constants, classes, then functions.
 
 import hashlib
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from statistics import median
@@ -22,6 +22,7 @@ from crisol.domain.chat import (
     Role,
     Timings,
 )
+from crisol.domain.errors import ProviderError
 from crisol.domain.models import ConfiguredModel
 from crisol.domain.ports import (
     HardwareDetector,
@@ -73,11 +74,14 @@ class Entry:
     :ivar str fingerprint: The launch command fingerprint.
     :ivar int | None ctx: The context window, or None when unknown.
     :ivar str preset: The preset name, or empty for a base model.
+    :ivar int | None vram_baseline_mb: VRAM in use before the run, with no
+        model loaded, or None when unknown.
     """
 
     fingerprint: str
     ctx: int | None
     preset: str
+    vram_baseline_mb: int | None = None
 
 
 class BenchRunner:
@@ -132,6 +136,10 @@ class BenchRunner:
         """
         Run every case, then release the GPU, even when a case fails.
 
+        Before the first request, VRAM is read once as the baseline, but
+        only when no model is loaded (nothing is unloaded to get it). After
+        each case it is read again; that reading is not a peak.
+
         One request, the first case's prompt, is sent first and discarded:
         the first run after a cold load is slower (spike S3). Then each
         case runs `repeats` times. A request that fails at any point ends
@@ -148,7 +156,9 @@ class BenchRunner:
         :raises ProviderError: If the provider fails on a case, or if the
             GPU cannot be released after a good run.
         """
-        entry = self._entry(model_id)
+        entry = replace(
+            self._entry(model_id), vram_baseline_mb=self._baseline_mb()
+        )
         try:
             results = self._run_cases(model_id, cases, entry, on_result)
         except BaseException as error:
@@ -245,7 +255,8 @@ class BenchRunner:
             model=model_id,
             case=case.name,
             timings=timings,
-            peak_vram_mb=self._vram_used_mb(),
+            vram_after_case_mb=self._vram_used_mb(),
+            vram_baseline_mb=entry.vram_baseline_mb,
             flags_fingerprint=entry.fingerprint,
             at=self._clock(),
             think=self._think,
@@ -282,9 +293,24 @@ class BenchRunner:
         timings = final.timings or Timings(None, None, None)
         return Measure(timings, final.server_fingerprint)
 
+    def _baseline_mb(self) -> int | None:
+        """
+        Read the VRAM in use now, if no model is loaded.
+
+        :returns: MiB in use, or None when a model is loaded, the engine
+            cannot say, or no GPU was found.
+        :rtype: int | None
+        """
+        try:
+            if self._runtime.running():
+                return None
+        except ProviderError:
+            return None
+        return self._vram_used_mb()
+
     def _vram_used_mb(self) -> int | None:
         """
-        Read the VRAM in use on the first GPU.
+        Read the VRAM in use on the first GPU, desktop share included.
 
         :returns: MiB in use, or None when no GPU was found.
         :rtype: int | None
