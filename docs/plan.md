@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-18): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs) is planned: 5a, VS Code through Continue.dev, is commits 74-85 and ships as `v0.5.0`; 5b (MCP tool loop and DOM automation) waits for its own plan (§4, ADR-0029).
+> Progress (2026-12-18): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs) is planned: 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and ships as `v0.5.0` (its decisions were answered on 2026-12-18); 5b (MCP tool loop and DOM automation) waits for its own plan, and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029).
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -27,7 +27,7 @@
 |---|---|---|
 | **Benchmark harness** (`crisol bench`) | Measure tok/s, prompt-processing speed, TTFT and peak VRAM per model + flag set, from fixed prompts through the real server. Results appended to a CSV. | **Phase 1, minimal.** With 8 GB, the flags decide whether a model is usable, so you need data before choosing defaults. It also gives evidence for the GPU-upgrade decision. Automatic flag sweeps/auto-tune → backlog (capability 8). |
 | **Eval harness** (`crisol loop eval`) | Measure output quality: single-shot vs reflection loop on tasks with objective checks. | Phase 2 (already planned). |
-| **Agent harness** (tool-calling loop) | Lets the model call tools in a loop. | **Not built.** VSCode uses Continue.dev as its harness (5a). Screen automation in 5b gets a narrow, guarded tool loop. Writing a general agent harness is the "general screen agent" risk in §9. |
+| **Agent harness** (tool-calling loop) | Lets the model call tools in a loop. | **Not built.** VSCode uses Continue.dev or Copilot Chat as its harness (5a). Screen automation in 5b gets a narrow, guarded tool loop. Writing a general agent harness is the "general screen agent" risk in §9. |
 
 ---
 
@@ -365,14 +365,15 @@ class AuditLog(Protocol):
 
 ---
 
-## 4. Implementation order, Phases 0–5 (one commit each, conventional-commit titles)
+## 4. Implementation order, Phases 0–5 and 8 (one commit each, conventional-commit titles)
 
 > **The phase number is the order of ideation, not of execution.** Phase 4 (model management)
 > was planned and released first because the runtime needed it. Phase 5 (connect the local
 > models to other programs) is planned next, in two parts: 5a (VS Code) has numbered commits
 > below; 5b (MCP tool loop) does not, and needs its own plan before any code. Phase 6
 > (benchmarks) and Phase 7 (constrained tuning, including parameter tuning) are deferred and
-> modular: either may run before Phase 5, or before 5b. See
+> modular: either may run before Phase 5, or before 5b. Phase 8 (remote access, client-server)
+> is only a placeholder with no commits (ADR-0029). See
 > `docs/research/tuning-and-benchmarks.md`. Training model weights (fine-tuning) is an
 > undecided idea and out of scope: no phase owns it. This supersedes the `finetune` item in §9,
 > risk 2 (Unsloth in its own env), which stays in the backlog.
@@ -680,45 +681,81 @@ Status: planned (2026-12-18). Not started. Facts and sources:
 Decision: [ADR-0029](adr/0029-localhost-only-client-server-kept-open.md).
 
 Goal: the models Crisol serves are usable from other programs on the same machine, without a
-new server. For now only VS Code; other programs come later. The clients talk to llama-swap's
+new server. For now only VS Code (through Continue.dev and the Copilot Chat custom endpoint); other programs come later. The clients talk to llama-swap's
 OpenAI-compatible API directly (`http://127.0.0.1:8080/v1`), so Crisol's job is to generate and
 check the client configuration, not to proxy requests. Crisol stays localhost-only: no server,
 no authentication, no `0.0.0.0` bind (ADR-0029). The design keeps client-server open: the
 integration reads `Settings.base_url` (never a literal `127.0.0.1`), the generated client
 config takes its `apiKey` from one place, and no check assumes there is no key. Building the
-remote setup is out of scope (backlog: remote/client-server access).
+remote setup is out of scope (Phase 8 placeholder and backlog: remote/client-server access).
 
-**5a: VS Code through Continue.dev (first, ships as `v0.5.0`)**
+**5a: VS Code through Continue.dev and Copilot Chat (first, ships as `v0.5.0`)**
 
 Continue is the only VS Code client of the researched ones that covers chat, edit and tab
-autocomplete against a local server (research B). Cline and Roo Code are agent-only (Roo's repo
-is archived); the VS Code Custom Endpoint (Copilot BYOK) cannot do inline suggestions with a
-local model. Both stay out of 5a (backlog).
+autocomplete against a local server (research B). The VS Code Custom Endpoint (Copilot Chat
+BYOK) gives chat and agent mode but not inline suggestions with a local model, and it is a goal
+of 5a too (decision 5): `crisol connect copilot` below. Cline and Roo Code are agent-only
+(Roo's repo is archived) and stay out of 5a (backlog).
 
 New command: `crisol connect continue [--model <alias>]... [--presets]`.
 - It PRINTS a complete Continue `config.yaml` (`name`, `version`, `schema: v1`, `models:`) to
-  stdout. It writes nothing by default. The user copies the `models:` entries into
-  `~/.continue/config.yaml`.
+  stdout. It writes nothing by default. The printed output includes instructions on what to copy
+  and where, as leading YAML comments so the text stays valid YAML (for example "paste the
+  entries under `models:` in `~/.continue/config.yaml`") (decision 2).
 - Each model entry: `provider: openai`, `apiBase` from `settings.base_url` (the route Continue
   documents for OpenAI-compatible servers, with `/v1`), `model` the llama-swap id, a dummy
   `apiKey` (`unused`, as Open WebUI uses), `roles`, `capabilities` and
   `defaultCompletionOptions.contextLength` from the registry.
 - Roles: `chat`, `edit` and `apply` for every chat model. `autocomplete` only for a model the
   user marks in `models.yaml` (a model must list it to be used for tab completion; research
-  A3, A4). `summarize` and `embed` are never generated, so background requests do not pick a
+  A3, A4). No model is marked by default, but the role is supported on ANY registry model, so
+  an existing model does autocomplete once marked (decision 1). `summarize` and `embed` are never generated, so background requests do not pick a
   model on their own.
 - Capabilities: `tool_use` when the effective `llama-server` command has `--jinja` (the
   `shared.base` macro has it today). A model can opt out in `models.yaml`.
 - Presets (`<base>:<preset>`) are skipped unless `--presets`, because selecting one swaps the
-  resident model (8 GB, no `groups`; research A6).
+  resident model (8 GB, no `groups`; research A6). With `--presets` the entries are ONE flat
+  list whose names tell them apart and keep a model next to its presets, for example
+  "Qwen3 8B" and "Qwen3 8B · long". A true two-level dropdown is not offered by Continue as far
+  as known (unverified) and is out of scope (decision 7).
 - Optional additions to `config/models.yaml`, validated by the registry and rejected when
   unknown (existing rule): `editor_roles` (list of `chat|edit|apply|autocomplete`, default
   `[chat, edit, apply]`) and `capabilities` (list, default derived from `--jinja`). They are
   separate from the existing `roles` (`chat|code|critic`, what the model is for in Crisol), so
   nothing existing changes.
-- `--write` (merge into `~/.continue/config.yaml` with a timestamped backup) exists only if the
-  user chooses it (open decision 2). It touches a file outside the repo, so it never runs
-  without the flag.
+- `--write` (merge into `~/.continue/config.yaml` with a timestamped backup) is a possible later
+  step, built only if the user asks (decision 2). It touches a file outside the repo, so it
+  never runs without the flag.
+
+New command: `crisol connect copilot [--model <alias>]... [--presets]` (decision 5).
+- It PRINTS the `chatLanguageModels.json` fragment of the VS Code Custom Endpoint (Copilot Chat
+  BYOK; keys `url`, `apiKey`, `apiType`, `toolCalling`, `maxInputTokens`; research S16), and
+  tells the user where to paste it (open it from "Chat: Manage Language Models", Add Models,
+  Custom Endpoint). Instructions go to stderr so stdout is the fragment only (JSON takes no
+  comments, unverified). It writes nothing.
+- It reuses the entries of commit 76 (same `--model` and `--presets` rules, flat names as for
+  Continue), `url` from `settings.base_url`, the dummy key `unused` (from `${input:...}` if
+  VS Code needs it), `toolCalling` from the same capability as `tool_use`.
+- It gives chat and agent mode only. No inline suggestions: Copilot tab completion cannot use
+  llama-swap (research).
+- UNVERIFIED until the first real editor session: the whole flow, and the URL rule (with or
+  without `/v1`). The printed text says so, and `docs/editor.md` records the result.
+
+New shell completion (commit 88, decision 1b): `crisol ... --model <TAB>` completes model ids
+(aliases and runtime ids) and, after `:`, the presets of that model (two steps). It uses Typer
+`autocompletion=` callbacks on every argument that takes a model id (`chat`, `bench`,
+`model show|pull|set|remove|apply`, `runtime unload`), reading the registry through the
+existing container. No new dependency and no new port. Typer's `--install-completion` already
+exists (`add_completion` is not disabled in `main.py`).
+- How bash treats `:` (checked in the installed sources, not run in an interactive shell):
+  bash's default `COMP_WORDBREAKS` contains `:`, so `qwen3:lo` reaches the completion function
+  as the three words `qwen3`, `:`, `lo`. The generated Click and Typer bash scripts pass
+  `COMP_WORDS="${COMP_WORDS[*]}"` and do no colon handling (no `__ltrim_colon_completions`),
+  so the callback would receive only `lo` as the incomplete text. Whether Typer/Click can
+  rebuild `qwen3:lo` is UNVERIFIED. Plan: the first step completes ids and keeps the `:` in
+  the candidates; if bash splits them, the callback joins the previous words itself, or
+  `docs/editor.md` documents the limit. Zsh and fish do not split on `:` by default (not
+  verified). The commit's manual check in an interactive bash decides.
 
 `crisol doctor` gains an editor group (all against `settings.base_url`, status codes, JSON
 shape and SSE framing only; never generated text):
@@ -737,10 +774,12 @@ through one small infrastructure client passed to the checks as a callable (the 
 `write_validated`, plan §4 Phase 4), with a fake in `src/crisol/infrastructure/fakes/`. If
 review decides this needs a port, stop and flag it (P4). `MCPClient` stays out (5b).
 
-Commit order is test-first inside each commit (failing test, then code). Commits 74-79 are
-checkpoint A, 80-85 are checkpoint B.
+Commit order is test-first inside each commit (failing test, then code). Numbers are
+identifiers: 86-88 were appended after the first plan (decisions of 2026-12-18) and nothing was
+renumbered. Execution order: checkpoint A is 74-78, 86, 87 (79 only if the user asks);
+checkpoint B is 80-84, 88, then 85, the release commit, last.
 
-**Checkpoint A: registry fields and `connect continue`**
+**Checkpoint A: registry fields, `connect continue` and `connect copilot`**
 74. `feat(domain): editor roles and capabilities on ModelSpec` (new `EditorRole` and
     `ModelCapability` enums, optional fields with defaults, validation in `__post_init__`;
     `domain` only; unit tests, no contract change)
@@ -758,10 +797,16 @@ checkpoint A, 80-85 are checkpoint B.
     `bootstrap` wires registry and settings; tests use the fake registry and `CliRunner`;
     exit 1 with a hint on an unknown alias or an empty registry)
 79. `feat(cli): 'connect continue --write' merges into ~/.continue/config.yaml with a backup`
-    (CONDITIONAL on open decision 2; path overridable for tests; never overwrites a model
-    entry with the same name without `--yes`; tests use a temp dir)
+    (CONDITIONAL: built only if the user asks, decision 2; path overridable for tests; never
+    overwrites a model entry with the same name without `--yes`; tests use a temp dir)
+86. `feat(app): render the Copilot chatLanguageModels.json fragment` (pure: the entries of
+    commit 76, `base_url`, dummy key as a parameter, to JSON text and the paste instructions;
+    tests parse the output with `json` and check keys and values, plus one golden file)
+87. `feat(cli): 'connect copilot' prints the fragment and where to paste it` (`--model` filter,
+    `--presets`; instructions on stderr; same exit-1 hints as commit 78; the URL rule is marked
+    UNVERIFIED in the output)
 
-**Checkpoint B: doctor and release**
+**Checkpoint B: doctor, tab completion and release**
 80. `feat(infra): read model entries from /v1/models (id, capabilities, context length)`
     (respx tests with the recorded local response; fake in `infrastructure/fakes/`; the 8B
     entry that shows no capability fields is a fixture)
@@ -775,40 +820,61 @@ checkpoint A, 80-85 are checkpoint B.
     `ModelCapConfig`, unverified) with a `slow` test against `llama-swap -validate` and a
     throwaway server, like commit 54; if it is not accepted, drop this commit, because
     `connect continue` reads the registry, not `/v1/models`, so nothing else depends on it)
-85. `docs: editor.md (Continue setup, roles, what loads a model), README, runtime.md, CHANGELOG;
-    release v0.5.0` (also the walkthrough and the manual session of the DoD)
+88. `feat(cli): tab completion for model ids and presets` (Typer `autocompletion=` callbacks
+    on the model arguments, registry read through the container; unit tests call the callbacks
+    with a fake registry and check ids, then `<id>:<preset>` candidates; no new dependency or
+    port; the bash `:` behavior above is checked by hand and recorded)
+85. `docs: editor.md (Continue and Copilot setup, roles, what loads a model, tab completion),
+    README, runtime.md, CHANGELOG; release v0.5.0` (also the walkthrough and the manual session
+    of the DoD; last commit of 5a although its number is lower than 86-88)
 
 Definition of done for 5a (on top of §8): a real Continue session on this machine, with the
 printed config, shows chat, edit and apply working, and the llama-swap log shows the ids and
-endpoints the research expects; the manual checks of open decisions 3 and 6 are recorded in
-`docs/editor.md`, with what failed. Nothing in this phase was tested in a real editor yet.
+endpoints the research expects; the first manual session also tries Qwen3-8B as chat and as
+autocomplete (FIM quality unverified, plus swap and contention) and records the result and
+whether thinking output needs option B or C (decision 8); a Copilot Chat session with the
+printed `connect copilot` fragment shows chat and agent working, and records the URL rule;
+`crisol --model <TAB>` completion was tried in an interactive bash; the manual checks of
+decisions 3 and 6 and everything that failed are recorded in `docs/editor.md`. Nothing in this
+phase was tested in a real editor yet.
 
-**Decisions needed before coding** (from research section E; each has a recommended default,
-which the plan follows unless the user says otherwise)
-1. Autocomplete model, yes or no, and which. Default: no autocomplete model in 5a. Tab
-   completion fires on nearly every pause and, with one resident model on 8 GB and no
-   `groups`, interleaving it with chat swaps the model each time. Qwen2.5-Coder 1.5B/7B are the
-   documented picks, but a model needs the user's choice (size, license) and a download. The
-   `autocomplete` role is supported in `models.yaml` so the user can try one (the same chat
-   model works if FIM quality is acceptable: untested). Measure one swap on this GPU first. A
-   `groups` entry would need its own ADR.
-2. Print or write. Default: print only (74-78); commit 79 is built only if the user asks.
-   Writing touches `~/.continue/`, outside the repo, and printing is enough for a one-time
-   copy.
-3. Dummy `apiKey`. Default: `unused`, the value Open WebUI already uses. Whether Continue's
-   `openai` provider starts with an empty key is unverified; check in the real session.
-4. Enable `apiKeys` in llama-swap now. Default: no (ADR-0029). It is cheap but Open WebUI and
-   the probes would need the key, and there is no remote client to protect against.
-5. Copilot Chat BYOK (VS Code Custom Endpoint) next to Continue. Default: Continue only. It
-   cannot do inline suggestions with a local model, and the exact `url` rule (with or without
-   `/v1`) is untested. Revisit for backlog.
-6. Qwen3 tool-call quality in Continue Agent mode. Default: generate `tool_use` when `--jinja`
-   is on, say in `docs/editor.md` that agent quality with an 8B Q4 model is unverified, and
-   test it in the manual session. The capability can be turned off per model.
-7. Presets as Continue entries. Default: off unless `--presets`, because choosing one swaps the
-   resident model.
-8. A model with the `think` switch (ADR-0021): how Continue shows reasoning output is
-   unverified. Default: no special handling in 5a; record what the manual session shows.
+**Decisions (answered 2026-12-18)** (from research section E; the user answered each one)
+1. Code autocomplete (editor). No model is marked for autocomplete by default. The
+   `autocomplete` editor role is supported on ANY registry model, so existing models can do
+   autocomplete once marked, and `connect` prints an autocomplete entry only for marked
+   models. The first manual editor session tries the existing Qwen3-8B as chat and as
+   autocomplete. Rationale: tab completion fires on nearly every pause and, with one resident
+   model on 8 GB and no `groups`, interleaving it with chat swaps the model each time (a
+   `groups` entry would need its own ADR); FIM quality of Qwen3-8B is unverified and a
+   dedicated model needs a download and a license choice. A small model that runs on
+   integrated graphics or CPU, so PCs without a GPU can use it, is a later separate idea
+   (backlog: it needs a CPU/Vulkan image, outside 5a).
+1b. Shell tab completion for `crisol` (new request): commit 88 above. Rationale: model ids
+   and `<id>:<preset>` names are long, and the registry already knows them.
+2. Print only. The printed output includes instructions on what to copy and where (for
+   Continue: paste under `models:` in `~/.continue/config.yaml`; for Copilot: where to open
+   `chatLanguageModels.json`). `--write` stays a possible later step; commit 79 is built only
+   if the user asks. Rationale: writing touches `~/.continue/`, outside the repo, and printing
+   is enough for a one-time copy.
+3. Dummy `apiKey` `unused`: accepted (the value Open WebUI already uses). Whether Continue's
+   `openai` provider starts with an empty key is unverified; checked in the real session.
+4. API keys: deferred. No `apiKeys` in llama-swap now (ADR-0029). Rationale: Open WebUI and
+   the probes would need the key and there is no remote client to protect against. The work
+   is the placeholder Phase 8 (below) and a backlog entry.
+5. Copilot Chat custom endpoint (VS Code BYOK): YES, a goal of 5a next to Continue (commits
+   86, 87). It gives chat and agent mode, not inline suggestions (research). The URL rule
+   (with or without `/v1`) and the whole flow are UNVERIFIED until the first real editor
+   session.
+6. `tool_use` capability generated when `--jinja` is on: accepted. `docs/editor.md` says agent
+   quality with an 8B Q4 model is unverified, and the manual session tests it. The capability
+   can be turned off per model.
+7. Presets: base models only in the dropdown by default; `--presets` opts in, as ONE flat list
+   with names that distinguish them ("Qwen3 8B" and "Qwen3 8B · long", model and preset
+   adjacent). Rationale: choosing a preset swaps the resident model; Continue offers no
+   two-level dropdown as far as known (unverified), so that is out of scope.
+8. Thinking (ADR-0021 `think` switch): option A, leave as is. After the first editor session
+   decide whether B (switch thinking off for the editor) or C (both entries) is needed. How
+   Continue shows reasoning output is unverified.
 
 **5b: MCP tool loop and DOM automation (later, own checkpoint)**
 
@@ -820,6 +886,23 @@ checkpoints, ADRs for the MCP SDK dependency and the approval and audit mechanis
 code, and the first port (`MCPClient`) is committed only then (P4). It does not block 5a and
 may be scheduled after Phase 6 or 7. Version: `v0.6.0` or later, shared with the deferred Phase 2
 by order of execution.
+
+### Phase 8: Remote access (client-server) — DEFERRED
+Status: placeholder (2026-12-18). No commits, no version, no code. Anchored on
+[ADR-0029](adr/0029-localhost-only-client-server-kept-open.md); the user deferred API keys in
+the Phase 5 decisions (decision 4). It would hold, each needing its own plan and ADR before
+any code:
+- an `api_key` hidden setting (`SecretStr`, environment only, never printed or written to a
+  generated file);
+- `apiKeys` in the generated llama-swap config, built from `${env.X}` macros (the variable
+  passed to the container, not written in the read-only config folder);
+- the key in the `connect` outputs (Continue and Copilot) instead of the dummy `unused`, and in
+  Open WebUI (`OPENAI_API_KEY`) and the probes;
+- the listen address and the compose network mode (non-loopback `--listen`, children stay on
+  `127.0.0.1`), TLS, and the host firewall rule;
+- `doctor` checks for it (key set and accepted, 401 reported as a key problem, a non-loopback
+  bind without a key is a FAIL).
+It is not scheduled; see the backlog entry "Remote / client-server access".
 
 ---
 
@@ -1088,7 +1171,7 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
 | 0026 Plain HTTP download, optional `crisol[hf]` | Default `http` over httpx (HEAD for SHA-256, ranged resume); `huggingface_hub` only as an explicit optional extra, lazy import, no automatic fallback. |
 | 0027 Presets | Named flag sets per model = extra llama-swap entries on the same GGUF, id `<family>-<size>-<quant>[:<preset>]`; routing of `:` ids untested. |
 | 0028 Runtime commands | `crisol runtime status` and `unload [--all]`; no `restart` because llama-swap reloads on config change. |
-| 0029 Localhost only, client-server kept open | llama-swap stays on loopback with no API key; Phase 5 adds no server or auth, reads `base_url` and leaves room for an `api_key` secret and `apiKeys`; what a remote bind needs is listed. |
+| 0029 Localhost only, client-server kept open | llama-swap stays on loopback with no API key; Phase 5 adds no server or auth, reads `base_url` and leaves room for an `api_key` secret and `apiKeys`; what a remote bind needs is listed; Phase 8 is its placeholder. |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model (5b); DOM automation before pixels (5b). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)

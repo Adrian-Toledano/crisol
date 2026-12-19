@@ -6,7 +6,7 @@
 ## Context
 
 Phase 5 connects the local models to other programs, first VS Code through
-Continue.dev (plan §4, Phase 5a). Those clients call llama-swap's
+Continue.dev and the Copilot Chat custom endpoint (plan §4, Phase 5a). Those clients call llama-swap's
 OpenAI-compatible API directly (`docs/research/phase-5-editor-integration.md`,
 sections A and C).
 
@@ -68,6 +68,8 @@ The integration code keeps the door open:
   - The host firewall decides who reaches the port.
   - llama-server children stay on `--host 127.0.0.1`; only llama-swap's port
     is exposed.
+- Phase 8 (remote access, plan §4) is the placeholder for this work. The user deferred
+  API keys on 2026-12-18; it has no commits yet.
 - The `crisol server` of ADR-0022 stays deferred and is not required for
   remote access: clients can talk to llama-swap directly.
 - Reviewers should reject any Phase 5 change that writes `127.0.0.1` outside
