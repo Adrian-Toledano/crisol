@@ -50,6 +50,7 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **A real MoE model.** The `code-moe` placeholder was removed from the
   registry; `docs/examples/models-moe.yaml` shows the entry. Pick a GGUF
   (needs a model and license choice), add it and tune it with `bench`.
+  Deferred again in Phase 6 (2026-12-19).
 - **Reasoning text in history.** The thinking is never sent back in later
   turns (ADR-0021); revisit if a model needs it for quality.
 - **Live check of `ttl: 0` and "/" in model ids.** Neither was verified
@@ -97,10 +98,14 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **Other editor clients.** Cline and Roo Code were left out of Phase 5a,
   which covers Continue.dev and the Copilot Chat custom endpoint
   (`docs/research/phase-5-editor-integration.md`).
-- **Small autocomplete model for PCs without a GPU.** A small model that
-  runs on integrated graphics or CPU, so machines without a GPU can use
-  editor autocomplete. Needs a CPU/Vulkan llama-swap image and a model and
-  license choice; outside Phase 5a.
+- **Small model for PCs without a GPU (autocomplete, integrated graphics).**
+  A small model that runs on integrated graphics or CPU, so machines without a
+  GPU can use editor autocomplete. Needs a CPU/Vulkan llama-swap image and a
+  model and license choice. Deferred from Phase 6 (2026-12-19): this machine
+  has an Intel UHD Graphics 630 with a working Mesa Vulkan driver (checked with
+  `lspci` and `vulkaninfo`). It would need a Vulkan llama-swap image, device
+  access in the container and a second `HardwareDetector` adapter beside
+  `nvidia_smi.py`. Unmeasured whether it beats the CPU.
 - **A two-level model/preset dropdown in the editor.** Continue is not known
   to offer one (unverified); 5a prints one flat list with names such as
   "Qwen3 8B · long".
@@ -117,9 +122,19 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **Tool-call support in `LLMProvider` (only when a Crisol feature needs
   it).** Not built (P4, ADR-0031); the endpoint already passes tool calls
   through to clients.
-- **Tool-selection eval (Phase 6).** Measure how reliably local models pick
-  the right tool and arguments, default `qwen3-1.7b-q8_0` with its agent
-  preset, the 8B optional, talking to the endpoint directly.
+- **Tool-selection eval (Phase 6, Step 2).** Measure how reliably local models
+  pick the right tool and arguments, default `qwen3-1.7b-q8_0` with its agent
+  preset, the 8B optional, talking to the endpoint directly. Planned as copied
+  BFCL items, not authored ones (UNVERIFIED license and format).
+- **Quality evals (cut from Phase 6, 2026-12-19).** lm-evaluation-harness
+  (`api` extra, separate environment; optional external cross-check),
+  perplexity and KL divergence (they do not rank different models). Pointers:
+  `docs/research/tuning-and-benchmarks.md` sections 5.2-5.4 and
+  `docs/research/phase-6-benchmarks.md`.
+- **`llama-bench` as a manual cross-check.** Run by hand to compare with
+  `crisol bench`; never in tests, because it bypasses llama-swap and presets.
+- **An authored tool or format test set.** Only if the user decides it, after
+  Step 2 of Phase 6 fails to copy public items (license or format).
 - **Continue agent edits (maxTokens).** Tried 2026-12-19 in a real VS Code
   session. `crisol connect continue --presets --write` wrote
   `~/.continue/config.yaml` with 3 models (Qwen3 1.7B, Qwen3 1.7B · agent,
