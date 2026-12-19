@@ -152,7 +152,7 @@ prompt), 3432 to 3436 MiB VRAM used; `qwen3-8b-q4_k_m` 49.6 and 47.4 tok/s,
 6444 to 6452 MiB. The VRAM figure is the whole GPU, so it includes about
 500 to 650 MiB used by the desktop; after the ttl or `crisol runtime unload --all` it
 returned to 506 MiB. On that day `doctor` was 7 PASS with the 1.7B as the default (it had 7
-checks then; it has 15 now, see "How `doctor` relates").
+checks then; it has 15 without `--deep`, see "How `doctor` relates").
 
 ## Hardware tuning notes (RTX 4060 8 GB, i7-8700)
 
@@ -504,7 +504,7 @@ whether the server needs a key at all; how well each local model calls tools.
 | Editor models listed | the generated config and `/v1/models` | FAIL naming each generated id (presets too) that is not listed |
 | Editor tool calling advertised | models generated with tool use | WARN if `function_calling` is not advertised (key name unverified) |
 | Editor context length | the `--ctx-size` and `context_length` | FAIL below the window, WARN when none is advertised |
-| Editor agent context | the generated models (no request) | WARN when a tool-capable model and its presets all have a window below 40000 tokens (VS Code agent mode sends about 36k before you type) |
+| Editor agent context | the generated models (no request) | WARN only when no tool-capable entry (model or preset) has a window of 40000 tokens (VS Code agent mode sends about 36k before you type); PASS names what works |
 
 `crisol doctor --deep` adds five editor checks that send real requests and
 load a model (the first registry model with a preset, else the first one),

@@ -18,6 +18,7 @@ from crisol.application.agent_context import (
     AGENT_HINT,
     agent_context_gap,
     describe_gap,
+    describe_ready,
 )
 from crisol.application.doctor.check import FAKE_SKIPPED, CheckResult, Status
 from crisol.application.editor_entries import EditorSource, editor_entries
@@ -320,8 +321,8 @@ class EditorContextCheck(ListedEntriesCheck):
 
 class EditorAgentContextCheck(ListedEntriesCheck):
     """
-    Tells whether a tool-capable model has a window big enough for agent
-    mode.
+    Tells whether some tool-capable entry has a window big enough for
+    agent mode.
 
     It reads the generated entries only, never the server, and is advice:
     a WARN, never a FAIL.
@@ -335,11 +336,12 @@ class EditorAgentContextCheck(ListedEntriesCheck):
         """
         Judge the generated entries, presets included.
 
-        :returns: PASS when every tool-capable model (or one of its
-            presets) reaches the agent window or none is tool-capable;
-            WARN naming the models and the largest window otherwise, or
-            when the entries cannot be listed; a "skipped" WARN with no
-            reader wired (the fake runtime).
+        :returns: PASS when one tool-capable entry (a base or a preset)
+            reaches the agent window, naming the tool-capable bases that
+            do not as information, or when none is tool-capable; WARN
+            naming the models and the largest window when none reaches
+            it, or when the entries cannot be listed; a "skipped" WARN
+            with no reader wired (the fake runtime).
         :rtype: CheckResult
         """
         if self._served is None:
@@ -355,7 +357,8 @@ class EditorAgentContextCheck(ListedEntriesCheck):
             return CheckResult(Status.WARN, message, None)
         gap = agent_context_gap(expected)
         if gap is None:
-            return CheckResult(Status.PASS, "agent mode has a window", None)
+            message = describe_ready(expected)
+            return CheckResult(Status.PASS, message, None)
         return CheckResult(Status.WARN, describe_gap(gap), AGENT_HINT)
 
 

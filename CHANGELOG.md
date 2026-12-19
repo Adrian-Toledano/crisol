@@ -48,9 +48,10 @@ in the guide.
   is loaded): the endpoint answers, every generated id is listed, tool-use
   models advertise `function_calling` (WARN, key name unverified),
   `context_length` is advertised and not below the window, a 401 is
-  reported as a key problem, and "Editor agent context" warns when no
-  tool-use model (or preset of it) has the 40000 tokens that VS Code
-  agent mode needs (it sends about 36k before you type). They are skipped
+  reported as a key problem, and "Editor agent context" warns only when
+  no tool-use entry (model or preset) has the 40000 tokens that VS Code
+  agent mode needs (it sends about 36k before you type); otherwise it is
+  PASS and names the entries that work and the tool-use models below it. They are skipped
   with the fake runtime.
 - A llama-server "request exceeds the context" reply (HTTP 400,
   `exceed_context_size_error`) is reported as "the request is larger than
@@ -61,7 +62,7 @@ in the guide.
   mode. The base models stay at 16384 (the 8 GB limit).
 - `crisol connect continue` and `crisol connect copilot` print one warning
   line to standard error (never standard output, also with `--write`) when
-  no listed tool-use model, nor a preset of it, has the 40000 tokens VS Code
+  no listed tool-use entry (model or preset) has the 40000 tokens VS Code
   agent mode needs. It uses the same decision as the doctor check.
 - `crisol connect continue [--model M]... [--presets]` prints a Continue
   `config.yaml` for the local models to standard output (nothing is

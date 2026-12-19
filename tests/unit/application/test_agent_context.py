@@ -8,6 +8,7 @@ The file is ordered constants, functions, then tests.
 from crisol.application.agent_context import (
     AGENT_CONTEXT_TOKENS,
     agent_context_gap,
+    describe_ready,
 )
 from crisol.domain.editors import EditorEntry
 from crisol.domain.models import ModelCapability
@@ -83,17 +84,52 @@ def test_gap_names_the_models_and_the_largest_window() -> None:
     assert gap.largest == 32768
 
 
-def test_a_base_that_reaches_does_not_hide_one_that_does_not() -> None:
+def test_one_entry_that_reaches_satisfies_every_model() -> None:
     """
-    Each base is judged on its own.
+    Agent mode needs one model, not all of them.
 
-    :returns: None. A pass means only the small base is named.
+    :returns: None. A pass means no gap although base b stays small.
     :rtype: None
     """
     entries = (entry("a", BIG), entry("b", SMALL))
-    gap = agent_context_gap(entries)
-    assert gap is not None
-    assert gap.models == ("b",)
+    assert agent_context_gap(entries) is None
+
+
+def test_ready_message_names_the_entry_and_the_short_bases() -> None:
+    """
+    The PASS message says what works and, as information, what does not.
+
+    :returns: None. A pass means the entry that reaches and the short base
+        are both named with their windows.
+    :rtype: None
+    """
+    entries = (entry("a", SMALL), entry("a:agent", BIG), entry("b", SMALL))
+    message = describe_ready(entries)
+    assert "a:agent (49152)" in message
+    assert "b has 16384 only" in message
+    assert "a has" not in message
+
+
+def test_ready_message_has_no_short_part_when_all_reach() -> None:
+    """
+    With nothing short there is nothing to add.
+
+    :returns: None. A pass means no "only" in the message.
+    :rtype: None
+    """
+    message = describe_ready((entry("a", BIG),))
+    assert "a (49152)" in message
+    assert "only" not in message
+
+
+def test_ready_message_without_tool_models_says_so() -> None:
+    """
+    No tool-capable model: there is nothing to size.
+
+    :returns: None. A pass means the message says no model uses tools.
+    :rtype: None
+    """
+    assert "no tool-capable" in describe_ready((entry("a", SMALL, ()),))
 
 
 def test_models_without_tool_use_are_ignored() -> None:

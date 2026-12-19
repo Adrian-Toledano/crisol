@@ -147,17 +147,22 @@ a bare "Hello" was about 36,441 prompt tokens. A model served with
   4986 MiB, GPU 5657 of 8188 MiB. Connect it with
   `crisol connect copilot --write --presets` and pick "Qwen3 1.7B · agent"
   on the Crisol tab.
-- **The 8B cannot fit that window on 8 GB** (16384 already puts the whole GPU at about 6.4
-  GiB), so it has no agent preset and cannot do agent work on this GPU.
+- **The 8B cannot fit that window on 8 GB** (16384 already puts the whole
+  GPU at about 6.4 GiB), so it has no agent preset and cannot do agent work
+  on this GPU. That is fine: agent mode needs one model, not all of them.
 - Presets are separate launches of the same weights and only one model is
   loaded at a time, so they do not add up in VRAM. Switching between the
   base and its preset (or to the 8B) swaps the resident model, which is
   also what `doctor --deep` can do.
 
 `crisol doctor` warns ("Editor agent context") and `crisol connect ...`
-prints a warning on standard error when no listed tool-use model, nor a
-preset of it, reaches 40000 tokens
-(`AGENT_CONTEXT_TOKENS` in `application/agent_context.py`). To make one:
+prints a warning on standard error only when no listed tool-use entry (a
+model or one of its presets) reaches 40000 tokens
+(`AGENT_CONTEXT_TOKENS` in `application/agent_context.py`), because then
+agent mode is impossible. When one reaches it the doctor is PASS and says
+which entry works and which tool-use models stay below it (information, not
+a problem). `connect` judges what it lists, so add `--presets` to include
+the `agent` preset. To make a preset:
 `crisol model add <id>:agent --ctx-size 49152`, `crisol model apply`.
 
 Copilot Chat custom endpoints give chat and agent mode, not inline
@@ -182,7 +187,7 @@ shape:
 | Editor models listed | FAIL naming each generated id (presets too) that is not listed |
 | Editor tool calling advertised | WARN if `function_calling` is missing for a tool-use model (key name UNVERIFIED) |
 | Editor context length | FAIL below the window, WARN when none is advertised |
-| Editor agent context | WARN when a tool-use model and its presets all have a window below 40000 tokens (agent mode sends about 36k before you type); reads the generated models, not the server |
+| Editor agent context | WARN only when no tool-use entry (model or preset) has a window of 40000 tokens, so agent mode is impossible (it sends about 36k before you type); PASS names the entries that work and the tool-use models below it; reads the generated models, not the server |
 
 With the fake runtime these are skipped with a WARN.
 
@@ -230,7 +235,7 @@ verified.
 | Copilot group not shown | Open the file from "Chat: Manage Language Models"; with a named profile use `--path`. |
 | doctor: "Editor models listed" FAIL | Run `crisol model apply`, then check that llama-swap loaded the new config (`docker compose logs llama-swap`). |
 | doctor: "Editor tool calling advertised" WARN | llama-swap may not advertise `function_calling` (name UNVERIFIED). Agent mode may still work; try it. |
-| doctor: "Editor agent context" WARN, or the same warning from `connect` | No tool-use model has a window of 40000 tokens. Add a preset (`crisol model add <id>:agent --ctx-size 49152`), `crisol model apply`, `crisol connect copilot --write --presets`. A model that does not fit 8 GB at that size cannot do agent work. |
+| doctor: "Editor agent context" WARN, or the same warning from `connect` | No tool-use entry has a window of 40000 tokens (with `connect`, also check that you passed `--presets` if an agent preset exists). Add a preset (`crisol model add <id>:agent --ctx-size 49152`), `crisol model apply`, `crisol connect copilot --write --presets`. A model that does not fit 8 GB at that size cannot do agent work. |
 | HTTP 400 "the request is larger than the model's context" in agent mode | The model's window is smaller than the prompt agent mode sends (about 36k tokens). Use the `agent` preset, or Ask mode. |
 | The Crisol models are not in the model list | In the chat view set the harness picker (bottom left) to Local, then open the Crisol tab of the model dropdown. |
 | doctor: "Editor context length" FAIL | The advertised window is below `--ctx-size`; run `crisol model apply`. |
@@ -285,7 +290,8 @@ Do not point it at `~/.config/Code` or `~/.continue` unless you want the real
 files changed: use `--path` on a scratch file first if in doubt.
 
 1. `crisol doctor` (with the three settings): editor group has no FAIL;
-   "Editor agent context" is PASS (the `agent` preset exists).
+   "Editor agent context" is PASS (the `agent` preset works; the 8B is
+   named as below the window, which is information).
 2. Continue: `crisol connect continue --write`, reload VS Code. The models
    show in the dropdown. Chat gets a reply; edit (Ctrl+I) changes a
    selection; apply puts a code block into the file.
