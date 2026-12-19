@@ -25,7 +25,8 @@ and stop instead of improvising.
   1. update `main` and create a branch from it (`phase-N`, `hotfix/<topic>`, `docs/<topic>`);
   2. commit all the changes on that branch;
   3. open a draft pull request into `main` from the first commit and keep its summary current;
-  4. merge the PR (merge commit) only when the user says the work is done and CI is green.
+  4. squash and merge the PR (`gh pr merge --squash`) only when the user says the work is done
+     and CI is green; the squash commit title is the PR title.
   Create tags only on `main`, after the merge, and only when the user asks.
 - Run `make check` before every commit. Do not commit if it fails.
 - Once the code works and `make check` passes, commit it on the work branch, then tell the user so they can review.
