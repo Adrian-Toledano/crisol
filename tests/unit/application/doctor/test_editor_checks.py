@@ -449,3 +449,19 @@ def test_agent_context_never_fails() -> None:
     fake = FakeServedModels(reachable=False)
     result = EditorAgentContextCheck(fake, source(SPEC)).run()
     assert result.status is Status.WARN
+
+
+def test_agent_context_survives_a_model_without_a_context_length() -> None:
+    """
+    A model with no window cannot be listed: the check says so, no raise.
+
+    :returns: None. A pass means a WARN saying the generated models cannot
+        be listed, and the message names the model.
+    :rtype: None
+    """
+    spec = ModelSpec(BASE_ID, BASE_ID, CHAT, context_length=None)
+    fake = FakeServedModels(healthy())
+    result = EditorAgentContextCheck(fake, source(spec)).run()
+    assert result.status is Status.WARN
+    assert "cannot list the generated models" in result.message
+    assert BASE_ID in result.message
