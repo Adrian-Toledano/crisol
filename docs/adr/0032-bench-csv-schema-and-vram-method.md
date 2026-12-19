@@ -66,5 +66,8 @@ code and a thread and no information).
   column is empty in new rows), and appending to it fails on the header it
   does not know. Rows written before v0.6 read as one repeat, so the v0.6
   report marks them noisy (`*`), and its note says why.
+- The bench sends `cache_prompt: false` on every request, so the prompt
+  numbers are cold-prompt numbers. Without it repeats hit llama-server's
+  prompt cache and reported a near-zero prompt eval. Chat keeps the cache.
 - A run takes longer (warmup plus repeats), and it should be run when nothing
   else uses the GPU, or the baseline and the speeds are not representative.

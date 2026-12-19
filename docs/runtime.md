@@ -547,6 +547,12 @@ one row per prompt to a CSV file. Run it when nothing else uses the GPU: the
 VRAM baseline is read once at the start and only when no model is running,
 and other loads change the speeds.
 
+The bench turns the server's prompt cache off (`cache_prompt: false`) on
+every request, so the prompt numbers (prompt speed, prompt eval, and so the
+wall time to the first token) are cold-prompt numbers: the whole prompt is
+processed each time. A chat that repeats a long prefix can be faster than
+the bench shows, because normal chat keeps the cache on.
+
 ### Settings for a real run
 
 The defaults are fakes, so a real run needs the provider, the runtime, the

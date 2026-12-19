@@ -46,6 +46,11 @@ can be read side by side. Decision record: ADR-0032.
 
 ### Fixed
 
+- `crisol bench` sends `cache_prompt: false` on every request (warmup and
+  repeats), so repeats of a prompt no longer hit llama-server's prompt cache.
+  Before, repeats reported a near-zero prompt eval and a wrong prompt speed
+  (about 11 ms instead of 204 ms for 2016 tokens on a 1.7B model).
+  Generation speed was not affected. Normal chat keeps the cache on.
 - The `*` note of `crisol bench report` says that rows from before this
   version were single runs, which is why old rows are marked noisy.
 - `crisol bench` warns on standard error when a plain name is not in the

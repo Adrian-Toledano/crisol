@@ -84,6 +84,10 @@ Then the tests in the same order, under `tests/unit/` (`domain`,
   (default 3). The stored speed is the median; spread is
   `(max - min) / median` in percent (`summarize`). `is_noisy` flags one
   repeat or a spread over `NOISY_SPREAD_PCT`.
+- **The bench runs with the prompt cache off.** `ChatRequest.cache_prompt`
+  (default True) is sent as `cache_prompt: false` by the adapter, and only
+  `BenchRunner` sets it, so repeats measure prompt eval and not the cache.
+  The fake provider records its requests so tests can assert it.
 - **Two first-token times.** `ttft_s` keeps its name but is the server's
   prompt-evaluation time (`prompt_ms`) and its docs now say so.
   `wall_ttft_s` is client-measured to the first chunk with text. `load_s` is
