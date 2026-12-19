@@ -51,7 +51,7 @@ and stop instead of improvising.
   a license); or a failure is not fixed after two tries. Ask, and wait.
 - At each checkpoint: verify CI is green on GitHub, run the code-review skill on the batch, and
   add a walkthrough to `docs/walkthrough/` (layers touched, reading order, key decisions). The
-  user will explore the code from it and then be quizzed on it.
+  user can read it on demand; there is no quiz.
 - At each checkpoint: run `make mutate FILES=<changed modules>` as a first pass (mutmut from an
   external uv environment, not a dependency; `mutmut results` lists survivors); `mutation-checker`
   stays for semantic breaks.

@@ -12,6 +12,8 @@ evidence.
   that project's plan and answer it before writing code.
 - At each checkpoint, read section 2 again and ask which lesson applies.
 - Section 4 is for when the project may become a product.
+- Open questions we have not answered yet are in
+  [open-questions.md](open-questions.md).
 - Section 5 is yours. Edit the file in your own words; add lessons as they
   appear.
 
@@ -28,6 +30,8 @@ Timeline (dates from the git log and the ADRs):
 - 2026-12-19: the real window is found to be 40960 (PR #19).
 - 2026-12-19: a drafted phase is withdrawn after a scope check
   ([ADR-0031](adr/0031-web-automation-lives-outside-crisol.md)).
+- 2026-12-19: the user decides not to be quizzed on the code; the rule is
+  dropped (lesson 2.12).
 
 ### 2.1 Plan longer before executing
 
@@ -183,16 +187,30 @@ Timeline (dates from the git log and the ADRs):
 ### 2.11 Steering is not understanding: stay curious
 
 - Lesson: directing the work is different from understanding it. Keep
-  asking why.
+  asking why. How much the human must understand, and how, is still open:
+  see [open-questions.md](open-questions.md).
 - What happened: the author learned a lot while steering, even though the
-  assistant executes. [CLAUDE.md](../CLAUDE.md) says the author will read a
-  walkthrough at each checkpoint
-  ([docs/walkthrough/](walkthrough/)) and be quizzed on it.
+  assistant executes. Walkthroughs ([docs/walkthrough/](walkthrough/)) are
+  written at each checkpoint for him to read on demand.
 - How we learned it: the author directed the work and the assistant
   executed it, and the author found he learned a lot anyway. He asked that
   this be kept as a lesson: stay curious.
 - Next time: read the walkthroughs, ask the assistant to explain a
   decision, and try to predict the answer before asking.
+
+### 2.12 Do not make the human the bottleneck
+
+- Lesson: review decisions and interfaces, not everything. Automate the
+  checks (tests, mutation testing, docs audit). A rule that is not executed
+  should be removed.
+- What happened: the project had a rule that the author would be quizzed on
+  each walkthrough. It was never run, and it was removed from
+  [CLAUDE.md](../CLAUDE.md). The author's words: "if the rule is not being
+  executed is the same as if the rule does not exist."
+- How we learned it: the author realized he was the bottleneck of the
+  development and decided not to be quizzed. The rule was dropped.
+- Next time: before writing a rule that needs the human to act, ask who
+  runs it and how we will know it ran. If nobody, do not write it.
 
 ## 3. Planning gate checklist
 

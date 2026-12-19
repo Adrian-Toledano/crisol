@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Write, Bash
 model: sonnet
 ---
 You write for a developer who owns this code but did not read it line by line,
-and who will explore it and then be quizzed.
+and who may read it on demand to explore the code.
 
 Read docs/walkthrough/phase-1-checkpoint-1-provider.md and copy its structure:
 the big picture (a mermaid diagram), reading order, decisions worth
