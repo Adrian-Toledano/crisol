@@ -18,7 +18,12 @@ from pathlib import Path
 import yaml
 
 from crisol.config.settings import ConfigError
-from crisol.domain.models import ModelSpec, Preset, SharedSettings
+from crisol.domain.models import (
+    DEFAULT_EDITOR_ROLES,
+    ModelSpec,
+    Preset,
+    SharedSettings,
+)
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 
 WIDE = 10**6
@@ -276,7 +281,27 @@ def entry_fields(spec: ModelSpec) -> list[str]:
     lines.append(f"roles: {flow(roles)}")
     lines.extend(number_lines(spec.context_length, spec.ttl))
     lines.extend(flag_lines(spec.flags))
+    lines.extend(editor_lines(spec))
     lines.extend(preset_lines(spec.presets))
+    return lines
+
+
+def editor_lines(spec: ModelSpec) -> list[str]:
+    """
+    Write `editor_roles` and `capabilities` when they differ from the
+    defaults, so an edit of an entry keeps them.
+
+    :param ModelSpec spec: The base spec.
+    :returns: Zero, one or two lines.
+    :rtype: list[str]
+    """
+    lines: list[str] = []
+    if spec.editor_roles != DEFAULT_EDITOR_ROLES:
+        roles = [role.value for role in spec.editor_roles]
+        lines.append(f"editor_roles: {flow(roles)}")
+    if spec.capabilities:
+        found = [capability.value for capability in spec.capabilities]
+        lines.append(f"capabilities: {flow(found)}")
     return lines
 
 

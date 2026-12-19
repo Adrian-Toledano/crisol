@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `config/models.yaml` accepts the optional `editor_roles` (chat, edit, apply,
+  autocomplete) and `capabilities` (tool_use) on a model; `model set` keeps
+  them.
+
 ## [0.4.1] - 2026-12-18
 
 `crisol ui` and `crisol ui start` now wait for Open WebUI before opening the

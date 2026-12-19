@@ -16,6 +16,12 @@
 #   source:   {repo, file, revision} for `crisol model pull`
 #   flags:    raw extra llama-server flags, passed through (not --ctx-size)
 #   ttl:      idle seconds before llama-swap unloads the model (>= 1)
+#   editor_roles:  what an editor client (Continue) may use the model for:
+#             a non-empty list of chat, edit, apply, autocomplete. Default
+#             [chat, edit, apply]. Add `autocomplete` to use the model for
+#             tab completion; no model has it by default. Presets inherit it.
+#   capabilities:  list of what the model can do, for editor clients: only
+#             `tool_use` today. Default: none declared here.
 #   presets:  name -> {flags, context_length, ttl}, only what differs from
 #             the base; served as `<id>:<name>`
 # ttl precedence: preset ttl, then the model's ttl, then `shared.ttl`.

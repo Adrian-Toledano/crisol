@@ -10,7 +10,13 @@ import pytest
 
 from crisol.config.settings import ConfigError
 from crisol.domain.model_files import ModelSource
-from crisol.domain.models import ModelRole, ModelSpec, Preset
+from crisol.domain.models import (
+    EditorRole,
+    ModelCapability,
+    ModelRole,
+    ModelSpec,
+    Preset,
+)
 from crisol.infrastructure.registry.yaml_writer import (
     delete_entry,
     parse_models_text,
@@ -450,3 +456,39 @@ def test_a_preset_with_no_fields_is_written_and_read_back() -> None:
     assert "plain: {}" in new
     specs, _ = parse_models_text(PATH, new)
     assert specs[-1] == spec
+
+
+def test_editor_roles_and_capabilities_survive_a_splice() -> None:
+    """
+    A spec with editor roles and capabilities is written with them, so a
+    `model set` of that entry does not drop them, and the other entries
+    stay untouched.
+
+    :returns: None; a pass means the parsed spec equals the written one and
+        the first entry's lines are unchanged.
+    :rtype: None
+    """
+    spec = make_spec(
+        "c",
+        editor_roles=(EditorRole.AUTOCOMPLETE, EditorRole.CHAT),
+        capabilities=(ModelCapability.TOOL_USE,),
+    )
+    added = splice_entry(HEAD, spec)
+    replaced = splice_entry(added, spec)
+    specs, _ = parse_models_text(PATH, replaced)
+    assert specs[-1] == spec
+    assert replaced == added
+    assert delete_entry(added, "c") == HEAD
+
+
+def test_default_editor_fields_are_not_written() -> None:
+    """
+    An entry with the defaults gets no editor keys, so existing files do
+    not change on `model set`.
+
+    :returns: None; a pass means the new text has no editor key.
+    :rtype: None
+    """
+    new = splice_entry(HEAD, make_spec("c"))
+    assert "editor_roles" not in new
+    assert "capabilities" not in new
