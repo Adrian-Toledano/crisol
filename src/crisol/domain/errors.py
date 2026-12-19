@@ -21,6 +21,12 @@ class ProviderUnavailable(ProviderError):
     """
 
 
+class ProviderUnauthorized(ProviderError):
+    """
+    The server refused the request for a missing or wrong key (HTTP 401).
+    """
+
+
 class ModelNotFound(ProviderError):
     """
     The requested model is not known to the inference server.

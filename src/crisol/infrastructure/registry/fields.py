@@ -8,12 +8,19 @@ The file is ordered constants, then functions.
 
 import re
 import shlex
+from enum import StrEnum
 from typing import Any
 
 from crisol.config.settings import ConfigError
 from crisol.domain.model_files import ModelSource
 from crisol.domain.model_ids import ModelId
-from crisol.domain.models import Preset, SharedSettings
+from crisol.domain.models import (
+    DEFAULT_EDITOR_ROLES,
+    EditorRole,
+    ModelCapability,
+    Preset,
+    SharedSettings,
+)
 
 CONTEXT_FLAGS = ("--ctx-size", "-c")
 MODEL_FLAGS = ("--model", "-m")
@@ -290,3 +297,93 @@ def parse_shared(where: str, raw: Any) -> SharedSettings:
         return SharedSettings(base, timeout, ttl)
     except ValueError as error:
         raise ConfigError(f"{here}: {error}") from error
+
+
+def parse_editor_roles(where: str, raw: Any) -> tuple[EditorRole, ...]:
+    """
+    Turn the raw `editor_roles` value into editor roles, in file order.
+
+    :param str where: The file and entry, for messages.
+    :param Any raw: The value of `editor_roles`, or None when absent.
+    :returns: The roles; the default (chat, edit, apply) when absent.
+    :rtype: tuple[EditorRole, ...]
+    :raises ConfigError: If it is not a list, names an unknown role, is
+        empty or repeats a role.
+    """
+    if raw is None:
+        return DEFAULT_EDITOR_ROLES
+    roles = parse_enum_list(
+        where, "editor_roles", "editor role", raw, EditorRole
+    )
+    if not roles:
+        raise ConfigError(f"{where}: editor_roles must not be empty")
+    check_no_repeat(where, "editor_roles", "a role", roles)
+    return roles
+
+
+def parse_capabilities(
+    where: str, raw: Any
+) -> tuple[ModelCapability, ...] | None:
+    """
+    Turn the raw `capabilities` value into capabilities, in file order.
+
+    :param str where: The file and entry, for messages.
+    :param Any raw: The value of `capabilities`, or None when absent.
+    :returns: The capabilities; None when absent (derive them), an empty
+        tuple for an explicit `[]` (opt out).
+    :rtype: tuple[ModelCapability, ...] | None
+    :raises ConfigError: If it is not a list, names an unknown capability
+        or repeats one.
+    """
+    if raw is None:
+        return None
+    found = parse_enum_list(
+        where, "capabilities", "capability", raw, ModelCapability
+    )
+    check_no_repeat(where, "capabilities", "a capability", found)
+    return found
+
+
+def parse_enum_list[E: StrEnum](
+    where: str, key: str, noun: str, raw: Any, kind: type[E]
+) -> tuple[E, ...]:
+    """
+    Turn a raw list of names into members of an enum.
+
+    :param str where: The file and entry, for messages.
+    :param str key: The YAML key, for messages.
+    :param str noun: What one item is, for messages.
+    :param Any raw: The value of the key.
+    :param type[E] kind: The enum the names must belong to.
+    :returns: The members, in order.
+    :rtype: tuple[E, ...]
+    :raises ConfigError: If it is not a list or an item is unknown.
+    """
+    if not isinstance(raw, list):
+        raise ConfigError(f"{where}: {key} must be a list")
+    valid = tuple(member.value for member in kind)
+    for name in raw:
+        if name not in valid:
+            known = ", ".join(valid)
+            raise ConfigError(
+                f"{where}: unknown {noun} '{name}' (expected one of {known})"
+            )
+    return tuple(kind(name) for name in raw)
+
+
+def check_no_repeat(
+    where: str, key: str, noun: str, items: tuple[Any, ...]
+) -> None:
+    """
+    Reject a list that holds the same item twice.
+
+    :param str where: The file and entry, for messages.
+    :param str key: The YAML key, for messages.
+    :param str noun: What one item is, with its article, for messages.
+    :param tuple[Any, ...] items: The parsed items.
+    :returns: Nothing.
+    :rtype: None
+    :raises ConfigError: If an item repeats.
+    """
+    if len(set(items)) != len(items):
+        raise ConfigError(f"{where}: {key} must not repeat {noun}")

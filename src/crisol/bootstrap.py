@@ -8,16 +8,20 @@ The file is ordered classes, then functions.
 
 import time
 import webbrowser
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 
+from crisol.application.doctor.deep_checks import DeepProbes
+from crisol.application.doctor.editor_checks import ServedSource
 from crisol.application.doctor.model_checks import EnvSource, FilesSource
 from crisol.application.doctor.ui_checks import (
     TagSource,
     UrlProbe,
 )
+from crisol.application.editor_entries import EditorSource
 from crisol.application.model_apply import ApplyTools
 from crisol.application.model_catalog import ModelCatalog
 from crisol.application.model_edit import (
@@ -29,6 +33,7 @@ from crisol.application.model_edit import (
 from crisol.application.model_pull import HeaderParser
 from crisol.application.model_remove import RemoveTools
 from crisol.application.runtime_control import RuntimeTools
+from crisol.application.safe_write import SafeWriter
 from crisol.application.ui import (
     UI_HOST,
     UI_PORT,
@@ -44,6 +49,7 @@ from crisol.domain.models import (
     SharedSettings,
 )
 from crisol.domain.ports import (
+    EditorIntegration,
     HardwareDetector,
     LLMProvider,
     ModelConfigSource,
@@ -58,6 +64,8 @@ from crisol.infrastructure.compose.commands import (
     run_command,
 )
 from crisol.infrastructure.compose.probes import http_status, read_env_file
+from crisol.infrastructure.editors.continue_editor import ContinueIntegration
+from crisol.infrastructure.editors.copilot_editor import CopilotIntegration
 from crisol.infrastructure.fakes import (
     FakeHardware,
     FakeLLMProvider,
@@ -67,12 +75,18 @@ from crisol.infrastructure.fakes import (
 )
 from crisol.infrastructure.fakes.model_store import FakeModelStore
 from crisol.infrastructure.files.atomic_write import write_if_changed
+from crisol.infrastructure.files.safe_write import safe_write
 from crisol.infrastructure.gguf.reader import parse_gguf_head
 from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
 )
+from crisol.infrastructure.llamaswap.deep_probes import (
+    DEFAULT_TIMEOUT_SECONDS,
+    run_deep_probes,
+)
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
+from crisol.infrastructure.llamaswap.served_models import read_served_models
 from crisol.infrastructure.llamaswap.validate import (
     ConfigInvalid,
     Validation,
@@ -114,6 +128,14 @@ class Container:
     :ivar EnvSource | None compose_env: Reads the `.env` next to the
         llama-swap config (the doctor's models-folder check). None (the
         default) means not wired.
+    :ivar ServedSource | None served_models: Reads the engine's
+        `/v1/models` entries (the doctor's editor checks). None (the
+        default) means not wired.
+    :ivar DeepProbes | None deep_probes: Runs the deep editor probes
+        (`doctor --deep`). None (the default) means not wired.
+    :ivar EditorSource | None editor_source: The registry and shared
+        settings the editor checks compare the entries with. None (the
+        default) means the registry with empty shared settings.
     """
 
     provider: LLMProvider
@@ -125,6 +147,9 @@ class Container:
     image_tags: TagSource | None = None
     model_files: FilesSource | None = None
     compose_env: EnvSource | None = None
+    served_models: ServedSource | None = None
+    editor_source: EditorSource | None = None
+    deep_probes: DeepProbes | None = None
 
 
 def build_container(settings: Settings) -> Container:
@@ -145,6 +170,9 @@ def build_container(settings: Settings) -> Container:
         image_tags=build_image_tags(settings),
         model_files=build_model_files(settings),
         compose_env=build_compose_env(settings),
+        served_models=build_served_models(settings),
+        editor_source=build_editor_source(settings),
+        deep_probes=build_deep_probes(settings),
     )
 
 
@@ -311,6 +339,49 @@ def build_model_catalog(settings: Settings) -> ModelCatalog:
         registry = YamlModelRegistry(settings.models_file)
         return ModelCatalog(registry.list(), registry.shared)
     return ModelCatalog(build_fake_registry(settings).list(), SharedSettings())
+
+
+def build_safe_writer() -> SafeWriter:
+    """
+    Give the routine that edits a user's file safely.
+
+    :returns: The safe write: backup, checked temp file, race guard and an
+        atomic swap (see `infrastructure.files.safe_write`).
+    :rtype: SafeWriter
+    """
+    return safe_write
+
+
+def build_editors() -> Mapping[str, EditorIntegration]:
+    """
+    Give the editor integrations by name.
+
+    :returns: The Continue and Copilot adapters, keyed by their `name`.
+    :rtype: Mapping[str, EditorIntegration]
+    """
+    adapters: tuple[EditorIntegration, ...] = (
+        ContinueIntegration(),
+        CopilotIntegration(),
+    )
+    return {adapter.name: adapter for adapter in adapters}
+
+
+def build_editor_source(settings: Settings) -> EditorSource:
+    """
+    Read the models and shared settings the editor configs are made from.
+
+    :param Settings settings: Supplies `registry` and `models_file`.
+    :returns: The registry and the shared settings of `models_file` for
+        "yaml"; for the fake registry, its one model and empty shared
+        settings.
+    :rtype: EditorSource
+    :raises ConfigError: If `registry` is "yaml" and the file is missing or
+        invalid.
+    """
+    if settings.registry == "yaml":
+        registry = YamlModelRegistry(settings.models_file)
+        return EditorSource(registry, registry.shared)
+    return EditorSource(build_fake_registry(settings), SharedSettings())
 
 
 def build_edit_tools(settings: Settings) -> EditTools:
@@ -520,4 +591,37 @@ def build_compose_env(settings: Settings) -> EnvSource | None:
     if settings.runtime == "llamaswap":
         env_file = settings.llama_swap_config.with_name(".env")
         return lambda: read_env_file(env_file)
+    return None
+
+
+def build_served_models(settings: Settings) -> ServedSource | None:
+    """
+    Create the reader of the engine's `/v1/models` entries.
+
+    :param Settings settings: Supplies `runtime` and `base_url`.
+    :returns: A reader against `base_url` for "llamaswap", else None (not
+        wired).
+    :rtype: ServedSource | None
+    """
+    if settings.runtime == "llamaswap":
+        base_url = settings.base_url
+        return lambda: read_served_models(base_url)
+    return None
+
+
+def build_deep_probes(settings: Settings) -> DeepProbes | None:
+    """
+    Create the runner of the deep editor probes.
+
+    :param Settings settings: Supplies `runtime` and `base_url`.
+    :returns: The runner bound to `base_url` and the probe timeout for
+        "llamaswap", else None (not wired).
+    :rtype: DeepProbes | None
+    """
+    if settings.runtime == "llamaswap":
+        return partial(
+            run_deep_probes,
+            settings.base_url,
+            timeout_seconds=DEFAULT_TIMEOUT_SECONDS,
+        )
     return None

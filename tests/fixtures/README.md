@@ -22,3 +22,24 @@ checks the assumptions against it.
 hand from the llama-swap v280 docs (`docs/config.example.yaml`) and the
 loader (`internal/config/load.go`): `globalTTL` is the default, a model
 `ttl` of -1 or none uses it, and `ttl: 0` never unloads.
+
+`vscode_chat_language_models_1.150.0.json` has the shape VS Code 1.150.0
+wrote for `chatLanguageModels.json` after "Add Models, Custom Endpoint" and
+before any model was filled in: an array with one `customendpoint` group named
+Crisol, tab-indented, an `apiKey` that is a `${input:chat.lm.secret.<id>}`
+reference (VS Code keeps the key itself) and one placeholder model with an
+empty `id`. It was rebuilt from that recorded shape, not copied byte for byte
+from a user's file. `continue_config_existing.yaml` is a hand-written, realistic
+`~/.continue/config.yaml` of a user who already has models, context providers,
+rules and prompts. Both feed `tests/integration/test_connect_end_to_end.py`.
+
+`llamaswap_models.json` is also the recorded input of
+`tests/unit/infrastructure/llamaswap/test_served_models.py`: its first entry
+advertises `capabilities.function_calling` and `context_length`, its second
+(`code-moe`, an unloaded model) shows neither.
+
+`llamaserver_context_error.json` is the error body llama-server answered
+with HTTP 400 to a VS Code Copilot Chat agent-mode request ("Hello" sent
+36441 prompt tokens) against a model served with `--ctx-size 16384`. It was
+copied from the error the editor showed on 2026-12-19, one line as sent. It
+feeds `tests/unit/infrastructure/openai_compat/test_context_error.py`.

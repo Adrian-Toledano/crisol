@@ -16,6 +16,8 @@ import crisol.domain
 from crisol.domain.errors import NoModelForRole
 from crisol.domain.models import (
     ConfiguredModel,
+    EditorRole,
+    ModelCapability,
     ModelRole,
     ModelSpec,
     Preset,
@@ -449,3 +451,116 @@ def test_with_preset_does_not_match_a_longer_name() -> None:
     spec = make_spec(presets=(Preset("fast", (), None),))
     with pytest.raises(KeyError):
         spec.with_preset("fastest")
+
+
+def test_editor_role_and_capability_values_match_continue_names() -> None:
+    """
+    The editor roles and the capability serialize as Continue writes them.
+
+    :returns: Nothing. Passes when each member has its Continue value.
+    :rtype: None
+    """
+    assert [role.value for role in EditorRole] == [
+        "chat",
+        "edit",
+        "apply",
+        "autocomplete",
+    ]
+    assert ModelCapability.TOOL_USE.value == "tool_use"
+
+
+def test_editor_fields_default_to_chat_edit_apply_and_no_capability() -> None:
+    """
+    A spec that sets neither field gets the default editor roles.
+
+    :returns: Nothing. Passes when the roles are chat, edit, apply in that
+        order and the capabilities are None (derive them).
+    :rtype: None
+    """
+    spec = make_spec()
+    assert spec.editor_roles == (
+        EditorRole.CHAT,
+        EditorRole.EDIT,
+        EditorRole.APPLY,
+    )
+    assert spec.capabilities is None
+
+
+def test_empty_capabilities_are_an_explicit_opt_out() -> None:
+    """
+    An empty tuple is valid and stays distinct from None.
+
+    :returns: Nothing. Passes when () is kept and is not None.
+    :rtype: None
+    """
+    spec = make_spec(capabilities=())
+    assert spec.capabilities == ()
+    assert spec.capabilities is not None
+
+
+def test_editor_fields_keep_the_given_values_apart_from_roles() -> None:
+    """
+    Editor roles and capabilities are kept and do not touch `roles`.
+
+    :returns: Nothing. Passes when the fields hold the given tuples and
+        `roles` is unchanged.
+    :rtype: None
+    """
+    spec = make_spec(
+        editor_roles=(EditorRole.AUTOCOMPLETE,),
+        capabilities=(ModelCapability.TOOL_USE,),
+    )
+    assert spec.editor_roles == (EditorRole.AUTOCOMPLETE,)
+    assert spec.capabilities == (ModelCapability.TOOL_USE,)
+    assert spec.roles == CHAT_ONLY
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"editor_roles": ()}, "editor_roles must not be empty"),
+        (
+            {"editor_roles": (EditorRole.CHAT, EditorRole.CHAT)},
+            "editor_roles must not repeat a role",
+        ),
+        (
+            {
+                "capabilities": (
+                    ModelCapability.TOOL_USE,
+                    ModelCapability.TOOL_USE,
+                )
+            },
+            "capabilities must not repeat a capability",
+        ),
+    ],
+)
+def test_editor_fields_reject_empty_roles_and_duplicates(
+    fields: dict[str, object], message: str
+) -> None:
+    """
+    Empty editor roles and repeated values are errors naming the field.
+
+    :param dict[str, object] fields: The editor fields to set.
+    :param str message: The expected error message.
+    :returns: Nothing. Passes when ValueError carries the message.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=message):
+        make_spec(**fields)
+
+
+def test_with_preset_inherits_editor_roles_and_capabilities() -> None:
+    """
+    A merged preset spec keeps the base model's editor fields.
+
+    :returns: Nothing. Passes when both fields equal the base ones.
+    :rtype: None
+    """
+    spec = make_spec(
+        editor_roles=(EditorRole.CHAT,),
+        capabilities=(ModelCapability.TOOL_USE,),
+        presets=(Preset("fast", (), None),),
+    )
+    merged = spec.with_preset("fast")
+    assert merged.editor_roles == (EditorRole.CHAT,)
+    assert merged.capabilities == (ModelCapability.TOOL_USE,)

@@ -104,13 +104,15 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **A two-level model/preset dropdown in the editor.** Continue is not known
   to offer one (unverified); 5a prints one flat list with names such as
   "Qwen3 8B · long".
-- **`connect continue --write`.** Merge into `~/.continue/config.yaml` with a
-  backup (plan commit 79); built only if the user asks.
 - **MCP tool loop and DOM automation (Phase 5b).** Needs its own plan before
   any code (plan §4).
 
 ## Done
 
+- `connect continue --write` and `connect copilot --write` (plan commit 79 and
+  an addition to the plan, Phase 5a checkpoint A): merge into the editor's
+  file with a backup, a checked temp file and an atomic swap; named VS Code
+  profiles are not detected and a JSONC `chatLanguageModels.json` is refused.
 - Phase 4, model management (v0.4.0): `model list|show|pull|add|set|remove|apply`,
   `runtime status|unload`, presets, the generated llama-swap config, the
   `ModelStore` port and the two doctor model checks.

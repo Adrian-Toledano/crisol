@@ -71,6 +71,7 @@ from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.domain.ports import ModelStore
 from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.completion import complete_model
 
 MODEL_HELP = (
     "List, show, pull, add, set, remove and apply the models of "
@@ -186,8 +187,9 @@ def show_command(
     model: Annotated[
         str,
         typer.Argument(
+            autocompletion=complete_model,
             help="Full model id: a base such as qwen3-8b-q4_k_m, or "
-            "base:preset such as qwen3-8b-q4_k_m:long."
+            "base:preset such as qwen3-8b-q4_k_m:long.",
         ),
     ],
 ) -> None:
@@ -224,8 +226,9 @@ def pull_command(
     model: Annotated[
         str,
         typer.Argument(
+            autocompletion=complete_model,
             help="Full model id, `<base>` or `<base>:<preset>`. The model "
-            "needs a `source` in config/models.yaml."
+            "needs a `source` in config/models.yaml.",
         ),
     ],
     force: Annotated[
@@ -474,8 +477,9 @@ def set_command(
     model: Annotated[
         str,
         typer.Argument(
+            autocompletion=complete_model,
             help="Full id of an existing base model or preset, "
-            "`<base>` or `<base>:<preset>`."
+            "`<base>` or `<base>:<preset>`.",
         ),
     ],
     alias: AliasOption = None,
@@ -580,8 +584,9 @@ def remove_command(
     model: Annotated[
         str,
         typer.Argument(
+            autocompletion=complete_model,
             help="A base id (needs --file, --presets or --all) or a "
-            "preset id `<base>:<preset>` (takes no flag)."
+            "preset id `<base>:<preset>` (takes no flag).",
         ),
     ],
     file: Annotated[

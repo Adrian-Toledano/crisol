@@ -40,6 +40,10 @@ class CheckResult:
     fix_hint: str | None
 
 
+# What a check reports when the container wires no real adapter for it.
+FAKE_SKIPPED = CheckResult(Status.WARN, "skipped: fake runtime", None)
+
+
 class Check(Protocol):
     """
     One doctor check. Since: 0.2.
@@ -47,7 +51,9 @@ class Check(Protocol):
     Invariants:
 
     - `name` is a short, stable label shown to the user.
-    - `run()` is read-only and does not change the machine or the engine.
+    - `run()` is read-only and does not change the machine or the engine,
+      except the deep probes of `doctor --deep`: they load models, and the
+      preset probe can swap the resident model.
     - `run()` should return a FAIL result for expected failures. If it
       raises anyway, `run_checks` turns the error into a FAIL.
     - A check receives only the ports it needs, never the container.

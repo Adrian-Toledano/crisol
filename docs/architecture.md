@@ -1,6 +1,7 @@
 # Architecture (Phase 4)
 
-This describes what exists today: v0.4.1 is released (Phase 4, model
+This describes what exists today: v0.5.0 is built (PR #15, waiting for the merge and the tag; Phase 5a, the editor
+connect commands, see docs/editor.md; before it Phase 4, model
 management, v0.4.0, plus the Open WebUI start wait fix in v0.4.1). The target design is in `docs/plan.md`; the
 rules are ADR-0002. Parts that arrive in later phases are marked.
 
@@ -76,6 +77,8 @@ the build; it is not left to discipline.
 | `UiController`, `UiReadiness` (Compose and the 30 s wait, driven by injected functions, no port) | `src/crisol/application/ui.py` |
 | Model use cases: `plan_pull`, `run_edit`, `run_remove`, `run_apply`, list and show | `src/crisol/application/model_*.py` |
 | `check_fit` (weights plus KV cache against the VRAM) | `src/crisol/application/fit_check.py` |
+| `EditorIntegration` port, in `domain/ports.py` with the other ports (the CLI reaches the adapters through `bootstrap.build_editors`) | `src/crisol/domain/ports.py` |
+| Editor adapters `ContinueIntegration`, `CopilotIntegration` (render, locate, merge, check; they know the file formats) and the shared editor types (`EditorEntry`, `MergeResult`, `VsCodeEdition`) | `src/crisol/infrastructure/editors/`, `src/crisol/domain/editors.py` |
 | `generate_llama_swap_config` | `src/crisol/application/llama_swap_config.py` |
 | `run_status`, `run_unload` | `src/crisol/application/runtime_control.py` |
 | `run_command`, `port_in_use`, `http_status`, `read_env_file` | `src/crisol/infrastructure/compose/` |

@@ -7,6 +7,7 @@ The file is ordered functions, then tests.
 """
 
 import dataclasses
+import functools
 import os
 import re
 import subprocess
@@ -22,8 +23,10 @@ from crisol.application.model_edit import ConfigWrite
 from crisol.bootstrap import (
     Container,
     build_container,
+    build_editor_source,
     build_model_catalog,
     build_model_store,
+    build_safe_writer,
     build_ui_controller,
 )
 from crisol.config.settings import ConfigError, Settings
@@ -50,6 +53,9 @@ from crisol.infrastructure.fakes.model_store import FakeModelStore
 from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
 from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader,
+)
+from crisol.infrastructure.llamaswap.deep_probes import (
+    DEFAULT_TIMEOUT_SECONDS,
 )
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from crisol.infrastructure.llamaswap.validate import (
@@ -616,6 +622,41 @@ def test_model_catalog_of_the_fake_registry_has_no_shared_values() -> None:
     assert catalog.shared == SharedSettings()
 
 
+def test_editor_source_reads_the_yaml_file_and_its_base(
+    tmp_path: Path,
+) -> None:
+    """
+    With `registry: yaml` the source holds the file's models and base.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the runtime ids and the base command
+        match the file.
+    :rtype: None
+    """
+    path = tmp_path / "models.yaml"
+    path.write_text(
+        "shared: {base: /app/llama-server --jinja}\n"
+        "models:\n  - {alias: a, id: a, roles: [chat]}\n",
+        encoding="utf-8",
+    )
+    settings = Settings(registry="yaml", models_file=path)
+    source = build_editor_source(settings)
+    assert [spec.runtime_id for spec in source.registry.list()] == ["a"]
+    assert source.shared.base == "/app/llama-server --jinja"
+
+
+def test_editor_source_of_the_fake_registry_has_no_shared_values() -> None:
+    """
+    With the fake registry the source has its one model and empty shared.
+
+    :returns: Nothing. Passes when one spec and a blank shared are built.
+    :rtype: None
+    """
+    source = build_editor_source(Settings())
+    assert len(source.registry.list()) == 1
+    assert source.shared == SharedSettings()
+
+
 def test_config_writer_validates_through_the_compose_file_next_to_it(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -736,3 +777,125 @@ def test_running_ids_lists_every_loaded_model(
     runtime = FakeRuntime(available=["model-a", "model-b"], running=loaded)
     monkeypatch.setattr(bootstrap, "build_runtime", lambda _s: runtime)
     assert bootstrap.build_running_ids(Settings())() == ["model-a", "model-b"]
+
+
+def test_build_safe_writer_gives_the_working_routine(tmp_path: Path) -> None:
+    """
+    The writer from the composition root edits a file with a backup.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: None; a pass means the file changed and a backup was made.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    target.write_text("old")
+    wrote, backup = build_safe_writer()(
+        target, lambda _old: "new", lambda _new, _old: None, ""
+    )
+    assert wrote is True
+    assert target.read_text() == "new"
+    assert backup is not None
+    assert backup.read_text() == "old"
+
+
+def test_fake_runtime_wires_no_model_list_reader() -> None:
+    """
+    With the fake runtime nothing reads `/v1/models`.
+
+    :returns: Nothing. Passes when the reader is None (the editor checks
+        are skipped, never a healthy PASS) and the source is built.
+    :rtype: None
+    """
+    container = build_default_container()
+    assert container.served_models is None
+    assert container.editor_source is not None
+
+
+def test_llamaswap_runtime_wires_the_model_list_reader() -> None:
+    """
+    With the llama-swap runtime the reader is a callable.
+
+    :returns: Nothing. Passes when the reader is wired (it is not called:
+        that would reach the network).
+    :rtype: None
+    """
+    container = build_container(Settings(runtime="llamaswap"))
+    assert callable(container.served_models)
+
+
+def test_deep_probes_are_wired_only_for_llamaswap() -> None:
+    """
+    The deep runner is None for the fake runtime and a callable otherwise.
+
+    :returns: None; a pass means None, then a callable (not called: that
+        would reach the network).
+    :rtype: None
+    """
+    assert build_default_container().deep_probes is None
+    container = build_container(Settings(runtime="llamaswap"))
+    assert callable(container.deep_probes)
+
+
+def test_the_model_list_reader_uses_the_configured_base_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The reader is bound to `base_url`, read lazily when it is called.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means the real reader is called once, with the
+        configured URL and nothing else.
+    :rtype: None
+    """
+    calls: list[tuple[object, ...]] = []
+
+    def reader(*args: object) -> list[object]:
+        """
+        Record the call.
+
+        :param object args: What the reader was called with.
+        :returns: No entries.
+        :rtype: list[object]
+        """
+        calls.append(args)
+        return []
+
+    monkeypatch.setattr(bootstrap, "read_served_models", reader)
+    settings = Settings(runtime="llamaswap", base_url="http://x.test:9/v1")
+    container = build_container(settings)
+    assert container.served_models is not None
+    assert container.served_models() == []
+    assert calls == [("http://x.test:9/v1",)]
+
+
+def test_the_deep_runner_is_bound_to_the_base_url_and_the_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The deep runner is the probe function with the URL and timeout set.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means a partial of the real function holding
+        the configured URL and the shared 300 s timeout.
+    :rtype: None
+    """
+
+    def runner(*_args: object, **_kwargs: object) -> tuple[()]:
+        """
+        Stand in for the real runner.
+
+        :param object _args: Ignored.
+        :param object _kwargs: Ignored.
+        :returns: No results.
+        :rtype: tuple[()]
+        """
+        return ()
+
+    monkeypatch.setattr(bootstrap, "run_deep_probes", runner)
+    settings = Settings(runtime="llamaswap", base_url="http://x.test:9/v1")
+    probes = build_container(settings).deep_probes
+    assert isinstance(probes, functools.partial)
+    assert probes.func is runner
+    assert probes.args == ("http://x.test:9/v1",)
+    assert probes.keywords == {"timeout_seconds": DEFAULT_TIMEOUT_SECONDS}
+    assert DEFAULT_TIMEOUT_SECONDS == 300.0

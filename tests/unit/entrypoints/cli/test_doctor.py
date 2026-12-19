@@ -14,11 +14,21 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from crisol.application.doctor.check import Check
 from crisol.application.doctor.ui_checks import TagSource
+from crisol.application.editor_entries import EditorSource
 from crisol.bootstrap import Container
 from crisol.config.settings import Settings
 from crisol.domain.hardware import GpuInfo, HardwareProfile
-from crisol.domain.models import ModelRole, ModelSpec, RunningModel
+from crisol.domain.models import (
+    ModelRole,
+    ModelSpec,
+    Preset,
+    ProbeOutcome,
+    RunningModel,
+    ServedModel,
+    SharedSettings,
+)
 from crisol.entrypoints.cli import doctor as doctor_module
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes import (
@@ -30,6 +40,8 @@ from crisol.infrastructure.fakes import (
     RecordingProbe,
     fake_pinned_tags,
 )
+from crisol.infrastructure.fakes.deep_probes import FakeDeepProbes
+from crisol.infrastructure.fakes.served_models import FakeServedModels
 
 RUNNER = CliRunner()
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
@@ -43,8 +55,14 @@ CHECK_NAMES = [
     "Orphaned GPU process",
     "Open WebUI reachable",
     "Image pinned",
+    "Editor endpoint answers",
+    "Editor key consistent",
+    "Editor models listed",
+    "Editor tool calling advertised",
+    "Editor context length",
+    "Editor agent context",
 ]
-JSON_KEYS = {"name", "status", "message", "fix_hint"}
+JSON_KEYS = {"group", "name", "status", "message", "fix_hint"}
 NOT_CHECKED_FAKE = "not checked: fake runtime"
 FAKE_DEFAULT_REPORT = [
     ("Server reachable", "pass", "the server answers"),
@@ -56,6 +74,12 @@ FAKE_DEFAULT_REPORT = [
     ("Orphaned GPU process", "warn", "skipped: no GPU detected"),
     ("Open WebUI reachable", "warn", "skipped: fake runtime"),
     ("Image pinned", "warn", "skipped: fake runtime"),
+    ("Editor endpoint answers", "warn", "skipped: fake runtime"),
+    ("Editor key consistent", "warn", "skipped: fake runtime"),
+    ("Editor models listed", "warn", "skipped: fake runtime"),
+    ("Editor tool calling advertised", "warn", "skipped: fake runtime"),
+    ("Editor context length", "warn", "skipped: fake runtime"),
+    ("Editor agent context", "warn", "skipped: fake runtime"),
 ]
 LONG_ALIAS = "x" * 120
 
@@ -143,6 +167,19 @@ def warning_only() -> Container:
     ]
     runtime = FakeRuntime(available=["id-a", "id-b"], running=running)
     return make_container(runtime)
+
+
+def all_checks(container: Container, settings: Settings) -> list[Check]:
+    """
+    Flatten the checks of every group, in the order they are shown.
+
+    :param Container container: The wired ports.
+    :param Settings settings: The settings.
+    :returns: The checks.
+    :rtype: list[Check]
+    """
+    groups = doctor_module.build_groups(container, settings)
+    return [check for _, members in groups for check in members]
 
 
 def _boom() -> list[RunningModel]:
@@ -480,7 +517,8 @@ def test_ui_warns_do_not_change_the_exit_code(
     install(monkeypatch, container)
     result = RUNNER.invoke(app, ["doctor", "--json"])
     document = json.loads(result.stdout)
-    last_two = document["checks"][-2:]
+    ui_names = ("Open WebUI reachable", "Image pinned")
+    last_two = [c for c in document["checks"] if c["name"] in ui_names]
     assert result.exit_code == 0
     assert document["ok"] is True
     assert [c["status"] for c in last_two] == ["warn", "warn"]
@@ -527,8 +565,7 @@ def test_build_checks_wires_the_settings_paths(tmp_path: Path) -> None:
     hardware = FakeHardware(HardwareProfile((gpu,), 0))
     container = replace(base, hardware=hardware, compose_env=lambda: {})
     by_name = {
-        check.name: check.run()
-        for check in doctor_module.build_checks(container, settings)
+        check.name: check.run() for check in all_checks(container, settings)
     }
     folder = by_name["Models folder matches the .env"]
     assert str(config_dir / ".env") in folder.message
@@ -536,7 +573,7 @@ def test_build_checks_wires_the_settings_paths(tmp_path: Path) -> None:
     assert orphan.fix_hint is not None
     assert str(config_dir / "compose.yaml") in orphan.fix_hint
     other = replace(container, compose_env=lambda: {"MODELS_DIR": "/else"})
-    checks = doctor_module.build_checks(other, settings)
+    checks = all_checks(other, settings)
     message = {c.name: c.run() for c in checks}[
         "Models folder matches the .env"
     ].message
@@ -559,6 +596,219 @@ def test_image_pinned_names_the_env_next_to_the_config(
     settings = Settings(llama_swap_config=config)
     base = make_container(FakeRuntime(available=["id-a"]))
     container = replace(base, image_tags=lambda: None)
-    checks = doctor_module.build_checks(container, settings)
+    checks = all_checks(container, settings)
     result = {c.name: c.run() for c in checks}["Image pinned"]
     assert str(config.with_name(".env")) in result.message
+
+
+def test_editor_group_runs_on_the_served_entries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    With a reader wired, the editor checks judge the served entries.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means the six editor lines are PASS or WARN
+        as the entries dictate: ids listed, no capability, no context,
+        no window of agent size.
+    :rtype: None
+    """
+    spec = ModelSpec("qwen3-1.7b-q8_0", "id-a", frozenset(ModelRole), 8192)
+    base = make_container(FakeRuntime(available=["id-a"]))
+    container = replace(
+        base,
+        registry=InMemoryRegistry([spec]),
+        served_models=FakeServedModels(
+            [ServedModel("id-a", frozenset(), None)]
+        ),
+        editor_source=EditorSource(
+            InMemoryRegistry([spec]),
+            SharedSettings(base="llama-server --jinja"),
+        ),
+    )
+    install(monkeypatch, container)
+    result = RUNNER.invoke(app, ["doctor", "--json"])
+    report = {
+        c["name"]: c["status"] for c in json.loads(result.stdout)["checks"]
+    }
+    assert result.exit_code == 0
+    assert report["Editor endpoint answers"] == "pass"
+    assert report["Editor key consistent"] == "pass"
+    assert report["Editor models listed"] == "pass"
+    assert report["Editor tool calling advertised"] == "warn"
+    assert report["Editor context length"] == "warn"
+    assert report["Editor agent context"] == "warn"
+
+
+def test_editor_fail_sets_the_exit_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A 401 from the model list is a FAIL and the doctor exits 1.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means exit 1 and the key line is printed.
+    :rtype: None
+    """
+    base = make_container(FakeRuntime(available=["id-a"]))
+    container = replace(
+        base, served_models=FakeServedModels(unauthorized=True)
+    )
+    install(monkeypatch, container)
+    result = RUNNER.invoke(app, ["doctor"])
+    assert result.exit_code == 1
+    assert "Editor key consistent" in plain(result.stdout)
+
+
+def deep_container(probes: FakeDeepProbes) -> Container:
+    """
+    Build a container with a registry that has a preset and `probes`.
+
+    :param FakeDeepProbes probes: The fake probe runner.
+    :returns: The container.
+    :rtype: Container
+    """
+    preset = Preset("long", ("--temp 0.1",), 8192)
+    spec = ModelSpec(
+        "qwen3-1.7b-q8_0",
+        "id-a",
+        frozenset(ModelRole),
+        4096,
+        presets=(preset,),
+    )
+    base = make_container(FakeRuntime(available=["id-a"]))
+    return replace(base, registry=InMemoryRegistry([spec]), deep_probes=probes)
+
+
+def test_json_groups_the_checks() -> None:
+    """
+    Every check names its group; the six editor checks are "editor".
+
+    :returns: None; a pass means 9 "server" then 6 "editor" groups.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["doctor", "--json"])
+    groups = [c["group"] for c in json.loads(result.stdout)["checks"]]
+    assert groups == ["server"] * 9 + ["editor"] * 6
+
+
+def test_human_output_has_an_editor_heading() -> None:
+    """
+    The editor checks are introduced by a heading.
+
+    :returns: None; a pass means "Editor" on its own line before them.
+    :rtype: None
+    """
+    lines = plain(RUNNER.invoke(app, ["doctor"]).stdout).splitlines()
+    heading = lines.index("Editor")
+    assert lines[heading + 1].endswith(
+        "Editor endpoint answers: skipped: fake runtime"
+    )
+
+
+def test_the_editor_heading_is_printed_once() -> None:
+    """
+    Several editor checks follow one heading.
+
+    :returns: None; a pass means "Editor" is on its own line exactly once
+        and every editor check comes after it.
+    :rtype: None
+    """
+    lines = plain(RUNNER.invoke(app, ["doctor"]).stdout).splitlines()
+    assert lines.count("Editor") == 1
+    heading = lines.index("Editor")
+    after = lines[heading + 1 :]
+    assert sum("Editor " in line for line in after) == 6
+
+
+def test_without_deep_nothing_is_sent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    No --deep: the probes are not called and no deep line is shown.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means no call and 15 checks.
+    :rtype: None
+    """
+    probes = FakeDeepProbes()
+    install(monkeypatch, deep_container(probes))
+    result = RUNNER.invoke(app, ["doctor", "--json"])
+    assert probes.calls == []
+    assert len(json.loads(result.stdout)["checks"]) == len(CHECK_NAMES)
+
+
+def test_deep_adds_the_probe_checks_to_the_editor_group(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    --deep runs the probes once and lists five more editor checks.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means one call with the picked ids and five
+        extra "editor" checks, the infill one a WARN.
+    :rtype: None
+    """
+    probes = FakeDeepProbes({"infill": ProbeOutcome.UNSUPPORTED})
+    install(monkeypatch, deep_container(probes))
+    result = RUNNER.invoke(app, ["doctor", "--deep", "--json"])
+    checks = json.loads(result.stdout)["checks"]
+    deep = checks[len(CHECK_NAMES) :]
+    assert probes.calls == [("id-a", "id-a:long")]
+    assert [c["group"] for c in deep] == ["editor"] * 5
+    assert [c["status"] for c in deep] == [
+        "pass",
+        "pass",
+        "pass",
+        "warn",
+        "pass",
+    ]
+    assert result.exit_code == 0
+
+
+def test_deep_fail_sets_the_exit_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A failing probe is a FAIL and the doctor exits 1.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means exit 1 and the tool-call check is the
+        only one that failed.
+    :rtype: None
+    """
+    probes = FakeDeepProbes({"tool-call": ProbeOutcome.FAIL})
+    install(monkeypatch, deep_container(probes))
+    result = RUNNER.invoke(app, ["doctor", "--deep", "--json"])
+    checks = json.loads(result.stdout)["checks"]
+    failed = [c["name"] for c in checks if c["status"] == "fail"]
+    assert failed == ["Editor deep: tool call"]
+    assert result.exit_code == 1
+
+
+def test_deep_on_the_fake_runtime_is_a_skipped_warn() -> None:
+    """
+    With nothing wired --deep adds one skipped WARN and exits 0.
+
+    :returns: None; a pass means one extra WARN.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["doctor", "--deep", "--json"])
+    checks = json.loads(result.stdout)["checks"]
+    assert len(checks) == len(CHECK_NAMES) + 1
+    assert checks[-1]["status"] == "warn"
+    assert result.exit_code == 0
+
+
+def test_help_lists_deep() -> None:
+    """
+    `doctor --help` documents --deep.
+
+    :returns: None; a pass means the option shows.
+    :rtype: None
+    """
+    text = " ".join(
+        plain(RUNNER.invoke(app, ["doctor", "--help"]).stdout).split()
+    )
+    assert "--deep" in text
+    assert "swap" in text

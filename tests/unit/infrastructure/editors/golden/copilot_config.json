@@ -1,0 +1,33 @@
+[
+	{
+		"name": "Crisol",
+		"vendor": "customendpoint",
+		"apiType": "chat-completions",
+		"models": [
+			{
+				"id": "qwen3-8b-q4_k_m",
+				"name": "Qwen3 8B",
+				"url": "http://127.0.0.1:8080/v1",
+				"toolCalling": false,
+				"vision": false,
+				"maxInputTokens": 8192
+			},
+			{
+				"id": "qwen3-30b-a3b-q4_k_m",
+				"name": "Qwen3 30B-A3B",
+				"url": "http://127.0.0.1:8080/v1",
+				"toolCalling": true,
+				"vision": false,
+				"maxInputTokens": 32768
+			},
+			{
+				"id": "qwen3-8b-q4_k_m:long",
+				"name": "Qwen3 8B · long",
+				"url": "http://127.0.0.1:8080/v1",
+				"toolCalling": false,
+				"vision": false,
+				"maxInputTokens": 32768
+			}
+		]
+	}
+]

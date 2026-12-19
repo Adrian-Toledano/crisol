@@ -11,7 +11,7 @@ The file is ordered constants, then functions (callers before helpers).
 import json
 import re
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, TypeGuard
 
 import httpx
 
@@ -23,6 +23,8 @@ from crisol.domain.errors import (
 )
 
 MAX_MESSAGE_LENGTH = 200
+CONTEXT_ERROR_TYPE = "exceed_context_size_error"
+CONTEXT_ERROR_STATUS = 400
 
 
 def error_from_response(response: httpx.Response, model: str) -> ProviderError:
@@ -32,11 +34,21 @@ def error_from_response(response: httpx.Response, model: str) -> ProviderError:
     :param httpx.Response response: A reply whose status is an error and
         whose body has been read.
     :param str model: The model that was requested.
-    :returns: `ModelNotFound` when the server says the model is unknown,
+    :returns: `InvalidRequest` naming both sizes when a 400 from
+        llama-server says the request exceeds the context,
+        `ModelNotFound` when the server says the model is unknown,
         `ProviderUnavailable` for 502, 503 and 504, `InvalidRequest` for
         other 4xx, and a plain `ProviderError` for the rest.
     :rtype: ProviderError
     """
+    overflow = read_context_overflow(response)
+    if response.status_code == CONTEXT_ERROR_STATUS and overflow is not None:
+        prompt_tokens, window = overflow
+        return InvalidRequest(
+            f"the request is larger than the model's context "
+            f"({prompt_tokens} > {window} tokens); use a model or preset "
+            "with a larger context"
+        )
     code, message = read_error_details(response)
     status = response.status_code
     if status in (400, 404, 422) and says_model_is_unknown(code, message):
@@ -51,6 +63,46 @@ def error_from_response(response: httpx.Response, model: str) -> ProviderError:
     if 400 <= status < 500:
         return InvalidRequest(f"request refused ({status}): {message}")
     return ProviderError(f"server error ({status}): {message}")
+
+
+def read_context_overflow(
+    response: httpx.Response,
+) -> tuple[int, int] | None:
+    """
+    Read the sizes of a llama-server "request exceeds the context" reply.
+
+    The body is `{"error": {"type": "exceed_context_size_error",
+    "n_prompt_tokens": N, "n_ctx": M, ...}}`.
+
+    :param httpx.Response response: A reply whose body has been read.
+    :returns: The prompt tokens and the window, or None when the reply is
+        anything else or lacks either number.
+    :rtype: tuple[int, int] | None
+    """
+    try:
+        error = json.loads(response.text).get("error")
+    except (json.JSONDecodeError, AttributeError):
+        return None
+    if not isinstance(error, Mapping):
+        return None
+    if error.get("type") != CONTEXT_ERROR_TYPE:
+        return None
+    prompt_tokens = error.get("n_prompt_tokens")
+    window = error.get("n_ctx")
+    if is_count(prompt_tokens) and is_count(window):
+        return prompt_tokens, window
+    return None
+
+
+def is_count(value: object) -> TypeGuard[int]:
+    """
+    Tell whether a JSON value is a whole number (a boolean is not).
+
+    :param object value: The decoded JSON value.
+    :returns: True for an int that is not a bool.
+    :rtype: bool
+    """
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def read_error_details(response: httpx.Response) -> tuple[str | None, str]:

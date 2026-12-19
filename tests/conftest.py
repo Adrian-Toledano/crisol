@@ -9,6 +9,13 @@ import typer.rich_utils
 ENV_PREFIX = "CRISOL_"
 LIVE_SERVER_VARIABLE = "CRISOL_BASE_URL"
 COLOUR_VARIABLES = ("FORCE_COLOR", "PY_COLORS", "GITHUB_ACTIONS")
+HOME_VARIABLES = ("HOME", "USERPROFILE")
+SANDBOXED_FOLDERS = (
+    ("APPDATA", "appdata"),
+    ("LOCALAPPDATA", "localappdata"),
+    ("XDG_DATA_HOME", "xdg-data"),
+    ("XDG_CACHE_HOME", "xdg-cache"),
+)
 
 
 @pytest.fixture(autouse=True)
@@ -18,8 +25,8 @@ def isolated_environment(
     tmp_path: Path,
 ) -> None:
     """
-    Remove every `CRISOL_*` variable, point the config home away and
-    turn terminal colours off.
+    Remove every `CRISOL_*` variable, point the home and config folders
+    under `tmp_path` and turn terminal colours off.
 
     Slow tests keep `CRISOL_BASE_URL`: it says where the live server is.
 
@@ -34,7 +41,26 @@ def isolated_environment(
         if name.startswith(ENV_PREFIX) and name != kept:
             monkeypatch.delenv(name)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    sandbox_home(monkeypatch, tmp_path)
     disable_terminal_colours(monkeypatch)
+
+
+def sandbox_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """
+    Point the home and per-user folders under `tmp_path`.
+
+    Nothing is created: a test that needs a directory makes it. This
+    keeps `Path.home()` and the editor default paths off the real home.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: The test's empty directory.
+    :returns: Nothing.
+    :rtype: None
+    """
+    for name in HOME_VARIABLES:
+        monkeypatch.setenv(name, str(tmp_path / "home"))
+    for name, folder in SANDBOXED_FOLDERS:
+        monkeypatch.setenv(name, str(tmp_path / folder))
 
 
 def disable_terminal_colours(monkeypatch: pytest.MonkeyPatch) -> None:

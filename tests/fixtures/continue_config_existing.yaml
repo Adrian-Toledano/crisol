@@ -1,0 +1,29 @@
+# My Continue setup. Keep the cloud model for hard questions.
+name: Personal
+version: 1.0.0
+schema: v1
+models:
+  - name: Claude Sonnet
+    provider: anthropic
+    model: claude-sonnet-4-5
+    apiKey: ${{ secrets.ANTHROPIC_API_KEY }}
+    roles:
+      - chat
+      - edit
+  - name: Local Ollama
+    provider: ollama
+    model: llama3.1:8b
+    roles:
+      - chat
+      - autocomplete
+context:
+  - provider: code
+  - provider: docs
+  - provider: diff
+rules:
+  - Answer in English.
+  - Prefer small diffs.
+prompts:
+  - name: explain
+    description: Explain the selected code
+    prompt: Explain this code step by step.

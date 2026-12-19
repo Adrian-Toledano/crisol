@@ -10,3 +10,9 @@ models:
   - alias: code-moe
     id: qwen3-30b
     roles: [code, chat]
+  - alias: tab-coder
+    id: qwen3-1b
+    roles: [code]
+    context_length: 8192
+    editor_roles: [chat, autocomplete]
+    capabilities: []

@@ -12,6 +12,99 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `crisol <command> --help` shows the command summary instead of the raw
   reST docstring fields (`:param`, `:returns:`, `:rtype:`, `:raises`).
 
+## [0.5.0] - 2026-12-19
+
+Phase 5a: connect VS Code (Continue.dev and the Copilot Chat custom endpoint)
+to the local models. New guide: [docs/editor.md](docs/editor.md). It was tried
+by the user in a real VS Code session on 2026-12-19 with Copilot Chat in the
+Local harness: Agent mode answers with `Qwen3 1.7B · agent`. Continue is not
+installed and untested; tool-call quality is unverified.
+
+### Added
+
+- `docs/editor.md`: setup of Continue and Copilot Chat, the three real-run
+  settings, the `--write` safety rules, the `doctor` editor checks and
+  `--deep`, tab completion, troubleshooting, the known limits and the
+  UNVERIFIED items, and the manual session checklist.
+
+- Tab completion of model ids: `crisol chat --model`, `crisol bench
+  --model`, `crisol model show|pull|set|remove`, `crisol runtime unload`
+  and `crisol connect continue|copilot --model` complete the aliases and runtime ids of `config/models.yaml`, and
+  `<id>:<preset>` after the colon. Install it with `crisol
+  --install-completion`. It never prints a traceback: any error (for
+  example a broken models file) gives no candidates. Bash caveat, checked
+  in a throwaway interactive bash: bash's default `COMP_WORDBREAKS`
+  contains `:`, so `<id>:` and `<id>:lo` give no candidates (Typer's
+  script does not rejoin the words). The ids and the part before the colon
+  work. To complete after the colon, add
+  `COMP_WORDBREAKS=${COMP_WORDBREAKS//:}` to `~/.bashrc` before the
+  completion script is loaded; then `qwen3-8b-q4_k_m:l` completes to
+  `qwen3-8b-q4_k_m:long`. Crisol does not edit your `~/.bashrc`.
+- `crisol doctor --deep` (opt-in): also sends the requests the editors
+  send, which loads a model: a streamed chat, a forced tool call,
+  `/v1/completions`, `/infill` (a clear "not supported" is a WARN) and one
+  request to a preset id. It loads a model and the preset probe can swap
+  the one that is loaded now, so it is the one doctor mode that is not
+  read-only. A stream whose lines read `data:` with no space is accepted.
+  Without `--deep` nothing is sent. With the fake
+  runtime, or no model in the registry, it adds one skipped WARN.
+- `crisol doctor` now prints an "Editor" heading before the editor checks,
+  and `--json` gives every check a `group` field (`server` or `editor`).
+- `crisol doctor` gains six editor checks over `GET /v1/models` (no model
+  is loaded): the endpoint answers, every generated id is listed, tool-use
+  models advertise `function_calling` (WARN, key name unverified),
+  `context_length` is advertised and not below the window, a 401 is
+  reported as a key problem, and "Editor agent context" warns only when
+  no tool-use entry (model or preset) has the 40000 tokens that VS Code
+  agent mode needs (it sends about 36k before you type); otherwise it is
+  PASS and names the entries that work and the tool-use models below it. They are skipped
+  with the fake runtime.
+- A llama-server "request exceeds the context" reply (HTTP 400,
+  `exceed_context_size_error`) is reported as "the request is larger than
+  the model's context (36441 > 16384 tokens); use a model or preset with a
+  larger context".
+- `config/models.yaml`: `qwen3-1.7b-q8_0` gets an `agent` preset at 49152
+  tokens of context, served as `qwen3-1.7b-q8_0:agent`, for VS Code agent
+  mode. The base models stay at 16384 (the 8 GB limit).
+- `crisol connect continue` and `crisol connect copilot` print one warning
+  line to standard error (never standard output, also with `--write`) when
+  no listed tool-use entry (model or preset) has the 40000 tokens VS Code
+  agent mode needs. It uses the same decision as the doctor check.
+- `crisol connect continue [--model M]... [--presets]` prints a Continue
+  `config.yaml` for the local models to standard output (nothing is
+  written).
+- `crisol connect continue --write [--path P] [--yes]` merges the models into
+  `~/.continue/config.yaml` (or `--path`) after saving a
+  `config.yaml.bak-<time>` backup: other keys and models stay, same-name
+  models are skipped (`--yes` replaces them), an unusable file exits 1
+  unchanged. Rewriting drops the file's YAML comments (the backup keeps
+  them). The write is as safe as the Copilot one: checked temp file,
+  atomic swap, old file kept on any failure.
+- `crisol connect copilot [--model M]... [--presets]` prints a Copilot Chat
+  `chatLanguageModels.json` group (vendor `customendpoint`, the shape VS
+  Code writes, tab-indented, no `apiKey`) to standard output and where to
+  paste it to standard error (nothing is written). `maxOutputTokens`, the
+  key and tool-calling quality are marked UNVERIFIED.
+- `crisol connect copilot --write [--editor code|insiders|vscodium]
+  [--path P] [--yes]` merges the group into VS Code's
+  `chatLanguageModels.json`: other groups stay, same-id models are skipped
+  (`--yes` replaces them), empty placeholder models are dropped. It saves a
+  `chatLanguageModels.json.bak-<time>` backup, checks a temp file and swaps
+  it in atomically; a file with comments or that is not a JSON array exits 1
+  untouched, and on any failure the old file stays. Named VS Code profiles
+  need `--path`.
+- Both `--write` commands follow a symlinked file (the link stays and the
+  real file is updated; a dangling link exits 1), refuse a file that is not
+  UTF-8 with a clear message, and abort with "changed while writing; run
+  again" when the file changed between reading and replacing it. An empty
+  or blank `chatLanguageModels.json` counts as `[]`.
+- `crisol connect` with the default fake registry points at
+  `CRISOL_REGISTRY=yaml` instead of the model-add hint.
+- `config/models.yaml` accepts the optional `editor_roles` (chat, edit, apply,
+  autocomplete) and `capabilities` (tool_use) on a model; `model set` keeps
+  them. Without `capabilities`, `tool_use` is derived from `--jinja`;
+  `capabilities: []` opts out.
+
 ## [0.4.1] - 2026-12-18
 
 `crisol ui` and `crisol ui start` now wait for Open WebUI before opening the
@@ -30,6 +123,8 @@ browser, and the docs and diagrams are refreshed.
   answers before opening the browser, so the first start no longer shows a
   connection error page. They say it is still starting on a timeout.
   `crisol ui open` notes when Open WebUI does not answer yet.
+- `crisol connect copilot --write --yes` over models that are already
+  identical now prints only `unchanged <path>`, not a `replaced:` line.
 
 ## [0.4.0] - 2026-12-18
 

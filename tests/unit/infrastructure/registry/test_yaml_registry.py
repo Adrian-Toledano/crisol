@@ -16,6 +16,8 @@ from crisol.domain.errors import ModelNotFound
 from crisol.domain.model_files import ModelSource
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import (
+    EditorRole,
+    ModelCapability,
     ModelRole,
     ModelSpec,
     Preset,
@@ -419,8 +421,8 @@ def test_the_repository_models_file_loads() -> None:
 
 def test_the_repository_models_match_the_llama_swap_file() -> None:
     """
-    Every id in `config/models.yaml` is a model llama-swap serves, and every
-    alias resolves to its own spec.
+    Every id in `config/models.yaml` (presets included) is a model
+    llama-swap serves, and every alias resolves to its own spec.
 
     :returns: Nothing. Passes when the registry ids equal the served ids.
     :rtype: None
@@ -428,7 +430,12 @@ def test_the_repository_models_match_the_llama_swap_file() -> None:
     registry = YamlModelRegistry(REPO_MODELS)
     served = {m.id for m in LlamaSwapConfigReader(REPO_LLAMA_SWAP).models()}
     specs = registry.list()
-    assert {spec.runtime_id for spec in specs} == served
+    expected = {spec.runtime_id for spec in specs} | {
+        f"{spec.runtime_id}:{preset.name}"
+        for spec in specs
+        for preset in spec.presets
+    }
+    assert expected == served
     for spec in specs:
         assert registry.get(spec.alias) is spec
 
@@ -717,15 +724,127 @@ def test_the_moe_example_loads_with_n_cpu_moe() -> None:
     assert spec.source is not None
 
 
-def test_the_repository_file_has_no_presets_and_its_shared_settings() -> None:
+def test_the_repository_file_keeps_the_8gb_context_limits() -> None:
     """
-    The current `config/models.yaml` loads: no presets, the shared timeout
-    and ttl of the hand-written runtime file.
+    The base models keep 16384 tokens (the 8 GB limit), the 1.7B has an
+    `agent` preset at 49152 for VS Code agent mode, and the shared timeout
+    and ttl are those of the runtime file.
 
-    :returns: Nothing. Passes when the file has those values.
+    :returns: Nothing. Passes when the registry serves
+        `qwen3-1.7b-q8_0:agent` at 49152, both bases stay at 16384 and the
+        8B has no preset (it cannot fit that window on 8 GB).
     :rtype: None
     """
     registry = YamlModelRegistry(REPO_MODELS)
-    assert all(spec.presets == () for spec in registry.list())
+    small = registry.get("qwen3-1.7b-q8_0")
+    big = registry.get("qwen3-8b-q4_k_m")
+    agent = registry.resolve(ModelId.parse("qwen3-1.7b-q8_0:agent"))
+    assert agent.context_length == 49152
+    assert small.context_length == 16384
+    assert big.context_length == 16384
+    assert big.presets == ()
     assert registry.shared.health_check_timeout == 300
     assert registry.shared.ttl == 900
+
+
+def test_editor_roles_and_capabilities_are_read(tmp_path: Path) -> None:
+    """
+    The two optional keys become ModelSpec fields, in file order, and a
+    preset resolves with the same values as its base.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the spec and the preset carry them.
+    :rtype: None
+    """
+    text = (
+        "models:\n"
+        "  - alias: a\n"
+        "    id: id-a\n"
+        "    roles: [chat]\n"
+        "    editor_roles: [edit, chat]\n"
+        "    capabilities: [tool_use]\n"
+        "    presets: {long: {context_length: 99}}\n"
+    )
+    registry = load(tmp_path, text)
+    expected = (EditorRole.EDIT, EditorRole.CHAT)
+    assert registry.get("a").editor_roles == expected
+    assert registry.get("a").capabilities == (ModelCapability.TOOL_USE,)
+    preset = registry.resolve(ModelId.parse("id-a:long"))
+    assert preset.editor_roles == expected
+    assert preset.capabilities == (ModelCapability.TOOL_USE,)
+
+
+def test_the_editor_keys_are_optional_with_domain_defaults(
+    tmp_path: Path,
+) -> None:
+    """
+    An entry without the keys keeps the ModelSpec defaults.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the defaults are chat, edit, apply and
+        no capability
+        key (None).
+    :rtype: None
+    """
+    spec = load(tmp_path, "models:\n" + VALID_ENTRY).get("a")
+    assert spec.editor_roles == (
+        EditorRole.CHAT,
+        EditorRole.EDIT,
+        EditorRole.APPLY,
+    )
+    assert spec.capabilities is None
+
+
+def test_empty_capabilities_list_is_an_explicit_opt_out(
+    tmp_path: Path,
+) -> None:
+    """
+    `capabilities: []` is read as an empty tuple, not as absent.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the value is () and not None.
+    :rtype: None
+    """
+    entry = "  - {alias: a, id: x, roles: [chat], capabilities: []}\n"
+    spec = load(tmp_path, "models:\n" + entry).get("a")
+    assert spec.capabilities == ()
+
+
+@pytest.mark.parametrize(
+    ("fields", "problem"),
+    [
+        ("editor_roles: [boss]", "unknown editor role 'boss'"),
+        ("editor_roles: [1]", "unknown editor role '1'"),
+        ("editor_roles: chat", "editor_roles must be a list"),
+        ("editor_roles: {chat: 1}", "editor_roles must be a list"),
+        ("editor_roles: []", "editor_roles must not be empty"),
+        ("editor_roles: [chat, chat]", "editor_roles must not repeat"),
+        ("capabilities: [flying]", "unknown capability 'flying'"),
+        ("capabilities: tool_use", "capabilities must be a list"),
+        (
+            "capabilities: [tool_use, tool_use]",
+            "capabilities must not repeat",
+        ),
+        ("editor_role: [chat]", "unknown key 'editor_role'"),
+    ],
+)
+def test_bad_editor_fields_are_config_errors_naming_the_entry(
+    tmp_path: Path, fields: str, problem: str
+) -> None:
+    """
+    Unknown values, empty or repeated lists and non-lists are rejected with
+    the file, the entry and the cause.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :param str fields: The bad key and value, from the parametrize table.
+    :param str problem: The words the message must contain.
+    :returns: Nothing. Passes when ConfigError names file, entry and cause.
+    :rtype: None
+    """
+    entry = f"  - {{alias: a, id: x, roles: [chat], {fields}}}\n"
+    with pytest.raises(ConfigError) as raised:
+        load(tmp_path, "models:\n" + entry)
+    message = str(raised.value)
+    assert "models.yaml" in message
+    assert "entry 1" in message
+    assert problem in message

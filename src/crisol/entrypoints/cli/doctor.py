@@ -21,6 +21,15 @@ from crisol.application.doctor.check import (
     exit_code,
     run_checks,
 )
+from crisol.application.doctor.deep_checks import build_deep_checks
+from crisol.application.doctor.editor_checks import (
+    EditorAgentContextCheck,
+    EditorContextCheck,
+    EditorEndpointCheck,
+    EditorKeyCheck,
+    EditorModelsListedCheck,
+    EditorToolCallingCheck,
+)
 from crisol.application.doctor.model_checks import (
     ModelFilesCheck,
     ModelsFolderCheck,
@@ -38,8 +47,10 @@ from crisol.application.doctor.ui_checks import (
     ImagePinnedCheck,
     OpenWebUiReachableCheck,
 )
+from crisol.application.editor_entries import EditorSource
 from crisol.bootstrap import Container, build_container
 from crisol.config.settings import ConfigError, Settings, load_settings
+from crisol.domain.models import SharedSettings
 from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
@@ -48,7 +59,12 @@ from crisol.entrypoints.cli.common import (
 
 DOCTOR_HELP = "Check the server, the default model, the GPU and Open WebUI."
 
-Report = tuple[tuple[str, CheckResult], ...]
+SERVER_GROUP = "server"
+EDITOR_GROUP = "editor"
+GROUP_HEADINGS = {EDITOR_GROUP: "Editor"}
+
+Report = tuple[tuple[str, str, CheckResult], ...]
+Groups = tuple[tuple[str, list[Check]], ...]
 
 
 def doctor_command(
@@ -68,12 +84,23 @@ def doctor_command(
             "(name, status in lowercase, message, fix_hint or null).",
         ),
     ] = False,
+    deep: Annotated[
+        bool,
+        typer.Option(
+            "--deep",
+            help="Also send real requests the editors send (streamed "
+            "chat, a tool call, /v1/completions, /infill, a preset id). "
+            "This loads a model, can take a minute and can swap the "
+            "model that is loaded now.",
+        ),
+    ] = False,
 ) -> None:
     """
     Run the doctor, print the report and exit with its code.
 
     :param ProviderChoice | None provider: Provider override, or None.
     :param bool as_json: Print JSON instead of text.
+    :param bool deep: Also run the deep editor probes (loads a model).
     :returns: Nothing. Writes the report to standard output; on an
         invalid setting writes a message to standard error and exits with
         code 1.
@@ -81,40 +108,66 @@ def doctor_command(
     :raises typer.Exit: With code 1 on a FAIL or an invalid setting.
     """
     try:
-        report = run_report(provider)
+        report = run_report(provider, deep)
     except ConfigError as error:
         exit_with_error(str(error))
     if as_json:
         typer.echo(json.dumps(report_to_dict(report), indent=2))
     else:
         print_report(Console(), report)
-    code = exit_code([result for _, result in report])
+    code = exit_code([result for _, _, result in report])
     if code != 0:
         raise typer.Exit(code=code)
 
 
-def run_report(provider: ProviderChoice | None) -> Report:
+def run_report(provider: ProviderChoice | None, deep: bool = False) -> Report:
     """
     Load the settings, wire the checks and run them.
 
     :param ProviderChoice | None provider: Provider override, or None.
-    :returns: The name and result of each check, in order.
+    :param bool deep: Add the deep editor probes.
+    :returns: The group, name and result of each check, in order.
     :rtype: Report
     :raises ConfigError: If the settings are invalid.
     """
     settings = apply_provider(load_settings(), provider)
     container = build_container(settings)
-    checks = build_checks(container, settings)
+    groups = build_groups(container, settings, deep)
+    checks = [check for _, members in groups for check in members]
+    check_groups = [group for group, members in groups for _ in members]
     results = run_checks(checks)
-    return tuple(
-        (check.name, result)
-        for check, result in zip(checks, results, strict=True)
+    rows = zip(check_groups, checks, results, strict=True)
+    return tuple((group, check.name, result) for group, check, result in rows)
+
+
+def build_groups(
+    container: Container, settings: Settings, deep: bool = False
+) -> Groups:
+    """
+    Make the checks of each group.
+
+    :param Container container: The wired ports.
+    :param Settings settings: Supplies the default model alias, the
+        models folder and the llama-swap config file.
+    :param bool deep: Add the deep probes to the editor group.
+    :returns: The server group, then the editor group.
+    :rtype: Groups
+    """
+    editor = build_editor_checks(container)
+    if deep:
+        probes = container.deep_probes
+        editor += build_deep_checks(probes, container.registry)
+    return (
+        (SERVER_GROUP, build_server_checks(container, settings)),
+        (EDITOR_GROUP, editor),
     )
 
 
-def build_checks(container: Container, settings: Settings) -> list[Check]:
+def build_server_checks(
+    container: Container, settings: Settings
+) -> list[Check]:
     """
-    Make the checks, each with only the ports it needs.
+    Make the server, model, residency and Open WebUI checks.
 
     :param Container container: The wired ports.
     :param Settings settings: Supplies the default model alias, the
@@ -139,39 +192,68 @@ def build_checks(container: Container, settings: Settings) -> list[Check]:
     ]
 
 
+def build_editor_checks(container: Container) -> list[Check]:
+    """
+    Make the editor checks over the engine's `/v1/models` entries.
+
+    :param Container container: The wired ports.
+    :returns: The six checks, in the order they are shown.
+    :rtype: list[Check]
+    """
+    served = container.served_models
+    source = container.editor_source or EditorSource(
+        container.registry, SharedSettings()
+    )
+    return [
+        EditorEndpointCheck(served),
+        EditorKeyCheck(served),
+        EditorModelsListedCheck(served, source),
+        EditorToolCallingCheck(served, source),
+        EditorContextCheck(served, source),
+        EditorAgentContextCheck(served, source),
+    ]
+
+
 def report_to_dict(report: Report) -> dict[str, object]:
     """
     Describe the report for `--json`.
 
-    :param Report report: The name and result of each check.
-    :returns: `ok` (no FAIL) and the `checks`, each with `name`, `status`
-        (lowercase), `message` and `fix_hint` (None when absent).
+    :param Report report: The group, name and result of each check.
+    :returns: `ok` (no FAIL) and the `checks`, each with `group`, `name`,
+        `status` (lowercase), `message` and `fix_hint` (None when absent).
     :rtype: dict[str, object]
     """
     checks = [
         {
+            "group": group,
             "name": name,
             "status": result.status.value,
             "message": result.message,
             "fix_hint": result.fix_hint,
         }
-        for name, result in report
+        for group, name, result in report
     ]
-    return {"ok": exit_code([r for _, r in report]) == 0, "checks": checks}
+    return {"ok": exit_code([r for _, _, r in report]) == 0, "checks": checks}
 
 
 def print_report(console: Console, report: Report) -> None:
     """
     Print one line per check, then the summary.
 
+    A group with a heading in `GROUP_HEADINGS` gets it on its own line.
+
     :param Console console: Where output goes.
-    :param Report report: The name and result of each check.
+    :param Report report: The group, name and result of each check.
     :returns: Nothing.
     :rtype: None
     """
-    for name, result in report:
+    shown: set[str] = set()
+    for group, name, result in report:
+        if group in GROUP_HEADINGS and group not in shown:
+            console.print(GROUP_HEADINGS[group], markup=False)
+        shown.add(group)
         print_result(console, name, result)
-    summary = summarize([result for _, result in report])
+    summary = summarize([result for _, _, result in report])
     console.print(summary, markup=False, highlight=False, soft_wrap=True)
 
 

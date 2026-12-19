@@ -5,7 +5,8 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
 > Demo GIF: deferred (not recorded yet; there is no image here).
 
-Status: v0.4.1 is released (Phase 4, model management, v0.4.0, plus a fix), on top of
+Status: v0.5.0 is built (PR #15, waiting for the merge and the tag; Phase 5a, VS Code through Continue.dev and Copilot
+Chat), on top of Phase 4 (model management, v0.4.0, with a fix in v0.4.1) and
 Phase 3 (v0.3.0): chat, `doctor`, `bench`, the thinking switch, a model
 registry in `config/models.yaml`, Open WebUI on llama-swap (`crisol ui`),
 and the `crisol model` and `crisol runtime` commands. v0.4.1 adds the
@@ -16,9 +17,15 @@ llama-swap with Qwen3-0.6B (add, pull, apply, chat with a preset id,
 runtime, doctor, remove). Phase 3 was verified live on an RTX 4060 (8 GB)
 with llama-swap v280 and Qwen3-1.7B and Qwen3-8B, and Open WebUI v0.14.0
 once (login, the 8B model in the picker, a reply from the model). The
-reflection loop and `crisol server` are deferred (ADR-0022). Next planned:
-Phase 5a, VS Code through Continue.dev and Copilot Chat (`crisol connect
-continue`, `crisol connect copilot`, plan §4, ADR-0029); nothing of it is built yet.
+reflection loop and `crisol server` are deferred (ADR-0022). Phase 5a, VS Code through Continue.dev and Copilot Chat (`crisol connect
+continue`, `crisol connect copilot`, plan §4, ADR-0029, guide:
+[docs/editor.md](docs/editor.md)); both commands print
+their settings, or with `--write` merge them into the editor's file (with a
+backup). The doctor also checks the editor entries of `/v1/models`, `doctor
+--deep` sends the requests an editor sends, and `--model` tab-completes.
+Copilot Chat was tried in a real VS Code session on 2026-12-19 (Agent mode
+answers with `Qwen3 1.7B · agent`); Continue is not installed and untested, and
+tool-call quality is unverified. The guide ends with the checklist.
 
 Not verified or not done yet:
 
@@ -41,8 +48,9 @@ Today:
 
 - `crisol chat` streams a reply from any OpenAI-compatible server (one
   prompt, or a conversation when you give none).
-- `crisol doctor` checks the server, the GPU idle policy, Open WebUI and
-  the pinned image tags.
+- `crisol doctor` checks the server, the GPU idle policy, Open WebUI, the
+  pinned image tags and the editor entries of `/v1/models`; `doctor --deep`
+  also sends the requests an editor sends (loads a model).
 - `crisol bench` measures speed and VRAM (one reading of GPU 0 per prompt,
   not a true peak) per model and flag set.
 - `crisol model` manages the models of `config/models.yaml` (list, show, add,
@@ -279,8 +287,9 @@ The two files, the id grammar and presets are explained in
 
 The default settings use fake adapters, so this needs no server and no GPU.
 The reply is canned text, not a model answer. With the fake runtime the
-doctor WARNs "skipped: fake runtime" for the two Open WebUI checks (nothing
-is probed or read) and "skipped: no GPU detected" for the GPU one:
+doctor WARNs "skipped: fake runtime" for every check that needs a server
+(Open WebUI, the image tags and the editor checks; nothing is probed or
+read) and "skipped: no GPU detected" for the GPU one:
 
 ```bash
 uv run crisol chat "hello" --provider fake
@@ -292,7 +301,7 @@ uv run crisol doctor --provider fake
 | Command | What it does |
 |---|---|
 | `crisol chat [PROMPT] [--model ALIAS] [--provider P] [--think/--no-think]` | Streams a reply; without a prompt it starts a conversation. A model that thinks shows it dimmed first; `--no-think` (or `think: false` in the config) turns it off; `--think` cancels that setting and sends nothing. |
-| `crisol doctor [--json] [--provider P]` | Checks the setup; exit 1 on a FAIL. |
+| `crisol doctor [--json] [--deep] [--provider P]` | Checks the setup; exit 1 on a FAIL. `--deep` is opt-in: it also sends the requests an editor sends, which loads a model and can swap the one that is loaded. |
 | `crisol bench [--model M] [--provider P]` | Runs the fixed prompts, appends rows to `~/.local/share/crisol/bench.csv`. |
 | `crisol ui` | Runs `ui start` (which waits up to 30 s for Open WebUI) and then `ui open`; does not open the browser if the start fails or Open WebUI is still starting. |
 | `crisol ui start` | Starts llama-swap and Open WebUI (`docker compose up -d`), waits until Open WebUI answers, then prints the URL. If it is still starting after 30 s it says so and exits 0. |
@@ -303,12 +312,18 @@ uv run crisol doctor --provider fake
 | `crisol model pull <id> [--force] [--dry-run] [--vram SIZE]` | Checks that the model fits the VRAM, then downloads its GGUF. |
 | `crisol model remove <id> [--file\|--presets\|--all]` | Deletes the file, the presets or the entry; a loaded model's file is refused. |
 | `crisol model apply [--yes\|-y]` | Generates `deploy/runtime/llama-swap.yaml` from `models.yaml`; asks first when a model is running, because the change unloads it. |
+| `crisol connect continue [--model M]... [--presets] [--write [--path P] [--yes]]` | Prints a Continue (VS Code) `config.yaml` for the local models to standard output. With `--write` it instead merges the models into `~/.continue/config.yaml` (or `--path`): other keys and models stay, same-name models are skipped (`--yes` replaces them), and the old file is saved first as `config.yaml.bak-<time>`; rewriting drops the file's YAML comments (the backup keeps them). Reads `config/models.yaml`, so it needs `CRISOL_REGISTRY=yaml` (or `registry: yaml` in settings). `--model` keeps the named models (alias, runtime id or `base:preset`); `--presets` adds the presets. |
+| `crisol connect copilot [--model M]... [--presets] [--write [--editor code\|insiders\|vscodium] [--path P] [--yes]]` | Prints a Copilot Chat `chatLanguageModels.json` group (a `customendpoint` group named Crisol, in the array VS Code keeps) to standard output and where to paste it to standard error; with `--write` it writes the file instead. Reads `config/models.yaml` (needs `CRISOL_REGISTRY=yaml`). Same `--model` and `--presets` as `continue`. With `--write` it merges the group into VS Code's `chatLanguageModels.json` (`--editor` picks the build, `--path` overrides, profiles need `--path`): other groups stay, same-id models are skipped (`--yes` replaces them), empty placeholder models are dropped; it saves `chatLanguageModels.json.bak-<time>`, checks a temp file and swaps it in atomically, and refuses JSONC (a file with `//` comments), a file that is not UTF-8 or a non-array file untouched. No key is written; `maxOutputTokens`, the key and tool-calling quality are UNVERIFIED. |
 | `crisol runtime status` | Shows the loaded models, their state and ttl, and the GPU memory. |
 | `crisol runtime unload <id>` / `--all` | Unloads one model or all of them; with neither it unloads nothing and exits 1. |
 
 Deferred (ADR-0022): `crisol server`, `crisol loop run`, `crisol loop eval`.
-Planned (Phase 5a, not built): `crisol connect continue`, `crisol connect
-copilot`, and tab completion for model ids and presets.
+Tab completion: `crisol --install-completion` installs it for your shell (restart the shell). Then
+`crisol chat --model <TAB>` (also `bench`, `model show|pull|set|remove`, `runtime unload` and
+`connect continue|copilot --model`) completes aliases and runtime ids, and `<id>:<TAB>` the presets. In
+bash, `:` splits words, so after the colon nothing completes unless you add
+`COMP_WORDBREAKS=${COMP_WORDBREAKS//:}` to `~/.bashrc` before the completion script (Crisol does not edit
+it).
 
 ## GPU idle policy
 
@@ -334,6 +349,12 @@ Each current `crisol doctor` WARN or FAIL and its fix:
 | Orphaned GPU process | WARN | The GPU is held while no model runs. | `crisol runtime unload --all`, then recreate the container if it stays held |
 | Open WebUI reachable | WARN | Open WebUI does not answer on port 3001 (it is optional). | `crisol ui start`; on the first start wait a minute or two. |
 | Image pinned | WARN | `LLAMA_SWAP_TAG` or `OPEN_WEBUI_TAG` is missing or floating, or `.env` cannot be read. | Pin a versioned tag in `deploy/runtime/.env` ([ADR-0015](docs/adr/0015-runtime-stack-in-pinned-docker-compose.md)); run from the checkout root. |
+| Editor endpoint answers | FAIL | `/v1/models` does not answer or is not a model list. | `docker compose -f deploy/runtime/compose.yaml up -d` |
+| Editor key consistent | FAIL | `/v1/models` answers 401: the server wants a key and crisol sends none. | Remove `apiKeys` from the llama-swap config. |
+| Editor models listed | FAIL | A generated id (base or preset) is not listed by `/v1/models`. | `crisol model apply`, then check that llama-swap loaded it. |
+| Editor tool calling advertised | WARN | A model generated with tool use does not show `function_calling` (the key name is unverified). | Informational: llama-swap may not advertise it. |
+| Editor context length | FAIL / WARN | FAIL: advertised `context_length` is below the configured window. WARN: none advertised. | Compare `--ctx-size` with the entry; `crisol model apply`. |
+| Editor agent context | WARN | No tool-capable entry (a model or a preset) has a window of 40000 tokens, so agent mode is impossible; VS Code agent mode sends about 36k tokens before you type. | `crisol model add <id>:agent --ctx-size 49152`, then `crisol model apply`. A model that does not fit 8 GB at that size cannot do agent work. |
 | Any | WARN | "skipped: server not reachable" or "no GPU detected". | Fix the server first; set `hardware: nvidia-smi` and check the driver. |
 
 ## Extending
