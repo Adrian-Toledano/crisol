@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Expected order, decided 2026-12-19: first a small docs PR that rewords the job-application example for the portfolio (backlog), then 6, then 7; after that the user chooses among Phase 2, Phase 8, Phase 9 and Phase 10.
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Expected order, decided 2026-12-19: 6, then 7; after that the user chooses among Phase 2, Phase 8, Phase 9 and Phase 10.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -27,7 +27,7 @@
 |---|---|---|
 | **Benchmark harness** (`crisol bench`) | Measure tok/s, prompt-processing speed, TTFT and peak VRAM per model + flag set, from fixed prompts through the real server. Results appended to a CSV. | **Phase 1, minimal.** With 8 GB, the flags decide whether a model is usable, so you need data before choosing defaults. It also gives evidence for the GPU-upgrade decision. Automatic flag sweeps/auto-tune → backlog (capability 8). |
 | **Eval harness** (`crisol loop eval`) | Measure output quality: single-shot vs reflection loop on tasks with objective checks. | Phase 2 (already planned). |
-| **Agent harness** (tool-calling loop) | Lets the model call tools in a loop. | **Not built.** VSCode uses Continue.dev or Copilot Chat as its harness (5a). Job automation is a separate project, not part of Crisol (ADR-0031). Writing a general agent harness is the "general screen agent" risk in §9. |
+| **Agent harness** (tool-calling loop) | Lets the model call tools in a loop. | **Not built.** VSCode uses Continue.dev or Copilot Chat as its harness (5a). Web UI testing automation is a separate project built on Crisol, not part of it (ADR-0031). Writing a general agent harness is the "general screen agent" risk in §9. |
 
 ---
 
@@ -42,12 +42,12 @@
 | P5 | YAML model registry in Phase 3 for "model switching from the UI" | Open WebUI connected to llama-swap already lists/switches configured models. Building that again is wasted work. | Phase 3 registry = **read-only** YAML of aliases → llama-swap model ids + role. CRUD stays in Phase 4. |
 | P6 | One `LLMProvider` port doing chat + listing + residency | Interface segregation: the critique stage only needs `chat`. Fakes get bigger than needed. | Split into `LLMProvider` (inference) and `ModelRuntime` (list/running/unload). `CodeSandbox` is added in Phase 2 for the verifier. |
 | P7 | Reflection loop "shows measurable improvement" | Self-critique without external feedback often doesn't improve, and can make answers worse, especially with small local models (Huang et al., 2023, *LLMs Cannot Self-Correct Reasoning Yet*). A demo that shows no improvement hurts the portfolio. | Make stages pluggable so a **verifier stage** (tests, schema validation, known answer) feeds the critique. Measure on coding tasks with hidden unit tests (resolved in Q&A). |
-| P8 | Screen automation for job applications | Job forms are web pages. Pixel/screenshot control is the hardest, least reliable way to fill them. | The job tool (a separate project, ADR-0031) would go through **browser DOM automation** (Playwright MCP server, accessibility tree), not desktop pixels. Pixel-level desktop control → backlog. Also: some job boards' terms prohibit bots, so the human always clicks Submit. |
+| P8 | Screen automation for web UI testing | The UIs under test are web pages. Pixel/screenshot control is the hardest, least reliable way to drive them. | The web-testing tool (a separate project, ADR-0031) would go through **browser DOM automation** (Playwright MCP server, accessibility tree), not desktop pixels. Pixel-level desktop control → backlog. Also: some sites' terms prohibit bots, so a human always approves an irreversible action. |
 | P9 | Open WebUI or "LocalDeploy" | Resolved: see "Decisions from Q&A". | Open WebUI only. |
 | P10 | Ollama with per-request `keep_alive` | Resolved: llama.cpp + llama-swap (ADR-0003). `keep_alive` is Ollama-specific. | Idle policy = per-model `ttl` in runtime config; batch jobs call `ModelRuntime.unload()`. |
 
 Further opinionated calls (each gets an ADR):
-- **Sync core.** Single-user local tool, so concurrency gains nothing. Sync `httpx`, `Iterator` streaming, FastAPI serves sync generators via its threadpool. Tests stay simple. (An async MCP SDK would belong to the separate job project, ADR-0031.)
+- **Sync core.** Single-user local tool, so concurrency gains nothing. Sync `httpx`, `Iterator` streaming, FastAPI serves sync generators via its threadpool. Tests stay simple. (An async MCP SDK would belong to the separate web-testing project, ADR-0031.)
 - **Domain = stdlib `dataclasses(frozen=True, slots=True)`**, no Pydantic. Pydantic only at the edges (config, HTTP schemas).
 - **`httpx` against the OpenAI-compatible API** (`/v1/chat/completions`, SSE), not the `openai` SDK at runtime. One small SSE parser, full control of errors, and `respx` makes tests easy. The SDK is a dev dependency, used only to prove compatibility.
 - **Runtime stack in one pinned Docker Compose file:** `llama-swap` CUDA image (bundles `llama-server`) + Open WebUI. You get updates by bumping a pinned tag, with no CUDA builds on the host. Needs `nvidia-container-toolkit`. Open WebUI is never a Python dependency of this project.
@@ -182,7 +182,7 @@ crisol/
 
 ## 3. Domain entities and ports
 
-Note (2026-12-19): the 5b tool entities and the MCP guard below are reference only. 5b moved out of Crisol (ADR-0031); the safety model applies to the separate job project if it is built.
+Note (2026-12-19): the 5b tool entities and the MCP guard below are reference only. 5b moved out of Crisol (ADR-0031); the safety model applies to the separate web-testing project if it is built.
 
 Conventions: every entity is `@dataclass(frozen=True, slots=True)` and validates in `__post_init__`. Every port docstring lists **invariants** (what the contract test asserts) and **Since:** version. Breaking a port or entity = major version bump.
 
@@ -240,7 +240,7 @@ LoopState(task: str, draft: str | None, iterations: tuple[Iteration, ...], verdi
 Run(id: str, task: str, config_snapshot: Mapping[str, object], iterations: tuple[Iteration, ...],
     final_output: str | None, status: RunStatus, created_at: datetime)
 
-# Reference only: withdrawn from Crisol (ADR-0031); applies to the separate job project if built
+# Reference only: withdrawn from Crisol (ADR-0031); applies to the separate web-testing project if built
 ToolSpec(name: str, description: str, input_schema: Mapping[str, object], destructive: bool)
 ToolCall(tool: str, arguments: Mapping[str, object])
 ToolResult(ok: bool, content: str, error: str | None)
@@ -377,7 +377,7 @@ class AuditLog(Protocol):
 > modular: either may run before Phase 5. Phase 8 (remote access, client-server)
 > is only a placeholder with no commits (ADR-0029). Phase 9 (consolidation review) and Phase 10
 > (performance measurement) are placeholders as well. The expected order (user, 2026-12-19) is
-> first the small docs PR that rewords the job-application example (backlog), then 6, 7; then the user picks among Phases 2, 8, 9 and 10. See
+> 6, then 7; then the user picks among Phases 2, 8, 9 and 10. See
 > `docs/research/tuning-and-benchmarks.md`. Training model weights (fine-tuning) is an
 > undecided idea and out of scope: no phase owns it. This supersedes the `finetune` item in §9,
 > risk 2 (Unsloth in its own env), which stays in the backlog.
@@ -942,19 +942,19 @@ tried in a real VS Code session on 2026-12-19. Continue was tried the same day (
 
 Status: nothing is built in Crisol. The draft commits 91-112 and ADR-0031..0034 are
 withdrawn; commit numbers 91 and up are free again. Decision record:
-[ADR-0031](adr/0031-job-automation-lives-outside-crisol.md).
+[ADR-0031](adr/0031-web-automation-lives-outside-crisol.md).
 
-- **Decision (user, 2026-12-19):** Crisol is a local AI platform. A job-application
-  assistant is a different project and is not mixed into it. Option A: no part of 5b is
+- **Decision (user, 2026-12-19):** Crisol is a local AI platform. A web-UI-testing
+  pipeline is a different project and is not mixed into it. Option A: no part of 5b is
   built in Crisol.
-- **Boundary:** if the job tool is ever wanted, it is a separate project. It talks to Crisol
+- **Boundary:** if the web-testing tool is ever wanted, it is a separate project. It talks to Crisol
   only through the OpenAI-compatible endpoint (`http://127.0.0.1:8080/v1`, which already
   supports tool calls; Copilot agent mode showed it). It brings its own tool loop,
   MCP/browser server (Node.js and Playwright MCP were accepted for it), approvals, audit log
-  and applicant data. Crisol gets no code, port or dependency for it.
+  and test data. Crisol gets no code, port or dependency for it.
 - **Why:** P4 (a port needs a user in the same phase; `MCPClient` and tool-call support in
   `LLMProvider` would have no Crisol consumer); scope (a second product inside the
-  platform); applicant data and approvals are application concerns, not platform ones.
+  platform); test data and approvals are application concerns, not platform ones.
 - **Before starting that project:** check whether an existing agent or browser-automation
   tool (for example Open WebUI tools, an open-source browser agent) already does it with
   Crisol as the model server. UNVERIFIED, not checked. If a second project ever needs the
@@ -963,7 +963,7 @@ withdrawn; commit numbers 91 and up are free again. Decision record:
   [`docs/research/phase-5b-tool-loop.md`](research/phase-5b-tool-loop.md) as a reference for
   that project; the safety-model text in §3 and §9 (it applies to the separate project if it
   is built). The tool-selection eval moves to Phase 6 (below).
-- Backlog: "Job-application assistant (separate project)" and "Tool-call support in
+- Backlog: "Web-UI-testing project (separate)" and "Tool-call support in
   LLMProvider".
 
 ### Phase 6: Benchmarks — DEFERRED
@@ -1299,7 +1299,7 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
 | 0027 Presets | Named flag sets per model = extra llama-swap entries on the same GGUF, id `<family>-<size>-<quant>[:<preset>]`; routing of `:` ids untested. |
 | 0028 Runtime commands | `crisol runtime status` and `unload [--all]`; no `restart` because llama-swap reloads on config change. |
 | 0029 Localhost only, client-server kept open | llama-swap stays on loopback with no API key; Phase 5 adds no server or auth, reads `base_url` and leaves room for an `api_key` secret and `apiKeys`; what a remote bind needs is listed; Phase 8 is its placeholder. |
-| Later | Unsloth in an isolated env (P4); screen-automation safety model and DOM automation before pixels (separate job project, ADR-0031). |
+| Later | Unsloth in an isolated env (P4); screen-automation safety model and DOM automation before pixels (separate web-testing project, ADR-0031). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)
 ```markdown
@@ -1355,8 +1355,8 @@ The general rule behind these risks (keep Crisol lean; ask "does this belong in 
 - Mitigation: Phase 4 owns only (a) dataset JSONL schema + validator, (b) a `finetune` command that runs a **pinned Unsloth script in its own env/container** (Unsloth/torch are never dependencies of `crisol`), and (c) registering the output (merged GGUF or LoRA GGUF → new entry in `llama-swap.yaml` (`--lora` for adapters) → registry entry).
 - Guard: `import-linter` forbids `torch`, `transformers`, `unsloth` anywhere in `crisol`.
 
-**3. Fully general screen agent.** It starts as "fill one field" and ends with a planner, vision grounding, arbitrary clicks, and a tool that can submit applications under your name with wrong data.
-- Mitigation: this applies to the separate job project if it is built (ADR-0031), not to Crisol. Its scope is one site, one form, the `fill_field(selector, value)` tool only, via Playwright MCP (DOM/accessibility tree). **Submit is never automated**. All tools default to `destructive=True` unless allowlisted. Every call passes through `GuardedMCPClient` (allowlist → approval → audit), and `bootstrap` is the only place an `MCPClient` is built, so unguarded use can't happen by accident.
+**3. Fully general screen agent.** It starts as "fill one field" and ends with a planner, vision grounding, arbitrary clicks, and a tool that can submit forms or delete data in the app under test with wrong values.
+- Mitigation: this applies to the separate web-testing project if it is built (ADR-0031), not to Crisol. Its scope is one app, one form, the `fill_field(selector, value)` tool only, via Playwright MCP (DOM/accessibility tree). **An irreversible action (submit, delete, pay) is never automated: a human approves it, and personal or test data stays local and out of the repository.** All tools default to `destructive=True` unless allowlisted. Every call passes through `GuardedMCPClient` (allowlist → approval → audit), and `bootstrap` is the only place an `MCPClient` is built, so unguarded use can't happen by accident.
 - Guard: a contract test asserts `bootstrap` returns a `GuardedMCPClient`. The audit log is append-only JSONL.
 
 ---
@@ -1409,5 +1409,5 @@ Expectations (inference, to be confirmed by `bench`): MoE decode below the publi
 - Automatic flag sweeps / auto-tune: needs `bench` data first (capability 8).
 - LocalDeploy: reference for hardware-aware recommendation UX in Phase 4.
 - AMD/Intel GPU detection: no such hardware yet.
-- Pixel-level desktop automation: DOM automation covers the job-form use case first.
+- Pixel-level desktop automation: DOM automation covers the web-UI-testing use case first.
 - `doctor` check that compose YAML `cmd` blocks contain no `#` (comment leak into launch args).
