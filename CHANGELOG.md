@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Chat `chatLanguageModels.json` fragment to standard output and where to
   paste it to standard error (nothing is written). The URL rule and the
   key handling are marked UNVERIFIED.
+- `crisol connect` with the default fake registry points at
+  `CRISOL_REGISTRY=yaml` instead of the model-add hint.
 - `config/models.yaml` accepts the optional `editor_roles` (chat, edit, apply,
   autocomplete) and `capabilities` (tool_use) on a model; `model set` keeps
   them. Without `capabilities`, `tool_use` is derived from `--jinja`;
