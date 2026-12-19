@@ -149,3 +149,45 @@ def test_write_also_warns_on_stderr(
     assert result.exit_code == 0
     assert MARKER in result.stderr
     assert MARKER not in result.stdout
+
+
+def test_continue_write_warns_on_stderr_only(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    `continue --write` prints its summary on stdout, the warning on stderr.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: None. A pass means the warning names the 40000 window on
+        stderr and stdout holds no warning.
+    :rtype: None
+    """
+    install(monkeypatch)
+    target = tmp_path / "continue.yaml"
+    args = ["connect", "continue", "--write", "--path", str(target)]
+    result = RUNNER.invoke(app, args)
+    assert result.exit_code == 0
+    assert "warning: no window of 40000" in result.stderr
+    assert MARKER not in result.stdout
+    assert result.stdout.strip() != ""
+
+
+def test_continue_write_is_silent_when_a_preset_reaches_the_window(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A satisfied registry gives an empty standard error with `--write`.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: None. A pass means stderr is empty.
+    :rtype: None
+    """
+    install(monkeypatch, agent_source())
+    target = tmp_path / "continue.yaml"
+    args = ["connect", "continue", "--write", "--presets"]
+    args += ["--path", str(target)]
+    result = RUNNER.invoke(app, args)
+    assert result.exit_code == 0
+    assert result.stderr == ""
