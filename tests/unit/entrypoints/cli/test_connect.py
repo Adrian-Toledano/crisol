@@ -1,4 +1,4 @@
-"""Tests for `crisol connect continue`.
+"""Tests for `crisol connect continue` and `crisol connect copilot`.
 
 They put an in-memory registry in place of `models.yaml`; no server and no
 file is involved.
@@ -6,6 +6,7 @@ file is involved.
 The file is ordered constants, functions, then tests.
 """
 
+import json
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,10 @@ import yaml
 from typer.testing import CliRunner
 
 from crisol.application.continue_config import render_continue_config
+from crisol.application.copilot_config import (
+    copilot_instructions,
+    render_copilot_config,
+)
 from crisol.application.editor_entries import EditorSource, editor_entries
 from crisol.config.settings import Settings
 from crisol.domain.models import ModelRole, ModelSpec, Preset, SharedSettings
@@ -292,4 +297,199 @@ def test_connect_help_lists_continue() -> None:
     """
     result = RUNNER.invoke(app, ["connect", "--help"])
     assert "continue" in result.stdout
+    assert ":param" not in result.stdout
+
+
+def copilot_expected(
+    models: tuple[str, ...] = (), include_presets: bool = False
+) -> str:
+    """
+    Render what `connect copilot` should print to standard output.
+
+    :param tuple[str, ...] models: The `--model` names.
+    :param bool include_presets: Whether `--presets` is given.
+    :returns: The JSON text.
+    :rtype: str
+    """
+    source = make_source()
+    entries = editor_entries(
+        source.registry, source.shared, models, include_presets
+    )
+    return render_copilot_config(entries, BASE_URL, "unused")
+
+
+def copilot_names(output: str) -> list[str]:
+    """
+    Read the model ids of a printed JSON fragment.
+
+    :param str output: Standard output of the command.
+    :returns: The `id` values, in order.
+    :rtype: list[str]
+    """
+    return [item["id"] for item in json.loads(output)]
+
+
+def test_copilot_stdout_is_the_rendered_json(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check standard output is the renderer's JSON, byte for byte.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means it parses and equals the render.
+    :rtype: None
+    """
+    install(monkeypatch)
+    result = RUNNER.invoke(app, ["connect", "copilot"])
+    assert result.exit_code == 0
+    assert isinstance(json.loads(result.stdout), list)
+    assert result.stdout == copilot_expected()
+
+
+def test_copilot_instructions_go_to_stderr_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check the paste instructions are on standard error, not output.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means stderr has them and stdout does not.
+    :rtype: None
+    """
+    install(monkeypatch)
+    result = RUNNER.invoke(app, ["connect", "copilot"])
+    assert result.stderr == copilot_instructions()
+    assert copilot_instructions() not in result.stdout
+
+
+@pytest.mark.parametrize("name", [BASE_ID, OTHER_ID])
+def test_copilot_model_filters_by_name(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """
+    Check `--model` keeps only the named model.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param str name: The alias or runtime id given.
+    :returns: Nothing; a pass means output equals the filtered render.
+    :rtype: None
+    """
+    install(monkeypatch)
+    result = RUNNER.invoke(app, ["connect", "copilot", "-m", name])
+    assert result.stdout == copilot_expected((name,))
+    assert len(json.loads(result.stdout)) == 1
+
+
+def test_copilot_model_can_be_repeated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check two `--model` options keep both models.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means both are listed.
+    :rtype: None
+    """
+    install(monkeypatch)
+    args = ["connect", "copilot", "--model", OTHER_ID, "--model", BASE_ID]
+    result = RUNNER.invoke(app, args)
+    assert result.stdout == copilot_expected((OTHER_ID, BASE_ID))
+
+
+def test_copilot_presets_adds_the_preset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check `--presets` adds the preset entry.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means output equals the render with presets
+        and has three items.
+    :rtype: None
+    """
+    install(monkeypatch)
+    result = RUNNER.invoke(app, ["connect", "copilot", "--presets"])
+    assert result.stdout == copilot_expected((), True)
+    assert len(json.loads(result.stdout)) == 3
+
+
+def test_copilot_model_can_name_a_preset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check `--model base:preset` selects just that preset.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means output equals the render for it.
+    :rtype: None
+    """
+    install(monkeypatch)
+    name = f"{BASE_ID}:long"
+    result = RUNNER.invoke(app, ["connect", "copilot", "-m", name])
+    assert result.stdout == copilot_expected((name,))
+    assert len(json.loads(result.stdout)) == 1
+
+
+def test_copilot_unknown_model_exits_1_with_a_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check an unknown name gives a hint on stderr and nothing on stdout.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means exit 1, the hint, an empty stdout.
+    :rtype: None
+    """
+    install(monkeypatch)
+    result = RUNNER.invoke(app, ["connect", "copilot", "-m", "nope"])
+    assert result.exit_code == 1
+    assert "crisol model list" in result.stderr
+    assert copilot_instructions() not in result.stderr
+    assert result.stdout == ""
+
+
+def test_copilot_empty_registry_exits_1(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check a registry with no models is an error with a hint.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means exit 1 and an empty stdout.
+    :rtype: None
+    """
+    install(monkeypatch, make_source(()))
+    result = RUNNER.invoke(app, ["connect", "copilot"])
+    assert result.exit_code == 1
+    assert "crisol model add" in result.stderr
+    assert result.stdout == ""
+
+
+def test_copilot_writes_no_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check the command creates nothing in the working directory or home.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing; a pass means the directory is still empty.
+    :rtype: None
+    """
+    install(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    RUNNER.invoke(app, ["connect", "copilot", "--presets"])
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_connect_help_lists_copilot() -> None:
+    """
+    Check `crisol connect --help` names `copilot` without reST fields.
+
+    :returns: Nothing; a pass means the command is listed.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["connect", "--help"])
+    assert "copilot" in result.stdout
     assert ":param" not in result.stdout

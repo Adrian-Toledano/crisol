@@ -322,6 +322,25 @@ output only and nothing is written to disk. Paste the entries under
 if you have none. An unknown name, an empty `models.yaml` or a model
 without `ctx_size` exits 1 with a hint on standard error.
 
+## Connect VS Code (Copilot Chat)
+
+```bash
+uv run crisol connect copilot                        # every model
+uv run crisol connect copilot -m qwen3-8b-q4_k_m     # only this one
+uv run crisol connect copilot --presets > fragment.json
+```
+
+Same `--model/-m` and `--presets` as above. The JSON fragment goes to
+standard output (so it can be piped or pasted) and the paste steps go to
+standard error. Nothing is written to disk. The same hints and exit code 1
+apply as for `continue`. Copilot gives chat and agent mode only, not tab
+completion.
+
+UNVERIFIED (not tried in a real VS Code): whether `url` needs `/v1` or the
+full `/v1/chat/completions` path, the exact layout of
+`chatLanguageModels.json`, and whether `apiKey` accepts the plain string
+`unused`.
+
 ## Troubleshooting
 
 - `apply` validates the new config in the running container of the

@@ -18,7 +18,8 @@ with llama-swap v280 and Qwen3-1.7B and Qwen3-8B, and Open WebUI v0.14.0
 once (login, the 8B model in the picker, a reply from the model). The
 reflection loop and `crisol server` are deferred (ADR-0022). Next planned:
 Phase 5a, VS Code through Continue.dev and Copilot Chat (`crisol connect
-continue`, `crisol connect copilot`, plan §4, ADR-0029); nothing of it is built yet.
+continue`, `crisol connect copilot`, plan §4, ADR-0029); both commands print
+their settings and are not yet tried against a real editor.
 
 Not verified or not done yet:
 
@@ -304,12 +305,12 @@ uv run crisol doctor --provider fake
 | `crisol model remove <id> [--file\|--presets\|--all]` | Deletes the file, the presets or the entry; a loaded model's file is refused. |
 | `crisol model apply [--yes\|-y]` | Generates `deploy/runtime/llama-swap.yaml` from `models.yaml`; asks first when a model is running, because the change unloads it. |
 | `crisol connect continue [--model M]... [--presets]` | Prints a Continue (VS Code) `config.yaml` for the local models to standard output; writes no file. `--model` keeps the named models (alias, runtime id or `base:preset`); `--presets` adds the presets. |
+| `crisol connect copilot [--model M]... [--presets]` | Prints a Copilot Chat `chatLanguageModels.json` fragment to standard output and where to paste it to standard error; writes no file. Same `--model` and `--presets` as `continue`. The URL rule and key details are UNVERIFIED. |
 | `crisol runtime status` | Shows the loaded models, their state and ttl, and the GPU memory. |
 | `crisol runtime unload <id>` / `--all` | Unloads one model or all of them; with neither it unloads nothing and exits 1. |
 
 Deferred (ADR-0022): `crisol server`, `crisol loop run`, `crisol loop eval`.
-Planned (Phase 5a, not built): `crisol connect continue`, `crisol connect
-copilot`, and tab completion for model ids and presets.
+Planned (Phase 5a, not built): tab completion for model ids and presets.
 
 ## GPU idle policy
 
