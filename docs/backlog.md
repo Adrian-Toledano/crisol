@@ -123,6 +123,12 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   `connect continue` emit `maxTokens` in `defaultCompletionOptions` (a code
   change with its own commit); otherwise record that a 1.7B model is not
   reliable for Continue edits and try the 8B.
+- **Phase 9: consolidation review.** Read the whole codebase and remove
+  repeated or unused code, ports, options and docs, in behavior-preserving
+  commits. Placeholder in `docs/plan.md` (Phase 9); best after 5b.
+- **Phase 10: performance measurement of the project.** Find the bottlenecks
+  (CLI timings, model load and swap, tokens/s, VRAM, test and CI time) before
+  optimizing. Placeholder in `docs/plan.md` (Phase 10); reuse Phase 6's harness.
 
 ## Done
 
