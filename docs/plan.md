@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is built as v0.5.0 (PR #15, waiting for the merge and the tag). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is built as `v0.5.0`, not yet released (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, waiting for the merge and the tag, which are left to the user; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) waits for its own plan, and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029).
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) waits for its own plan, and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029).
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -676,8 +676,8 @@ types must be equal and one of f16, q8_0, q4_0.
   `CRISOL_REGISTRY=yaml`.
 
 ### Phase 5: Connect the local models to other programs → `v0.5.0` (5a)
-Status: 5a built and versioned `v0.5.0` (2026-12-19), waiting for the merge and
-the tag; the manual editor session of the DoD is still to do by hand
+Status: 5a built and released as `v0.5.0` (2026-12-19, merged and tagged); the
+manual editor session of the DoD is still to do by hand
 (`docs/editor.md`, section 9). First real session (2026-12-19): the harness
 picker must be Local and the models are on the Crisol tab; agent mode sends
 about 36k tokens, so a 16384 model fails with HTTP 400; added a doctor WARN
@@ -894,7 +894,7 @@ whether thinking output needs option B or C (decision 8); a Copilot Chat session
 printed `connect copilot` fragment shows chat and agent working, and records the URL rule;
 `crisol --model <TAB>` completion was tried in an interactive bash; the manual checks of
 decisions 3 and 6 and everything that failed are recorded in `docs/editor.md`. Copilot Chat was
-tried in a real VS Code session on 2026-12-19; Continue is untested.
+tried in a real VS Code session on 2026-12-19. Continue was tried the same day (chat works; agent edits failed; edit, apply and the 8B untested); that is moved to `docs/backlog.md` and the user is not pursuing it now.
 
 **Decisions (answered 2026-12-18)** (from research section E; the user answered each one)
 1. Code autocomplete (editor). No model is marked for autocomplete by default. The
