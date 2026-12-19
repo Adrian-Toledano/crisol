@@ -5,8 +5,15 @@ many runs accumulate in one file and can be compared by fingerprint.
 `read_results` reads the same file back.
 
 The schema version is the header itself (no extra column): `LEGACY_COLUMNS`
-is version 1, `V2_COLUMNS` and `V3_COLUMNS` are versions 2 and 3 (never
-released) and `COLUMNS` is the current one. Each only appends columns.
+is version 1, `V2_COLUMNS`, `V3_COLUMNS` and `V4_COLUMNS` are versions 2
+to 4 (never released) and `COLUMNS` is the current one. Each only appends
+columns.
+
+The `ttft_s` column is llama-server's prompt processing time (`prompt_ms`),
+not the wall time to the first token, and it leaves out the model load. Its
+name is kept so older files stay valid. `wall_ttft_s` is the wall time from
+the request to the first chunk with text, and `load_s` the approximate load
+time (see `BenchResult`).
 
 The VRAM reading after a case lives in `vram_after_case_mb`. The legacy
 `peak_vram_mb` column is kept so old files stay valid, but new rows leave
@@ -55,8 +62,9 @@ V3_COLUMNS = (
     "gen_spread_pct",
     "prompt_spread_pct",
 )
-COLUMNS = (*V3_COLUMNS, "vram_after_case_mb")
-OLDER_HEADERS = (LEGACY_COLUMNS, V2_COLUMNS, V3_COLUMNS)
+V4_COLUMNS = (*V3_COLUMNS, "vram_after_case_mb")
+COLUMNS = (*V4_COLUMNS, "wall_ttft_s", "load_s")
+OLDER_HEADERS = (LEGACY_COLUMNS, V2_COLUMNS, V3_COLUMNS, V4_COLUMNS)
 
 Rewrite = Callable[[Path, str], object]
 """Replace a file with the text, atomically; raises OSError on failure."""
@@ -180,6 +188,8 @@ def to_row(result: BenchResult) -> list[str]:
         cell(result.gen_spread_pct),
         cell(result.prompt_spread_pct),
         cell(result.vram_after_case_mb),
+        cell(result.wall_ttft_s),
+        cell(result.load_s),
     ]
 
 
@@ -236,6 +246,8 @@ def parse_row(path: Path, number: int, row: dict[str, str]) -> BenchResult:
         baseline = row.get("vram_baseline_mb") or ""
         gen_spread = row.get("gen_spread_pct") or ""
         prompt_spread = row.get("prompt_spread_pct") or ""
+        wall_ttft = row.get("wall_ttft_s") or ""
+        load = row.get("load_s") or ""
         return BenchResult(
             model=row["model"],
             case=row["case"],
@@ -251,6 +263,8 @@ def parse_row(path: Path, number: int, row: dict[str, str]) -> BenchResult:
             repeats=int(row.get("repeats") or 1),
             gen_spread_pct=number_or_none(gen_spread),
             prompt_spread_pct=number_or_none(prompt_spread),
+            wall_ttft_s=number_or_none(wall_ttft),
+            load_s=number_or_none(load),
         )
     except (KeyError, TypeError, ValueError) as error:
         raise BenchCsvError(f"{path}: row {number}: {error}") from error

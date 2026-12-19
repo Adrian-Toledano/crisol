@@ -534,16 +534,19 @@ def test_help_lists_the_options() -> None:
 
 def test_format_result_shows_the_known_figures() -> None:
     """
-    A result line has the case, speeds, time to first token and VRAM.
+    A result line has the case, speeds, prompt eval time, wall time to the
+    first token and VRAM.
 
     :returns: Nothing. Passes when the line equals the expected text.
     :rtype: None
     """
     timings = Timings(100.0, 20.5, timedelta(milliseconds=250))
-    result = BenchResult("m", "short", timings, 4321, "abc", fixed_time())
+    result = BenchResult(
+        "m", "short", timings, 4321, "abc", fixed_time(), wall_ttft_s=0.4
+    )
     assert format_result(result) == (
         "short: 20.5 tok/s generation, 100.0 tok/s prompt, "
-        "0.25 s to first token, 4321 MiB VRAM"
+        "0.25 s prompt eval, 0.40 s to first token, 4321 MiB VRAM"
     )
 
 
@@ -560,7 +563,7 @@ def test_format_result_marks_unknown_figures() -> None:
     )
     assert line == (
         "c: n/a tok/s generation, n/a tok/s prompt, "
-        "n/a s to first token, n/a MiB VRAM"
+        "n/a s prompt eval, n/a s to first token, n/a MiB VRAM"
     )
 
 

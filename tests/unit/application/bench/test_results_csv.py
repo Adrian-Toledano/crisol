@@ -15,6 +15,7 @@ from crisol.application.bench.results_csv import (
     LEGACY_COLUMNS,
     V2_COLUMNS,
     V3_COLUMNS,
+    V4_COLUMNS,
     BenchCsvError,
     append_results,
     read_results,
@@ -125,6 +126,8 @@ def test_values_are_written_in_plain_units(tmp_path: Path) -> None:
         "gen_spread_pct": "",
         "prompt_spread_pct": "",
         "vram_after_case_mb": "5000",
+        "wall_ttft_s": "",
+        "load_s": "",
     }
 
 
@@ -236,7 +239,9 @@ def test_the_new_columns_follow_the_old_ones() -> None:
         "gen_spread_pct",
         "prompt_spread_pct",
     )
-    assert (*V3_COLUMNS, "vram_after_case_mb") == COLUMNS
+    assert (*V3_COLUMNS, "vram_after_case_mb") == V4_COLUMNS
+    assert COLUMNS[: len(V4_COLUMNS)] == V4_COLUMNS
+    assert COLUMNS[len(V4_COLUMNS) :] == ("wall_ttft_s", "load_s")
 
 
 def test_the_new_fields_round_trip(tmp_path: Path) -> None:
@@ -400,7 +405,7 @@ def test_a_thirteen_column_file_is_migrated_too(tmp_path: Path) -> None:
     append_results(path, [make_result("fresh")])
     lines = path.read_text(encoding="utf-8").splitlines()
     assert lines[0] == ",".join(COLUMNS)
-    assert lines[1] == row + ",,,,"
+    assert lines[1] == row + ",,,,,,"
     assert [r.repeats for r in read_results(path)] == [1, 1]
 
 
@@ -453,5 +458,50 @@ def test_a_sixteen_column_file_is_migrated_too(tmp_path: Path) -> None:
     append_results(path, [make_result("fresh")])
     lines = path.read_text(encoding="utf-8").splitlines()
     assert lines[0] == ",".join(COLUMNS)
-    assert lines[1] == row + ","
+    assert lines[1] == row + ",,,"
     assert [r.vram_after_case_mb for r in read_results(path)] == [9, 5000]
+
+
+def test_the_wall_time_fields_round_trip(tmp_path: Path) -> None:
+    """
+    Wall time to first token and load time survive a write and a read, also
+    when unknown, and are written as plain seconds.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the lists and the cells are as expected.
+    :rtype: None
+    """
+    path = tmp_path / "bench.csv"
+    timings = Timings(1.0, 2.0, None)
+    timed = BenchResult(
+        "m", "c", timings, 9, "f", NOW, wall_ttft_s=0.75, load_s=4.5
+    )
+    plain = BenchResult("m", "c", timings, 9, "f", NOW)
+    append_results(path, [timed, plain])
+    assert list(read_results(path)) == [timed, plain]
+    rows = read_rows(path)
+    assert (rows[0]["wall_ttft_s"], rows[0]["load_s"]) == ("0.75", "4.5")
+    assert (rows[1]["wall_ttft_s"], rows[1]["load_s"]) == ("", "")
+
+
+def test_a_seventeen_column_file_is_migrated_too(tmp_path: Path) -> None:
+    """
+    A file with the 17-column header gets the two new columns, keeps its
+    rows, and reads them with unknown wall times.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the header is current and the old row
+        has unknown wall times.
+    :rtype: None
+    """
+    path = tmp_path / "bench.csv"
+    row = "2026-12-13T12:00:00+00:00,m,c,1.0,2.0,0.5,,f,,,,,,2,1.5,0.5,9"
+    path.write_text(
+        ",".join(V4_COLUMNS) + "\r\n" + row + "\r\n", encoding="utf-8"
+    )
+    append_results(path, [make_result("fresh")])
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == ",".join(COLUMNS)
+    assert lines[1] == row + ",,"
+    old = read_results(path)[0]
+    assert (old.wall_ttft_s, old.load_s) == (None, None)

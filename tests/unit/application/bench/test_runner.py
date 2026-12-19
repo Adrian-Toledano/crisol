@@ -6,7 +6,7 @@ on what it leaves behind (the GPU is released).
 The file is ordered constants, classes, functions, then tests.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -180,6 +180,7 @@ def make_runner(
     models: list[ConfiguredModel] | None = None,
     think: bool | None = None,
     repeats: int = 1,
+    clock: Callable[[], datetime] | None = None,
 ) -> BenchRunner:
     """
     Build a runner over fakes.
@@ -192,7 +193,8 @@ def make_runner(
     :param bool | None think: The thinking switch, None for the default.
     :param int repeats: Measured requests per case; 1 unless a test is
         about repeats.
-    :returns: The runner, with a fixed clock.
+    :param Callable[[], datetime] | None clock: The clock, or a fixed one.
+    :returns: The runner, with a fixed clock unless one is given.
     :rtype: BenchRunner
     """
     runtime = runtime or FakeRuntime([MODEL], [LOADED])
@@ -202,7 +204,7 @@ def make_runner(
         runtime,
         hardware or FakeHardware(HardwareProfile((GPU,), 0)),
         FakeModelConfigSource(config),
-        lambda: NOW,
+        clock or (lambda: NOW),
         think=think,
         repeats=repeats,
     )
@@ -863,3 +865,202 @@ def test_no_gpu_gives_no_baseline() -> None:
         hardware=FakeHardware(HardwareProfile((), 0)),
     )
     assert runner.run(MODEL, CASES)[0].vram_baseline_mb is None
+
+
+class StepClock:
+    """
+    A clock that only moves when told to.
+
+    :ivar datetime now: The current time.
+    """
+
+    def __init__(self) -> None:
+        """
+        Start at `NOW`.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.now = NOW
+
+    def __call__(self) -> datetime:
+        """
+        Read the clock.
+
+        :returns: The current time.
+        :rtype: datetime
+        """
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        """
+        Move the clock forward.
+
+        :param float seconds: How far.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.now += timedelta(seconds=seconds)
+
+
+class SlowProvider(TimedProvider):
+    """
+    A provider whose n-th reply takes scripted time before each chunk.
+
+    The chunks are an empty one, one with `first`, then the final one.
+    """
+
+    def __init__(
+        self,
+        clock: StepClock,
+        delays: list[tuple[float, float]],
+        first: ChatChunk | None = None,
+    ) -> None:
+        """
+        Build the provider.
+
+        :param StepClock clock: Advanced while the reply streams.
+        :param list[tuple[float, float]] delays: Per call, the seconds
+            before the empty chunk and then before the `first` chunk.
+        :param ChatChunk | None first: The chunk after the empty one;
+            None means one with the text "x".
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__(TIMINGS)
+        self._clock = clock
+        self._delays = delays
+        self._first = first or ChatChunk("x", False)
+
+    def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
+        """
+        Record the request and stream with the scripted delays.
+
+        :param ChatRequest request: The request.
+        :returns: An empty chunk, the first chunk, then the final one.
+        :rtype: Iterator[ChatChunk]
+        """
+        self.requests.append(request)
+        before_empty, before_first = self._delays[len(self.requests) - 1]
+        return self._stream(before_empty, before_first)
+
+    def _stream(
+        self, before_empty: float, before_first: float
+    ) -> Iterator[ChatChunk]:
+        """
+        Yield the chunks, moving the clock before each of the first two.
+
+        :param float before_empty: Seconds before the empty chunk.
+        :param float before_first: Seconds before the first chunk.
+        :returns: The chunks.
+        :rtype: Iterator[ChatChunk]
+        """
+        self._clock.advance(before_empty)
+        yield ChatChunk("", False)
+        self._clock.advance(before_first)
+        yield self._first
+        yield ChatChunk("", True, Usage(1, 1), TIMINGS)
+
+
+def test_wall_ttft_is_the_median_time_to_the_first_content_chunk() -> None:
+    """
+    The wall time runs from sending the request to the first chunk with
+    text, so an empty leading chunk does not stop it, and the result holds
+    the median of the repeats, without the warmup.
+
+    :returns: Nothing. Passes when the value is the median of the three
+        measured replies (2, 4 and 3 seconds).
+    :rtype: None
+    """
+    clock = StepClock()
+    delays = [(9.0, 9.0), (0.5, 1.5), (1.0, 3.0), (1.0, 2.0)]
+    runner = make_runner(SlowProvider(clock, delays), repeats=3, clock=clock)
+    assert runner.run(MODEL, CASES[:1])[0].wall_ttft_s == 3.0
+
+
+def test_a_thinking_chunk_counts_as_the_first_content() -> None:
+    """
+    A chunk that only carries thinking text ends the wait: the user sees it
+    arrive.
+
+    :returns: Nothing. Passes when the time stops at the reasoning chunk.
+    :rtype: None
+    """
+    clock = StepClock()
+    thinking = ChatChunk("", False, reasoning="hmm")
+    provider = SlowProvider(clock, [(1.0, 1.0), (0.5, 1.0)], thinking)
+    result = make_runner(provider, clock=clock).run(MODEL, CASES[:1])[0]
+    assert result.wall_ttft_s == 1.5
+
+
+def test_wall_ttft_is_unknown_when_no_chunk_has_content() -> None:
+    """
+    A reply of only empty chunks leaves the wall time unknown.
+
+    :returns: Nothing. Passes when the value is None.
+    :rtype: None
+    """
+    clock = StepClock()
+    empty = ChatChunk("", False)
+    provider = SlowProvider(clock, [(1.0, 1.0), (1.0, 1.0)], empty)
+    result = make_runner(provider, clock=clock).run(MODEL, CASES[:1])[0]
+    assert result.wall_ttft_s is None
+
+
+def test_load_time_is_the_warmup_wall_time_when_nothing_was_loaded() -> None:
+    """
+    With no model running before the run, the warmup caused the load, so
+    its wall time to the first chunk is the load time, on every result.
+
+    :returns: Nothing. Passes when both results hold the warmup's 8
+        seconds, not the later replies' time.
+    :rtype: None
+    """
+    clock = StepClock()
+    delays = [(1.0, 7.0), (0.5, 0.5), (0.5, 0.5)]
+    provider = SlowProvider(clock, delays)
+    runner = make_runner(provider, FakeRuntime([MODEL]), clock=clock)
+    results = runner.run(MODEL, CASES)
+    assert [r.load_s for r in results] == [8.0, 8.0]
+
+
+def test_no_load_time_when_a_model_was_already_running() -> None:
+    """
+    A loaded model means the warmup did not load anything, so the load time
+    is unknown.
+
+    :returns: Nothing. Passes when load_s is None.
+    :rtype: None
+    """
+    clock = StepClock()
+    provider = SlowProvider(clock, [(1.0, 7.0), (0.5, 0.5)])
+    result = make_runner(provider, clock=clock).run(MODEL, CASES[:1])[0]
+    assert result.load_s is None
+
+
+def test_no_load_time_when_the_runtime_cannot_be_asked() -> None:
+    """
+    If it is unknown whether a model ran, the load time is unknown too.
+
+    :returns: Nothing. Passes when load_s is None.
+    :rtype: None
+    """
+    clock = StepClock()
+    provider = SlowProvider(clock, [(1.0, 7.0), (0.5, 0.5)])
+    runner = make_runner(provider, BrokenRunning([MODEL]), clock=clock)
+    assert runner.run(MODEL, CASES[:1])[0].load_s is None
+
+
+def test_load_time_does_not_need_a_gpu() -> None:
+    """
+    A machine without a GPU has no baseline, but the load time does not
+    depend on one.
+
+    :returns: Nothing. Passes when load_s is the warmup's time.
+    :rtype: None
+    """
+    clock = StepClock()
+    provider = SlowProvider(clock, [(1.0, 2.0), (0.5, 0.5)])
+    hardware = FakeHardware(HardwareProfile((), 0))
+    runner = make_runner(provider, FakeRuntime([MODEL]), hardware, clock=clock)
+    assert runner.run(MODEL, CASES[:1])[0].load_s == 3.0

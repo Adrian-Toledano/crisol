@@ -45,10 +45,15 @@ class Measure:
 
     :ivar Timings timings: The reported speeds, or empty ones.
     :ivar str server_build: The server fingerprint, or empty when unknown.
+    :ivar float | None first_text_s: Wall seconds from sending the request
+        to the first chunk with text (reply or thinking), or None when no
+        chunk had text. The first chunk alone is not used: servers send an
+        empty one first, before anything is generated.
     """
 
     timings: Timings
     server_build: str
+    first_text_s: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,12 +81,19 @@ class Entry:
     :ivar str preset: The preset name, or empty for a base model.
     :ivar int | None vram_baseline_mb: VRAM in use before the run, with no
         model loaded, or None when unknown.
+    :ivar bool was_idle: True when the runtime said no model was running
+        before the run, so the warmup request caused the load.
+    :ivar float | None load_s: Approximate load time in seconds (the
+        warmup's wall time to its first text, prompt processing
+        included), or None when not measurable.
     """
 
     fingerprint: str
     ctx: int | None
     preset: str
     vram_baseline_mb: int | None = None
+    was_idle: bool = False
+    load_s: float | None = None
 
 
 class BenchRunner:
@@ -141,9 +153,16 @@ class BenchRunner:
         each case it is read again; that reading is not a peak.
 
         One request, the first case's prompt, is sent first and discarded:
-        the first run after a cold load is slower (spike S3). Then each
-        case runs `repeats` times. A request that fails at any point ends
-        the run with its error and records nothing for that case.
+        the first run after a cold load is slower (spike S3). When no model
+        was running, its wall time to the first text is kept as `load_s`,
+        an approximation that includes that request's own prompt
+        processing. Then each case runs `repeats` times. A request that
+        fails at any point ends the run with its error and records nothing
+        for that case.
+
+        `timings.ttft` of a result is the server's prompt processing time;
+        `wall_ttft_s` is the wall time to the first text, measured with
+        the injected clock.
 
         :param str model_id: The runtime model id to measure.
         :param Sequence[BenchCase] cases: The prompts, run in order.
@@ -156,8 +175,11 @@ class BenchRunner:
         :raises ProviderError: If the provider fails on a case, or if the
             GPU cannot be released after a good run.
         """
+        idle = self._is_idle()
         entry = replace(
-            self._entry(model_id), vram_baseline_mb=self._baseline_mb()
+            self._entry(model_id),
+            vram_baseline_mb=self._vram_used_mb() if idle else None,
+            was_idle=idle,
         )
         try:
             results = self._run_cases(model_id, cases, entry, on_result)
@@ -202,7 +224,9 @@ class BenchRunner:
         """
         results: list[BenchResult] = []
         if cases:
-            self._measure(model_id, cases[0])
+            warmup = self._measure(model_id, cases[0])
+            if entry.was_idle:
+                entry = replace(entry, load_s=warmup.first_text_s)
         for case in cases:
             result = self._run_case(model_id, case, entry)
             results.append(result)
@@ -246,6 +270,7 @@ class BenchRunner:
         prompt = summarize([m.timings.prompt_tps for m in measures])
         gen = summarize([m.timings.gen_tps for m in measures])
         ttft = summarize([m.timings.ttft_seconds for m in measures])
+        wall_ttft = summarize([m.first_text_s for m in measures])
         timings = Timings(
             prompt.median,
             gen.median,
@@ -266,15 +291,20 @@ class BenchRunner:
             repeats=self._repeats,
             gen_spread_pct=gen.spread_pct,
             prompt_spread_pct=prompt.spread_pct,
+            wall_ttft_s=wall_ttft.median,
+            load_s=entry.load_s,
         )
 
     def _measure(self, model_id: str, case: BenchCase) -> Measure:
         """
-        Stream the reply and read the timings and build of its last chunk.
+        Stream the reply, timing it, and read the end timings and build.
+
+        The clock starts before the first chunk is asked for.
 
         :param str model_id: The runtime model id.
         :param BenchCase case: The prompt to run.
-        :returns: The reported timings (or empty ones) and server build.
+        :returns: The reported timings (or empty ones), the server build
+            and the wall time to the first text.
         :rtype: Measure
         :raises ProviderError: If the provider fails.
         """
@@ -285,28 +315,30 @@ class BenchRunner:
                 max_tokens=case.max_tokens, think=self._think
             ),
         )
+        started = self._clock()
+        first_text_s: float | None = None
         final: ChatChunk | None = None
         for chunk in self._provider.stream_chat(request):
             final = chunk
+            if first_text_s is None and (chunk.delta or chunk.reasoning):
+                first_text_s = (self._clock() - started).total_seconds()
         if final is None:
-            return Measure(Timings(None, None, None), "")
+            return Measure(Timings(None, None, None), "", first_text_s)
         timings = final.timings or Timings(None, None, None)
-        return Measure(timings, final.server_fingerprint)
+        return Measure(timings, final.server_fingerprint, first_text_s)
 
-    def _baseline_mb(self) -> int | None:
+    def _is_idle(self) -> bool:
         """
-        Read the VRAM in use now, if no model is loaded.
+        Tell whether no model is loaded now.
 
-        :returns: MiB in use, or None when a model is loaded, the engine
-            cannot say, or no GPU was found.
-        :rtype: int | None
+        :returns: True when the runtime reports none running; False when
+            one is, or when the engine cannot say.
+        :rtype: bool
         """
         try:
-            if self._runtime.running():
-                return None
+            return not self._runtime.running()
         except ProviderError:
-            return None
-        return self._vram_used_mb()
+            return False
 
     def _vram_used_mb(self) -> int | None:
         """

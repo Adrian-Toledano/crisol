@@ -207,14 +207,17 @@ def format_result(result: BenchResult) -> str:
 
     :param BenchResult result: The result.
     :returns: Text such as "short: 20.5 tok/s generation, 100.0 tok/s
-        prompt, 0.25 s to first token, 4321 MiB VRAM".
+        prompt, 0.25 s prompt eval, 0.40 s to first token, 4321 MiB VRAM".
+        "Prompt eval" is the server's prompt processing time; "to first
+        token" is the wall time from the request to the first text.
     :rtype: str
     """
     timings = result.timings
     parts = [
         f"{show(timings.gen_tps, '.1f')} tok/s generation",
         f"{show(timings.prompt_tps, '.1f')} tok/s prompt",
-        f"{show(timings.ttft_seconds, '.2f')} s to first token",
+        f"{show(timings.ttft_seconds, '.2f')} s prompt eval",
+        f"{show(result.wall_ttft_s, '.2f')} s to first token",
         f"{show(result.vram_after_case_mb, 'd')} MiB VRAM",
     ]
     return f"{result.case}: " + ", ".join(parts)

@@ -280,3 +280,48 @@ def test_bench_result_rejects_invalid_repeats_and_spreads(
             gen_spread_pct=gen,
             prompt_spread_pct=prompt,
         )
+
+
+def test_bench_result_keeps_wall_ttft_and_load_time() -> None:
+    """
+    The wall time to first token and the load time read back as given, and
+    are unknown by default.
+
+    :returns: Nothing. Passes when the fields equal what was given or None.
+    :rtype: None
+    """
+    plain = BenchResult("m", "c", NO_TIMINGS, 1, "f", NOW)
+    assert (plain.wall_ttft_s, plain.load_s) == (None, None)
+    timed = BenchResult(
+        "m", "c", NO_TIMINGS, 1, "f", NOW, wall_ttft_s=0.5, load_s=0.0
+    )
+    assert (timed.wall_ttft_s, timed.load_s) == (0.5, 0.0)
+
+
+@pytest.mark.parametrize(
+    ("wall", "load", "field"),
+    [(-0.1, None, "wall_ttft_s"), (None, -0.1, "load_s")],
+)
+def test_bench_result_rejects_negative_wall_times(
+    wall: float | None, load: float | None, field: str
+) -> None:
+    """
+    A negative wall time is refused, naming the field.
+
+    :param float | None wall: The wall time to first token to try.
+    :param float | None load: The load time to try.
+    :param str field: The field the message must name, from the table.
+    :returns: Nothing. Passes when ValueError names the field.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=field):
+        BenchResult(
+            "m",
+            "c",
+            NO_TIMINGS,
+            1,
+            "f",
+            NOW,
+            wall_ttft_s=wall,
+            load_s=load,
+        )

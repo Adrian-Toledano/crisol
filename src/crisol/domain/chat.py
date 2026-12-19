@@ -142,7 +142,9 @@ class Timings:
         second, zero or greater.
     :ivar float | None gen_tps: Generation speed in tokens per second, zero or
         greater.
-    :ivar timedelta | None ttft: Time to first token, not negative.
+    :ivar timedelta | None ttft: Time the server spent processing the
+        prompt (llama-server's `prompt_ms`), not negative. It is not the
+        wall time to the first token and leaves out the model load time.
     """
 
     prompt_tps: float | None
@@ -168,7 +170,7 @@ class Timings:
     @property
     def ttft_seconds(self) -> float | None:
         """
-        Give the time to first token in seconds.
+        Give the prompt processing time in seconds.
 
         :returns: The seconds, or None when the server omitted it.
         :rtype: float | None

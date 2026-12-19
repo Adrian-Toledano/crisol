@@ -45,7 +45,10 @@ class BenchResult:
     :ivar str model: The runtime model id, not blank.
     :ivar str case: The name of the `BenchCase`, not blank.
     :ivar Timings timings: The speeds the server reported. Fields the
-        server omitted are None.
+        server omitted are None. Its `ttft` is llama-server's `prompt_ms`:
+        the time spent processing the prompt. It is not the wall time to
+        the first token and it leaves out the time to load the model; see
+        `wall_ttft_s` and `load_s`.
     :ivar int | None vram_after_case_mb: One reading of the VRAM in use on
         the first GPU in MiB, taken right after the case, zero or greater,
         or None when no GPU was found. It is not a peak and it includes
@@ -72,6 +75,17 @@ class BenchResult:
         None when repeats is 1 or the speed is unknown. It is a range, so it
         is simple to read and shows one outlier at once.
     :ivar float | None prompt_spread_pct: The same for the prompt speed.
+    :ivar float | None wall_ttft_s: Wall-clock seconds from sending the
+        request to the first streamed chunk with text (reply or thinking),
+        as the median over the repeats, zero or greater. Unlike
+        `timings.ttft` it includes the network and the server's queueing.
+        None when no repeat received text.
+    :ivar float | None load_s: Approximate seconds to load the model, zero
+        or greater: the wall time to the first chunk of the warmup request,
+        taken only when no model was running before the run. It includes
+        that request's own prompt processing. None when a model was
+        already running, when that could not be told, or when nothing was
+        measured.
     """
 
     model: str
@@ -88,6 +102,8 @@ class BenchResult:
     repeats: int = 1
     gen_spread_pct: float | None = None
     prompt_spread_pct: float | None = None
+    wall_ttft_s: float | None = None
+    load_s: float | None = None
 
     def __post_init__(self) -> None:
         """
@@ -111,6 +127,7 @@ class BenchResult:
         if self.vram_baseline_mb is not None and self.vram_baseline_mb < 0:
             raise ValueError("vram_baseline_mb must be 0 or greater")
         self._check_repeats()
+        self._check_wall_times()
 
     def _check_repeats(self) -> None:
         """
@@ -126,3 +143,16 @@ class BenchResult:
             raise ValueError("gen_spread_pct must be 0 or greater")
         if self.prompt_spread_pct is not None and self.prompt_spread_pct < 0:
             raise ValueError("prompt_spread_pct must be 0 or greater")
+
+    def _check_wall_times(self) -> None:
+        """
+        Validate the two wall-clock times.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If one is negative; the message names it.
+        """
+        if self.wall_ttft_s is not None and self.wall_ttft_s < 0:
+            raise ValueError("wall_ttft_s must be 0 or greater")
+        if self.load_s is not None and self.load_s < 0:
+            raise ValueError("load_s must be 0 or greater")
