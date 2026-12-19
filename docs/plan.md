@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Phase 6 (benchmarks) has a full plan draft for the user's review, commits 91-111, nothing built (2026-12-19). Expected order, decided 2026-12-19: 6, then 7; after that the user chooses among Phase 2, Phase 8, Phase 9 and Phase 10.
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Phase 6 (benchmarks): Step 1 (commits 91-102) is built and released as `v0.6.0` (the tag follows the merge); Step 2 (commits 103-111) is provisional and not built (2026-12-19). Expected order, decided 2026-12-19: 6, then 7; after that the user chooses among Phase 2, Phase 8, Phase 9 and Phase 10.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -227,9 +227,14 @@ Progress(name: str, downloaded_bytes: int, total_bytes: int)    # total >= 1; .d
           # all four are Phase 4 (ADR-0025), frozen and slotted like every entity
 
 BenchCase(name: str, prompt: str, max_tokens: int)          # as shipped in v0.2.0
-BenchResult(model: str, case: str, timings: Timings, peak_vram_mb: int | None,
-            flags_fingerprint: str, at: datetime)   # as shipped in v0.2.0; since v0.6.0 the field is vram_after_case_mb (ADR-0032)
-            # peak_vram_mb (now vram_after_case_mb, one reading after the case, not a peak): VRAM in use on the first GPU, None when no GPU; fingerprint = short hash of the model's launch cmd
+BenchResult(model: str, case: str, timings: Timings, vram_after_case_mb: int | None,
+            flags_fingerprint: str, at: datetime, think: bool | None = None,
+            ctx: int | None = None, preset: str = "", vram_baseline_mb: int | None = None,
+            server_build: str = "", repeats: int = 1, gen_spread_pct: float | None = None,
+            prompt_spread_pct: float | None = None, wall_ttft_s: float | None = None,
+            load_s: float | None = None)   # v0.2.0 had peak_vram_mb; the rest came in v0.6.0 (ADR-0032)
+            # vram_after_case_mb: one reading of VRAM in use on the first GPU after the case (not a peak), None when no GPU
+            # fingerprint = short hash of the model's launch cmd; repeats = measured requests behind the medians
 
 SandboxJob(code: str, tests: str, timeout: timedelta)
 SandboxResult(passed: int, failed: int, errored: bool, output: str)  # output truncated to N KB
@@ -967,7 +972,7 @@ withdrawn; commit numbers 91 and up are free again. Decision record:
 - Backlog: "Web-UI-testing project (separate)" and "Tool-call support in
   LLMProvider".
 
-### Phase 6: Benchmarks → `v0.6.0` (Step 1, provisional)
+### Phase 6: Benchmarks → `v0.6.0` (Step 1; Step 2 provisional)
 
 Status: **DRAFT for the user's review, nothing built (2026-12-19).** All decisions below
 were answered by the user on 2026-12-19; the commit list, numbering and versions are
@@ -1013,7 +1018,7 @@ wants it, adds small quality checks copied from public sets.
 
 #### Decisions (user, 2026-12-19)
 
-1. **Scope B-reduced.** Step 1 (core, release `v0.6.0`, provisional): harden
+1. **Scope B-reduced.** Step 1 (core, release `v0.6.0`): harden
    `crisol bench`, VRAM baseline plus post-case reading, preset comparison, report.
    Step 2, only if Step 1 works and the user still wants it: copied public subsets.
 2. **No tests authored by the assistant in Phase 6.** Speed, memory and presets are
@@ -1060,7 +1065,7 @@ wants it, adds small quality checks copied from public sets.
 
 #### The two steps
 
-**Step 1 (checkpoint A, release `v0.6.0`, provisional).** Everything is measured through
+**Step 1 (checkpoint A, release `v0.6.0`).** Everything is measured through
 the real endpoint. A CSV with an old header must still be read, and `crisol model show`
 must keep working (tested with an old-format fixture).
 
@@ -1074,7 +1079,7 @@ Each commit is one behavior, test first, no port unless first used here (none is
 planned). Every commit title is a proposal. Commits marked (provisional) may change after
 the user's review.
 
-*Step 1, checkpoint A (provisional):*
+*Step 1, checkpoint A:*
 
 91. `feat(domain): BenchResult records think, ctx, preset, memory baseline and server build`
 92. `feat(bench): CSV schema version with an additive header migration` (old-format fixture; old rows still read; `crisol model show` still works)
@@ -1087,7 +1092,7 @@ the user's review.
 99. `feat(cli): bench several models or presets in one run`
 100. `feat(cli): bench report, a table by model, preset and fingerprint beside the base model`
 101. `test(slow): bench against a throwaway llama-swap on another port` (never the user's stack on 8080)
-102. `docs: runtime.md bench procedure, architecture.md, CHANGELOG, ADR-0032; release v0.6.0` (provisional)
+102. `docs: runtime.md bench procedure, architecture.md, CHANGELOG, ADR-0032; release v0.6.0`
 
 *Step 2, checkpoint B (provisional, after the user confirms):*
 

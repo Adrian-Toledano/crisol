@@ -61,5 +61,10 @@ code and a thread and no information).
 - `load_s` is approximate: it includes the warmup's prompt and first token.
 - The build id from `system_fingerprint` was not compared against
   `llama-server --version`; treat it as a label, not a proof.
+- Going back is not supported. A v0.5 crisol reading a v0.6 file looks cells
+  up by name, so it reads it, but it shows no VRAM (the legacy `peak_vram_mb`
+  column is empty in new rows), and appending to it fails on the header it
+  does not know. Rows written before v0.6 read as one repeat, so the v0.6
+  report marks them noisy (`*`), and its note says why.
 - A run takes longer (warmup plus repeats), and it should be run when nothing
   else uses the GPU, or the baseline and the speeds are not representative.

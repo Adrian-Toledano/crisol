@@ -1,4 +1,4 @@
-# Architecture (Phase 4)
+# Architecture
 
 This describes what exists today: v0.6.0 is released (Phase 6, bench hardening; before it Phase 5a, released as v0.5.0, the editor
 connect commands, see docs/editor.md; before it Phase 4, model

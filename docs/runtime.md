@@ -673,7 +673,7 @@ header Crisol does not know raises an error and the file is left alone.
 | `ttft_s` | The server's prompt-evaluation time in seconds (`prompt_ms`). Not the wait the user sees, and it leaves out the load. The name is kept for old files. |
 | `peak_vram_mb` | Legacy, empty in new rows. Old rows hold one reading, not a peak. |
 | `flags_fingerprint` | Short hash of the launch command. |
-| `think` | The thinking switch used (on, off, or empty for the server default). |
+| `think` | The thinking switch used: `true`, `false` or empty for the server default (the report shows `on`, `off` or `-`). |
 | `ctx` | The context size of the model. |
 | `preset` | The preset name, empty for a base model. |
 | `vram_baseline_mb` | VRAM in use at the start of the run with nothing loaded, in MiB. |
