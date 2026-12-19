@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) has a DRAFT plan (commits 91-112, not approved, nothing built; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Expected order, decided 2026-12-19: 5b, then 6, then 7; after that the user chooses between Phase 2, Phase 8, Phase 9 and Phase 10.
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Expected order, decided 2026-12-19: 6, then 7; after that the user chooses among Phase 2, Phase 8, Phase 9 and Phase 10.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -27,7 +27,7 @@
 |---|---|---|
 | **Benchmark harness** (`crisol bench`) | Measure tok/s, prompt-processing speed, TTFT and peak VRAM per model + flag set, from fixed prompts through the real server. Results appended to a CSV. | **Phase 1, minimal.** With 8 GB, the flags decide whether a model is usable, so you need data before choosing defaults. It also gives evidence for the GPU-upgrade decision. Automatic flag sweeps/auto-tune → backlog (capability 8). |
 | **Eval harness** (`crisol loop eval`) | Measure output quality: single-shot vs reflection loop on tasks with objective checks. | Phase 2 (already planned). |
-| **Agent harness** (tool-calling loop) | Lets the model call tools in a loop. | **Not built.** VSCode uses Continue.dev or Copilot Chat as its harness (5a). Screen automation in 5b gets a narrow, guarded tool loop. Writing a general agent harness is the "general screen agent" risk in §9. |
+| **Agent harness** (tool-calling loop) | Lets the model call tools in a loop. | **Not built.** VSCode uses Continue.dev or Copilot Chat as its harness (5a). Job automation is a separate project, not part of Crisol (ADR-0031). Writing a general agent harness is the "general screen agent" risk in §9. |
 
 ---
 
@@ -38,16 +38,16 @@
 | P1 | `loop/` as a top-level layer | It's application logic, not a layer. A 5th "layer" blurs the dependency rule. | `LoopStage` port lives in `domain/`; `LoopEngine` + stages live in `application/loop/`. |
 | P2 | `adapters/` (CLI, config, FastAPI) next to `infrastructure/` (adapters) | Two folders called "adapters" in practice. Future-you will put things in the wrong one. | Rename to `entrypoints/` (driving side). `infrastructure/` = driven side. Config goes to `config/`, wiring to a single `bootstrap.py`. |
 | P3 | `psutil` hardware detector | psutil does CPU/RAM only, **not GPU**. | `nvidia-smi --query-gpu … --format=csv` via subprocess (zero deps, degrades gracefully). psutil only for RAM. AMD (`rocm-smi`) → backlog. |
-| P4 | Six ports in Phase 0 | `MCPClient` has no consumer until 5b; `RunStore` none until Phase 2. Unused ports drift. | Define each port **in the phase that first uses it**. MCPClient signature is in this plan (§3) but not committed until 5b. |
+| P4 | Six ports in Phase 0 | `MCPClient` has no Crisol consumer (5b moved out, ADR-0031); `RunStore` none until Phase 2. Unused ports drift. | Define each port **in the phase that first uses it**. MCPClient signature is in this plan (§3) as a reference, and is not committed. |
 | P5 | YAML model registry in Phase 3 for "model switching from the UI" | Open WebUI connected to llama-swap already lists/switches configured models. Building that again is wasted work. | Phase 3 registry = **read-only** YAML of aliases → llama-swap model ids + role. CRUD stays in Phase 4. |
 | P6 | One `LLMProvider` port doing chat + listing + residency | Interface segregation: the critique stage only needs `chat`. Fakes get bigger than needed. | Split into `LLMProvider` (inference) and `ModelRuntime` (list/running/unload). `CodeSandbox` is added in Phase 2 for the verifier. |
 | P7 | Reflection loop "shows measurable improvement" | Self-critique without external feedback often doesn't improve, and can make answers worse, especially with small local models (Huang et al., 2023, *LLMs Cannot Self-Correct Reasoning Yet*). A demo that shows no improvement hurts the portfolio. | Make stages pluggable so a **verifier stage** (tests, schema validation, known answer) feeds the critique. Measure on coding tasks with hidden unit tests (resolved in Q&A). |
-| P8 | Screen automation for job applications | Job forms are web pages. Pixel/screenshot control is the hardest, least reliable way to fill them. | 5b first use case goes through **browser DOM automation** (Playwright MCP server, accessibility tree), not desktop pixels. Pixel-level desktop control → backlog. Also: some job boards' terms prohibit bots, so the human always clicks Submit. |
+| P8 | Screen automation for job applications | Job forms are web pages. Pixel/screenshot control is the hardest, least reliable way to fill them. | The job tool (a separate project, ADR-0031) would go through **browser DOM automation** (Playwright MCP server, accessibility tree), not desktop pixels. Pixel-level desktop control → backlog. Also: some job boards' terms prohibit bots, so the human always clicks Submit. |
 | P9 | Open WebUI or "LocalDeploy" | Resolved: see "Decisions from Q&A". | Open WebUI only. |
 | P10 | Ollama with per-request `keep_alive` | Resolved: llama.cpp + llama-swap (ADR-0003). `keep_alive` is Ollama-specific. | Idle policy = per-model `ttl` in runtime config; batch jobs call `ModelRuntime.unload()`. |
 
 Further opinionated calls (each gets an ADR):
-- **Sync core.** Single-user local tool, so concurrency gains nothing. Sync `httpx`, `Iterator` streaming, FastAPI serves sync generators via its threadpool. Tests stay simple. (The MCP Python SDK is async. Wrap it inside the 5b adapter only.)
+- **Sync core.** Single-user local tool, so concurrency gains nothing. Sync `httpx`, `Iterator` streaming, FastAPI serves sync generators via its threadpool. Tests stay simple. (An async MCP SDK would belong to the separate job project, ADR-0031.)
 - **Domain = stdlib `dataclasses(frozen=True, slots=True)`**, no Pydantic. Pydantic only at the edges (config, HTTP schemas).
 - **`httpx` against the OpenAI-compatible API** (`/v1/chat/completions`, SSE), not the `openai` SDK at runtime. One small SSE parser, full control of errors, and `respx` makes tests easy. The SDK is a dev dependency, used only to prove compatibility.
 - **Runtime stack in one pinned Docker Compose file:** `llama-swap` CUDA image (bundles `llama-server`) + Open WebUI. You get updates by bumping a pinned tag, with no CUDA builds on the host. Needs `nvidia-container-toolkit`. Open WebUI is never a Python dependency of this project.
@@ -133,7 +133,7 @@ crisol/
 │   │   ├── bench.py                    [P1] BenchCase, BenchResult
 │   │   ├── loop.py                     [P2] LoopState, Iteration, Verdict, Run
 │   │   ├── sandbox.py                  [P2] SandboxJob, SandboxResult
-│   │   ├── tools.py                    [P5b] ToolSpec, ToolCall, ToolResult, AuditEvent
+│   │   ├── tools.py                    [withdrawn, ADR-0031] ToolSpec, ToolCall, ToolResult, AuditEvent
 │   │   ├── errors.py                   [P0] ProviderUnavailable, ModelNotFound, ProviderError, InvalidRequest, NoModelForRole, ModelConfigError (as shipped in v0.2.0)
 │   │   └── ports.py                    [P0+] all Protocols, added per phase
 │   ├── application/
@@ -181,6 +181,8 @@ crisol/
 ---
 
 ## 3. Domain entities and ports
+
+Note (2026-12-19): the 5b tool entities and the MCP guard below are reference only. 5b moved out of Crisol (ADR-0031); the safety model applies to the separate job project if it is built.
 
 Conventions: every entity is `@dataclass(frozen=True, slots=True)` and validates in `__post_init__`. Every port docstring lists **invariants** (what the contract test asserts) and **Since:** version. Breaking a port or entity = major version bump.
 
@@ -238,7 +240,7 @@ LoopState(task: str, draft: str | None, iterations: tuple[Iteration, ...], verdi
 Run(id: str, task: str, config_snapshot: Mapping[str, object], iterations: tuple[Iteration, ...],
     final_output: str | None, status: RunStatus, created_at: datetime)
 
-# 5b only (own plan, after 5a)
+# Reference only: withdrawn from Crisol (ADR-0031); applies to the separate job project if built
 ToolSpec(name: str, description: str, input_schema: Mapping[str, object], destructive: bool)
 ToolCall(tool: str, arguments: Mapping[str, object])
 ToolResult(ok: bool, content: str, error: str | None)
@@ -349,13 +351,13 @@ class LoopStage(Protocol):
 class StopPolicy(Protocol):
     def should_stop(self, state: LoopState) -> bool: ...
 
-class MCPClient(Protocol):            # committed in 5b (own plan), not before
+class MCPClient(Protocol):            # reference only, not committed (ADR-0031)
     """Invariants: list_tools() is stable within a session; call_tool() never raises for
     tool-level failures (returns ToolResult(ok=False)); transport failure -> ProviderUnavailable."""
     def list_tools(self) -> list[ToolSpec]: ...
     def call_tool(self, call: ToolCall) -> ToolResult: ...
 
-# 5b companions. Safety is a DECORATOR that implements MCPClient, so it is unit-testable and impossible to bypass in bootstrap:
+# Companions (reference only; ADR-0031). Safety is a DECORATOR that implements MCPClient, so it is unit-testable and impossible to bypass in bootstrap:
 class ApprovalGate(Protocol):
     def request(self, call: ToolCall, reason: str) -> bool: ...
 class AuditLog(Protocol):
@@ -370,12 +372,12 @@ class AuditLog(Protocol):
 > **The phase number is the order of ideation, not of execution.** Phase 4 (model management)
 > was planned and released first because the runtime needed it. Phase 5 (connect the local
 > models to other programs) is planned next, in two parts: 5a (VS Code) has numbered commits
-> below; 5b (MCP tool loop) has a DRAFT plan (commits 91-112) awaiting the user's approval. Phase 6
+> below; 5b (MCP tool loop) was moved out of Crisol and deferred (ADR-0031). Phase 6
 > (benchmarks) and Phase 7 (constrained tuning, including parameter tuning) are deferred and
-> modular: either may run before Phase 5, or before 5b. Phase 8 (remote access, client-server)
+> modular: either may run before Phase 5. Phase 8 (remote access, client-server)
 > is only a placeholder with no commits (ADR-0029). Phase 9 (consolidation review) and Phase 10
 > (performance measurement) are placeholders as well. The expected order (user, 2026-12-19) is
-> 5b, 6, 7; then the user picks among Phases 2, 8, 9 and 10. See
+> 6, 7; then the user picks among Phases 2, 8, 9 and 10. See
 > `docs/research/tuning-and-benchmarks.md`. Training model weights (fine-tuning) is an
 > undecided idea and out of scope: no phase owns it. This supersedes the `finetune` item in §9,
 > risk 2 (Unsloth in its own env), which stays in the backlog.
@@ -936,168 +938,42 @@ tried in a real VS Code session on 2026-12-19. Continue was tried the same day (
    decide whether B (switch thinking off for the editor) or C (both entries) is needed. How
    Continue shows reasoning output is unverified.
 
-**5b: MCP tool loop and DOM automation (own checkpoints, next in the order of work)**
+### Phase 5b: moved out of Crisol — DEFERRED (2026-12-19)
 
-Status: DRAFT for the user's review, nothing approved, nothing built (2026-12-19).
-Every decision below is "Proposed (awaiting the user's answer)". The commit list follows
-the recommended path. Facts and the open questions:
-[`docs/research/phase-5b-tool-loop.md`](research/phase-5b-tool-loop.md). Playwright MCP
-details (tool names, transport, Node version, browser install) are UNVERIFIED until commit
-91 records them from its source; no later commit may name a tool before that.
+Status: nothing is built in Crisol. The draft commits 91-112 and ADR-0031..0034 are
+withdrawn; commit numbers 91 and up are free again. Decision record:
+[ADR-0031](adr/0031-job-automation-lives-outside-crisol.md).
 
-Goal: a Crisol command runs a model in a short, guarded tool loop against an MCP server (first
-Playwright MCP, DOM/accessibility tree, one site, one form), so the model can read a web form
-and later fill one. The safety model of §3 and §9 (risk 3) stays exactly as written:
-allowlist, approval, audit, `GuardedMCPClient` as the only `MCPClient` that `bootstrap`
-builds. Submit is never automated (P8). The first real run is read-only and the user is
-present.
+- **Decision (user, 2026-12-19):** Crisol is a local AI platform. A job-application
+  assistant is a different project and is not mixed into it. Option A: no part of 5b is
+  built in Crisol.
+- **Boundary:** if the job tool is ever wanted, it is a separate project. It talks to Crisol
+  only through the OpenAI-compatible endpoint (`http://127.0.0.1:8080/v1`, which already
+  supports tool calls; Copilot agent mode showed it). It brings its own tool loop,
+  MCP/browser server (Node.js and Playwright MCP were accepted for it), approvals, audit log
+  and applicant data. Crisol gets no code, port or dependency for it.
+- **Why:** P4 (a port needs a user in the same phase; `MCPClient` and tool-call support in
+  `LLMProvider` would have no Crisol consumer); scope (a second product inside the
+  platform); applicant data and approvals are application concerns, not platform ones.
+- **Before starting that project:** check whether an existing agent or browser-automation
+  tool (for example Open WebUI tools, an open-source browser agent) already does it with
+  Crisol as the model server. UNVERIFIED, not checked. If a second project ever needs the
+  same tool loop, extract a shared library then (extract after two real users).
+- **Kept:** the research note
+  [`docs/research/phase-5b-tool-loop.md`](research/phase-5b-tool-loop.md) as a reference for
+  that project; the safety-model text in §3 and §9 (it applies to the separate project if it
+  is built). The tool-selection eval moves to Phase 6 (below).
+- Backlog: "Job-application assistant (separate project)" and "Tool-call support in
+  LLMProvider".
 
-Constraints:
-- Reuse before building (the user's request): the registry and presets, provider error
-  mapping, the `/v1/models` reader, the deep-probe tool helper, the doctor framework, the CLI
-  and bootstrap patterns, fakes and the contract-test pattern (research §1, §7).
-- Sync code only (ADR-0007); an MCP SDK, if decision 1 needs it, stays inside
-  `infrastructure/mcp/`. Domain stays stdlib only. No new dependency without its ADR.
-- Ports only in the commit that first uses them (P4): `MCPClient` (commit 96), `ApprovalGate`
-  (97) and `AuditLog` (98).
-- Not a general screen agent: no pixel control (backlog), no planner, no more than a few
-  tools offered to the model.
-- The main finding: `LLMProvider` carries no tool calls today (`Message` is role and
-  content, `ChatRequest` has no tools, `ChatResult` no tool calls, the wire code sends
-  none). So checkpoint A starts by extending an existing port (commits 93-95).
-
-Decisions (each Proposed, awaiting the user's answer; recommendation first):
-
-| # | Decision | Options | Recommendation | Commits that change if the answer differs |
-|---|---|---|---|---|
-| 1 | MCP client | hand-rolled sync stdio JSON-RPC (about 150 lines, estimate); or the official async SDK | hand-rolled; fall back to the SDK if Playwright needs more protocol | 104 (the adapter), 105 (import-linter contract and dependency), ADR-0032 |
-| 2 | Sync or async | sync; or async SDK confined to the adapter | sync; ADR-0007 not amended | 104 only, as in decision 1 |
-| 3 | Which model drives it | 1.7B `agent` preset (40960 window); 8B (16384); configurable plus a short tool-selection eval | configurable plus the eval | 106 (eval) is dropped and 107 gets a fixed default if the user picks one model |
-| 4 | Where the loop runs | Crisol CLI; an editor agent with Playwright MCP; both later | Crisol CLI (the guard cannot be bypassed) | an editor agent drops 99-103 and 107, and the safety model of §3 would not apply: stop and re-plan |
-| 5 | Approval | y/n per call except a read-only allowlist; per tool name per session; once per run | y/n per call; session level only after one real run | 101 and 103 |
-| 6 | First scope | read-only first, then `fill_field` on one form; open: which site, where the applicant data lives (a local file, never in the repo) | read-only first | 111 (fill step and the applicant-data reader) |
-| 7 | Prerequisites | Node.js and `npx`, plus a browser download, with doctor checks; or none | yes | 108-110 |
-| 8 | Order | extend `LLMProvider` first, then MCP; or MCP first | `LLMProvider` first | 93-95 move after 104 |
-
-Commits (continue the numbering after 90; one behavior each, test first, the exact titles
-below; commits 111 and later are provisional until commit 91 and the first real run):
-
-Checkpoint A (the tool loop and the guard, all against fakes, no MCP process):
-91. `docs: record the Playwright MCP source in the 5b research note` (docs only: pinned
-    version, transport, Node version, tool list with argument schemas, element picking,
-    browser install, snapshot size; any difference from this plan changes the plan first).
-92. `feat(domain): tool specs, tool calls and tool results` (`domain/tools.py`: `ToolSpec`,
-    `ToolCall`, `ToolResult`, validated at construction; `AuditEvent` waits for commit 98).
-93. `feat(domain): tool messages and tool calls in chat requests and results` (a `tool` role,
-    `tool_call_id` and the calls of an assistant message, `tools` and `tool_choice` on
-    `ChatRequest`, `tool_calls` on `ChatResult`; the `LLMProvider` docstring gains the
-    invariants; ADR-0031 "tool loop and the `LLMProvider` tool-call extension". Checks that
-    `Usage` is enough for the loop's token budget.)
-94. `feat(openai-compat): send tools and read tool calls in chat` (`_wire.py` encoding,
-    decoding of `message.tool_calls`, malformed arguments become a clear error, a
-    `FakeLLMProvider` that replays scripted tool-call replies; the contract test of
-    `LLMProvider` is extended over the fake and the real adapter. `stream_chat` with tools is
-    refused with a clear error: streamed tool-call deltas are UNVERIFIED and not needed.)
-95. `refactor(doctor): the forced tool-call probe uses the shared tool spec` (behavior
-    preserving; removes the second copy of the tool schema in `deep_probes.py`).
-96. `feat(domain): MCPClient port with a fake` (`list_tools`, `call_tool`, invariants and
-    `Since:` from §3; `FakeMCPClient`; contract test over the fake, extended in commit 104).
-97. `feat(domain): ApprovalGate port with a fake` (contract test).
-98. `feat(domain): AuditLog port, AuditEvent and an append-only JSONL log` (`AuditEvent`,
-    a fake and `infrastructure/audit/jsonl_audit.py`; the contract test runs over both; the
-    log only appends, flushes each event, and never raises into the loop).
-99. `feat(application): GuardedMCPClient denies tools that are not allowlisted` (every tool is
-    `destructive=True` unless allowlisted; a denial is a `ToolResult(ok=False)` and an audit
-    event).
-100. `feat(application): GuardedMCPClient audits every call and result` (one event for the
-     decision and one for the result, in order; a failing audit stops the call).
-101. `feat(application): GuardedMCPClient asks approval for tools that are not read-only` (a
-     rejection is a result, not an exception; the model sees "rejected by the user").
-102. `feat(application): the tool loop` (`run_tool_loop`: sends tools, runs the calls through an
-     `MCPClient`, feeds results back as `tool` messages; stops when there are no tool calls, at
-     a step limit, or at a token budget; tool results are data and never join the system
-     prompt; a model that asks for an unknown tool gets an error result; tested with the fakes
-     and a scripted provider, never on generated text).
-103. `feat(cli): terminal approval gate` (y/n per call, the call and its arguments printed;
-     anything but `y` is a no; non-interactive input is a no; lives in infrastructure, with its
-     contract test over both gates).
-
-Checkpoint A ends here. Nothing needs Node, a browser or a GPU, and `make check` covers it.
-
-Checkpoint B (the real MCP server, the command, the checks, the release):
-104. `feat(mcp): stdio MCP client` (`infrastructure/mcp/`: `initialize`, `tools/list`,
-     `tools/call` over a subprocess; the contract test of `MCPClient` runs against a tiny fake
-     server script written in Python for the tests; transport failure maps to
-     `ProviderUnavailable`; the process is closed on exit and on error; ADR-0032 "MCP client
-     choice".)
-105. `feat(bootstrap): the only MCP client built is the guarded one` (`bootstrap` builds
-     `GuardedMCPClient(inner, allowlist, gate, audit)`; a contract test asserts the type;
-     the import-linter contract: only `infrastructure/mcp/` may import an MCP SDK; settings
-     for the server command, the allowlist and the audit path; ADR-0033 "approval and audit
-     model, prompt injection".)
-106. `feat(agent): tool-selection eval` (`crisol agent eval --model <alias>`: offers a few
-     tools and a task, counts right tool and valid arguments, prints a table; tests check only
-     the counting with a scripted provider. The measured results for both models are written
-     to `docs/research/phase-5b-tool-loop.md` by hand.)
-107. `feat(cli): crisol agent run, a guarded tool loop` (name UNVERIFIED, to decide with the
-     user; `--model`, `--max-steps`, the task as an argument; read-only allowlist by default;
-     reuses the chat session patterns.)
-108. `feat(doctor): Node and npx are present` (WARN with the install hint; ADR-0034 "Node
-     prerequisite" is written with this commit.)
-109. `feat(doctor): the MCP server starts and lists tools` (deep, `slow`).
-110. `feat(doctor): the Playwright browser is installed` (the check depends on what commit 91
-     records; WARN, never a download).
-111. `feat(agent): fill one field after approval, from a local data file` (PROVISIONAL, only
-     after the user has watched a real read-only run; adds the fill tool to the allowlist as
-     non-read-only, a reader for the applicant's data file outside the repo, and refuses any
-     tool that submits; the tool name comes from commit 91.)
-112. `docs: release v0.6.0` (version bump, CHANGELOG, `docs/agent.md` (how to run it, the
-     safety model, troubleshooting), `docs/architecture.md` "how to add a new MCP tool", the
-     backlog, the walkthrough. The version is `v0.6.0` or later, depending on what ships
-     first.)
-
-Checkpoints: A is commits 91-103 (the extended port, the three ports, the guard, the loop; all
-tested with fakes), B is 104-112 (the real server, the command, the checks, the release).
-Each checkpoint runs CI, `crisol-reviewer`, `mutation-checker`, `make mutate` on the changed
-modules, `docs-auditor` and a walkthrough, as in §11.
-
-ADRs (numbers continue after 0030, written with the commit named; all Proposed):
-- ADR-0031, commit 93: tool loop and the `LLMProvider` tool-call extension (non-streaming
-  only, the loop's stop rules).
-- ADR-0032, commit 104: MCP client choice (hand-rolled sync, or the SDK) and the Playwright
-  version pinned by commit 91.
-- ADR-0033, commit 105: approval and audit model, including prompt injection from page
-  content (which the plan did not cover), the audit log format and what it records about
-  argument values.
-- ADR-0034, commit 108: Node.js, `npx` and the browser download as prerequisites.
-
-Definition of done (the template of §8, plus):
-- [ ] The template items of `docs/dod.md`; every new port (`MCPClient`, `ApprovalGate`,
-  `AuditLog`) and the extended `LLMProvider` have a contract test over every implementation.
-- [ ] A test asserts that `bootstrap` returns a `GuardedMCPClient` and that only
-  `infrastructure/mcp/` imports an MCP SDK (import-linter).
-- [ ] The tool-selection results for both models (the 1.7B `agent` preset and the 8B) are
-  measured and recorded in `docs/research/phase-5b-tool-loop.md`, and the default model
-  follows from them.
-- [ ] The first real run is read-only, with the user present, and its audit log is kept as
-  evidence.
-- [ ] No tool that submits a form is reachable (the guard refuses it and a test says so).
-- [ ] `doctor` reports Node and `npx`, the MCP server and the browser.
-- [ ] The Playwright MCP facts of commit 91 are in the research note, and no UNVERIFIED tag
-  that the code depends on remains.
-
-Risks (details in the research note, §6):
-- Tool-calling quality of the 1.7B and the 8B is unmeasured; the forced-call probe proves only
-  that `tool_calls` appears. Mitigation: the eval of commit 106 before a default is fixed.
-- Context budget: the 8B has 16384 tokens and page snapshots may be large. Mitigation: trim
-  snapshots, offer two or three tools, a step limit and a token budget.
-- Qwen3 thinking text with tool calls under `--jinja` and streamed tool-call deltas are
-  UNVERIFIED; the recommended path uses non-streaming `chat()` and checks thinking in 94.
-- Prompt injection from page content; the plan's safety model does not cover it (ADR-0033).
-- Scope creep to a general screen agent (§9, risk 3); pixel control stays in the backlog.
-- Job-board terms of service: the human always clicks Submit, and the user chooses the site.
-- The manual editor session of 5a is still open; what it finds about tool calling may change
-  the model choice.
+### Phase 6: Benchmarks — DEFERRED
+Status: placeholder (2026-12-19). No commits yet; it needs its own plan. It measures models
+and flag sets (see `docs/research/tuning-and-benchmarks.md`). It also gets a **tool-selection
+eval**: how reliably local models pick the right tool and valid arguments when offered a few
+tools. It talks to the endpoint directly. The default model is the lightest,
+`qwen3-1.7b-q8_0` with its `agent` preset (40960 window); the 8B is optional.
+Integrated-graphics models are a later idea, not now. The eval reports numbers to the user;
+no unit test asserts on model output.
 
 ### Phase 8: Remote access (client-server) — DEFERRED
 Status: placeholder (2026-12-18). No commits, no version, no code. Anchored on
@@ -1118,8 +994,7 @@ It is not scheduled; see the backlog entry "Remote / client-server access".
 
 ### Phase 9: Consolidation review — DEFERRED
 Status: placeholder (2026-12-19). No commits, no version, no code; it needs its own plan
-before any work. Best scheduled after 5b so that it also covers the tool loop (the user's
-call). It reads the whole codebase, not one batch, and writes a findings list first; the
+before any work. (5b was moved out of Crisol, ADR-0031, so there is no tool loop to cover.) It reads the whole codebase, not one batch, and writes a findings list first; the
 fixes come after, as behavior-preserving refactor commits that go through the usual test,
 mutation and docs checks. It would look for:
 - repeated code (for example several readers or error mappers that do the same);
@@ -1163,7 +1038,7 @@ second one.
 | 9 | `test_residency_checks.py`: model with ttl 0/missing → WARN, two running → WARN, GPU compute process while nothing running → WARN, server down → FAIL with fix hint. | Encodes the idle policy as executable spec. |
 | 10 | `test_loop_engine.py`: stops at max iterations; stops early when verdict acceptable; returns final draft; records all iterations. | Loop correctness without any LLM. |
 
-`CodeSandbox` contract (Phase 2) asserts no network (job tries a socket → fails), timeout enforced, failures returned not raised. MCPClient's contract test is written in 5b with the port (P4). The first test of the server is the OpenAI-client compatibility test (#44, deferred with the server; ADR-0022).
+`CodeSandbox` contract (Phase 2) asserts no network (job tries a socket → fails), timeout enforced, failures returned not raised. MCPClient is not built in Crisol (ADR-0031); its contract test would be written with the port (P4). The first test of the server is the OpenAI-client compatibility test (#44, deferred with the server; ADR-0022).
 
 ---
 
@@ -1424,7 +1299,7 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
 | 0027 Presets | Named flag sets per model = extra llama-swap entries on the same GGUF, id `<family>-<size>-<quant>[:<preset>]`; routing of `:` ids untested. |
 | 0028 Runtime commands | `crisol runtime status` and `unload [--all]`; no `restart` because llama-swap reloads on config change. |
 | 0029 Localhost only, client-server kept open | llama-swap stays on loopback with no API key; Phase 5 adds no server or auth, reads `base_url` and leaves room for an `api_key` secret and `apiKeys`; what a remote bind needs is listed; Phase 8 is its placeholder. |
-| Later | Unsloth in an isolated env (P4); screen-automation safety model (5b); DOM automation before pixels (5b). |
+| Later | Unsloth in an isolated env (P4); screen-automation safety model and DOM automation before pixels (separate job project, ADR-0031). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)
 ```markdown
@@ -1463,7 +1338,7 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
 11. **Roadmap & backlog**, **Changelog**, **License**
 
 ### `docs/architecture.md` "how to add a new X" sections
-New provider · new loop stage · new stop policy · new model (registry entry) · new doctor check · new CLI command · new MCP tool (5b). Each one: files to touch, contract test to pass, bootstrap line to add, DoD items.
+New provider · new loop stage · new stop policy · new model (registry entry) · new doctor check · new CLI command · new MCP tool (not in Crisol, ADR-0031). Each one: files to touch, contract test to pass, bootstrap line to add, DoD items.
 
 ---
 
@@ -1479,7 +1354,7 @@ New provider · new loop stage · new stop policy · new model (registry entry) 
 - Guard: `import-linter` forbids `torch`, `transformers`, `unsloth` anywhere in `crisol`.
 
 **3. Fully general screen agent.** It starts as "fill one field" and ends with a planner, vision grounding, arbitrary clicks, and a tool that can submit applications under your name with wrong data.
-- Mitigation: 5b (needs its own plan before code) scope is one site, one form, the `fill_field(selector, value)` tool only, via Playwright MCP (DOM/accessibility tree). **Submit is never automated** in 5b. All tools default to `destructive=True` unless allowlisted. Every call passes through `GuardedMCPClient` (allowlist → approval → audit), and `bootstrap` is the only place an `MCPClient` is built, so unguarded use can't happen by accident.
+- Mitigation: this applies to the separate job project if it is built (ADR-0031), not to Crisol. Its scope is one site, one form, the `fill_field(selector, value)` tool only, via Playwright MCP (DOM/accessibility tree). **Submit is never automated**. All tools default to `destructive=True` unless allowlisted. Every call passes through `GuardedMCPClient` (allowlist → approval → audit), and `bootstrap` is the only place an `MCPClient` is built, so unguarded use can't happen by accident.
 - Guard: a contract test asserts `bootstrap` returns a `GuardedMCPClient`. The audit log is append-only JSONL.
 
 ---

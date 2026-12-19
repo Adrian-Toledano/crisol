@@ -104,8 +104,19 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **A two-level model/preset dropdown in the editor.** Continue is not known
   to offer one (unverified); 5a prints one flat list with names such as
   "Qwen3 8B · long".
-- **MCP tool loop and DOM automation (Phase 5b).** Needs its own plan before
-  any code (plan §4).
+- **Job-application assistant (separate project; check existing tools
+  first).** Moved out of Crisol (ADR-0031). It would use Crisol only through
+  the OpenAI-compatible endpoint and bring its own tool loop, Playwright MCP
+  (Node.js), approvals, audit and applicant data. First check whether an
+  existing agent or browser-automation tool (Open WebUI tools, an open-source
+  browser agent) already works with Crisol as the model server (UNVERIFIED).
+  Reference: `docs/research/phase-5b-tool-loop.md`.
+- **Tool-call support in `LLMProvider` (only when a Crisol feature needs
+  it).** Not built (P4, ADR-0031); the endpoint already passes tool calls
+  through to clients.
+- **Tool-selection eval (Phase 6).** Measure how reliably local models pick
+  the right tool and arguments, default `qwen3-1.7b-q8_0` with its agent
+  preset, the 8B optional, talking to the endpoint directly.
 - **Continue agent edits (maxTokens).** Tried 2026-12-19 in a real VS Code
   session. `crisol connect continue --presets --write` wrote
   `~/.continue/config.yaml` with 3 models (Qwen3 1.7B, Qwen3 1.7B · agent,
@@ -125,7 +136,7 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   reliable for Continue edits and try the 8B.
 - **Phase 9: consolidation review.** Read the whole codebase and remove
   repeated or unused code, ports, options and docs, in behavior-preserving
-  commits. Placeholder in `docs/plan.md` (Phase 9); best after 5b.
+  commits. Placeholder in `docs/plan.md` (Phase 9); 5b moved out of Crisol (ADR-0031).
 - **Phase 10: performance measurement of the project.** Find the bottlenecks
   (CLI timings, model load and swap, tokens/s, VRAM, test and CI time) before
   optimizing. Placeholder in `docs/plan.md` (Phase 10); reuse Phase 6's harness.

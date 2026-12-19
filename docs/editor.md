@@ -262,7 +262,7 @@ Known limits:
 - Named VS Code profiles are not detected.
 - Qwen3 thinking output (ADR-0021) is left as the model sends it; the
   first session decides whether it needs another option.
-- Later (5b, own plan): MCP tool loop and DOM automation.
+- MCP tool loop and DOM automation: moved out of Crisol (ADR-0031).
 
 Tried on 2026-12-19 in a real VS Code session with Copilot Chat in the Local
 harness: Agent mode answers with `Qwen3 1.7B · agent`.

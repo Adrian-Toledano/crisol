@@ -229,5 +229,5 @@ harness and contract test in `tests/contracts/`, and a fake in
 `src/crisol/infrastructure/fakes/`. Export it from `crisol.domain`.
 
 ### Later phases
-A new loop stage, a new stop policy, a new doctor check and a new MCP tool get
-their recipes when their extension points exist (Phases 1, 2 and 5b).
+A new loop stage, a new stop policy and a new doctor check get
+their recipes when their extension points exist (Phases 1 and 2).

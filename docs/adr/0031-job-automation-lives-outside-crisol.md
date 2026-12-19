@@ -1,0 +1,41 @@
+# ADR-0031: Job automation lives outside Crisol
+
+- Status: Accepted
+- Date: 2026-12-19
+
+## Context
+
+Phase 5b was drafted as an MCP tool loop with browser automation (Playwright MCP) whose first
+use is filling job-application forms. The draft needed tool-call support in `LLMProvider`, an
+`MCPClient` port, approval, audit, Node.js as a prerequisite and applicant data. Crisol is a
+local AI platform (chat, models, editor and Open WebUI integration). A job-application
+assistant is a different product. Rule P4 says a port is defined in the phase that first uses
+it, and nothing else in Crisol would use these ports. The endpoint
+`http://127.0.0.1:8080/v1` already supports tool calls (Copilot agent mode showed it), so a
+separate project needs nothing more from Crisol.
+
+## Decision
+
+Option A: nothing of 5b is built in Crisol. Commits 91-112 and the draft ADR-0031..0034 are
+withdrawn. If the job tool is wanted, it is a separate project that talks to Crisol only
+through the OpenAI-compatible endpoint and brings its own tool loop, MCP/browser server
+(Node.js and Playwright MCP, accepted by the user for that project), approvals, audit and
+applicant data. Before starting it, check whether an existing agent or browser-automation
+tool already does the job with Crisol as the model server (UNVERIFIED, not checked). A
+tool-selection eval goes to Phase 6 and talks to the endpoint directly.
+
+Alternatives considered:
+- A small platform-only 5b (tool-call support in `LLMProvider`, no consumer): rejected for
+  now because of P4; it can return when a Crisol feature needs it (backlog).
+- A separate package in the same repository: rejected; the products would still share a
+  release, CI and a dependency set, which is the mixing the user wants to avoid.
+- A generic agent library extracted now: rejected; extract only after two real users.
+
+## Consequences
+
+- Crisol stays small: no `MCPClient`, `ApprovalGate`, `AuditLog` or Node prerequisite.
+- The boundary is the HTTP endpoint and nothing else; changes to it are Crisol's contract with
+  every client.
+- The safety-model text in plan §3 and §9 stays as a reference for the separate project.
+- The research note `docs/research/phase-5b-tool-loop.md` is kept as a reference.
+- Numbers 91 and up are free for plan commits again; ADR numbers continue after 0031.

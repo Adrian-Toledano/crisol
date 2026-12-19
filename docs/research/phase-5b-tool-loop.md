@@ -1,5 +1,12 @@
 # Research: Phase 5b MCP tool loop and browser automation
 
+> Note (2026-12-19): this is a reference for a separate job-application project, not a
+> Crisol plan. 5b was moved out of Crisol ([ADR-0031](../adr/0031-job-automation-lives-outside-crisol.md)).
+> Node.js and Playwright MCP were accepted by the user for that project; the boundary with
+> Crisol is the OpenAI-compatible HTTP endpoint and nothing else. Decisions below that say
+> "awaiting the user's answer" are not pending in Crisol. Mentions of commits and ADR numbers
+> of 5b refer to the withdrawn draft.
+
 Written: 2026-12-19. Status: DRAFT for the user's review. Nothing here is
 approved and nothing is built. Scope: the facts and the open decisions behind
 the Phase 5b plan in `docs/plan.md`. It is a desk note. No code was run, no
@@ -110,6 +117,8 @@ differs.
 
 ### Decision 2: sync only, or an async SDK
 
+- Updated 2026-12-19, with the user: decide the MCP client (hand-rolled sync vs the official
+  SDK) after reading the Playwright MCP source, in the separate project.
 - Recommendation: sync. Do not amend ADR-0007. If decision 1 falls back to the
   SDK, its async part stays inside the adapter, as ADR-0007 already says.
 
@@ -122,6 +131,9 @@ differs.
   selection is probably better; the window is small for page snapshots.
 - Option C: configurable, plus a short tool-selection eval before a default is
   fixed.
+- Updated 2026-12-19: the default is the lightest model, `qwen3-1.7b-q8_0` with its `agent`
+  preset (40960 window); the 8B is optional. The tool-selection eval moves to Crisol Phase 6
+  and talks to the endpoint directly. Integrated-graphics models are a later idea.
 - Recommendation: C. The eval offers a few tools, asks for a task, and counts
   whether the right tool and valid arguments come back. It reports numbers to the
   user; no unit test asserts on model output.

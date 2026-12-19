@@ -12,8 +12,8 @@ async code makes tests harder to write and read.
 
 Sync everywhere: sync `httpx`, `Iterator` for streaming, and FastAPI (later)
 serves sync generators through its threadpool. Async is allowed only inside
-adapters that need it. The MCP Python SDK is async, so it is wrapped inside
-the Phase 5b adapter only.
+adapters that need it. The MCP Python SDK is async, so it would be wrapped
+inside an adapter only (Phase 5b was moved out of Crisol, ADR-0031).
 
 ## Consequences
 
