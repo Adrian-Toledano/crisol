@@ -7,6 +7,7 @@ import pytest
 
 from crisol.application.editor_entries import (
     EditorEntry,
+    build_entry,
     display_name,
     editor_entries,
 )
@@ -359,3 +360,15 @@ def test_a_named_preset_with_presets_on_keeps_its_base_presets() -> None:
         include_presets=True,
     )
     assert [model_id for _, model_id in found] == ["qwen3-8b-q4_k_m:long"]
+
+
+def test_build_entry_without_a_context_length_names_the_model() -> None:
+    """
+    The entry builder itself refuses a spec with no context length.
+
+    :returns: Nothing. Passes when ValueError names the model and field.
+    :rtype: None
+    """
+    bare = ModelSpec("a", "a", CHAT, None)
+    with pytest.raises(ValueError, match="a: context_length is required"):
+        build_entry(bare, bare, {"a": "a"}, SHARED)

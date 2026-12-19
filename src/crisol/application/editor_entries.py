@@ -155,18 +155,20 @@ def build_entry(
     :rtype: EditorEntry
     :raises ValueError: If the spec has no context length.
     """
+    context_length = spec.context_length
+    if context_length is None:
+        raise ValueError(f"{spec.runtime_id}: context_length is required")
     name = names[base.runtime_id]
     if spec.runtime_id != base.runtime_id:
         preset = spec.runtime_id.removeprefix(f"{base.runtime_id}:")
         name = f"{name}{PRESET_SEPARATOR}{preset}"
     command = effective_command(spec, shared)
-    assert spec.context_length is not None  # effective_command checked it
     return EditorEntry(
         name=name,
         model_id=spec.runtime_id,
         roles=spec.editor_roles,
         capabilities=capabilities_of(spec, command),
-        context_length=spec.context_length,
+        context_length=context_length,
     )
 
 
