@@ -271,8 +271,8 @@ it cannot ask llama-swap which one is); `--yes` skips the question.
 
 One-time migration: Compose now mounts the `deploy/runtime` directory
 (`./:/app/cfg:ro`) instead of the single file. If llama-swap was started
-before this change, run `crisol ui up` once to recreate the container. It
-works while Crisol's own Open WebUI is running (see `ui up` below).
+before this change, run `crisol ui start` once to recreate the container. It
+works while Crisol's own Open WebUI is running (see `ui start` below).
 
 Downloads and folders:
 
@@ -400,7 +400,7 @@ connected to llama-swap only (ADR-0004, ADR-0015):
 - Image `ghcr.io/open-webui/open-webui:${OPEN_WEBUI_TAG}`, a pinned release
   from `.env` (`.env.example` has the pinned one, v0.14.0). Bump it on purpose. It has been run live once
   (2026-12-13): login, `qwen3-8b-q4_k_m` in the model picker and a reply from
-  the model, started with `crisol ui up`.
+  the model, started with `crisol ui start`.
 - Host networking, with `HOST=127.0.0.1` and `PORT=3001`: the UI is at
   `http://127.0.0.1:3001` and is not reachable from other machines. Host
   networking is needed because llama-swap listens on 127.0.0.1 only.
@@ -427,9 +427,9 @@ Compose file path is relative to the current directory; Compose reads
 `deploy/runtime/.env` because it sits next to the file):
 
 ```bash
-crisol ui up      # docker compose -f deploy/runtime/compose.yaml up -d llama-swap open-webui
+crisol ui start   # docker compose -f deploy/runtime/compose.yaml up -d llama-swap open-webui
 crisol ui open    # opens http://127.0.0.1:3001 and prints it
-crisol ui down    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-webui
+crisol ui stop    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-webui
 ```
 
 - `up` names both services, so one command gives a working chat. Compose
@@ -451,8 +451,8 @@ crisol ui down    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-
 
 ### Smoke test
 
-`tests/integration/test_live_open_webui.py` runs the real `crisol ui up`
-and `crisol ui down` against Docker and checks that the UI answers on
+`tests/integration/test_live_open_webui.py` runs the real `crisol ui start`
+and `crisol ui stop` against Docker and checks that the UI answers on
 `http://127.0.0.1:3001`, listens on loopback only, and that `down` keeps
 llama-swap and the `open-webui-data` volume. Run it from the checkout:
 
@@ -461,7 +461,7 @@ uv run pytest -m slow tests/integration/test_live_open_webui.py
 ```
 
 It skips (and touches nothing) when Docker, `deploy/runtime/.env` or
-llama-swap is missing, or when port 3001 is busy. Run `crisol ui down`
+llama-swap is missing, or when port 3001 is busy. Run `crisol ui stop`
 first if your Open WebUI runs there; the test never stops a container it
 did not start. The first start can take several minutes (embedding model
 download). It creates no account and opens no browser.
@@ -478,6 +478,6 @@ If you turn any of them back on in the settings, point the task model at
 `qwen3-8b-q4_k_m`.
 
 The variable names were checked in the Open WebUI source, but the effect
-on the ttl has not been measured (and `crisol ui down` was run once, but
+on the ttl has not been measured (and `crisol ui stop` was run once, but
 its result was not reported in detail): confirm with `nvidia-smi` after a chat that no
 `llama-server` process remains once the ttl has passed.

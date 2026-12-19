@@ -294,7 +294,7 @@ def test_the_report_says_validated_unvalidated_or_up_to_date() -> None:
     :returns: None; a pass means the three outcomes differ as expected,
         the written ones say llama-swap reloads within about 2 seconds
         and unloads the running model, and every outcome carries the
-        one-time `crisol ui up` note.
+        one-time `crisol ui start` note.
     :rtype: None
     """
 
@@ -311,7 +311,7 @@ def test_the_report_says_validated_unvalidated_or_up_to_date() -> None:
         assert "unloads the running model" in written
         assert "force-recreate" not in written
     for report in (checked, unchecked, same):
-        assert report.count("crisol ui up") == 1
+        assert report.count("crisol ui start") == 1
         assert "started before this change" in report
     first, second = same.split("\n", 1)
     assert first == "run/llama-swap.yaml is already up to date"

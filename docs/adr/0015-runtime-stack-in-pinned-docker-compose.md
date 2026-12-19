@@ -35,8 +35,8 @@ is required because llama-swap listens on loopback, so the two services
 share the host's ports and port 3000 must be free. Open WebUI may still
 download its embedding models from Hugging Face on first use. The pinned
 Open WebUI tag was run live once on 2026-12-13 (login, `chat-dense` in the
-picker, a reply from the model, started with `crisol ui up`). Not verified:
-`crisol ui down` in detail, and the effect of the background-task switches
+picker, a reply from the model, started with `crisol ui start`). Not verified:
+`crisol ui stop` in detail, and the effect of the background-task switches
 on the ttl.
 
 Note (2026-12-14): Open WebUI now uses port 3001 instead of 3000, so the

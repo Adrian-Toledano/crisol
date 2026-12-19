@@ -59,7 +59,7 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   14.5 minutes); the Docker install and the
   image pulls (llama-swap 7.19 GB, open-webui 5.75 GB on disk) were not
   timed. Still to do: the clean-machine timed run.
-- **Open WebUI follow-ups.** Check `crisol ui down` in detail, and measure
+- **Open WebUI follow-ups.** Check `crisol ui stop` in detail, and measure
   whether the background-task switches let the ttl expire (`nvidia-smi`
   after a chat). The demo GIF for the README is deferred.
 - **Reflection loop and `crisol server` (deferred).** Plan Phase 2 (commits

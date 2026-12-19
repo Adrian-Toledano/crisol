@@ -1,4 +1,4 @@
-"""Tests for `crisol ui up|down|open`.
+"""Tests for `crisol ui start|stop|open`.
 
 They put a controller over fakes in place of `build_ui_controller`.
 
@@ -62,7 +62,7 @@ def install(
 
 def test_ui_help_lists_the_three_commands() -> None:
     """
-    `crisol ui --help` lists exactly up, down and open, each on its own line.
+    `crisol ui --help` lists exactly start, stop and open, one per line.
 
     :returns: Nothing. Passes when exit code is 0, the registered commands
         are exactly those three and each is a line of the help table.
@@ -71,19 +71,19 @@ def test_ui_help_lists_the_three_commands() -> None:
     result = RUNNER.invoke(app, ["ui", "--help"])
     assert result.exit_code == 0
     group = typer.main.get_group(ui_module.ui_app)
-    assert sorted(group.commands) == ["down", "open", "up"]
+    assert sorted(group.commands) == ["open", "start", "stop"]
     lines = [
         line.strip("│ ").split()[:1] for line in result.output.splitlines()
     ]
-    for name in ("up", "down", "open"):
+    for name in ("start", "stop", "open"):
         assert [name] in lines
 
 
-def test_up_runs_compose_and_prints_the_url(
+def test_start_runs_compose_and_prints_the_url(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
-    `ui up` runs compose once and prints where the UI is.
+    `ui start` runs compose once and prints where the UI is.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :returns: Nothing. Passes when exit code is 0, one call was made and
@@ -92,17 +92,17 @@ def test_up_runs_compose_and_prints_the_url(
     """
     runner = RecordingRunner()
     install(monkeypatch, runner, RecordingOpener())
-    result = RUNNER.invoke(app, ["ui", "up"])
+    result = RUNNER.invoke(app, ["ui", "start"])
     assert result.exit_code == 0
     assert len(runner.calls) == 1
     assert URL in result.output
 
 
-def test_up_with_our_own_stack_running_says_so(
+def test_start_with_our_own_stack_running_says_so(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
-    `ui up` with port 3001 held by our own service proceeds and says so.
+    `ui start` with port 3001 held by our own service proceeds and says so.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :returns: Nothing. Passes when exit code is 0, compose ran and the
@@ -111,7 +111,7 @@ def test_up_with_our_own_stack_running_says_so(
     """
     runner = RecordingRunner()
     install(monkeypatch, runner, RecordingOpener(), True, running="abc123\n")
-    result = RUNNER.invoke(app, ["ui", "up"])
+    result = RUNNER.invoke(app, ["ui", "start"])
     assert result.exit_code == 0
     assert len(runner.calls) == 1
     assert "already running" in result.output
@@ -156,7 +156,7 @@ def failing_runner() -> RecordingRunner:
     return RecordingRunner(exit_code=5)
 
 
-@pytest.mark.parametrize("action", ["up", "down"])
+@pytest.mark.parametrize("action", ["start", "stop"])
 @pytest.mark.parametrize(
     ("make_runner", "word"),
     [
@@ -171,7 +171,7 @@ def test_errors_are_short_and_have_no_traceback(
     action: str,
 ) -> None:
     """
-    A docker problem exits with 1 and one "error:" line, for up and down.
+    A docker problem exits with 1 and one "error:" line, for start and stop.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :param Callable[[], RecordingRunner] make_runner: Builds the failing
@@ -190,16 +190,16 @@ def test_errors_are_short_and_have_no_traceback(
     assert "Traceback" not in result.output
 
 
-def test_up_with_port_busy_exits_1(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_start_with_port_busy_exits_1(monkeypatch: pytest.MonkeyPatch) -> None:
     """
-    A busy port 3001 makes `ui up` exit with 1 and name the port.
+    A busy port 3001 makes `ui start` exit with 1 and name the port.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :returns: Nothing. Passes when exit code is 1 and the port is named.
     :rtype: None
     """
     install(monkeypatch, RecordingRunner(), RecordingOpener(), True)
-    result = RUNNER.invoke(app, ["ui", "up"])
+    result = RUNNER.invoke(app, ["ui", "start"])
     assert result.exit_code == 1
     assert "3001" in result.output
 
@@ -222,17 +222,17 @@ def test_commands_use_the_repository_compose_file(
         RecordingOpener(),
         compose_files=asked,
     )
-    for action in ("up", "down", "open"):
+    for action in ("start", "stop", "open"):
         RUNNER.invoke(app, ["ui", action])
     assert asked == [EXPECTED_COMPOSE] * 3
     assert (REPO_ROOT / EXPECTED_COMPOSE).is_file()
 
 
-def test_down_says_llama_swap_and_chats_are_kept(
+def test_stop_says_llama_swap_and_chats_are_kept(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
-    `ui down` tells the user what it did not stop.
+    `ui stop` tells the user what it did not stop.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :returns: Nothing. Passes when exit code is 0 and the output says
@@ -240,7 +240,7 @@ def test_down_says_llama_swap_and_chats_are_kept(
     :rtype: None
     """
     install(monkeypatch, RecordingRunner(), RecordingOpener())
-    result = RUNNER.invoke(app, ["ui", "down"])
+    result = RUNNER.invoke(app, ["ui", "stop"])
     assert result.exit_code == 0
     expected = "Open WebUI stopped. llama-swap and your chats are kept."
     assert expected in result.output
@@ -251,10 +251,23 @@ def test_ui_without_arguments_prints_the_help() -> None:
     `crisol ui` alone shows the help instead of doing something.
 
     :returns: Nothing. Passes when the output is a usage text that lists
-        up, down and open.
+        start, stop and open.
     :rtype: None
     """
     result = RUNNER.invoke(app, ["ui"])
-    for name in ("up", "down", "open"):
+    for name in ("start", "stop", "open"):
         assert name in result.output
     assert "Usage" in result.output
+
+
+@pytest.mark.parametrize("old_name", ["up", "down"])
+def test_old_command_names_are_rejected(old_name: str) -> None:
+    """
+    The released names `ui up` and `ui down` no longer exist.
+
+    :param str old_name: The removed subcommand.
+    :returns: Nothing. Passes when the exit code is 2 (usage error).
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["ui", old_name])
+    assert result.exit_code == 2

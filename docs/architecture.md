@@ -52,7 +52,7 @@ the build; it is not left to discipline.
 | `crisol chat` | `src/crisol/entrypoints/cli/chat.py` |
 | `crisol doctor` | `src/crisol/entrypoints/cli/doctor.py` |
 | `crisol bench` | `src/crisol/entrypoints/cli/bench.py` |
-| `crisol ui up\|down\|open` | `src/crisol/entrypoints/cli/ui.py` |
+| `crisol ui start\|stop\|open` | `src/crisol/entrypoints/cli/ui.py` |
 | `UiController` (Compose driven by injected functions, no port) | `src/crisol/application/ui.py` |
 | `run_command`, `port_in_use` | `src/crisol/infrastructure/compose/commands.py` |
 | Bench runner (prompts, CSV rows, launch-command fingerprint) | `src/crisol/application/bench/` |

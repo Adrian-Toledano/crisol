@@ -8,7 +8,7 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 Status: Phase 4 (model management) is done in code (v0.4.0), on top of
 Phase 3: chat, `doctor`, `bench`, the
 thinking switch, a model registry in `config/models.yaml`, and Open WebUI on
-llama-swap (`crisol ui up`), plus the `crisol model` and `crisol runtime`
+llama-swap (`crisol ui start`), plus the `crisol model` and `crisol runtime`
 commands. Phase 3 was verified live on an RTX 4060 (8 GB) with
 llama-swap v280 and Qwen3-1.7B and Qwen3-8B, and Open WebUI v0.14.0 once (login, the 8B
 model in the picker, a reply from the model). The reflection loop and `crisol
@@ -20,7 +20,7 @@ Not verified or not done yet:
   setup excluding downloads (under 2 minutes), with downloads reported and
   not capped (ADR-0023); that definition-of-done item stays open, see
   "Quickstart".
-- `crisol ui down` was run once but its result was not checked in detail, and
+- `crisol ui stop` was run once but its result was not checked in detail, and
   the effect of Open WebUI's background-task switches on the ttl is unmeasured.
 - `ttl: 0` and model ids containing "/" have not been checked against a live
   server.
@@ -215,19 +215,19 @@ for short, fast replies. `--think` sends nothing: it only cancels
    and Open WebUI, which listens on `http://127.0.0.1:3001`:
 
    ```bash
-   uv run crisol ui up
+   uv run crisol ui start
    uv run crisol ui open
    ```
 
    Run `crisol ui` from the root of the checkout. Port 3001 must be free:
    stop any other Open WebUI container first. The first account you create
-   is the admin. `uv run crisol ui down` stops Open WebUI and keeps your
+   is the admin. `uv run crisol ui stop` stops Open WebUI and keeps your
    chats. `crisol server` is deferred (ADR-0022).
 
-   The first `crisol ui up` pulls the Open WebUI image (about 7 GB) and the
+   The first `crisol ui start` pulls the Open WebUI image (about 7 GB) and the
    first start can take a minute or two before the page answers. A fresh
    clone has no `deploy/runtime/.env` until you copy `.env.example`, so
-   `crisol doctor` WARNs "Image pinned" and, before `ui up`, "Open WebUI
+   `crisol doctor` WARNs "Image pinned" and, before `ui start`, "Open WebUI
    reachable"; both clear after those steps.
 
 ## No GPU? Try it anyway
@@ -249,8 +249,8 @@ uv run crisol doctor --provider fake
 | `crisol chat TEXT [--model ALIAS] [--provider P] [--think/--no-think]` | Streams a reply. A model that thinks shows it dimmed first; `--no-think` (or `think: false` in the config) turns it off; `--think` cancels that setting and sends nothing. |
 | `crisol doctor [--json] [--provider P]` | Checks the setup; exit 1 on a FAIL. |
 | `crisol bench [--model M] [--provider P]` | Runs the fixed prompts, appends rows to `~/.local/share/crisol/bench.csv`. |
-| `crisol ui up` | Starts llama-swap and Open WebUI (`docker compose up -d`); prints the URL. |
-| `crisol ui down` | Stops and removes only the Open WebUI container; llama-swap and the chat volume stay. |
+| `crisol ui start` | Starts llama-swap and Open WebUI (`docker compose up -d`); prints the URL. |
+| `crisol ui stop` | Stops and removes only the Open WebUI container; llama-swap and the chat volume stay. |
 | `crisol ui open` | Opens `http://127.0.0.1:3001` in the browser and prints it. |
 | `crisol model list` / `show <id>` | Lists every model and preset and whether its file is on disk (and whether `llama-swap.yaml` is out of date); shows one model's parameters and bench numbers. |
 | `crisol model add\|set <id> [options]` | Registers or changes a base model or a `<base>:<preset>` in `config/models.yaml`. Does not touch llama-swap. |
@@ -279,12 +279,12 @@ Each current `crisol doctor` WARN or FAIL and its fix:
 | Default model configured | FAIL | The `default_model` alias is not registered. | Set `default_model` to a registered alias. |
 | Default model configured | FAIL | The server does not list the model, or the list cannot be read. | Add it to `llama-swap.yaml` (or start the server). |
 | Model files present | WARN | A registered model's GGUF is not in the models folder. | `crisol model pull <id>`, or `crisol model remove <id> --all` if abandoned. |
-| Models folder matches the container | WARN | `CRISOL_MODELS_DIR` differs from `MODELS_DIR` in `deploy/runtime/.env`, or it cannot be compared. | Set both to the same folder, then `crisol ui up` to recreate the container. |
+| Models folder matches the container | WARN | `CRISOL_MODELS_DIR` differs from `MODELS_DIR` in `deploy/runtime/.env`, or it cannot be compared. | Set both to the same folder, then `crisol ui start` to recreate the container. |
 | TTL policy | WARN | A model has no ttl or `ttl: 0`. | Set a `ttl` on it ([ADR-0005](docs/adr/0005-finite-ttl-one-resident-model.md)). |
 | TTL policy | WARN | The llama-swap file cannot be read. | Set `llama_swap_config` to the file in use. |
 | Multiple models running | WARN | More than one model is loaded. | Remove llama-swap groups or matrix entries. |
 | Orphaned GPU process | WARN | The GPU is held while no model runs. | `crisol runtime unload --all`, then recreate the container if it stays held |
-| Open WebUI reachable | WARN | Open WebUI does not answer on port 3001 (it is optional). | `crisol ui up`; on the first start wait a minute or two. |
+| Open WebUI reachable | WARN | Open WebUI does not answer on port 3001 (it is optional). | `crisol ui start`; on the first start wait a minute or two. |
 | Image pinned | WARN | `LLAMA_SWAP_TAG` or `OPEN_WEBUI_TAG` is missing or floating, or `.env` cannot be read. | Pin a versioned tag in `deploy/runtime/.env` ([ADR-0015](docs/adr/0015-runtime-stack-in-pinned-docker-compose.md)); run from the checkout root. |
 | Any | WARN | "skipped: server not reachable" or "no GPU detected". | Fix the server first; set `hardware: nvidia-smi` and check the driver. |
 
@@ -356,7 +356,7 @@ flowchart LR
         chatcli["crisol chat"]
         doctorcli["crisol doctor"]
         benchcli["crisol bench"]
-        uicli["crisol ui up, down, open"]
+        uicli["crisol ui start, stop, open"]
         http["HTTP server (deferred, ADR-0022)"]
         loop["reflection loop (deferred, ADR-0022)"]
     end
@@ -404,7 +404,7 @@ flowchart LR
     smi --> nvidia
     reader --> yaml
     registry --> models
-    composefns -->|"ui up, down"| compose
+    composefns -->|"ui start, stop"| compose
     composefns -->|"doctor GET"| webui
     compose --> swap
     compose --> webui

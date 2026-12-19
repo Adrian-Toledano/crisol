@@ -15,7 +15,7 @@ pull` checks the fit and downloads a GGUF, and `crisol model apply` generates
 `deploy/runtime/llama-swap.yaml` from it. Presets (`<base>:<preset>`) give a
 model variants that share one GGUF, `crisol runtime` shows and unloads loaded
 models, and `doctor` gains two model checks. One-time step for existing
-setups: run `crisol ui up` so the llama-swap container is recreated with the
+setups: run `crisol ui start` so the llama-swap container is recreated with the
 new config directory mount. Not run end to end by hand against a real
 download and reload; the tests use fakes, recorded responses and one
 throwaway container.
@@ -101,6 +101,9 @@ throwaway container.
 
 ### Changed
 
+- `crisol ui up` is now `crisol ui start` and `crisol ui down` is now
+  `crisol ui stop` (renames of the v0.3 commands). The old names are gone,
+  with no aliases. `crisol ui open` is unchanged.
 - `config/models.yaml` is stricter. Unknown keys are an error naming the
   file and key, so an existing file loads unchanged only if it has no extra
   keys. A duplicate runtime id (presets included), an `id` with a `:preset`
@@ -112,7 +115,7 @@ throwaway container.
   writes the config by rename, which a single-file mount never saw, so
   llama-swap's watcher did not reload it. Now a changed config reloads
   within about 2 seconds and unloads the running model. One-time step: run
-  `crisol ui up` so the container is recreated. A slow test with a
+  `crisol ui start` so the container is recreated. A slow test with a
   throwaway container guards the rename trap.
 
 ### Fixed

@@ -494,7 +494,7 @@ def test_ui_hint_is_printed_in_text_mode(
     The text report shows the UI check's fix line.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: Nothing. Passes when the `crisol ui up` hint shows.
+    :returns: Nothing. Passes when the `crisol ui start` hint shows.
     :rtype: None
     """
     container = make_container(
@@ -502,7 +502,7 @@ def test_ui_hint_is_printed_in_text_mode(
     )
     install(monkeypatch, container)
     result = RUNNER.invoke(app, ["doctor"])
-    assert "Fix: crisol ui up" in result.stdout
+    assert "Fix: crisol ui start" in result.stdout
 
 
 def test_build_checks_wires_the_settings_paths(tmp_path: Path) -> None:

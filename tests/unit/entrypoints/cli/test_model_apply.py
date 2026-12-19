@@ -149,7 +149,7 @@ def test_apply_generates_the_config_from_models_yaml(
     assert project.models.read_text() == MODELS
     assert "reloads it within about 2 seconds" in result.output
     assert "unloads the running model" in result.output
-    assert "crisol ui up" in result.output
+    assert "crisol ui start" in result.output
 
 
 def test_apply_without_docker_writes_and_says_not_validated(

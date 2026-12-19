@@ -1,4 +1,4 @@
-"""`crisol ui up|down|open`: manage Open WebUI through Docker Compose.
+"""`crisol ui start|stop|open`: manage Open WebUI through Docker Compose.
 
 The Compose file is `deploy/runtime/compose.yaml`, relative to the current
 directory, like every other command in the docs: run these from the root of
@@ -28,8 +28,8 @@ ALREADY_RUNNING = (
 ui_app = typer.Typer(no_args_is_help=True, help=UI_HELP)
 
 
-@ui_app.command(name="up")
-def up_command() -> None:
+@ui_app.command(name="start")
+def start_command() -> None:
     """
     Start llama-swap and Open WebUI (`docker compose up -d`).
 
@@ -38,12 +38,12 @@ def up_command() -> None:
     :rtype: None
     :raises typer.Exit: With code 1 on a `UiError`.
     """
-    guarded(announce_up)
+    guarded(announce_start)
     typer.echo(f"Open WebUI is starting at {UI_URL}")
 
 
-@ui_app.command(name="down")
-def down_command() -> None:
+@ui_app.command(name="stop")
+def stop_command() -> None:
     """
     Stop and remove the Open WebUI container only.
 
@@ -70,9 +70,10 @@ def open_command() -> None:
     typer.echo(url)
 
 
-def announce_up(controller: UiController) -> None:
+def announce_start(controller: UiController) -> None:
     """
-    Run `up` and say when Crisol's own Open WebUI was already running.
+    Run the start and say when Crisol's own Open WebUI was already
+    running.
 
     :param UiController controller: The controller to use.
     :returns: Nothing.

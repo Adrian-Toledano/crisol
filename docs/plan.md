@@ -168,7 +168,7 @@ crisol/
 │       ├── cli/bench.py                [P1] `crisol bench` (appends to ~/.local/share/crisol/bench.csv)
 │       ├── cli/loop.py                 [P2] `crisol loop run|eval`
 │       ├── cli/server.py               [P3, deferred] `crisol server` (uvicorn)
-│       ├── cli/ui.py                   [P3] `crisol ui up|down|open`
+│       ├── cli/ui.py                   [P3] `crisol ui start|stop|open`
 │       └── http/app.py, openai_schemas.py  [P3, deferred] /v1/models, /v1/chat/completions (SSE)
 └── tests/
     ├── contracts/                      one module per port, parametrized over all implementations
@@ -435,7 +435,7 @@ keep their numbers (no renumbering).
 45. `feat(cli): 'server'` (deferred)
 46. `ops: systemd --user unit for server` (deferred)
 47. `ops: add Open WebUI to deploy/runtime/compose.yaml (connected to llama-swap only)`
-48. `feat(cli): 'ui up|down|open' wrapping compose`
+48. `feat(cli): 'ui up|down|open' wrapping compose` (renamed to `ui start|stop|open` after v0.4.0)
 49. `feat(doctor): Open WebUI checks` (the server check waits for the server)
 50. `polish: README onboarding timed run, demo GIF if possible, architecture diagram final, CHANGELOG; release v0.3.0`
 
@@ -522,7 +522,7 @@ reload llama-swap; supersedes "regenerate on add|set", ADR-0024):
 **Checkpoint B2: runtime CLI, compose, doctor, release** (commits 69-73 done)
 69. `feat(cli): 'runtime status', 'runtime unload <model>' and 'runtime unload --all'`
 70. `fix(doctor): orphaned GPU process hint names 'crisol runtime unload --all'`
-71. `ops: compose mounts the config's parent directory, not the single file` (one-time recreate with `crisol ui up`)
+71. `ops: compose mounts the config's parent directory, not the single file` (one-time recreate with `crisol ui start`)
 72. `feat(doctor): 'Model files present' check` (it is already in the §7 table, never implemented)
 73. `docs: runtime.md id-grammar legend, presets, model management; CHANGELOG; release v0.4.0`
 
@@ -632,7 +632,7 @@ types must be equal and one of f16, q8_0, q4_0.
   requests. The image ENTRYPOINT enables `-watch-config`, so a rewritten config reloads within
   about 2 s and unloads the running model. A single-file bind mount of `./llama-swap.yaml`
   would hide our atomic rename (the "rename trap"), so commit 71 mounts the parent directory
-  (one-time recreate with `crisol ui up`) and `model apply` now says it reloads by itself, with a one-time migration note.
+  (one-time recreate with `crisol ui start`) and `model apply` now says it reloads by itself, with a one-time migration note.
   Done in B2: the stale doctor `RESTART_HINT` was replaced in commit 70. Resolved by 68b: `apply` asks first (`--yes` skips)
   when a model is running; `add|set|remove` no longer touch the config.
 
@@ -886,7 +886,7 @@ Install: `uv tool install .`, then `systemctl --user enable --now crisol-server`
 | Server reachable | llama-swap health / `/v1/models` | non-2xx or timeout 2 s | FAIL | `docker compose -f deploy/runtime/compose.yaml up -d` |
 | Default model configured | `/v1/models` vs `config` | alias missing | FAIL | Add to `llama-swap.yaml` |
 | Model files present | registry + model store | a registered `file` is not in `models_dir` (subfolders are not checked) | WARN | `crisol model pull <id>`, or `crisol model remove <id> --all` |
-| Models folder matches the container | settings + compose `.env` | `CRISOL_MODELS_DIR` differs from `MODELS_DIR` (WARN "not checked" when the `.env` has none) | WARN | Set both to the same folder, then `crisol ui up` |
+| Models folder matches the container | settings + compose `.env` | `CRISOL_MODELS_DIR` differs from `MODELS_DIR` (WARN "not checked" when the `.env` has none) | WARN | Set both to the same folder, then `crisol ui start` |
 | TTL policy | config reader | any model with no `ttl` or `ttl: 0` | WARN | "Model never unloads; set ttl (ADR-0005)" |
 | Multiple running | running models | count > 1 | WARN | "Remove llama-swap groups; concurrent models block GPU idle" |
 | Orphaned GPU process | nvidia-smi compute processes vs running models | GPU process exists while nothing is running | WARN | `crisol runtime unload --all`, then recreate the container if the GPU stays held |
@@ -958,7 +958,7 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
    4. Download the default GGUF into `MODELS_DIR`, `docker compose -f deploy/runtime/compose.yaml up -d` — ~5 min (network-bound)
    5. **`uv run crisol doctor`** → expected green output shown verbatim — 1 min
    6. `uv run crisol chat` — 1 min
-   7. `uv run crisol ui up` → open browser (Open WebUI on llama-swap; `crisol server` is deferred) — 2 min
+   7. `uv run crisol ui start` → open browser (Open WebUI on llama-swap; `crisol server` is deferred) — 2 min
 5. **No GPU? Try it anyway:** `--provider fake`
 6. **Usage:** chat, ui (loop run/eval and server are deferred, ADR-0022)
 7. **GPU idle policy:** short explanation + link to `docs/runtime.md`

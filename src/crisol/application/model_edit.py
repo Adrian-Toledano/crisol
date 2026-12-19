@@ -513,12 +513,12 @@ def migration_note() -> str:
     """
     Tell the one-time step for a container started with the old mount.
 
-    :returns: The note, naming `crisol ui up` (`docker compose up -d`
+    :returns: The note, naming `crisol ui start` (`docker compose up -d`
         recreates a service whose configuration changed).
     :rtype: str
     """
     return (
-        "if llama-swap was started before this change, run 'crisol ui up' "
+        "if llama-swap was started before this change, run 'crisol ui start' "
         "once so its container is recreated with the new mount"
     )
 

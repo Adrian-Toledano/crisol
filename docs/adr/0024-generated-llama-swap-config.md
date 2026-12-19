@@ -65,7 +65,7 @@ Because rename-style writes break the single-file mount, compose mounts the
 config's parent directory (for example `./config:/app/cfg:ro`) and passes
 `--config /app/cfg/llama-swap.yaml` (a repeated flag takes the last value, so
 this overrides the image ENTRYPOINT). Done in commit 71 as a
-one-time container recreate (`crisol ui up`). The mounted directory is
+one-time container recreate (`crisol ui start`). The mounted directory is
 `deploy/runtime` (`./:/app/cfg:ro`), not a dedicated one: moving the file
 would change the `llama_swap_config` default. The container also sees
 `compose.yaml` and `.env` read-only (the whole folder is visible to
@@ -89,7 +89,7 @@ mount: no reload) and the fix (directory mount: reload within 2 s).
   never sees), so commit 71 mounts the config's parent directory and the
   config reloads by itself; `model apply` says so and prints a one-time
   migration note instead of a recreate hint.
-- The mount change needs one container recreate (`crisol ui up`, once). A
+- The mount change needs one container recreate (`crisol ui start`, once). A
   slow test with a throwaway container confirmed that the reload fires after
   a rename.
 - Without a running container, validation is skipped with a visible notice;
@@ -123,7 +123,7 @@ New rule:
   declining exits 1 and writes nothing. When llama-swap cannot be asked
   which model is loaded it says so and asks the same way. Since commit 71 it
   says the config reloads within about 2 seconds, plus a one-time note to
-  run `crisol ui up` if the container predates the directory mount.
+  run `crisol ui start` if the container predates the directory mount.
 - `crisol model list` says when the generated config is out of date, by
   comparing the text the generator would write now with the file on disk.
 - `remove --file` and `--all` keep the loaded check (they delete a GGUF a

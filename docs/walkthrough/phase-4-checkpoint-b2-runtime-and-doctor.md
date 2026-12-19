@@ -9,7 +9,7 @@ Checkpoint B1 gave `crisol model add|set|remove` and the stores. This
 checkpoint does three things around them. It splits editing `models.yaml`
 from applying it to llama-swap (`model apply`). It adds `crisol runtime
 status|unload`. It adds two `doctor` WARN checks about model files. A few
-small fixes (`crisol ui up`, the MoE placeholder, `model list` order) came
+small fixes (`crisol ui start`, the MoE placeholder, `model list` order) came
 along. Everything is tested with fakes. Real llama-swap and Docker are **not
 verified** except by one `slow` test (see the last section).
 
@@ -124,7 +124,7 @@ Tests: `tests/unit/application/test_model_apply.py`,
   directory). With `runtime: fake` both return a skip.
 - **The orphan hint (`9269689`).** An orphaned GPU process now points at
   `crisol runtime unload --all` before anything harsher.
-- **`ui up` with our own stack (`6bdd65a`).** A busy port 3001 is fine if
+- **`ui start` with our own stack (`6bdd65a`).** A busy port 3001 is fine if
   the Compose project's own `open-webui` holds it
   (`_require_own_service` runs `ps --status running -q`). Otherwise it raises
   `UiError`. If docker cannot answer, the message says the holder is unknown.
@@ -162,7 +162,7 @@ Tests: `tests/unit/application/test_model_apply.py`,
   slow`, and CI skips it.
 - `runtime status` and `unload` against real `/running` and unload
   endpoints: tests use the fake runtime.
-- `ui up` when the port is held by the real stack: `docker compose ps` is
+- `ui start` when the port is held by the real stack: `docker compose ps` is
   faked.
 - The 2 second reload time is the image's watcher behavior as documented,
   not measured here.
@@ -177,7 +177,7 @@ Tests: `tests/unit/application/test_model_apply.py`,
 4. Why are the doctor model checks WARN and not FAIL?
 5. What are the two folders `ModelsFolderCheck` compares, and which base
    does each relative path resolve from?
-6. What did `ui up` do before `6bdd65a` when its own stack was running?
+6. What did `ui start` do before `6bdd65a` when its own stack was running?
 7. What is the cost of mounting the whole `deploy/runtime` folder?
 8. Does moving the default model to the top of `model list` change which
    model is the default for a role? Why not?

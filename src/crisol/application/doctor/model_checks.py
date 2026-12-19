@@ -25,7 +25,7 @@ FAKE_SKIPPED = CheckResult(Status.WARN, "skipped: fake runtime", None)
 NOT_CHECKED = CheckResult(Status.WARN, "not checked: fake runtime", None)
 FOLDER_HINT = (
     "Set CRISOL_MODELS_DIR and MODELS_DIR in deploy/runtime/.env to the "
-    "same folder, then run 'crisol ui up' to recreate the container"
+    "same folder, then run 'crisol ui start' to recreate the container"
 )
 ENV_VARIABLE = "MODELS_DIR"
 
