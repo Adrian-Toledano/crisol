@@ -451,8 +451,8 @@ crisol ui stop    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-
 - `start` names both services, so one command gives a working chat. Compose
   leaves a running, unchanged llama-swap alone.
 - After `docker compose up -d`, `start` waits until Open WebUI answers
-  HTTP on `http://127.0.0.1:3001` (2xx, asked once per second, up to 90 s)
-  and prints "Waiting for Open WebUI to start (up to 90 s)..." once. If it
+  HTTP on `http://127.0.0.1:3001` (2xx, asked once per second, up to 30 s)
+  and prints "Waiting for Open WebUI to start (up to 30 s)..." once. If it
   answers at once there is no message. On the timeout it says Open WebUI is
   still starting and exits 0 (the containers are up); bare `crisol ui` then
   does not open the browser. Check again with `crisol ui open` or

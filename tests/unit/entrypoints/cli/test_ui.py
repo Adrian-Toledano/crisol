@@ -26,7 +26,7 @@ RUNNER = CliRunner()
 REPO_ROOT = Path(__file__).resolve().parents[4]
 EXPECTED_COMPOSE = Path("deploy/runtime/compose.yaml")
 URL = "http://127.0.0.1:3001"
-WAITING = "Waiting for Open WebUI to start (up to 90 s)..."
+WAITING = "Waiting for Open WebUI to start (up to 30 s)..."
 STILL_STARTING = "Open WebUI is still starting."
 NOT_ANSWERING = "Open WebUI is not answering yet; opening anyway"
 MAX_POLLS = int(READY_TIMEOUT_SECONDS / POLL_INTERVAL_SECONDS)
@@ -222,7 +222,7 @@ def test_start_never_ready_says_still_starting_and_exits_0(
     assert "crisol ui open" in result.output
     flat = " ".join(result.output.split())
     assert f"-f {EXPECTED_COMPOSE} logs open-webui" in flat
-    assert len(sleeps) == MAX_POLLS
+    assert len(sleeps) == MAX_POLLS == 30
     assert sum(sleeps) == READY_TIMEOUT_SECONDS
 
 

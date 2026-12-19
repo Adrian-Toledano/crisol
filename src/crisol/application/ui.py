@@ -24,9 +24,9 @@ DOCKER_MISSING = (
     "(see docs/runtime.md)."
 )
 
-# Open WebUI needs a minute or two on a first start: wait up to this long,
+# Open WebUI can need a while on a first start: wait up to this long,
 # asking once per interval.
-READY_TIMEOUT_SECONDS = 90
+READY_TIMEOUT_SECONDS = 30
 POLL_INTERVAL_SECONDS = 1.0
 
 CommandRunner = Callable[[Sequence[str]], int]
