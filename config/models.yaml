@@ -2,7 +2,7 @@
 # that role's default, so the small 1.7B is the first-run chat model and the
 # 8B is the opt-in upgrade (`--model qwen3-8b-q4_k_m`). Read when `registry: yaml` is set.
 #
-# alias:          the short name you use (`crisol chat --model code-moe`)
+# alias:          the short name you use (`crisol chat --model qwen3-8b-q4_k_m`)
 # id:             the model name llama-swap serves; it must be a key of
 #                 `models` in deploy/runtime/llama-swap.yaml
 # roles:          what the model is for: chat, code or critic
@@ -42,11 +42,3 @@ models:
     file: Qwen3-8B-Q4_K_M.gguf
     roles: [chat]
     context_length: 16384
-  - alias: code-moe
-    id: code-moe
-    # Placeholder: replace with the MoE GGUF you downloaded into MODELS_DIR.
-    file: moe-30b-a3b-Q4_K_M.gguf
-    flags:
-      - --n-cpu-moe 28
-    roles: [code]
-    context_length: 32768

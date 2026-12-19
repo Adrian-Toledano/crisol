@@ -22,8 +22,8 @@ Not verified or not done yet:
   "Quickstart".
 - `crisol ui down` was run once but its result was not checked in detail, and
   the effect of Open WebUI's background-task switches on the ttl is unmeasured.
-- `code-moe` still has a placeholder model, and `ttl: 0` and model ids
-  containing "/" have not been checked against a live server.
+- `ttl: 0` and model ids containing "/" have not been checked against a live
+  server.
 - The demo GIF is deferred, and there is no license.
 
 ## What it does, and what it does not
@@ -51,9 +51,9 @@ Deliberately not:
 - For the real server: an NVIDIA GPU and driver, Docker with the
   nvidia-container-toolkit, and the GGUF files named in
   `deploy/runtime/llama-swap.yaml` (`qwen3-1.7b-q8_0` is Qwen3-1.7B Q8_0, the
-  first-run default; `qwen3-8b-q4_k_m` is Qwen3-8B Q4_K_M; the
-  `code-moe` entry holds a placeholder for the file name). The MoE model also needs enough
-  system RAM for its offloaded experts.
+  first-run default; `qwen3-8b-q4_k_m` is Qwen3-8B Q4_K_M). An MoE model
+  (see `docs/examples/models-moe.yaml`) also needs enough system RAM for its
+  offloaded experts.
 - No GPU needed for the fake provider (see "No GPU?").
 
 ## Install the system software (Docker and GPU support)

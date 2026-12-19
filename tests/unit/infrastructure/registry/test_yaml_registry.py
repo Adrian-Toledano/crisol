@@ -6,6 +6,7 @@ the file format, the errors, and the repository's own `config/models.yaml`.
 The file is ordered constants, functions, then tests.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -401,13 +402,19 @@ def test_the_repository_models_file_loads() -> None:
     """
     `config/models.yaml` loads, and the 1.7B is the chat default.
 
-    :returns: Nothing. Passes when both aliases exist with their roles.
+    The MoE placeholder is gone from the live registry.
+
+    :returns: Nothing. Passes when both aliases exist with their roles and
+        they are the only models.
     :rtype: None
     """
     registry = YamlModelRegistry(REPO_MODELS)
     assert registry.default_for(ModelRole.CHAT).alias == "qwen3-1.7b-q8_0"
     assert registry.get("qwen3-8b-q4_k_m").roles == {ModelRole.CHAT}
-    assert registry.default_for(ModelRole.CODE).alias == "code-moe"
+    assert [spec.alias for spec in registry.list()] == [
+        "qwen3-1.7b-q8_0",
+        "qwen3-8b-q4_k_m",
+    ]
 
 
 def test_the_repository_models_match_the_llama_swap_file() -> None:
@@ -696,10 +703,24 @@ def test_a_bad_shared_block_is_a_config_error(
     assert problem in str(raised.value)
 
 
+def test_the_moe_example_loads_with_n_cpu_moe() -> None:
+    """
+    `docs/examples/models-moe.yaml` is a valid models file with an MoE entry.
+
+    :returns: Nothing. Passes when it loads and its one model passes
+        `--n-cpu-moe <int>`.
+    :rtype: None
+    """
+    example = REPO_ROOT / "docs" / "examples" / "models-moe.yaml"
+    (spec,) = YamlModelRegistry(example).list()
+    assert any(re.fullmatch(r"--n-cpu-moe \d+", f) for f in spec.flags)
+    assert spec.source is not None
+
+
 def test_the_repository_file_has_no_presets_and_its_shared_settings() -> None:
     """
     The current `config/models.yaml` loads: no presets, the shared timeout
-    and ttl of the hand-written runtime file, and the code-moe placeholder.
+    and ttl of the hand-written runtime file.
 
     :returns: Nothing. Passes when the file has those values.
     :rtype: None
@@ -708,4 +729,3 @@ def test_the_repository_file_has_no_presets_and_its_shared_settings() -> None:
     assert all(spec.presets == () for spec in registry.list())
     assert registry.shared.health_check_timeout == 300
     assert registry.shared.ttl == 900
-    assert registry.get("code-moe").roles == {ModelRole.CODE}

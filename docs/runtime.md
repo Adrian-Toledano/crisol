@@ -64,8 +64,8 @@ docker run --rm --gpus all ubuntu nvidia-smi
 Model ids are `<family>-<size>-<quant>` in lowercase. Put the files in
 `~/models` and set `MODELS_DIR=~/models` (as an absolute path) in
 `deploy/runtime/.env`. The context is 16384 tokens for both: the 8B supports
-40960, but that does not fit in 8 GB. `code-moe` still has the
-`moe-30b-a3b` placeholder.
+40960, but that does not fit in 8 GB. For an MoE model with `--n-cpu-moe`
+see `docs/examples/models-moe.yaml`.
 
 ### `qwen3-1.7b-q8_0` (first-run default)
 
@@ -189,7 +189,7 @@ should be listed.
 ## The models file
 
 `config/models.yaml` lists the models Crisol knows: an `alias` (what you type,
-`crisol chat --model code-moe`), the `id` llama-swap serves it under, its
+`crisol chat --model qwen3-8b-q4_k_m`), the `id` llama-swap serves it under, its
 `roles` (`chat`, `code`, `critic`) and an optional `context_length`. The first
 model with a role is that role's default. Each `id` must be a key of `models`
 in `deploy/runtime/llama-swap.yaml`; a unit test checks it. Set
@@ -277,7 +277,7 @@ Downloads and folders:
 Known limits:
 
 - The fit check is calibrated on two models and does not estimate
-  `--n-cpu-moe` (MoE) models. `code-moe` keeps its placeholder file.
+  `--n-cpu-moe` (MoE) models (see `docs/examples/models-moe.yaml`).
 - A `file` in a subfolder of the models folder always shows as missing.
 - `bench.csv` can hold old ids that `model show` rejects.
 - `--force` without `--vram` skips the fit check.
@@ -340,7 +340,7 @@ file.
 
    ```bash
    uv run crisol model apply
-   uv run crisol bench --model code-moe --provider openai_compat
+   uv run crisol bench --model <your-moe-id> --provider openai_compat
    ```
 
    One-time migration: Compose now mounts the `deploy/runtime` directory

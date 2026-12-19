@@ -272,19 +272,6 @@ def test_shared_flags_bind_to_loopback_and_serve_one_request() -> None:
     assert "--parallel 1" in base
 
 
-def test_the_moe_model_keeps_experts_in_system_ram() -> None:
-    """
-    `code-moe` offloads some experts to the CPU with `--n-cpu-moe`.
-
-    The number is a starting point to tune with `crisol bench`; the test
-    only requires that the flag is there with an integer.
-
-    :returns: Nothing. Passes when `code-moe` has `--n-cpu-moe <int>`.
-    :rtype: None
-    """
-    assert re.search(r"--n-cpu-moe \d+", model_commands()["code-moe"])
-
-
 def test_the_dense_model_does_not_offload_experts() -> None:
     """
     `qwen3-8b-q4_k_m` stays fully in VRAM, so it has no `--n-cpu-moe`.

@@ -93,9 +93,9 @@ mount: no reload) and the fix (directory mount: reload within 2 s).
 - Without a running container, validation is skipped with a visible notice;
   the old config stays active if the new one is invalid, but only a log line
   shows it.
-- The `code-moe` entry keeps the placeholder file
-  `moe-30b-a3b-Q4_K_M.gguf` (no angle brackets, so the file name stays
-  plain) until a real MoE GGUF is downloaded.
+- The `code-moe` placeholder entry was later removed from the registry and
+  kept as `docs/examples/models-moe.yaml`, so `doctor` no longer warns about
+  a file that cannot exist.
 
 ## Update 2026-12-18: editing is split from applying
 

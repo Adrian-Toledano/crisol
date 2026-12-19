@@ -1,7 +1,7 @@
 # Crisol settings. Copy to ~/.config/crisol/config.yaml and edit.
 # Every key is optional; the values shown are the defaults.
 # Any key can be overridden with an environment variable: CRISOL_<KEY>,
-# for example CRISOL_DEFAULT_MODEL=code-moe.
+# for example CRISOL_DEFAULT_MODEL=qwen3-8b-q4_k_m.
 
 # Which engine answers chat requests: "fake" (no server needed, canned
 # replies) or "openai_compat" (any OpenAI-compatible server, e.g. llama-swap).

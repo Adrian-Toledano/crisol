@@ -106,8 +106,7 @@ throwaway container.
   keys. A duplicate runtime id (presets included), an `id` with a `:preset`
   part and a preset id equal to another alias are errors. `flags` may not
   set `--ctx-size`/`-c` or `--model`/`-m` in any spelling, and `file` must
-  be a plain relative name. The `code-moe` placeholder is now
-  `moe-30b-a3b-Q4_K_M.gguf`.
+  be a plain relative name.
 - Compose mounts the config's directory (`./:/app/cfg:ro`, with
   `--config /app/cfg/llama-swap.yaml`) instead of the single file. Crisol
   writes the config by rename, which a single-file mount never saw, so
@@ -121,6 +120,10 @@ throwaway container.
 - `crisol ui up` no longer refuses to run when port 3001 is held by
   Crisol's own Open WebUI container; it runs the idempotent `compose up -d`
   (needed for the one-time llama-swap recreate).
+- The `code-moe` placeholder is removed from `config/models.yaml` and
+  `deploy/runtime/llama-swap.yaml`, so `doctor` no longer warns forever
+  about a missing file and `model list` is not cluttered. The idea is kept
+  as `docs/examples/models-moe.yaml` (`--n-cpu-moe`, source, context).
 - `doctor` orphaned GPU process hint names `crisol runtime unload --all`
   (the old `unload-all` did not exist) and a recreate command built from
   the configured llama-swap config directory.

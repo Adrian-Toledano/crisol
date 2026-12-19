@@ -1,0 +1,36 @@
+# Example: a Mixture-of-Experts (MoE) model in config/models.yaml.
+#
+# This is a snippet to merge into your own `models:` list, not a live
+# config. It is a complete, valid models.yaml so the tests can load it.
+#
+# `--n-cpu-moe N` keeps the experts of the first N layers in system RAM, so
+# a ~30B-A3B model runs on an 8 GB GPU if you have enough RAM (64 GB is
+# plenty). N is only a starting point: tune it with `crisol bench` (edit,
+# `crisol model apply`, bench again) and keep about 1 GB of VRAM free.
+#
+# The fit check of `crisol model pull` does NOT estimate MoE models: it
+# assumes every weight lives in VRAM, so it will over-report the need.
+#
+# Set `file` to the real GGUF name and `source` to where it comes from,
+# then run `crisol model pull <alias>` and `crisol model apply`.
+shared:
+  base: >
+    /app/llama-server --host 127.0.0.1 --port ${PORT}
+    --n-gpu-layers 99 --flash-attn on
+    --cache-type-k q8_0 --cache-type-v q8_0
+    --parallel 1 --jinja
+    --threads 6
+  health_check_timeout: 300
+  ttl: 900
+models:
+  - alias: qwen3-30b-a3b-q4_k_m
+    id: qwen3-30b-a3b-q4_k_m
+    file: Qwen3-30B-A3B-Q4_K_M.gguf
+    source:
+      repo: Qwen/Qwen3-30B-A3B-GGUF
+      file: Qwen3-30B-A3B-Q4_K_M.gguf
+      revision: main
+    flags:
+      - --n-cpu-moe 28
+    roles: [code]
+    context_length: 32768
