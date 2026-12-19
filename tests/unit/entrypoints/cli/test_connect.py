@@ -87,7 +87,7 @@ def install(
     monkeypatch.setattr(connect_module, "build_editor_source", build)
 
     def load() -> Settings:
-        return Settings(base_url=base_url)
+        return Settings(registry="yaml", base_url=base_url)
 
     monkeypatch.setattr(connect_module, "load_settings", load)
 
@@ -551,3 +551,41 @@ def test_a_non_default_base_url_is_used_with_one_v1(
     assert f"{root}/v1/v1" not in result.stdout
     assert f"{root}//" not in result.stdout
     assert "127.0.0.1" not in result.stdout
+
+
+@pytest.mark.parametrize("command", ["continue", "copilot"])
+def test_the_fake_registry_error_names_the_registry_setting(
+    monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    """
+    Check the error with the default fake registry says how to switch.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param str command: The `connect` subcommand.
+    :returns: Nothing; a pass means exit 1, a hint naming
+        `CRISOL_REGISTRY=yaml` and an empty stdout.
+    :rtype: None
+    """
+    monkeypatch.setattr(connect_module, "load_settings", lambda: Settings())
+    result = RUNNER.invoke(app, ["connect", command])
+    assert result.exit_code == 1
+    assert "CRISOL_REGISTRY=yaml" in result.stderr
+    assert "config/models.yaml" in result.stderr
+    assert result.stdout == ""
+
+
+def test_the_yaml_registry_error_keeps_the_model_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check an empty yaml registry gets the model hint, not the switch one.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing; a pass means the `crisol model add` hint shows and
+        the registry-switch hint does not.
+    :rtype: None
+    """
+    install(monkeypatch, make_source(()))
+    result = RUNNER.invoke(app, ["connect", "continue"])
+    assert "crisol model add" in result.stderr
+    assert "CRISOL_REGISTRY" not in result.stderr

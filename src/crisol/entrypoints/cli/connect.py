@@ -25,7 +25,7 @@ from crisol.application.editor_entries import (
     editor_entries,
 )
 from crisol.bootstrap import build_editor_source
-from crisol.config.settings import ConfigError, load_settings
+from crisol.config.settings import ConfigError, Settings, load_settings
 from crisol.domain.errors import ModelNotFound
 from crisol.entrypoints.cli.common import exit_with_error
 
@@ -54,6 +54,11 @@ INVALID_HINT = (
 )
 
 Renderer = Callable[[tuple[EditorEntry, ...], str, str], str]
+
+FAKE_REGISTRY_HINT = (
+    "'connect' reads config/models.yaml: set CRISOL_REGISTRY=yaml (or "
+    "'registry: yaml' in the settings file)"
+)
 
 connect_app = typer.Typer(no_args_is_help=True, help=CONNECT_HELP)
 
@@ -119,6 +124,7 @@ def rendered(
     :raises typer.Exit: With code 1 on a bad setting, an unknown model, an
         empty registry or a model without a context length.
     """
+    settings: Settings | None = None
     try:
         settings = load_settings()
         source = build_editor_source(settings)
@@ -127,9 +133,23 @@ def rendered(
     except ModelNotFound as error:
         exit_with_error(f"unknown model: {error.model}; {NOT_FOUND_HINT}")
     except ValueError as error:
-        exit_with_error(f"{error}; {INVALID_HINT}")
+        exit_with_error(f"{error}; {invalid_hint(settings)}")
     except (ConfigError, OSError) as error:
         exit_with_error(str(error))
+
+
+def invalid_hint(settings: Settings | None) -> str:
+    """
+    Pick the hint for a registry that cannot give entries.
+
+    :param Settings | None settings: The loaded settings, if any.
+    :returns: How to switch to the yaml registry when it is not in use,
+        else how to add a model or a context length.
+    :rtype: str
+    """
+    if settings is not None and settings.registry != "yaml":
+        return FAKE_REGISTRY_HINT
+    return INVALID_HINT
 
 
 def build_entries(
