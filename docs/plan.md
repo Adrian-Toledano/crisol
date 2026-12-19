@@ -1344,6 +1344,8 @@ New provider · new loop stage · new stop policy · new model (registry entry) 
 
 ## 9. Three over-engineering risks
 
+The general rule behind these risks (keep Crisol lean; ask "does this belong in Crisol?" before planning a feature) is in ADR-0031.
+
 **1. Custom UI creep.** It starts as "Open WebUI doesn't show loop iterations nicely" and ends with a React app.
 - Mitigation: loop internals render as markdown `<details>` in the streamed response. Anything more goes to the backlog with a rationale.
 - Guard: CI fails if `*.html`, `*.js`, `*.ts(x)` or `*.css` appear under `src/`.

@@ -31,8 +31,19 @@ Alternatives considered:
   release, CI and a dependency set, which is the mixing the user wants to avoid.
 - A generic agent library extracted now: rejected; extract only after two real users.
 
+## Principle: stay lean and on objective
+
+Crisol's objective is a local AI platform: chat, model management, the runtime, and
+connecting editors and UIs. We must remain vigilant that the project complies with that
+objective and stays lean. Every new feature is checked against the objective before it is
+planned, and excessive or unrelated features are not added. When one is proposed, the plan
+first asks "does this belong in Crisol?", as happened with Phase 5b. That includes asking
+whether an existing tool already does it.
+
 ## Consequences
 
+- Every proposed feature passes the "does this belong in Crisol?" check in the plan before it
+  gets commits; this ADR is the reference for rejecting unrelated work.
 - Crisol stays small: no `MCPClient`, `ApprovalGate`, `AuditLog` or Node prerequisite.
 - The boundary is the HTTP endpoint and nothing else; changes to it are Crisol's contract with
   every client.
