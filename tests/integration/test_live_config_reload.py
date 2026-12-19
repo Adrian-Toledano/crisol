@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from crisol.infrastructure.compose.probes import read_env_file
 from crisol.infrastructure.files.atomic_write import write_if_changed
 
 pytestmark = pytest.mark.slow
@@ -74,11 +75,7 @@ def pinned_image() -> str:
         pytest.skip("docker is not usable")
     if not ENV_FILE.is_file():
         pytest.skip(f"{ENV_FILE} not found")
-    tag = ""
-    for line in ENV_FILE.read_text().splitlines():
-        key, sep, value = line.partition("=")
-        if sep and key.strip() == "LLAMA_SWAP_TAG":
-            tag = value.strip()
+    tag = (read_env_file(ENV_FILE) or {}).get("LLAMA_SWAP_TAG", "")
     image = f"{IMAGE_REPOSITORY}:{tag}"
     if docker("image", "inspect", image).returncode != 0:
         pytest.skip(f"image {image} is not present locally")

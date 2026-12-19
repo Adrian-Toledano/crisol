@@ -135,7 +135,7 @@ def build_checks(container: Container, settings: Settings) -> list[Check]:
         MultipleRunningCheck(runtime),
         OrphanedGpuProcessCheck(runtime, container.hardware, config_file),
         OpenWebUiReachableCheck(container.ui_probe),
-        ImagePinnedCheck(container.image_tags),
+        ImagePinnedCheck(container.image_tags, config_file.with_name(".env")),
     ]
 
 

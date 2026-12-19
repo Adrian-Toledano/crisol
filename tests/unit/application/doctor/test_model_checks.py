@@ -352,3 +352,54 @@ def test_files_warn_names_every_missing_id_and_joins_the_hints() -> None:
     assert len(clauses) == 2
     assert "crisol model pull a" in clauses[0]
     assert "crisol model pull b" in clauses[1]
+
+
+def test_folder_resolves_a_relative_models_dir_against_the_cwd(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A relative `CRISOL_MODELS_DIR` means a folder under the working
+    directory, not under the compose folder.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A folder used as the working directory.
+    :returns: None; a pass means PASS when MODELS_DIR is that folder.
+    :rtype: None
+    """
+    monkeypatch.chdir(tmp_path)
+    result = folder_check({"MODELS_DIR": str(tmp_path / "m")}, Path("m"))
+    assert result.status is Status.PASS
+
+
+@pytest.mark.parametrize("spelling", ["$HOME/m", "${HOME}/m"])
+def test_folder_expands_environment_variables(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, spelling: str
+) -> None:
+    """
+    `$HOME` and `${HOME}` in `MODELS_DIR` are read as the variable.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A folder used as the home.
+    :param str spelling: How the variable is written.
+    :returns: None; a pass means PASS against the expanded folder.
+    :rtype: None
+    """
+    monkeypatch.setenv("HOME", str(tmp_path))
+    result = folder_check({"MODELS_DIR": spelling}, tmp_path / "m")
+    assert result.status is Status.PASS
+
+
+def test_folder_follows_symlinks_on_both_sides(tmp_path: Path) -> None:
+    """
+    A link and the folder it points to are the same folder.
+
+    :param Path tmp_path: A folder holding the real folder and the link.
+    :returns: None; a pass means PASS in both directions.
+    :rtype: None
+    """
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real)
+    assert folder_check({"MODELS_DIR": str(real)}, link).status is Status.PASS
+    assert folder_check({"MODELS_DIR": str(link)}, real).status is Status.PASS

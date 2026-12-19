@@ -112,12 +112,13 @@ class ModelsFolderCheck:
         """
         Build the check.
 
-        :param Path models_dir: The folder Crisol is configured with.
+        :param Path models_dir: The folder Crisol is configured with; a
+            relative one is read from the working directory.
         :param EnvSource | None env: Returns the Compose `.env` values, or
             None when the file cannot be read. A None source means nothing
             is wired (the fake runtime).
         :param Path compose_dir: The Compose file's folder, which a
-            relative `MODELS_DIR` is read from.
+            relative `MODELS_DIR` is read from (as Compose does).
         :returns: Nothing.
         :rtype: None
         """
@@ -155,7 +156,7 @@ class ModelsFolderCheck:
         :rtype: CheckResult
         """
         mounted_dir = normalize(Path(mounted), self._compose_dir)
-        configured = normalize(self._models_dir, self._compose_dir)
+        configured = normalize(self._models_dir, Path.cwd())
         if mounted_dir == configured:
             message = f"Crisol and the container both use {configured}"
             return CheckResult(Status.PASS, message, None)
@@ -168,15 +169,16 @@ class ModelsFolderCheck:
 
 def normalize(path: Path, base: Path) -> Path:
     """
-    Make a folder comparable: home expanded, absolute, no `.` or `..`.
+    Make a folder comparable: `~` and `$VAR` expanded, absolute, no `.`
+    or `..`, symlinks resolved.
 
     :param Path path: The folder; a relative one is read from `base`.
     :param Path base: The folder a relative path starts from.
     :returns: The normalized path.
     :rtype: Path
     """
-    expanded = path.expanduser()
-    return Path(os.path.normpath(base / expanded))
+    expanded = Path(os.path.expandvars(path)).expanduser()
+    return Path(os.path.realpath(base / expanded))
 
 
 def scan_files(

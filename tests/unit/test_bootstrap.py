@@ -466,6 +466,31 @@ def test_llamaswap_runtime_wires_the_model_file_sources(
     assert container.compose_env() == {"MODELS_DIR": "/m"}
 
 
+def test_image_tags_and_folder_check_read_the_same_env(
+    tmp_path: Path,
+) -> None:
+    """
+    The image tags and the models folder come from one `.env`: the one
+    next to the configured llama-swap config.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when both readers return the same values
+        from the sibling `.env`, not from the working directory's.
+    :rtype: None
+    """
+    config = tmp_path / "runtime" / "llama-swap.yaml"
+    config.parent.mkdir()
+    (config.parent / ".env").write_text("MODELS_DIR=/m\nLLAMA_SWAP_TAG=v1\n")
+    container = build_container(
+        Settings(runtime="llamaswap", llama_swap_config=config)
+    )
+    assert container.image_tags is not None
+    assert container.compose_env is not None
+    expected = {"MODELS_DIR": "/m", "LLAMA_SWAP_TAG": "v1"}
+    assert container.image_tags() == expected
+    assert container.compose_env() == expected
+
+
 def test_default_settings_build_the_http_model_store(tmp_path: Path) -> None:
     """
     With no choice made, the downloader is `HttpModelStore` on `models_dir`.

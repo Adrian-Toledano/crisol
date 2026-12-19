@@ -68,7 +68,9 @@ this overrides the image ENTRYPOINT). Done in commit 71 as a
 one-time container recreate (`crisol ui up`). The mounted directory is
 `deploy/runtime` (`./:/app/cfg:ro`), not a dedicated one: moving the file
 would change the `llama_swap_config` default. The container also sees
-`compose.yaml` and `.env` read-only; they hold only image tags and a path.
+`compose.yaml` and `.env` read-only (the whole folder is visible to
+llama-swap, which uses host networking); they hold only image tags and a
+path. Keep secrets out of `deploy/runtime`.
 A slow test with a throwaway container confirmed the trap (single-file
 mount: no reload) and the fix (directory mount: reload within 2 s).
 

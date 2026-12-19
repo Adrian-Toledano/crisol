@@ -25,7 +25,7 @@ DOCKER_MISSING = (
 )
 
 CommandRunner = Callable[[Sequence[str]], int]
-OutputRunner = Callable[[Sequence[str]], str]
+OutputRunner = Callable[[Sequence[str]], str | None]
 UrlOpener = Callable[[str], bool]
 PortProbe = Callable[[], bool]
 FileCheck = Callable[[Path], bool]
@@ -49,7 +49,8 @@ class UiController:
     :ivar Path compose_file: The Compose file, as the user gave it.
     :ivar FileCheck file_exists: True when a path is a file.
     :ivar OutputRunner capture: Runs an argv and returns its standard
-        output; raises `FileNotFoundError` when the program is missing.
+        output, or None when the command failed; raises
+        `FileNotFoundError` when the program is missing.
     """
 
     run: CommandRunner
@@ -69,15 +70,15 @@ class UiController:
 
         :returns: True when Crisol's own Open WebUI was already running.
         :rtype: bool
-        :raises UiError: If something else holds the port, the file or
-            docker is missing, or compose fails.
+        :raises UiError: If something else holds the port, or docker could
+            not be queried to tell, the file or docker is missing, or
+            compose fails.
         """
         busy = self.port_busy()
-        ours = busy and self._own_service_running()
-        if busy and not ours:
-            raise UiError(busy_message())
+        if busy:
+            self._require_own_service()
         self._compose(("up", "-d", *UP_SERVICES))
-        return ours
+        return busy
 
     def down(self) -> None:
         """
@@ -103,13 +104,14 @@ class UiController:
         self.open_url(UI_URL)
         return UI_URL
 
-    def _own_service_running(self) -> bool:
+    def _require_own_service(self) -> None:
         """
-        Tell whether the Compose project's open-webui is running.
+        Check that the Compose project's open-webui holds the busy port.
 
-        :returns: True when `compose ps` lists a running container for it.
-        :rtype: bool
-        :raises UiError: If the file or docker is missing.
+        :returns: Nothing.
+        :rtype: None
+        :raises UiError: If no running open-webui of ours is listed, or
+            docker could not be queried, or the file or docker is missing.
         """
         if not self.file_exists(self.compose_file):
             raise UiError(missing_file_message(self.compose_file))
@@ -125,7 +127,10 @@ class UiController:
             output = self.capture(argv)
         except FileNotFoundError as error:
             raise UiError(DOCKER_MISSING) from error
-        return bool(output.strip())
+        if output is None:
+            raise UiError(unknown_holder_message())
+        if not output.strip():
+            raise UiError(busy_message())
 
     def _base_argv(self) -> tuple[str, ...]:
         """
@@ -167,6 +172,20 @@ def busy_message() -> str:
         f"port {UI_PORT} is in use by something other than Crisol's own "
         "Open WebUI. Stop what uses the port (an old standalone "
         "open-webui container?)."
+    )
+
+
+def unknown_holder_message() -> str:
+    """
+    Say that port 3001 is taken and docker could not tell by whom.
+
+    :returns: The error text.
+    :rtype: str
+    """
+    return (
+        f"port {UI_PORT} is in use and Docker could not be queried to "
+        "tell whether it is Crisol's own Open WebUI; run 'crisol ui open' "
+        "or stop what uses the port."
     )
 
 

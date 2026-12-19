@@ -14,7 +14,6 @@ from pathlib import Path
 
 from crisol.application.doctor.model_checks import EnvSource, FilesSource
 from crisol.application.doctor.ui_checks import (
-    ENV_FILE,
     TagSource,
     UrlProbe,
 )
@@ -472,14 +471,12 @@ def build_image_tags(settings: Settings) -> TagSource | None:
     """
     Create the reader of the Compose image tags the settings ask for.
 
-    :param Settings settings: Supplies `runtime`.
-    :returns: A reader of `deploy/runtime/.env` for "llamaswap", else None
-        (not wired).
+    :param Settings settings: Supplies `runtime` and `llama_swap_config`.
+    :returns: A reader of the `.env` next to the llama-swap config for
+        "llamaswap", else None (not wired).
     :rtype: TagSource | None
     """
-    if settings.runtime == "llamaswap":
-        return lambda: read_env_file(ENV_FILE)
-    return None
+    return build_compose_env(settings)
 
 
 def build_model_files(settings: Settings) -> FilesSource | None:

@@ -116,16 +116,17 @@ def test_run_captured_raises_when_the_program_is_missing() -> None:
 
 def test_capture_stdout_returns_output_only_on_success() -> None:
     """
-    The capture returns stdout for exit 0 and an empty string otherwise.
+    The capture returns stdout for exit 0 and None otherwise, so a failed
+    command is not mistaken for an empty answer.
 
     :returns: Nothing. Passes when a success gives its text and a failure
-        gives "".
+        gives None.
     :rtype: None
     """
     ok = (sys.executable, "-c", "print('id1')")
     failing = (sys.executable, "-c", "print('x'); raise SystemExit(1)")
     assert capture_stdout(ok) == "id1\n"
-    assert capture_stdout(failing) == ""
+    assert capture_stdout(failing) is None
 
 
 def test_port_in_use_sees_a_listening_socket() -> None:

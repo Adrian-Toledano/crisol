@@ -46,18 +46,18 @@ def run_captured(argv: Sequence[str], stdin: str) -> ExecResult:
     return ExecResult(done.returncode, done.stdout, done.stderr)
 
 
-def capture_stdout(argv: Sequence[str]) -> str:
+def capture_stdout(argv: Sequence[str]) -> str | None:
     """
     Run a program and return what it printed on standard output.
 
     :param Sequence[str] argv: The program and its arguments.
-    :returns: Standard output; empty when the program failed.
-    :rtype: str
+    :returns: Standard output, or None when the program failed.
+    :rtype: str | None
     :raises FileNotFoundError: If the program is not installed.
     """
     result = run_captured(argv, "")
     if result.returncode != 0:
-        return ""
+        return None
     return result.stdout
 
 

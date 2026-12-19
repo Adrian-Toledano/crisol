@@ -22,7 +22,7 @@ def make_controller(
     opener: RecordingOpener | None = None,
     port_busy: bool = False,
     compose_file: Path = COMPOSE,
-    running: str = "",
+    running: str | None = "",
     asked: list[tuple[str, ...]] | None = None,
 ) -> UiController:
     """
@@ -32,14 +32,15 @@ def make_controller(
     :param RecordingOpener | None opener: Stands in for the browser.
     :param bool port_busy: What the port probe answers.
     :param Path compose_file: The Compose file the controller uses.
-    :param str running: What `compose ps -q open-webui` prints.
+    :param str | None running: What `compose ps -q open-webui` prints;
+        None when docker fails.
     :param list[tuple[str, ...]] | None asked: Receives each argv the
         capture function was given.
     :returns: The controller.
     :rtype: UiController
     """
 
-    def capture(argv: Sequence[str]) -> str:
+    def capture(argv: Sequence[str]) -> str | None:
         if asked is not None:
             asked.append(tuple(argv))
         return running
@@ -145,6 +146,43 @@ def test_up_with_port_busy_does_not_call_docker() -> None:
     with pytest.raises(UiError, match="3001") as caught:
         make_controller(runner, port_busy=True).up()
     assert "something other" in str(caught.value)
+    assert runner.calls == []
+
+
+def test_up_with_port_busy_by_another_holder_names_it_as_not_ours() -> None:
+    """
+    A busy port with no running open-webui of ours is "not ours".
+
+    :returns: Nothing. Passes when the error says something other than
+        Crisol's Open WebUI holds the port, and compose did not run.
+    :rtype: None
+    """
+    runner = RecordingRunner()
+    controller = make_controller(runner, port_busy=True, running="\n")
+    with pytest.raises(UiError, match="something other than") as caught:
+        controller.up()
+    assert "could not" not in str(caught.value)
+    assert runner.calls == []
+
+
+def test_up_with_port_busy_and_docker_unreachable_says_it_could_not_tell() -> (
+    None
+):
+    """
+    A busy port and a docker that cannot be queried is a different error
+    from "not ours".
+
+    :returns: Nothing. Passes when the error says Docker could not be
+        queried, does not claim another holder, and compose did not run.
+    :rtype: None
+    """
+    runner = RecordingRunner()
+    controller = make_controller(runner, port_busy=True, running=None)
+    with pytest.raises(UiError, match="could not be queried") as caught:
+        controller.up()
+    assert "3001" in str(caught.value)
+    assert "crisol ui open" in str(caught.value)
+    assert "something other than" not in str(caught.value)
     assert runner.calls == []
 
 

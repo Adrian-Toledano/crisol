@@ -542,3 +542,23 @@ def test_build_checks_wires_the_settings_paths(tmp_path: Path) -> None:
     ].message
     assert str(models) in message
     assert "/else" in message
+
+
+def test_image_pinned_names_the_env_next_to_the_config(
+    tmp_path: Path,
+) -> None:
+    """
+    An unreadable `.env` is reported with the path that was read.
+
+    :param Path tmp_path: A folder used for the configured paths.
+    :returns: None; a pass means the message holds the `.env` beside the
+        llama-swap config.
+    :rtype: None
+    """
+    config = tmp_path / "config" / "llama-swap.yaml"
+    settings = Settings(llama_swap_config=config)
+    base = make_container(FakeRuntime(available=["id-a"]))
+    container = replace(base, image_tags=lambda: None)
+    checks = doctor_module.build_checks(container, settings)
+    result = {c.name: c.run() for c in checks}["Image pinned"]
+    assert str(config.with_name(".env")) in result.message
