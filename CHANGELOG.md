@@ -52,6 +52,9 @@ in the guide.
   tool-use model (or preset of it) has the 40000 tokens that VS Code
   agent mode needs (it sends about 36k before you type). They are skipped
   with the fake runtime.
+- `config/models.yaml`: `qwen3-1.7b-q8_0` gets an `agent` preset at 49152
+  tokens of context, served as `qwen3-1.7b-q8_0:agent`, for VS Code agent
+  mode. The base models stay at 16384 (the 8 GB limit).
 - `crisol connect continue` and `crisol connect copilot` print one warning
   line to standard error (never standard output, also with `--write`) when
   no listed tool-use model, nor a preset of it, has the 40000 tokens VS Code

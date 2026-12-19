@@ -47,6 +47,9 @@ models:
     file: Qwen3-1.7B-Q8_0.gguf
     roles: [chat]
     context_length: 16384
+    presets:
+      agent:
+        context_length: 49152
   - alias: qwen3-8b-q4_k_m
     id: qwen3-8b-q4_k_m
     file: Qwen3-8B-Q4_K_M.gguf

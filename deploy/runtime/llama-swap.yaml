@@ -1,38 +1,23 @@
-# Per-model launch flags and idle timeout. This is the hardware-tuning file
-# for an RTX 4060 8 GB and an i7-8700.
-#
-# Rules:
-# - Never put a comment inside a `cmd` block or a macro: text in a YAML block
-#   scalar is passed to llama-server verbatim.
-# - Do not add `groups`: they let models run side by side on the GPU.
-# - Model ids are `<family>-<size>-<quant>` in lowercase. `qwen3-1.7b-q8_0`
-#   (the first-run default) uses Qwen3-1.7B-Q8_0.gguf and `qwen3-8b-q4_k_m`
-#   uses Qwen3-8B-Q4_K_M.gguf (see "Models" in docs/runtime.md).
-# - An MoE model (`--n-cpu-moe`) is not registered: see
-#   docs/examples/models-moe.yaml.
-# - `--threads 6` is the number of physical cores, not hyperthreads.
+# Generated from config/models.yaml by Crisol: do not edit.
+# Change config/models.yaml; edits here are overwritten.
 healthCheckTimeout: 300
 macros:
-  "base": >
-    /app/llama-server --host 127.0.0.1 --port ${PORT}
-    --n-gpu-layers 99 --flash-attn on
-    --cache-type-k q8_0 --cache-type-v q8_0
-    --parallel 1 --jinja
-    --threads 6
+  base: |
+    /app/llama-server --host 127.0.0.1 --port ${PORT} --n-gpu-layers 99 --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 --jinja --threads 6
 models:
-  # Dense 1.7B at Q8_0 (about 1.9 GiB of weights): the small first-run model,
-  # a 1.8 GB download. Same context and ttl as the 8B.
-  "qwen3-1.7b-q8_0":
+  qwen3-1.7b-q8_0:
     cmd: |
       ${base}
       --model /models/Qwen3-1.7B-Q8_0.gguf
       --ctx-size 16384
     ttl: 900
-  # Dense ~8B, fully in VRAM at Q4: the fastest interactive option.
-  # --ctx-size 16384 fits 8 GB: weights ~4.7 GiB + q8_0 KV cache ~1.2 GiB
-  # + buffers. The model's maximum is 40960, which does not fit.
-  # ttl is seconds idle before llama-swap stops the process and frees VRAM.
-  "qwen3-8b-q4_k_m":
+  qwen3-1.7b-q8_0:agent:
+    cmd: |
+      ${base}
+      --model /models/Qwen3-1.7B-Q8_0.gguf
+      --ctx-size 49152
+    ttl: 900
+  qwen3-8b-q4_k_m:
     cmd: |
       ${base}
       --model /models/Qwen3-8B-Q4_K_M.gguf

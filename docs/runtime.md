@@ -154,6 +154,32 @@ prompt), 3432 to 3436 MiB VRAM used; `qwen3-8b-q4_k_m` 49.6 and 47.4 tok/s,
 returned to 506 MiB. On that day `doctor` was 7 PASS with the 1.7B as the default (it had 7
 checks then; it has 15 now, see "How `doctor` relates").
 
+## Hardware tuning notes (RTX 4060 8 GB, i7-8700)
+
+`deploy/runtime/llama-swap.yaml` is generated from `config/models.yaml` by
+`crisol model apply` and says so at the top, so it cannot hold comments.
+The notes that used to sit in it live here:
+
+- Never put a comment inside a `cmd` block or a macro: text in a YAML block
+  scalar is passed to `llama-server` verbatim.
+- Do not add `groups`: they let models run side by side on the GPU. One
+  model is loaded at a time.
+- Model ids are `<family>-<size>-<quant>` in lowercase. `qwen3-1.7b-q8_0`
+  (the first-run default) uses `Qwen3-1.7B-Q8_0.gguf` and
+  `qwen3-8b-q4_k_m` uses `Qwen3-8B-Q4_K_M.gguf` (see "Models").
+- An MoE model (`--n-cpu-moe`) is not registered: see
+  `docs/examples/models-moe.yaml`.
+- `--threads 6` is the number of physical cores, not hyperthreads.
+- The 1.7B at Q8_0 is about 1.9 GiB of weights, a 1.8 GB download.
+- The 8B at Q4 is fully in VRAM, the fastest interactive option.
+  `--ctx-size 16384` fits 8 GB: weights about 4.7 GiB, q8_0 KV cache about
+  1.2 GiB, plus buffers. The model's maximum, 40960, does not fit.
+- `ttl` is the seconds idle before llama-swap stops the process and frees
+  VRAM.
+- The 1.7B also has an `agent` preset at `--ctx-size 49152` for VS Code
+  agent mode (see `docs/editor.md`). The 8B has none: it cannot fit that
+  window on 8 GB.
+
 ## Idle policy
 
 - Inference runs in `llama-server`, started and stopped by llama-swap.
@@ -240,9 +266,9 @@ two presets, unloads one `llama-server` and starts another: expect a reload.
 
 `config/models.yaml` is the source of truth. `deploy/runtime/llama-swap.yaml`
 is generated from it and must never be edited by hand. The "generated, do
-not edit" header appears after the first `crisol model apply` (the file in
-the checkout is the hand-written one until then); a hand edit is
-overwritten by the next `apply`.
+not edit" header is written by `crisol model apply` and the file in the
+checkout has it; a hand edit is overwritten by the next `apply`. The
+hardware notes it used to carry are in "Hardware tuning notes".
 
 The flow for a new model:
 

@@ -421,8 +421,8 @@ def test_the_repository_models_file_loads() -> None:
 
 def test_the_repository_models_match_the_llama_swap_file() -> None:
     """
-    Every id in `config/models.yaml` is a model llama-swap serves, and every
-    alias resolves to its own spec.
+    Every id in `config/models.yaml` (presets included) is a model
+    llama-swap serves, and every alias resolves to its own spec.
 
     :returns: Nothing. Passes when the registry ids equal the served ids.
     :rtype: None
@@ -430,7 +430,12 @@ def test_the_repository_models_match_the_llama_swap_file() -> None:
     registry = YamlModelRegistry(REPO_MODELS)
     served = {m.id for m in LlamaSwapConfigReader(REPO_LLAMA_SWAP).models()}
     specs = registry.list()
-    assert {spec.runtime_id for spec in specs} == served
+    expected = {spec.runtime_id for spec in specs} | {
+        f"{spec.runtime_id}:{preset.name}"
+        for spec in specs
+        for preset in spec.presets
+    }
+    assert expected == served
     for spec in specs:
         assert registry.get(spec.alias) is spec
 
@@ -719,16 +724,25 @@ def test_the_moe_example_loads_with_n_cpu_moe() -> None:
     assert spec.source is not None
 
 
-def test_the_repository_file_has_no_presets_and_its_shared_settings() -> None:
+def test_the_repository_file_keeps_the_8gb_context_limits() -> None:
     """
-    The current `config/models.yaml` loads: no presets, the shared timeout
-    and ttl of the hand-written runtime file.
+    The base models keep 16384 tokens (the 8 GB limit), the 1.7B has an
+    `agent` preset at 49152 for VS Code agent mode, and the shared timeout
+    and ttl are those of the runtime file.
 
-    :returns: Nothing. Passes when the file has those values.
+    :returns: Nothing. Passes when the registry serves
+        `qwen3-1.7b-q8_0:agent` at 49152, both bases stay at 16384 and the
+        8B has no preset (it cannot fit that window on 8 GB).
     :rtype: None
     """
     registry = YamlModelRegistry(REPO_MODELS)
-    assert all(spec.presets == () for spec in registry.list())
+    small = registry.get("qwen3-1.7b-q8_0")
+    big = registry.get("qwen3-8b-q4_k_m")
+    agent = registry.resolve(ModelId.parse("qwen3-1.7b-q8_0:agent"))
+    assert agent.context_length == 49152
+    assert small.context_length == 16384
+    assert big.context_length == 16384
+    assert big.presets == ()
     assert registry.shared.health_check_timeout == 300
     assert registry.shared.ttl == 900
 
