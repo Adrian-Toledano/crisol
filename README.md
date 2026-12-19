@@ -10,12 +10,14 @@ Phase 3 (v0.3.0): chat, `doctor`, `bench`, the thinking switch, a model
 registry in `config/models.yaml`, Open WebUI on llama-swap (`crisol ui`),
 and the `crisol model` and `crisol runtime` commands. A fix made after
 v0.4.0 (`crisol ui` waits for Open WebUI before opening the browser) is
-merged but not released yet. Phase 4 was run end to end once by hand on
-2026-12-18 on a throwaway llama-swap with Qwen3-0.6B (add, pull, apply,
-chat with a preset id, runtime, doctor, remove). Phase 3 was verified live on an RTX 4060 (8 GB) with
-llama-swap v280 and Qwen3-1.7B and Qwen3-8B, and Open WebUI v0.14.0 once (login, the 8B
-model in the picker, a reply from the model). The reflection loop and `crisol
-server` are deferred (ADR-0022).
+merged but not released yet.
+
+Phase 4 was run end to end once by hand on 2026-12-18 on a throwaway
+llama-swap with Qwen3-0.6B (add, pull, apply, chat with a preset id,
+runtime, doctor, remove). Phase 3 was verified live on an RTX 4060 (8 GB)
+with llama-swap v280 and Qwen3-1.7B and Qwen3-8B, and Open WebUI v0.14.0
+once (login, the 8B model in the picker, a reply from the model). The
+reflection loop and `crisol server` are deferred (ADR-0022).
 
 Not verified or not done yet:
 
@@ -245,7 +247,7 @@ for short, fast replies. `--think` sends nothing: it only cancels
    new config folder mount (see "Model management" in
    [docs/runtime.md](docs/runtime.md#model-management)).
 
-   The first `crisol ui start` pulls the Open WebUI image (about 7 GB) and the
+   The first `crisol ui start` pulls the Open WebUI image (about 5.75 GB on disk) and the
    first start can take a minute or two before the page answers. A fresh
    clone has no `deploy/runtime/.env` until you copy `.env.example`, so
    `crisol doctor` WARNs "Image pinned" and, before `ui start`, "Open WebUI
@@ -389,7 +391,7 @@ The driving side is whoever starts an action; the driven side is what Crisol
 calls out to. `application` talks to ports (interfaces in `domain`), and the
 adapters in `infrastructure` implement those ports. Every port also has a fake
 in `infrastructure/fakes`, which `bootstrap` picks when the setting says
-"fake". The next four diagrams cut that picture into pieces. The reflection
+"fake". The next three diagrams cut that picture into pieces. The reflection
 loop, the HTTP server and the SQLite run store are deferred (ADR-0022) and
 are not drawn.
 
@@ -406,6 +408,8 @@ flowchart LR
     app --> ports
     adapters -.->|implements| ports
 ```
+
+Legend: an arrow into `ports` means "implements".
 
 Adapters and what they reach (an arrow is a call out of the process or a
 file access).
@@ -457,7 +461,7 @@ flowchart LR
     webui -->|"only model backend"| swap
 ```
 
-Legend: an arrow into `ports` means "implements". The `llama-swap.yaml`
+The `llama-swap.yaml`
 file is read by llama-swap and also by `LlamaSwapConfigReader` (the
 `ModelConfigSource` adapter), so `crisol doctor` can check each model's ttl.
 The browser opener is `webbrowser.open` from the standard library.

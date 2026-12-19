@@ -31,7 +31,7 @@ flowchart LR
     cli --> boot
     boot -->|"plain function or None"| reach
     boot -->|"plain function or None"| pin
-    reach -.->|"GET :3000"| probes
+    reach -.->|"GET :3001"| probes
     pin -.->|"read"| probes
     probes --> webui
     probes --> env

@@ -16,11 +16,11 @@ drives Docker Compose.
 
 ```mermaid
 flowchart LR
-    cli["cli/ui.py<br/>up, down, open"]
+    cli["cli/ui.py<br/>start, stop, open"]
     ctl["application/ui.py<br/>UiController"]
     cmd["infrastructure/compose/commands.py<br/>run_command, port_in_use"]
     compose["deploy/runtime/compose.yaml"]
-    ws["open-webui :3000"]
+    ws["open-webui :3001"]
     ls["llama-swap :8080"]
 
     cli --> ctl
@@ -93,11 +93,11 @@ Then the tests: `tests/contracts/test_model_registry.py` (with
   one command gives a working chat.
 - **Host networking on loopback.** llama-swap listens on 127.0.0.1 only, so
   the container must share the host network to reach it. `HOST=127.0.0.1`
-  and `PORT=3000` keep the UI on loopback too. A test ties these to the
+  and `PORT=3001` keep the UI on loopback too. A test ties these to the
   `UI_HOST` and `UI_PORT` constants so the CLI and Compose cannot drift.
 - **Port pre-check.** With host networking a port clash is a confusing
-  container failure, so `up` probes 127.0.0.1:3000 first and fails with
-  advice (`crisol ui open`, or an old standalone container). `up` does not
+  container failure, so `start` probes 127.0.0.1:3001 first and fails with
+  advice (`crisol ui open`, or an old standalone container). `start` does not
   call docker in that case.
 - **Auth stays on.** `WEBUI_AUTH=true`; the first account created becomes
   admin. It is a single local user, but there is no reason to expose an open
