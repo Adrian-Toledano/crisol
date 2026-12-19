@@ -61,6 +61,13 @@ class BenchResult:
         case, zero or greater, or None when unknown.
     :ivar str server_build: The llama.cpp build id, or empty when
         unknown.
+    :ivar int repeats: How many measured requests the speeds summarize
+        (their median), 1 or greater.
+    :ivar float | None gen_spread_pct: (max - min) / median of the
+        generation speed over the repeats, in percent, zero or greater.
+        None when repeats is 1 or the speed is unknown. It is a range, so it
+        is simple to read and shows one outlier at once.
+    :ivar float | None prompt_spread_pct: The same for the prompt speed.
     """
 
     model: str
@@ -74,6 +81,9 @@ class BenchResult:
     preset: str = ""
     vram_baseline_mb: int | None = None
     server_build: str = ""
+    repeats: int = 1
+    gen_spread_pct: float | None = None
+    prompt_spread_pct: float | None = None
 
     def __post_init__(self) -> None:
         """
@@ -96,3 +106,19 @@ class BenchResult:
             raise ValueError("ctx must be at least 1")
         if self.vram_baseline_mb is not None and self.vram_baseline_mb < 0:
             raise ValueError("vram_baseline_mb must be 0 or greater")
+        self._check_repeats()
+
+    def _check_repeats(self) -> None:
+        """
+        Validate the repeat count and the spreads.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If one is out of range; the message names it.
+        """
+        if self.repeats < 1:
+            raise ValueError("repeats must be at least 1")
+        if self.gen_spread_pct is not None and self.gen_spread_pct < 0:
+            raise ValueError("gen_spread_pct must be 0 or greater")
+        if self.prompt_spread_pct is not None and self.prompt_spread_pct < 0:
+            raise ValueError("prompt_spread_pct must be 0 or greater")

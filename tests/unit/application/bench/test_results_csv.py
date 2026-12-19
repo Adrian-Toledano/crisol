@@ -13,6 +13,7 @@ import pytest
 from crisol.application.bench.results_csv import (
     COLUMNS,
     LEGACY_COLUMNS,
+    V2_COLUMNS,
     BenchCsvError,
     append_results,
     read_results,
@@ -119,6 +120,9 @@ def test_values_are_written_in_plain_units(tmp_path: Path) -> None:
         "preset": "",
         "vram_baseline_mb": "",
         "server_build": "",
+        "repeats": "1",
+        "gen_spread_pct": "",
+        "prompt_spread_pct": "",
     }
 
 
@@ -217,12 +221,18 @@ def test_the_new_columns_follow_the_old_ones() -> None:
     :rtype: None
     """
     assert COLUMNS[: len(LEGACY_COLUMNS)] == LEGACY_COLUMNS
-    assert COLUMNS[len(LEGACY_COLUMNS) :] == (
+    assert V2_COLUMNS[len(LEGACY_COLUMNS) :] == (
         "think",
         "ctx",
         "preset",
         "vram_baseline_mb",
         "server_build",
+    )
+    assert COLUMNS[: len(V2_COLUMNS)] == V2_COLUMNS
+    assert COLUMNS[len(V2_COLUMNS) :] == (
+        "repeats",
+        "gen_spread_pct",
+        "prompt_spread_pct",
     )
 
 
@@ -341,3 +351,50 @@ def test_an_unknown_header_is_refused(tmp_path: Path) -> None:
     with pytest.raises(BenchCsvError, match=r"bench\.csv"):
         append_results(path, [make_result()])
     assert path.read_text(encoding="utf-8") == "a,b\n1,2\n"
+
+
+def test_the_repeat_fields_round_trip(tmp_path: Path) -> None:
+    """
+    Repeats and both spreads survive a write and a read, also when unknown.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the lists are equal.
+    :rtype: None
+    """
+    path = tmp_path / "bench.csv"
+    timings = Timings(1.0, 2.0, None)
+    spread = BenchResult(
+        "m",
+        "c",
+        timings,
+        9,
+        "f",
+        NOW,
+        repeats=3,
+        gen_spread_pct=1.25,
+        prompt_spread_pct=0.5,
+    )
+    single = BenchResult("m", "c", timings, 9, "f", NOW)
+    append_results(path, [spread, single])
+    assert list(read_results(path)) == [spread, single]
+
+
+def test_a_thirteen_column_file_is_migrated_too(tmp_path: Path) -> None:
+    """
+    A file with the unreleased 13-column header gets the three new columns,
+    its rows keep their values and read as one repeat.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the header is current and rows padded.
+    :rtype: None
+    """
+    path = tmp_path / "bench.csv"
+    row = "2026-12-13T12:00:00+00:00,m,c,1.0,2.0,0.5,9,f,,,,,"
+    path.write_text(
+        ",".join(V2_COLUMNS) + "\r\n" + row + "\r\n", encoding="utf-8"
+    )
+    append_results(path, [make_result("fresh")])
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == ",".join(COLUMNS)
+    assert lines[1] == row + ",,,"
+    assert [r.repeats for r in read_results(path)] == [1, 1]

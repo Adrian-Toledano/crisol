@@ -5,9 +5,10 @@ many runs accumulate in one file and can be compared by fingerprint.
 `read_results` reads the same file back.
 
 The schema version is the header itself (no extra column): `LEGACY_COLUMNS`
-is version 1 and `COLUMNS` is version 2, which only appends columns. Readers
-look cells up by name, so a missing column reads as unknown. Appending to a
-version 1 file first rewrites it with the version 2 header and padded rows.
+is version 1, `V2_COLUMNS` is version 2 (never released) and `COLUMNS` is
+the current one. Each only appends columns. Readers look cells up by name,
+so a missing column reads as unknown. Appending to an older file first
+rewrites it with the current header and padded rows.
 
 The file is ordered constants, classes, then functions.
 """
@@ -33,7 +34,7 @@ LEGACY_COLUMNS = (
     "peak_vram_mb",
     "flags_fingerprint",
 )
-COLUMNS = (
+V2_COLUMNS = (
     *LEGACY_COLUMNS,
     "think",
     "ctx",
@@ -41,6 +42,13 @@ COLUMNS = (
     "vram_baseline_mb",
     "server_build",
 )
+COLUMNS = (
+    *V2_COLUMNS,
+    "repeats",
+    "gen_spread_pct",
+    "prompt_spread_pct",
+)
+OLDER_HEADERS = (LEGACY_COLUMNS, V2_COLUMNS)
 
 Rewrite = Callable[[Path, str], object]
 """Replace a file with the text, atomically; raises OSError on failure."""
@@ -88,13 +96,13 @@ def append_results(
 
 def migrate_header(path: Path, rewrite: Rewrite) -> None:
     """
-    Bring a version 1 file to version 2, and refuse any other header.
+    Bring an older file to the current header, and refuse unknown ones.
 
     :param Path path: The existing, non-empty CSV file.
     :param Rewrite rewrite: The atomic replace.
     :returns: Nothing.
     :rtype: None
-    :raises BenchCsvError: If the header is neither version.
+    :raises BenchCsvError: If the header is not a known version.
     :raises OSError: If the file cannot be read or replaced.
     """
     with path.open(newline="", encoding="utf-8") as handle:
@@ -102,9 +110,9 @@ def migrate_header(path: Path, rewrite: Rewrite) -> None:
     header = tuple(rows[0]) if rows else ()
     if header == COLUMNS:
         return
-    if header != LEGACY_COLUMNS:
+    if header not in OLDER_HEADERS:
         raise BenchCsvError(f"{path}: unknown header {list(header)}")
-    padding = [""] * (len(COLUMNS) - len(LEGACY_COLUMNS))
+    padding = [""] * (len(COLUMNS) - len(header))
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\r\n")
     writer.writerow(COLUMNS)
@@ -160,6 +168,9 @@ def to_row(result: BenchResult) -> list[str]:
         result.preset,
         cell(result.vram_baseline_mb),
         result.server_build,
+        str(result.repeats),
+        cell(result.gen_spread_pct),
+        cell(result.prompt_spread_pct),
     ]
 
 
@@ -214,6 +225,8 @@ def parse_row(path: Path, number: int, row: dict[str, str]) -> BenchResult:
         vram = row["peak_vram_mb"]
         ctx = row.get("ctx") or ""
         baseline = row.get("vram_baseline_mb") or ""
+        gen_spread = row.get("gen_spread_pct") or ""
+        prompt_spread = row.get("prompt_spread_pct") or ""
         return BenchResult(
             model=row["model"],
             case=row["case"],
@@ -226,6 +239,9 @@ def parse_row(path: Path, number: int, row: dict[str, str]) -> BenchResult:
             preset=row.get("preset") or "",
             vram_baseline_mb=int(baseline) if baseline else None,
             server_build=row.get("server_build") or "",
+            repeats=int(row.get("repeats") or 1),
+            gen_spread_pct=number_or_none(gen_spread),
+            prompt_spread_pct=number_or_none(prompt_spread),
         )
     except (KeyError, TypeError, ValueError) as error:
         raise BenchCsvError(f"{path}: row {number}: {error}") from error

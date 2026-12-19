@@ -9,8 +9,9 @@ The file is ordered constants, classes, then functions.
 import hashlib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import pairwise
+from statistics import median
 
 from crisol.domain.bench import BenchCase, BenchResult
 from crisol.domain.chat import (
@@ -32,6 +33,8 @@ from crisol.domain.ports import (
 UNKNOWN_FINGERPRINT = "unknown"
 CTX_FLAGS = ("--ctx-size", "-c")
 PRESET_SEPARATOR = ":"
+DEFAULT_REPEATS = 3
+PERCENT = 100.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +48,21 @@ class Measure:
 
     timings: Timings
     server_build: str
+
+
+@dataclass(frozen=True, slots=True)
+class Summary:
+    """
+    The median and spread of one speed over the repeats of a case.
+
+    :ivar float | None median: The median of the known values, or None
+        when no repeat reported it.
+    :ivar float | None spread_pct: (max - min) / median in percent, or
+        None with fewer than two known values or a zero median.
+    """
+
+    median: float | None
+    spread_pct: float | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +93,7 @@ class BenchRunner:
         model_config: ModelConfigSource,
         clock: Callable[[], datetime] | None = None,
         think: bool | None = None,
+        repeats: int = DEFAULT_REPEATS,
     ) -> None:
         """
         Build the runner.
@@ -88,9 +107,15 @@ class BenchRunner:
             tests. None means the current UTC time.
         :param bool | None think: The thinking switch sent with every
             prompt. None leaves the server default.
+        :param int repeats: Measured requests per case, at least 1. The
+            result holds their median.
         :returns: Nothing.
         :rtype: None
+        :raises ValueError: If repeats is below 1.
         """
+        if repeats < 1:
+            raise ValueError("repeats must be at least 1")
+        self._repeats = repeats
         self._provider = provider
         self._runtime = runtime
         self._hardware = hardware
@@ -106,6 +131,11 @@ class BenchRunner:
     ) -> list[BenchResult]:
         """
         Run every case, then release the GPU, even when a case fails.
+
+        One request, the first case's prompt, is sent first and discarded:
+        the first run after a cold load is slower (spike S3). Then each
+        case runs `repeats` times. A request that fails at any point ends
+        the run with its error and records nothing for that case.
 
         :param str model_id: The runtime model id to measure.
         :param Sequence[BenchCase] cases: The prompts, run in order.
@@ -161,6 +191,8 @@ class BenchRunner:
         :raises ProviderError: If the provider fails on a case.
         """
         results: list[BenchResult] = []
+        if cases:
+            self._measure(model_id, cases[0])
         for case in cases:
             result = self._run_case(model_id, case, entry)
             results.append(result)
@@ -189,7 +221,7 @@ class BenchRunner:
         self, model_id: str, case: BenchCase, entry: Entry
     ) -> BenchResult:
         """
-        Send one case, then read the VRAM while the model is loaded.
+        Send one case `repeats` times, then read the VRAM while loaded.
 
         :param str model_id: The runtime model id.
         :param BenchCase case: The prompt to run.
@@ -198,18 +230,31 @@ class BenchRunner:
         :rtype: BenchResult
         :raises ProviderError: If the provider fails.
         """
-        measure = self._measure(model_id, case)
+        measures = [
+            self._measure(model_id, case) for _ in range(self._repeats)
+        ]
+        prompt = summarize([m.timings.prompt_tps for m in measures])
+        gen = summarize([m.timings.gen_tps for m in measures])
+        ttft = summarize([m.timings.ttft_seconds for m in measures])
+        timings = Timings(
+            prompt.median,
+            gen.median,
+            None if ttft.median is None else timedelta(seconds=ttft.median),
+        )
         return BenchResult(
             model=model_id,
             case=case.name,
-            timings=measure.timings,
+            timings=timings,
             peak_vram_mb=self._vram_used_mb(),
             flags_fingerprint=entry.fingerprint,
             at=self._clock(),
             think=self._think,
             ctx=entry.ctx,
             preset=entry.preset,
-            server_build=measure.server_build,
+            server_build=measures[-1].server_build,
+            repeats=self._repeats,
+            gen_spread_pct=gen.spread_pct,
+            prompt_spread_pct=prompt.spread_pct,
         )
 
     def _measure(self, model_id: str, case: BenchCase) -> Measure:
@@ -256,6 +301,27 @@ def utc_now() -> datetime:
     :rtype: datetime
     """
     return datetime.now(UTC)
+
+
+def summarize(values: Sequence[float | None]) -> Summary:
+    """
+    Take the median and the spread of the known values.
+
+    The spread is (max - min) / median in percent: the range shows a single
+    outlier at once and needs no assumption about the distribution.
+
+    :param Sequence[float | None] values: One value per repeat; None when
+        the server did not report it.
+    :returns: The summary; empty when nothing is known.
+    :rtype: Summary
+    """
+    known = [value for value in values if value is not None]
+    if not known:
+        return Summary(None, None)
+    middle = median(known)
+    if len(known) < 2 or middle == 0:
+        return Summary(middle, None)
+    return Summary(middle, (max(known) - min(known)) / middle * PERCENT)
 
 
 def ctx_of(model: ConfiguredModel) -> int | None:

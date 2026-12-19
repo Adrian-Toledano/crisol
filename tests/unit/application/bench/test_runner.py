@@ -149,6 +149,7 @@ def make_runner(
     hardware: FakeHardware | None = None,
     models: list[ConfiguredModel] | None = None,
     think: bool | None = None,
+    repeats: int = 1,
 ) -> BenchRunner:
     """
     Build a runner over fakes.
@@ -159,6 +160,8 @@ def make_runner(
     :param list[ConfiguredModel] | None models: The config, or one model
         with a cmd.
     :param bool | None think: The thinking switch, None for the default.
+    :param int repeats: Measured requests per case; 1 unless a test is
+        about repeats.
     :returns: The runner, with a fixed clock.
     :rtype: BenchRunner
     """
@@ -171,6 +174,7 @@ def make_runner(
         FakeModelConfigSource(config),
         lambda: NOW,
         think=think,
+        repeats=repeats,
     )
 
 
@@ -198,7 +202,9 @@ def test_each_case_is_sent_as_one_user_message_with_its_limit() -> None:
     """
     provider = TimedProvider(TIMINGS)
     make_runner(provider).run(MODEL, CASES)
-    assert provider.requests == [
+    warmup, *measured = provider.requests
+    assert warmup == provider.requests[1]
+    assert measured == [
         ChatRequest(
             MODEL,
             (Message(Role.USER, "Hi."),),
@@ -233,7 +239,7 @@ def test_results_before_a_failure_are_still_reported() -> None:
     :rtype: None
     """
     seen: list[BenchResult] = []
-    runner = make_runner(TimedProvider(TIMINGS, fail_from=1))
+    runner = make_runner(TimedProvider(TIMINGS, fail_from=2))
     with pytest.raises(ProviderUnavailable):
         runner.run(MODEL, CASES, seen.append)
     assert [result.case for result in seen] == ["short"]
@@ -528,3 +534,214 @@ def test_the_server_build_comes_from_the_final_chunk() -> None:
     results = make_runner(provider).run(MODEL, CASES)
     assert all(r.server_build == "b13119-d26407674" for r in results)
     assert make_runner().run(MODEL, CASES)[0].server_build == ""
+
+
+class ScriptedProvider(TimedProvider):
+    """
+    A provider whose n-th reply carries the n-th scripted timings.
+    """
+
+    def __init__(self, script: list[Timings]) -> None:
+        """
+        Build the provider.
+
+        :param list[Timings] script: Timings per call, in call order.
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__(None)
+        self._script = script
+
+    def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
+        """
+        Record the request and end with the next scripted timings.
+
+        :param ChatRequest request: The request.
+        :returns: A text chunk, then the final chunk.
+        :rtype: Iterator[ChatChunk]
+        """
+        self.requests.append(request)
+        timings = self._script[len(self.requests) - 1]
+        return iter(
+            [ChatChunk("x", False), ChatChunk("", True, Usage(1, 1), timings)]
+        )
+
+
+def timings(prompt: float, gen: float, ttft: float) -> Timings:
+    """
+    Build timings from plain numbers.
+
+    :param float prompt: Prompt speed.
+    :param float gen: Generation speed.
+    :param float ttft: Time to first token in seconds.
+    :returns: The timings.
+    :rtype: Timings
+    """
+    return Timings(prompt, gen, timedelta(seconds=ttft))
+
+
+def test_one_warmup_request_precedes_the_measured_ones() -> None:
+    """
+    One discarded request per model is sent before any case, and it does
+    not become a result.
+
+    :returns: Nothing. Passes when the requests are warmup plus the cases
+        times the repeats, and the results are one per case.
+    :rtype: None
+    """
+    provider = TimedProvider(TIMINGS)
+    results = make_runner(provider, repeats=3).run(MODEL, CASES)
+    assert len(provider.requests) == 1 + 2 * 3
+    assert len(results) == 2
+
+
+def test_the_warmup_is_not_part_of_the_median() -> None:
+    """
+    A slow first reply (the warmup) does not influence the recorded values.
+
+    :returns: Nothing. Passes when the median is of the three measured
+        replies only.
+    :rtype: None
+    """
+    script = [
+        timings(1.0, 1.0, 9.0),
+        timings(100.0, 20.0, 1.0),
+        timings(300.0, 40.0, 3.0),
+        timings(200.0, 30.0, 2.0),
+    ]
+    runner = make_runner(ScriptedProvider(script), repeats=3)
+    result = runner.run(MODEL, CASES[:1])[0]
+    assert result.timings == timings(200.0, 30.0, 2.0)
+
+
+def test_the_result_holds_the_median_and_the_number_of_repeats() -> None:
+    """
+    With 5 repeats the recorded speeds are the middle values.
+
+    :returns: Nothing. Passes when timings are medians and repeats is 5.
+    :rtype: None
+    """
+    script = [timings(0.5, 0.5, 0.5)] + [
+        timings(p, g, t)
+        for p, g, t in [
+            (5, 50, 5),
+            (1, 10, 1),
+            (4, 40, 4),
+            (2, 20, 2),
+            (3, 30, 3),
+        ]
+    ]
+    runner = make_runner(ScriptedProvider(script), repeats=5)
+    result = runner.run(MODEL, CASES[:1])[0]
+    assert result.timings == timings(3.0, 30.0, 3.0)
+    assert result.repeats == 5
+
+
+def test_the_spread_is_range_over_median_in_percent() -> None:
+    """
+    Spread is (max - min) / median * 100, for generation and prompt speed.
+
+    :returns: Nothing. Passes when both spreads are the computed values.
+    :rtype: None
+    """
+    script = [
+        timings(1.0, 1.0, 1.0),
+        timings(90.0, 18.0, 1.0),
+        timings(100.0, 20.0, 1.0),
+        timings(110.0, 22.0, 1.0),
+    ]
+    runner = make_runner(ScriptedProvider(script), repeats=3)
+    result = runner.run(MODEL, CASES[:1])[0]
+    assert result.gen_spread_pct == pytest.approx(20.0)
+    assert result.prompt_spread_pct == pytest.approx(20.0)
+
+
+def test_one_repeat_has_no_spread() -> None:
+    """
+    A single measurement has a median but no spread.
+
+    :returns: Nothing. Passes when repeats is 1 and spreads are None.
+    :rtype: None
+    """
+    result = make_runner(repeats=1).run(MODEL, CASES)[0]
+    assert result.repeats == 1
+    assert (result.gen_spread_pct, result.prompt_spread_pct) == (None, None)
+
+
+def test_missing_values_are_left_out_of_the_median() -> None:
+    """
+    A repeat without a reported speed is skipped for that speed; when none
+    reported it, the value and its spread are unknown.
+
+    :returns: Nothing. Passes when the median uses the known values and the
+        all-unknown speed is None with no spread.
+    :rtype: None
+    """
+    empty = Timings(None, None, None)
+    script = [
+        empty,
+        Timings(None, 10.0, None),
+        empty,
+        Timings(None, 30.0, None),
+    ]
+    result = make_runner(ScriptedProvider(script), repeats=3).run(
+        MODEL, CASES[:1]
+    )[0]
+    assert result.timings == Timings(None, 20.0, None)
+    assert result.gen_spread_pct == pytest.approx(100.0)
+    assert result.prompt_spread_pct is None
+
+
+def test_a_failed_repeat_records_no_partial_result() -> None:
+    """
+    When the third repeat of the first case fails, nothing is reported for
+    that case, the error propagates and the GPU is released.
+
+    :returns: Nothing. Passes when no result was seen and no model runs.
+    :rtype: None
+    """
+    seen: list[BenchResult] = []
+    runtime = FakeRuntime([MODEL], [LOADED])
+    runner = make_runner(
+        TimedProvider(TIMINGS, fail_from=3), runtime, repeats=3
+    )
+    with pytest.raises(ProviderUnavailable):
+        runner.run(MODEL, CASES, seen.append)
+    assert seen == []
+    assert runtime.running() == []
+
+
+def test_a_failed_warmup_stops_the_run() -> None:
+    """
+    If the warmup fails, no case is measured and the error propagates.
+
+    :returns: Nothing. Passes when the error rises on the first request.
+    :rtype: None
+    """
+    provider = TimedProvider(TIMINGS, fail_from=0)
+    with pytest.raises(ProviderUnavailable):
+        make_runner(provider).run(MODEL, CASES)
+    assert provider.requests == []
+
+
+def test_repeats_below_one_are_refused() -> None:
+    """
+    A runner cannot be built with no measured request.
+
+    :returns: Nothing. Passes when ValueError names repeats.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="repeats"):
+        make_runner(repeats=0)
+
+
+def test_no_cases_means_no_requests() -> None:
+    """
+    With nothing to measure, no warmup is sent.
+
+    :returns: Nothing. Passes when the provider got no request.
+    :rtype: None
+    """
+    provider = TimedProvider(TIMINGS)
+    assert make_runner(provider).run(MODEL, ()) == []
+    assert provider.requests == []

@@ -204,3 +204,72 @@ def test_bench_entities_cannot_be_modified() -> None:
     case = BenchCase("n", "p", 1)
     with pytest.raises(FrozenInstanceError):
         case.name = "x"  # type: ignore[misc]
+
+
+def test_bench_result_defaults_to_one_repeat_without_spread() -> None:
+    """
+    A result built the old way is a single measurement.
+
+    :returns: Nothing. Passes when repeats is 1 and both spreads are None.
+    :rtype: None
+    """
+    result = BenchResult("m", "c", NO_TIMINGS, 1, "f", NOW)
+    assert result.repeats == 1
+    assert (result.gen_spread_pct, result.prompt_spread_pct) == (None, None)
+
+
+def test_bench_result_keeps_repeats_and_spreads() -> None:
+    """
+    The repeat count and the two spreads read back as given.
+
+    :returns: Nothing. Passes when each field equals what was given.
+    :rtype: None
+    """
+    result = BenchResult(
+        "m",
+        "c",
+        NO_TIMINGS,
+        1,
+        "f",
+        NOW,
+        repeats=3,
+        gen_spread_pct=1.5,
+        prompt_spread_pct=0.0,
+    )
+    assert result.repeats == 3
+    assert (result.gen_spread_pct, result.prompt_spread_pct) == (1.5, 0.0)
+
+
+@pytest.mark.parametrize(
+    ("repeats", "gen", "prompt", "field"),
+    [
+        (0, None, None, "repeats"),
+        (3, -0.1, None, "gen_spread_pct"),
+        (3, None, -0.1, "prompt_spread_pct"),
+    ],
+)
+def test_bench_result_rejects_invalid_repeats_and_spreads(
+    repeats: int, gen: float | None, prompt: float | None, field: str
+) -> None:
+    """
+    Fewer than 1 repeat or a negative spread is refused, naming the field.
+
+    :param int repeats: The repeat count to try, from the table.
+    :param float | None gen: The generation spread to try.
+    :param float | None prompt: The prompt spread to try.
+    :param str field: The field the message must name, from the table.
+    :returns: Nothing. Passes when ValueError names the field.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=field):
+        BenchResult(
+            "m",
+            "c",
+            NO_TIMINGS,
+            1,
+            "f",
+            NOW,
+            repeats=repeats,
+            gen_spread_pct=gen,
+            prompt_spread_pct=prompt,
+        )

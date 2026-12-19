@@ -97,7 +97,8 @@ def make_container(runtime: FakeRuntime, provider_ids: list[str]) -> Container:
 
 class FailsOnSecondCase(FakeLLMProvider):
     """
-    A fake provider that goes down after answering one request.
+    A fake provider that goes down after answering the warmup and the
+    three repeats of the first case.
     """
 
     def __init__(self) -> None:
@@ -112,15 +113,16 @@ class FailsOnSecondCase(FakeLLMProvider):
 
     def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
         """
-        Stream the first request; raise ProviderUnavailable afterwards.
+        Stream the first four requests; raise ProviderUnavailable after.
 
         :param ChatRequest request: The request.
         :returns: The chunks of the scripted reply.
         :rtype: Iterator[ChatChunk]
-        :raises ProviderUnavailable: From the second call on.
+        :raises ProviderUnavailable: From the fifth call on.
         """
         self._calls += 1
-        if self._calls > 1:
+        answered = 4
+        if self._calls > answered:
             raise ProviderUnavailable("down")
         return super().stream_chat(request)
 
