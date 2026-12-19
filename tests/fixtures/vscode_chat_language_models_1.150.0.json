@@ -1,0 +1,19 @@
+[
+	{
+		"name": "Crisol",
+		"vendor": "customendpoint",
+		"apiKey": "${input:chat.lm.secret.-302051a9}",
+		"apiType": "chat-completions",
+		"models": [
+			{
+				"id": "",
+				"name": "",
+				"url": "",
+				"toolCalling": true,
+				"vision": true,
+				"maxInputTokens": 128000,
+				"maxOutputTokens": 16000
+			}
+		]
+	}
+]

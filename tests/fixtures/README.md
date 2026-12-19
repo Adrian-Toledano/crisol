@@ -22,3 +22,13 @@ checks the assumptions against it.
 hand from the llama-swap v280 docs (`docs/config.example.yaml`) and the
 loader (`internal/config/load.go`): `globalTTL` is the default, a model
 `ttl` of -1 or none uses it, and `ttl: 0` never unloads.
+
+`vscode_chat_language_models_1.150.0.json` has the shape VS Code 1.150.0
+wrote for `chatLanguageModels.json` after "Add Models, Custom Endpoint" and
+before any model was filled in: an array with one `customendpoint` group named
+Crisol, tab-indented, an `apiKey` that is a `${input:chat.lm.secret.<id>}`
+reference (VS Code keeps the key itself) and one placeholder model with an
+empty `id`. It was rebuilt from that recorded shape, not copied byte for byte
+from a user's file. `continue_config_existing.yaml` is a hand-written, realistic
+`~/.continue/config.yaml` of a user who already has models, context providers,
+rules and prompts. Both feed `tests/integration/test_connect_end_to_end.py`.
