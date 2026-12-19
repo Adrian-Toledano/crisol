@@ -427,21 +427,22 @@ Compose file path is relative to the current directory; Compose reads
 `deploy/runtime/.env` because it sits next to the file):
 
 ```bash
+crisol ui         # start, then open (stops before opening if start fails)
 crisol ui start   # docker compose -f deploy/runtime/compose.yaml up -d llama-swap open-webui
 crisol ui open    # opens http://127.0.0.1:3001 and prints it
 crisol ui stop    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-webui
 ```
 
-- `up` names both services, so one command gives a working chat. Compose
+- `start` names both services, so one command gives a working chat. Compose
   leaves a running, unchanged llama-swap alone.
-- `down` touches `open-webui` only. It never removes llama-swap or the
+- `stop` touches `open-webui` only. It never removes llama-swap or the
   `open-webui-data` volume (`rm` does not delete named volumes).
-- `up` with port 3001 in use: if the port is held by this Compose
+- `start` with port 3001 in use: if the port is held by this Compose
   project's own `open-webui` (checked with `docker compose ps --status
-  running -q open-webui`), `up` says so and still runs `docker compose up
+  running -q open-webui`), `start` says so and still runs `docker compose up
   -d`, which is idempotent and recreates only the services whose Compose
   definition changed. If something else holds the port (for example an old
-  standalone container), `up` refuses and tells you to stop it.
+  standalone container), `start` refuses and tells you to stop it.
 - Errors are one line: docker not installed, the Compose file not found,
   or compose failing (with its exit code).
 - If you ran Open WebUI by hand before (for example a standalone
@@ -453,7 +454,7 @@ crisol ui stop    # docker compose -f deploy/runtime/compose.yaml rm -s -f open-
 
 `tests/integration/test_live_open_webui.py` runs the real `crisol ui start`
 and `crisol ui stop` against Docker and checks that the UI answers on
-`http://127.0.0.1:3001`, listens on loopback only, and that `down` keeps
+`http://127.0.0.1:3001`, listens on loopback only, and that `stop` keeps
 llama-swap and the `open-webui-data` volume. Run it from the checkout:
 
 ```bash

@@ -30,6 +30,7 @@ def install(
     port_busy: bool = False,
     compose_files: list[Path] | None = None,
     running: str = "",
+    events: list[str] | None = None,
 ) -> None:
     """
     Make the command use a controller over the fakes.
@@ -41,6 +42,8 @@ def install(
     :param list[Path] | None compose_files: Receives the Compose file
         each build was asked for.
     :param str running: What `compose ps -q open-webui` prints.
+    :param list[str] | None events: Receives "run" for each docker call
+        and "open" for each browser call, in order.
     :returns: Nothing.
     :rtype: None
     """
@@ -49,8 +52,8 @@ def install(
         if compose_files is not None:
             compose_files.append(compose_file)
         return UiController(
-            run=runner,
-            open_url=opener,
+            run=recorded(runner, "run", events),
+            open_url=recorded(opener, "open", events),
             port_busy=lambda: port_busy,
             compose_file=compose_file,
             file_exists=lambda _path: True,
@@ -58,6 +61,30 @@ def install(
         )
 
     monkeypatch.setattr(ui_module, "build_ui_controller", build)
+
+
+def recorded[**P, R](
+    target: Callable[P, R],
+    name: str,
+    events: list[str] | None,
+) -> Callable[P, R]:
+    """
+    Wrap a fake so each call also appends a name to a shared list.
+
+    :param Callable[P, R] target: The fake to call.
+    :param str name: What to append per call.
+    :param list[str] | None events: The shared list, or None for no log.
+    :returns: The fake itself, or a wrapper that logs first.
+    :rtype: Callable[P, R]
+    """
+    if events is None:
+        return target
+
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        events.append(name)
+        return target(*args, **kwargs)
+
+    return wrapper
 
 
 def test_ui_help_lists_the_three_commands() -> None:
@@ -246,18 +273,108 @@ def test_stop_says_llama_swap_and_chats_are_kept(
     assert expected in result.output
 
 
-def test_ui_without_arguments_prints_the_help() -> None:
+def test_bare_ui_starts_then_opens_in_that_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """
-    `crisol ui` alone shows the help instead of doing something.
+    `crisol ui` alone starts the stack and then opens the browser.
 
-    :returns: Nothing. Passes when the output is a usage text that lists
-        start, stop and open.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit code is 0, compose ran once, the
+        opener got the URL and the start message came before the end.
     :rtype: None
     """
+    runner = RecordingRunner()
+    opener = RecordingOpener()
+    events: list[str] = []
+    install(monkeypatch, runner, opener, events=events)
     result = RUNNER.invoke(app, ["ui"])
-    for name in ("start", "stop", "open"):
-        assert name in result.output
-    assert "Usage" in result.output
+    assert result.exit_code == 0
+    assert len(runner.calls) == 1
+    assert opener.urls == [URL]
+    assert events == ["run", "open"]
+
+
+def test_bare_ui_is_idempotent_with_our_own_stack(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `crisol ui` with our own Open WebUI running still opens the browser.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit code is 0, the "already running"
+        line shows and the opener got the URL.
+    :rtype: None
+    """
+    opener = RecordingOpener()
+    install(
+        monkeypatch,
+        RecordingRunner(),
+        opener,
+        True,
+        running="abc123\n",
+    )
+    result = RUNNER.invoke(app, ["ui"])
+    assert result.exit_code == 0
+    assert "already running" in result.output
+    assert opener.urls == [URL]
+
+
+def test_bare_ui_does_not_open_when_start_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `crisol ui` with a failing start prints the error and opens nothing.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when exit code is 1, the error is shown and
+        the opener was never called.
+    :rtype: None
+    """
+    opener = RecordingOpener()
+    install(monkeypatch, failing_runner(), opener)
+    result = RUNNER.invoke(app, ["ui"])
+    assert result.exit_code == 1
+    assert "error:" in result.output
+    assert opener.urls == []
+
+
+@pytest.mark.parametrize("action", ["start", "stop", "open"])
+def test_subcommands_do_not_run_the_bare_behaviour(
+    monkeypatch: pytest.MonkeyPatch,
+    action: str,
+) -> None:
+    """
+    A subcommand does only its own step, not start then open.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param str action: The `ui` subcommand to run.
+    :returns: Nothing. Passes when the run count and the opener calls
+        match that one subcommand alone.
+    :rtype: None
+    """
+    runner = RecordingRunner()
+    opener = RecordingOpener()
+    install(monkeypatch, runner, opener)
+    RUNNER.invoke(app, ["ui", action])
+    assert len(runner.calls) == (0 if action == "open" else 1)
+    assert len(opener.urls) == (1 if action == "open" else 0)
+
+
+def test_ui_help_describes_the_bare_behaviour() -> None:
+    """
+    `crisol ui --help` says what `crisol ui` does without a subcommand.
+
+    :returns: Nothing. Passes when exit code is 0 and the help says it
+        starts and opens.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["ui", "--help"])
+    assert result.exit_code == 0
+    flat = " ".join(result.output.split())
+    assert "Without a command" in flat
+    assert "start" in flat
+    assert "open" in flat
 
 
 @pytest.mark.parametrize("old_name", ["up", "down"])

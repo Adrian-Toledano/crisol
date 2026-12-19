@@ -249,6 +249,7 @@ uv run crisol doctor --provider fake
 | `crisol chat TEXT [--model ALIAS] [--provider P] [--think/--no-think]` | Streams a reply. A model that thinks shows it dimmed first; `--no-think` (or `think: false` in the config) turns it off; `--think` cancels that setting and sends nothing. |
 | `crisol doctor [--json] [--provider P]` | Checks the setup; exit 1 on a FAIL. |
 | `crisol bench [--model M] [--provider P]` | Runs the fixed prompts, appends rows to `~/.local/share/crisol/bench.csv`. |
+| `crisol ui` | Runs `ui start` and then `ui open`; does not open the browser if the start fails. |
 | `crisol ui start` | Starts llama-swap and Open WebUI (`docker compose up -d`); prints the URL. |
 | `crisol ui stop` | Stops and removes only the Open WebUI container; llama-swap and the chat volume stay. |
 | `crisol ui open` | Opens `http://127.0.0.1:3001` in the browser and prints it. |

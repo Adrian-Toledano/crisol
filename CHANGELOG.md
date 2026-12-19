@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `crisol ui` with no subcommand starts Open WebUI (it does nothing new if
+  it is already running) and then opens it in the browser. If the start
+  fails, the error is shown and the browser is not opened.
+
 ## [0.4.0] - 2026-12-18
 
 Phase 4: model management from the CLI. `config/models.yaml` is now the
