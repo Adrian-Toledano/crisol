@@ -70,6 +70,8 @@ def test_empty_existing_text_takes_every_entry() -> None:
     assert result.added == ("A", "B")
     assert result.skipped == ()
     assert result.replaced == ()
+    assert result.dropped == 0
+    assert result.changed is True
     assert [m["name"] for m in models_of(result.text)] == ["A", "B"]
     assert "# header" not in result.text
 

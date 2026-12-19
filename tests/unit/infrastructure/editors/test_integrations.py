@@ -9,17 +9,35 @@ The file is ordered constants, then tests.
 from pathlib import Path
 
 import pytest
+import yaml
 
 from crisol.bootstrap import build_editors
-from crisol.domain.editors import EditorEntry, VsCodeEdition
+from crisol.domain.editors import EditorEntry, MergeResult, VsCodeEdition
 from crisol.domain.models import EditorRole
-from crisol.infrastructure.editors.continue_editor import ContinueIntegration
+from crisol.infrastructure.editors.continue_editor import (
+    API_KEY,
+    ContinueIntegration,
+)
 from crisol.infrastructure.editors.copilot_editor import CopilotIntegration
 
 HOME = Path("/home/u")
 BASE_URL = "http://127.0.0.1:8080"
 ENTRY = EditorEntry("Alpha", "alpha-q4", (EditorRole.CHAT,), (), 4096)
 BLANKS = ["", "  \n\t\n"]
+
+
+def test_continue_renders_its_placeholder_key_on_every_model() -> None:
+    """
+    The class passes its own dummy key to the renderer.
+
+    :returns: None; a pass means every model item has `apiKey` equal to the
+        adapter's key constant.
+    :rtype: None
+    """
+    text = ContinueIntegration().render((ENTRY,), BASE_URL, "1.0.0")
+    models = yaml.safe_load(text)["models"]
+    assert API_KEY
+    assert [model["apiKey"] for model in models] == [API_KEY]
 
 
 def test_continue_locates_its_one_file_under_home() -> None:
@@ -64,9 +82,7 @@ def test_continue_writes_the_rendered_text_whole_into_a_blank_file(
     editor = ContinueIntegration()
     rendered = editor.render((ENTRY,), BASE_URL, "1.0.0")
     result = editor.merge(blank, rendered, False)
-    assert result.text == rendered
-    assert result.added == ("Alpha",)
-    assert result.changed
+    assert result == MergeResult(rendered, ("Alpha",), (), (), 0, True)
 
 
 @pytest.mark.parametrize("blank", BLANKS)

@@ -52,3 +52,16 @@ def test_slashes_around_v1_collapse_to_one_path(given: str) -> None:
     :rtype: None
     """
     assert normalise_base_url(given) == "http://x/v1"
+
+
+@pytest.mark.parametrize("given", ["http://hX", "http://hX/v1", "http://h/X/"])
+def test_only_slashes_are_trimmed_from_the_root(given: str) -> None:
+    """
+    A trailing letter of the host or path is not a slash and stays.
+
+    :param str given: The configured URL.
+    :returns: Nothing. Passes when the last character of the root is kept.
+    :rtype: None
+    """
+    root = given.removesuffix("/v1").rstrip("/")
+    assert normalise_base_url(given) == f"{root}/v1"
