@@ -476,7 +476,10 @@ whether the server needs a key at all; how well each local model calls tools.
 
 `crisol doctor --deep` adds five editor checks that send real requests and
 load a model (the first registry model with a preset, else the first one),
-so it is opt-in and can take a minute: "Editor deep: streamed chat" (SSE then
+so it is opt-in and can take a minute. Every other check is read-only;
+this one is not: the preset probe asks for another id than the first four,
+so llama-swap can swap the model that is loaded now for a different one
+(check `crisol model ps` afterwards). "Editor deep: streamed chat" (SSE then
 `[DONE]`), "tool call" (`tool_calls` returned), "/v1/completions", "/infill"
 (a clear "not supported" is a WARN, never a FAIL) and "preset id" (a request to
 `<id>:<preset>`; a WARN when no model has a preset). They judge only the

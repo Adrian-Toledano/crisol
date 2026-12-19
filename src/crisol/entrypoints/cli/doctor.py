@@ -89,7 +89,8 @@ def doctor_command(
             "--deep",
             help="Also send real requests the editors send (streamed "
             "chat, a tool call, /v1/completions, /infill, a preset id). "
-            "This loads a model and can take a minute.",
+            "This loads a model, can take a minute and can swap the "
+            "model that is loaded now.",
         ),
     ] = False,
 ) -> None:

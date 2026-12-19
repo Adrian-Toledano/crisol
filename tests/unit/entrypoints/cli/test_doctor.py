@@ -702,6 +702,21 @@ def test_human_output_has_an_editor_heading() -> None:
     )
 
 
+def test_the_editor_heading_is_printed_once() -> None:
+    """
+    Several editor checks follow one heading.
+
+    :returns: None; a pass means "Editor" is on its own line exactly once
+        and every editor check comes after it.
+    :rtype: None
+    """
+    lines = plain(RUNNER.invoke(app, ["doctor"]).stdout).splitlines()
+    assert lines.count("Editor") == 1
+    heading = lines.index("Editor")
+    after = lines[heading + 1 :]
+    assert sum("Editor " in line for line in after) == 5
+
+
 def test_without_deep_nothing_is_sent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -754,12 +769,16 @@ def test_deep_fail_sets_the_exit_code(
     A failing probe is a FAIL and the doctor exits 1.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: None; a pass means exit 1.
+    :returns: None; a pass means exit 1 and the tool-call check is the
+        only one that failed.
     :rtype: None
     """
     probes = FakeDeepProbes({"tool-call": ProbeOutcome.FAIL})
     install(monkeypatch, deep_container(probes))
-    result = RUNNER.invoke(app, ["doctor", "--deep"])
+    result = RUNNER.invoke(app, ["doctor", "--deep", "--json"])
+    checks = json.loads(result.stdout)["checks"]
+    failed = [c["name"] for c in checks if c["status"] == "fail"]
+    assert failed == ["Editor deep: tool call"]
     assert result.exit_code == 1
 
 
@@ -784,5 +803,8 @@ def test_help_lists_deep() -> None:
     :returns: None; a pass means the option shows.
     :rtype: None
     """
-    text = plain(RUNNER.invoke(app, ["doctor", "--help"]).stdout)
+    text = " ".join(
+        plain(RUNNER.invoke(app, ["doctor", "--help"]).stdout).split()
+    )
     assert "--deep" in text
+    assert "swap" in text
