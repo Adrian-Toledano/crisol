@@ -3,6 +3,8 @@
 The file is ordered classes, then functions.
 """
 
+import inspect
+from collections.abc import Callable
 from enum import StrEnum
 from typing import NoReturn
 
@@ -58,3 +60,38 @@ def exit_with_error(message: str) -> NoReturn:
     """
     typer.echo(f"error: {message}", err=True)
     raise typer.Exit(code=1)
+
+
+def summarize_help(app: typer.Typer) -> None:
+    """
+    Make `--help` show only the summary of each command docstring.
+
+    A command without an explicit `help=` would print its whole reST
+    docstring, field lists included. This sets the help to the first
+    paragraph, for the app, its commands and its sub-apps.
+
+    :param typer.Typer app: The app to update in place.
+    :returns: Nothing.
+    :rtype: None
+    """
+    for command in app.registered_commands:
+        if command.help is None and command.callback is not None:
+            command.help = docstring_summary(command.callback)
+    for group in app.registered_groups:
+        if group.typer_instance is not None:
+            summarize_help(group.typer_instance)
+
+
+def docstring_summary(function: Callable[..., object]) -> str | None:
+    """
+    Return the first paragraph of a function docstring.
+
+    :param Callable[..., object] function: The function to read.
+    :returns: The paragraph with its lines joined, or None without one.
+    :rtype: str | None
+    """
+    doc = inspect.getdoc(function)
+    if not doc:
+        return None
+    paragraph = doc.split("\n\n")[0]
+    return " ".join(paragraph.split())

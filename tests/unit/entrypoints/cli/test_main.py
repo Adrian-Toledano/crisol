@@ -8,6 +8,9 @@ The file is ordered constants, functions, then tests.
 import re
 from importlib.metadata import entry_points
 
+import typer.main
+from typer._click.core import Command
+from typer.core import TyperGroup
 from typer.testing import CliRunner
 
 import crisol
@@ -15,6 +18,7 @@ from crisol.entrypoints.cli.main import app
 
 RUNNER = CliRunner()
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
+RAW_REST_FIELDS = (":param", ":returns:", ":rtype:", ":raises")
 
 
 def help_text() -> str:
@@ -30,6 +34,24 @@ def help_text() -> str:
     result = RUNNER.invoke(app, ["--help"])
     assert result.exit_code == 0
     return ANSI_ESCAPE.sub("", result.output)
+
+
+def command_paths(
+    command: Command, path: tuple[str, ...] = ()
+) -> list[tuple[str, ...]]:
+    """
+    List the argument path of a command and of all its subcommands.
+
+    :param Command command: The command or group to walk.
+    :param tuple[str, ...] path: The names leading to this command.
+    :returns: This path followed by the paths of every descendant.
+    :rtype: list[tuple[str, ...]]
+    """
+    paths = [path]
+    if isinstance(command, TyperGroup):
+        for name, child in command.commands.items():
+            paths.extend(command_paths(child, (*path, name)))
+    return paths
 
 
 def test_version_prints_the_package_version() -> None:
@@ -100,3 +122,21 @@ def test_crisol_script_points_at_the_app() -> None:
     """
     scripts = entry_points(group="console_scripts", name="crisol")
     assert [script.load() for script in scripts] == [app]
+
+
+def test_every_help_hides_the_raw_rest_fields() -> None:
+    """
+    `--help` of every command shows its summary, not the docstring fields.
+
+    :returns: Nothing. Passes when no command or subcommand prints
+        `:param`, `:returns:`, `:rtype:` or `:raises` in its help.
+    :rtype: None
+    """
+    paths = command_paths(typer.main.get_command(app))
+    assert len(paths) > 10
+    for path in paths:
+        result = RUNNER.invoke(app, [*path, "--help"])
+        text = ANSI_ESCAPE.sub("", result.output)
+        assert result.exit_code == 0, path
+        for field in RAW_REST_FIELDS:
+            assert field not in text, (path, field)

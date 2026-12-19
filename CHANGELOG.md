@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `crisol <command> --help` shows the command summary instead of the raw
+  reST docstring fields (`:param`, `:returns:`, `:rtype:`, `:raises`).
+
 ## [0.5.0] - 2026-12-19
 
 Phase 5a: connect VS Code (Continue.dev and the Copilot Chat custom endpoint)

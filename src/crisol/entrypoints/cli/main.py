@@ -8,6 +8,7 @@ import typer
 import crisol
 from crisol.entrypoints.cli.bench import BENCH_HELP, bench_command
 from crisol.entrypoints.cli.chat import CHAT_HELP, chat_command
+from crisol.entrypoints.cli.common import summarize_help
 from crisol.entrypoints.cli.connect import CONNECT_HELP, connect_app
 from crisol.entrypoints.cli.doctor import DOCTOR_HELP, doctor_command
 from crisol.entrypoints.cli.model import MODEL_HELP, model_app
@@ -51,3 +52,6 @@ def version() -> None:
     :rtype: None
     """
     typer.echo(f"crisol {crisol.__version__}")
+
+
+summarize_help(app)
