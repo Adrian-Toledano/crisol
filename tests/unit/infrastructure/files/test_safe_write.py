@@ -6,6 +6,8 @@ The file is ordered constants, functions, then tests.
 """
 
 import os
+import re
+import shutil
 import stat
 from pathlib import Path
 
@@ -395,3 +397,242 @@ def test_a_non_utf8_file_is_refused_untouched(tmp_path: Path) -> None:
         safe_write(target, to_new, accept, BLANK)
     assert target.read_bytes() == b"\xff\xfe\x00bad"
     assert entries(tmp_path) == ["f.txt"]
+
+
+CRLF_TEXT = "a\r\nb\r\n"
+ACCENTED = "café ñ €\n"
+
+
+def test_crlf_text_is_written_and_given_to_edit_as_it_is(
+    tmp_path: Path,
+) -> None:
+    """
+    Check line endings are never translated, in either direction.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the edit saw the CRLF text and the file
+        holds exactly the CRLF bytes the edit returned.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    target.write_bytes(CRLF_TEXT.encode())
+    seen: list[str | None] = []
+
+    def keep_crlf(old: str | None) -> str | None:
+        seen.append(old)
+        return CRLF_TEXT + "c\r\n"
+
+    safe_write(target, keep_crlf, accept, BLANK)
+    assert seen == [CRLF_TEXT]
+    assert target.read_bytes() == b"a\r\nb\r\nc\r\n"
+
+
+def test_text_is_written_as_utf_8_bytes(tmp_path: Path) -> None:
+    """
+    Check non-ASCII text lands as UTF-8 bytes.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the bytes are the UTF-8 encoding.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    safe_write(target, lambda _old: ACCENTED, accept, BLANK)
+    assert target.read_bytes() == ACCENTED.encode("utf-8")
+
+
+def test_the_temp_file_is_written_and_read_back_as_utf_8_untranslated(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check the encoding and newline arguments are explicit, so a different
+    locale or platform cannot change the bytes.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means `fdopen` got utf-8 and newline "" and
+        the read-back got utf-8.
+    :rtype: None
+    """
+    opened: list[dict[str, object]] = []
+    read: list[object] = []
+    real_fdopen = os.fdopen
+    real_read_text = Path.read_text
+
+    def spy_fdopen(descriptor: int, mode: str, **kwargs: object) -> object:
+        opened.append(kwargs)
+        return real_fdopen(descriptor, mode, **kwargs)  # type: ignore[call-overload]
+
+    def spy_read_text(self: Path, encoding: str | None = None) -> str:
+        read.append(encoding)
+        return real_read_text(self, encoding=encoding)
+
+    monkeypatch.setattr(os, "fdopen", spy_fdopen)
+    monkeypatch.setattr(Path, "read_text", spy_read_text)
+    safe_write(tmp_path / "f.txt", to_new, accept, BLANK)
+    assert opened == [{"encoding": "utf-8", "newline": ""}]
+    assert read == ["utf-8"]
+
+
+def test_the_temp_file_is_hidden_beside_the_target_and_gone_after(
+    tmp_path: Path,
+) -> None:
+    """
+    Check the temp file's place and name while the check runs.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means a `.f.txt.*.tmp` file sat in the target
+        directory during the check and no such file is left.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    target.write_text(OLD)
+    during: list[list[str]] = []
+
+    def look(_written: str, _old: str) -> None:
+        during.append(entries(tmp_path))
+
+    safe_write(target, to_new, look, BLANK)
+    temps = [n for n in during[0] if n != "f.txt"]
+    assert len(temps) == 1
+    assert temps[0].startswith(".f.txt.")
+    assert temps[0].endswith(".tmp")
+    assert not [n for n in entries(tmp_path) if n.endswith(".tmp")]
+
+
+def test_a_backup_name_ends_with_a_date_and_time_stamp(
+    tmp_path: Path,
+) -> None:
+    """
+    Check the real stamp has the shape `YYYYMMDD-HHMMSS`.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the backup name matches the shape and
+        the stamp function alone gives 15 characters.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    target.write_text(OLD)
+    outcome = safe_write(target, to_new, accept, BLANK)
+    assert outcome[1] is not None
+    assert re.fullmatch(r"f\.txt\.bak-\d{8}-\d{6}", outcome[1].name)
+    assert re.fullmatch(r"\d{8}-\d{6}", module.backup_stamp())
+
+
+def test_a_reserved_backup_is_private_whatever_the_umask(
+    tmp_path: Path,
+) -> None:
+    """
+    Check the empty backup is created with mode 600, not the default.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the new file has `BACKUP_MODE` even
+        with an empty umask.
+    :rtype: None
+    """
+    previous = os.umask(0)
+    try:
+        backup = module.reserve_backup(tmp_path / "f.txt")
+    finally:
+        os.umask(previous)
+    assert stat.S_IMODE(backup.stat().st_mode) == module.BACKUP_MODE
+
+
+def test_a_vanished_temp_file_does_not_hide_the_real_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check cleanup of a temp file that is already gone is silent.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the original `OSError` surfaces.
+    :rtype: None
+    """
+
+    def vanish_and_fail(real: Path) -> int:
+        for leftover in real.parent.glob(".*.tmp"):
+            leftover.unlink()
+        raise OSError("chmod failed")
+
+    monkeypatch.setattr(module, "mode_of", vanish_and_fail)
+    with pytest.raises(OSError, match=r"^chmod failed$"):
+        safe_write(tmp_path / "f.txt", to_new, accept, BLANK)
+
+
+def test_a_vanished_backup_does_not_hide_the_real_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check cleanup of a backup that is already gone is silent.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the original `OSError` surfaces.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    target.write_text(OLD)
+
+    def vanish_and_fail(_real: Path, _snapshot: module.Snapshot) -> None:
+        for backup in tmp_path.glob("f.txt.bak-*"):
+            backup.unlink()
+        raise OSError("swap refused")
+
+    monkeypatch.setattr(module, "ensure_unchanged", vanish_and_fail)
+    with pytest.raises(OSError, match=r"^swap refused$"):
+        safe_write(target, to_new, accept, BLANK)
+
+
+def test_a_vanished_empty_backup_does_not_hide_a_failed_copy(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check a failed copy removes its empty backup, even if already gone.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the original `OSError` surfaces.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    target.write_text(OLD)
+
+    def vanish_and_fail(_source: Path, destination: Path) -> None:
+        destination.unlink()
+        raise OSError("copy refused")
+
+    monkeypatch.setattr(shutil, "copy2", vanish_and_fail)
+    with pytest.raises(OSError, match=r"^copy refused$"):
+        safe_write(target, to_new, accept, BLANK)
+
+
+def test_the_error_texts_are_the_ones_the_cli_prints(
+    tmp_path: Path,
+) -> None:
+    """
+    Check the exact messages of the link and race errors.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means each message is exactly as documented.
+    :rtype: None
+    """
+    dangling = tmp_path / "dangling"
+    dangling.symlink_to(tmp_path / "nowhere")
+    (tmp_path / "one").symlink_to(tmp_path / "two")
+    (tmp_path / "two").symlink_to(tmp_path / "one")
+    loop = tmp_path / "one" / "f.txt"
+    target = tmp_path / "f.txt"
+    target.write_text(OLD)
+
+    def editor_saves(_written: str, _old: str) -> None:
+        target.write_text("the editor saved this\n")
+
+    expected = (
+        (dangling, accept, "is a symlink to a missing file"),
+        (loop, accept, "is a symlink loop"),
+        (target, editor_saves, "changed while writing; run again"),
+    )
+    for path, check, message in expected:
+        with pytest.raises(OSError, match=r".") as raised:
+            safe_write(path, to_new, check, BLANK)
+        assert str(raised.value) == message

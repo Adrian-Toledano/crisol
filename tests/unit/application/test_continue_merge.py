@@ -238,3 +238,142 @@ def test_the_check_refuses_text_that_is_not_a_mapping(text: str) -> None:
     """
     with pytest.raises(InvalidContinueConfig):
         validate_continue_write(text, USER_CONFIG, rendered())
+
+
+UNORDERED_CONFIG = (
+    "zeta: 1\n"
+    "name: Café ñ\n"
+    "alpha: 2\n"
+    "models:\n"
+    "  - name: Z\n"
+    "    model: z-old\n"
+    "    note: café\n"
+)
+LONG_VALUE = "word " * 60
+
+
+def test_the_merge_keeps_the_key_order_and_non_ascii_text() -> None:
+    """
+    The merged text keeps the user's key order and writes real characters.
+
+    :returns: None; a pass means the top-level keys are in the original
+        order, the accents are not escaped and the models are in order.
+    :rtype: None
+    """
+    result = merge_continue_config(UNORDERED_CONFIG, rendered(), False)
+    assert list(yaml.safe_load(result.text)) == [
+        "zeta",
+        "name",
+        "alpha",
+        "models",
+    ]
+    assert "name: Café ñ\n" in result.text
+    assert "note: café\n" in result.text
+    assert [m["name"] for m in models_of(result.text)] == ["Z", "A", "B"]
+
+
+def test_a_long_value_is_not_wrapped() -> None:
+    """
+    A long string stays on one line.
+
+    :returns: None; a pass means the value is on a single line.
+    :rtype: None
+    """
+    existing = f"models:\n  - name: Z\n    note: {LONG_VALUE.strip()}\n"
+    result = merge_continue_config(existing, rendered(), False)
+    assert f"note: {LONG_VALUE.strip()}\n" in result.text
+
+
+def test_a_model_that_is_not_an_object_is_kept_and_passes_the_check() -> None:
+    """
+    A string among the models is kept and the check does not crash on it.
+
+    :returns: None; a pass means the string is still there and no error.
+    :rtype: None
+    """
+    existing = "models:\n  - just a string\n  - name: Z\n    model: z\n"
+    result = merge_continue_config(existing, rendered(), False)
+    assert "just a string" in list[Any](yaml.safe_load(result.text)["models"])
+    validate_continue_write(result.text, existing, rendered())
+
+
+def test_the_check_catches_a_changed_or_lost_other_model() -> None:
+    """
+    A changed model that is not ours and a lost plain string both fail.
+
+    :returns: None; a pass means InvalidContinueConfig for each case.
+    :rtype: None
+    """
+    existing = "models:\n  - just a string\n  - name: Z\n    model: z\n"
+    good = yaml.safe_load(
+        merge_continue_config(existing, rendered(), False).text
+    )
+    changed = {
+        **good,
+        "models": [
+            good["models"][0],
+            {"name": "Z", "model": "other"},
+            *good["models"][2:],
+        ],
+    }
+    lost = {**good, "models": good["models"][1:]}
+    for broken in (changed, lost):
+        with pytest.raises(InvalidContinueConfig, match=r"^another model"):
+            validate_continue_write(
+                yaml.safe_dump(broken, sort_keys=False), existing, rendered()
+            )
+
+
+def test_each_check_failure_has_its_own_message() -> None:
+    """
+    Each refusal says what is wrong, in the words the CLI prints.
+
+    :returns: None; a pass means the exact message for each case.
+    :rtype: None
+    """
+    good = yaml.safe_load(
+        merge_continue_config(USER_CONFIG, rendered(), False).text
+    )
+    cases = (
+        (
+            {**good, "models": good["models"][:-1]},
+            "some Crisol models are missing",
+        ),
+        ({**good, "rules": ["x"]}, "another key differs from the original"),
+        (
+            {
+                **good,
+                "models": [
+                    good["models"][0],
+                    {"name": "Z", "model": "q"},
+                    good["models"][2],
+                ],
+            },
+            "another model differs from the original",
+        ),
+    )
+    for broken, message in cases:
+        with pytest.raises(InvalidContinueConfig) as raised:
+            validate_continue_write(
+                yaml.safe_dump(broken, sort_keys=False),
+                USER_CONFIG,
+                rendered(),
+            )
+        assert str(raised.value) == message
+
+
+def test_each_refused_file_has_its_own_message() -> None:
+    """
+    Unusable existing text is refused with a message that says why.
+
+    :returns: None; a pass means each message starts as documented.
+    :rtype: None
+    """
+    cases = (
+        ("a: [", r"^not valid YAML \(.+"),
+        ("- a\n", "^the top level is not a mapping$"),
+        ("models: 3\n", "^'models' is not a list$"),
+    )
+    for text, pattern in cases:
+        with pytest.raises(InvalidContinueConfig, match=pattern):
+            merge_continue_config(text, rendered(), False)

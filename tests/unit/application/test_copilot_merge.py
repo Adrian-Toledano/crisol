@@ -288,3 +288,117 @@ def test_a_group_with_non_object_models_is_kept_and_passes_the_check() -> None:
     kept = json.loads(result.text)[0]["models"]
     assert kept[: len(strange)] == strange
     validate_copilot_write(result.text, existing, dumped(INCOMING))
+
+
+ACCENTED_MODELS = [
+    {"id": "a", "name": "Café ñ", "url": "http://h/v1"},
+]
+
+
+def refusal(text: str) -> str:
+    """
+    Run the merge on a text and give the message of its refusal.
+
+    :param str text: The existing file text.
+    :returns: The message.
+    :rtype: str
+    """
+    with pytest.raises(InvalidCopilotConfig) as raised:
+        merge_copilot_config(text, dumped(INCOMING), False)
+    return str(raised.value)
+
+
+def test_dropped_counts_every_placeholder_and_a_new_group_drops_none() -> None:
+    """
+    The number of placeholders removed is exact.
+
+    :returns: None; a pass means 2 for two placeholders, 0 without any and
+        0 when the group is new.
+    :rtype: None
+    """
+    two = [PLACEHOLDER, OLD_A, PLACEHOLDER]
+    assert merged([crisol_group(two)]).dropped == 2
+    assert merged([crisol_group([OLD_A])]).dropped == 0
+    assert merged([crisol_group([PLACEHOLDER])]).dropped == 1
+    assert merged([]).dropped == 0
+    assert merged([OTHER_GROUP]).dropped == 0
+
+
+def test_a_group_without_models_gets_them_and_a_non_ascii_name_stays() -> None:
+    """
+    A group with no `models` key takes the new ones; accents are not escaped.
+
+    :returns: None; a pass means both models added, and the text holds the
+        real characters.
+    :rtype: None
+    """
+    group = {"name": "Crisol", "vendor": "customendpoint"}
+    result = merge_copilot_config(
+        dumped([group]),
+        dumped([{**INCOMING[0], "models": ACCENTED_MODELS}]),
+        False,
+    )
+    assert result.added == ("Café ñ",)
+    assert "Café ñ" in result.text
+    assert "\\u" not in result.text
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("[", r"^not strict JSON \(.+"),
+        ('[{"a": NaN}]', r"^not strict JSON \(NaN is not valid JSON\)$"),
+        ('[{"a": Infinity}]', "Infinity is not valid JSON"),
+        ('[{"a": -Infinity}]', "-Infinity is not valid JSON"),
+        ("{}", "^the top level is not an array$"),
+        ("[1]", "^an item of the array is not an object$"),
+        (
+            '[{"name": "Crisol", "vendor": "customendpoint", "models": 3}]',
+            "^'models' of the Crisol group is not a list$",
+        ),
+    ],
+)
+def test_each_refused_file_says_why(text: str, message: str) -> None:
+    """
+    Unusable text is refused with its own message, NaN included.
+
+    :param str text: The existing file text.
+    :param str message: A regular expression the message must match.
+    :returns: None; a pass means InvalidCopilotConfig with that message.
+    :rtype: None
+    """
+    with pytest.raises(InvalidCopilotConfig, match=message):
+        merge_copilot_config(text, dumped(INCOMING), False)
+
+
+@pytest.mark.parametrize(
+    ("written", "message"),
+    [
+        ([OTHER_GROUP], "the Crisol group is missing"),
+        ([OTHER_GROUP, crisol_group([])], "some Crisol models are missing"),
+        (
+            [OTHER_GROUP, {"name": "Crisol", "vendor": "customendpoint"}],
+            "some Crisol models are missing",
+        ),
+        (
+            [{**OTHER_GROUP, "apiKey": "x"}, crisol_group(INCOMING_MODELS)],
+            "another group differs from the original",
+        ),
+    ],
+)
+def test_each_validation_failure_has_its_own_message(
+    written: Any, message: str
+) -> None:
+    """
+    Each way a write can be wrong raises its own message and no other.
+
+    :param Any written: The broken document.
+    :param str message: The exact message expected.
+    :returns: None; a pass means InvalidCopilotConfig with that message.
+    :rtype: None
+    """
+    with pytest.raises(InvalidCopilotConfig) as raised:
+        validate_copilot_write(
+            dumped(written), dumped([OTHER_GROUP]), dumped(INCOMING)
+        )
+    assert str(raised.value) == message
