@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 (the reflection loop, commits 28-40) is dropped (ADR-0034, 2026-12-19); the server (commits 42-46) stays deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review, commits 176-206, `v0.9.0`) and 10 (performance measurement, commits 207-239, `v0.8.0`) now have draft plans; their build has not started. Execution order decided 2026-12-20: Phase 10 first (its baseline is the "before"), then Phase 9 (its re-run is the "after"). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is prepared: version, CHANGELOG, ADR-0033 and the docs are done; the full real eval run is deferred by the user (too slow with thinking on) and only one full entry (`qwen3-1.7b-q8_0`) was measured (2026-12-19); a short 20-item run with thinking off covered the 1.7B, its `agent` preset and `qwen3-8b-q4_k_m` (2026-12-19/20), with no difference distinguishable from noise. Phase 7 (constrained tuning with designed experiments, commits 112-175, `v0.7.0`) is built on branch `phase-7` (2026-12-20; ADR-0035): `v0.7.0` is merged and tagged, and the noise of this machine (spikes S5 and S6) was measured afterwards and recorded in 0.7.1. Expected order, decided 2026-12-19/20: 6, then 7, then 10 (`v0.8.0`), then 9 (`v0.9.0`); a backlog review comes later. Phase 8 is relevant but low priority.
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 (the reflection loop, commits 28-40) is dropped (ADR-0034, 2026-12-19); the server (commits 42-46) stays deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review, commits 176-206, `v0.9.0`) and 10 (performance measurement, commits 207-239, `v0.8.0`) now have draft plans; their build has not started. Execution order decided 2026-12-20: Phase 10 first (its baseline is the "before"), then Phase 9 (its re-run is the "after"). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is prepared: version, CHANGELOG, ADR-0033 and the docs are done; the full real eval run is deferred by the user (too slow with thinking on) and only one full entry (`qwen3-1.7b-q8_0`) was measured (2026-12-19); a short 20-item run with thinking off covered the 1.7B, its `agent` preset and `qwen3-8b-q4_k_m` (2026-12-19/20), with no difference distinguishable from noise. Phase 7 (constrained tuning with designed experiments, commits 112-175, `v0.7.0`) is built on branch `phase-7` (2026-12-20; ADR-0035): `v0.7.0` is merged and tagged, and the noise of this machine (spikes S5 and S6) was measured afterwards and recorded in 0.7.1. Expected order, decided 2026-12-19/20: 6, then 7, then 10 (`v0.8.0`), then 9 (`v0.9.0`); a backlog review comes later. Phase 11 (long GPU runs on a separate computer) comes after Phase 8, decided 2026-12-20. Phase 8 is relevant but low priority.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -2310,6 +2310,38 @@ Still open (recommendations stand):
 6. **CI time:** read from `gh run list` (needs your login) or skip. Recommendation: read
    it; skip silently when `gh` is absent.
 7. **Version:** `v0.8.0` (a new command), decided 2026-12-20.
+
+### Phase 11: Long GPU measurement runs on a separate computer → provisional
+
+Status: placeholder (2026-12-20). No commits, no code, no version yet (the next free minor
+after the phases built before it). Decided by the user on 2026-12-20: the long runs that need
+the GPU for 15 to 30 minutes or more are not run on the owner's personal PC. They are
+re-added here, after Phase 8 (remote access), so that the models run on a separate
+computer and the owner keeps his own PC.
+
+What it re-adds (all need their own plan and a fixed GPU time budget per sitting):
+- **Noise of the new machine (spike S6 again).** The noise measured on 2026-12-20 (tokens/s
+  sd 1.06, about 1%; a setting change costs 2.9 s) belongs to the owner's PC. A separate
+  computer has its own noise, so `crisol tune noise` is repeated there before any tuning
+  result is trusted.
+- **Real tuning runs.** Designed experiments with enough replicates, with the confirmation
+  and the quality guard, on `qwen3-1.7b-q8_0` and `qwen3-8b-q4_k_m`.
+- **Full evals.** The Phase 6 eval and bench runs that were deferred as too slow (IFEval and
+  BFCL on all items, thinking on), and their paired comparisons.
+- **The Phase 10 baseline, repeated.** `perf.csv` rows for the new machine, so timings of
+  two machines are never mixed.
+- **A quick tuning profile (optional).** Fewer replicates and a time budget for a run, designed
+  from the noise measured here, saying what reliability it gives up.
+
+Starting point (already in the repository, kept on purpose): the spikes S1 to S7 in
+`docs/research/phase-7-spikes.md`, the measured noise in `docs/runtime.md`, the
+checks in `docs/research/phase-7b-checks.md`, the commands `crisol tune noise|run`, `crisol
+bench`, and the mutation backlog `docs/research/phase-7-mutation-backlog.md`.
+
+Depends on: Phase 8 (a runtime on a separate computer). First step: check that the models
+and the GPU of that computer match what these plans assume (hardware profile, §10).
+Open points: which computer, its GPU, how it is reached, and who pays the GPU time.
+
 
 ---
 
