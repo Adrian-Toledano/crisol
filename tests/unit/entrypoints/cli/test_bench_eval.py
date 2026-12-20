@@ -352,6 +352,24 @@ def test_think_switch_is_recorded(eval_files: Path) -> None:
     assert thinks == ["false"] * ITEMS_PER_SUITE + [""] * ITEMS_PER_SUITE
 
 
+def test_the_think_setting_is_used_when_no_switch_is_given(
+    monkeypatch: pytest.MonkeyPatch, eval_files: Path
+) -> None:
+    """
+    With `think` set to false in the settings and no switch on the
+    command line, the items are sent with thinking off.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path eval_files: The eval CSV path, from the fixture.
+    :returns: Nothing. Passes when the cells are false.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_THINK", "false")
+    run_eval("--suite", "gsm8k")
+    thinks = {row["think"] for row in read_csv(eval_files)}
+    assert thinks == {"false"}
+
+
 def test_presets_and_aliases_resolve_like_bench(
     monkeypatch: pytest.MonkeyPatch, eval_files: Path
 ) -> None:

@@ -447,9 +447,9 @@ def test_help_lists_report_beside_the_eval_options() -> None:
 def test_the_range_is_written_in_whole_percent(tmp_path: Path) -> None:
     """
     :param Path tmp_path: A temporary directory.
-    :returns: None; a pass means 5 of 10 shows its Wilson range 24-76%.
+    :returns: None; a pass means 20 of 40 shows its Wilson range 35-65%.
     :rtype: None
     """
     path = tmp_path / "eval.csv"
-    write_runs(path, make_run(passes=5, n=10))
-    assert "24-76%" in plain(run_report(path))
+    write_runs(path, make_run(passes=20, n=40))
+    assert "35-65%" in plain(run_report(path))
