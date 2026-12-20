@@ -4,6 +4,7 @@ The file is ordered constants, functions, then tests.
 """
 
 import csv
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -433,3 +434,97 @@ def test_a_naive_timestamp_reads_as_aware_and_sorts_with_aware() -> None:
     stamps = [naive.timestamp, aware.timestamp]
     assert all(s is not None and s.tzinfo is not None for s in stamps)
     assert max(s for s in stamps if s is not None) is not None
+
+
+def test_append_creates_every_missing_parent_folder(tmp_path: Path) -> None:
+    """
+    A path two folders deep under a missing folder is created.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the file exists after the append.
+    :rtype: None
+    """
+    path = tmp_path / "one" / "two" / "perf.csv"
+
+    append_rows(path, [make_row("a")])
+
+    assert len(read_cells(path)) == 2
+
+
+def test_an_empty_file_is_never_rewritten(tmp_path: Path) -> None:
+    """
+    A zero-byte file takes the new-file path, so no atomic rewrite runs.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the append works with a rewrite that
+        fails if it is called.
+    :rtype: None
+    """
+    path = tmp_path / "perf.csv"
+    path.touch()
+
+    def refuse(_target: Path, _text: str) -> object:
+        raise AssertionError("rewrite must not run")
+
+    append_rows(path, [make_row("a")], refuse)
+
+    assert len(read_cells(path)) == 2
+
+
+def test_a_row_without_a_timestamp_writes_an_empty_cell(
+    tmp_path: Path,
+) -> None:
+    """
+    An unknown timestamp is an empty cell, not text.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the timestamp cell is empty and reads
+        back as None.
+    :rtype: None
+    """
+    path = tmp_path / "perf.csv"
+    row = PerfRow(summary=make_row().summary)
+
+    append_rows(path, [row])
+
+    cells = read_cells(path)
+    assert cells[1][COLUMNS.index("timestamp")] == ""
+    assert read_rows(path)[0].timestamp is None
+
+
+def test_status_and_note_read_back_by_their_column_names(
+    tmp_path: Path,
+) -> None:
+    """
+    A status other than the default and the text columns survive a read.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means a partial status reads back as written.
+    :rtype: None
+    """
+    path = tmp_path / "perf.csv"
+    summary = replace(make_row().summary, status="partial", note="why")
+
+    append_rows(path, [PerfRow(summary=summary)])
+
+    (row,) = read_rows(path)
+    assert (row.summary.status, row.summary.note) == ("partial", "why")
+
+
+def test_empty_version_and_build_cells_read_as_empty_text(
+    tmp_path: Path,
+) -> None:
+    """
+    Empty optional text cells read as empty strings, not placeholders.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means both fields are empty strings.
+    :rtype: None
+    """
+    path = tmp_path / "perf.csv"
+    append_rows(path, [PerfRow(summary=make_row().summary)])
+
+    (row,) = read_rows(path)
+
+    assert row.crisol_version == ""
+    assert row.llama_swap_build == ""
