@@ -62,6 +62,23 @@ and stop instead of improvising.
   checks the docs against the code and the running system, and its HIGH and MEDIUM findings go to
   `crisol-coder` as `docs:` fix commits on the same branch before the report.
 
+## Splitting work (directive, user, 2026-12-20)
+- Split every task into as many small, manageable pieces as possible, preferably pieces that
+  do not touch the same files (separate modules, tests, docs), and hand them to several
+  agents (`crisol-coder` and the others) at the same time. Do this by default, not only
+  when the user asks. The human must not be the bottleneck, and one agent working alone on
+  a long list is the slow path.
+- Plan the split before starting: list the pieces, the files each one may touch, and the
+  order in which the branches merge. Pieces that must touch the same file run one after the
+  other.
+- Agents that write in parallel each work in their own git worktree and branch, so they do
+  not collide. The coordinator merges the branches with `--no-ff`, resolves conflicts, runs
+  `make check` and pushes. Read-only agents (review, mutation check, docs audit,
+  walkthrough) run in parallel with the writers.
+- Limit: the machine and the tokens. Heavy jobs (`make mutate`, the full test suite) run
+  `nice -n 19`; keep about four writers at once, six only for small independent pieces,
+  unless the user says there is room. Never use the GPU without the user's go-ahead.
+
 ## Conventions
 - Python 3.12, uv, ruff (line length 79), mypy --strict.
 - Python files are ordered: constants, classes, functions, then tests (tests last).
