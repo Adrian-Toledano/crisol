@@ -82,13 +82,13 @@ from crisol.infrastructure.compose.probes import http_status, read_env_file
 from crisol.infrastructure.editors.continue_editor import ContinueIntegration
 from crisol.infrastructure.editors.copilot_editor import CopilotIntegration
 from crisol.infrastructure.fakes import (
+    FakeGpuSensor,
     FakeHardware,
     FakeLLMProvider,
     FakeModelConfigSource,
     FakeRuntime,
     InMemoryRegistry,
 )
-from crisol.infrastructure.fakes.gpu_sensor import FakeGpuSensor
 from crisol.infrastructure.fakes.model_store import FakeModelStore
 from crisol.infrastructure.files.atomic_write import write_if_changed
 from crisol.infrastructure.files.safe_write import safe_write
