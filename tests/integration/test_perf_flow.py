@@ -30,6 +30,7 @@ from crisol.config.settings import Settings
 from crisol.domain.perf import PROBE_GROUPS
 from crisol.entrypoints.cli import perf
 from crisol.entrypoints.cli.main import app
+from crisol.entrypoints.cli.perf_tools import assemble_perf_tools
 from crisol.infrastructure.fakes import FakeRuntime
 from tests.contracts.live_server import (
     LIVE_MODEL,
@@ -522,7 +523,8 @@ def test_one_probe_of_each_group_on_the_users_own_stack(
         base_url=url,
         perf_dir=tmp_path / "perf",
     )
-    tools = bootstrap.build_perf_tools(settings, perf.run_in_process)
+    parts = bootstrap.build_perf_parts(settings, perf.run_in_process)
+    tools = assemble_perf_tools(parts)
     wanted = ("cli.help", "memory.rss_help", "stack.load")
     try:
         for probe in tools.run.select(PROBE_GROUPS[:3]):

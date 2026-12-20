@@ -18,7 +18,7 @@ from crisol import __version__, bootstrap
 from crisol.application.perf.perf_parts import PerfParts
 from crisol.application.ui import UI_HOST, UI_PORT
 from crisol.config.settings import Settings
-from crisol.entrypoints.cli.perf_tools import PerfTools
+from crisol.entrypoints.cli.perf_tools import PerfTools, assemble_perf_tools
 from crisol.infrastructure.perf.system import read_git_sha
 from tests.unit.application.perf.perf_support import ScriptedHardware
 
@@ -89,14 +89,14 @@ def use_hardware(
     monkeypatch.setattr(time, "sleep", lambda _s: None)
 
 
-def test_the_tools_are_the_five_bundles(tmp_path: Path) -> None:
+def test_the_parts_make_the_five_bundles(tmp_path: Path) -> None:
     """
     :param Path tmp_path: The scratch folder.
-    :returns: None. A pass means the builder returns the tool bundles and
-        the cli probes need no GPU.
+    :returns: None. A pass means the parts the bootstrap builds assemble
+        into the tool bundles and the default probes need no GPU.
     :rtype: None
     """
-    tools = bootstrap.build_perf_tools(perf_settings(tmp_path), entry)
+    tools = assemble_perf_tools(build_parts(tmp_path))
     assert isinstance(tools, PerfTools)
     assert not any(p.needs_gpu for p in tools.run.select(()))
 

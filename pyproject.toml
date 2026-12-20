@@ -132,6 +132,12 @@ ignore_imports = ["crisol.bootstrap -> crisol.infrastructure.**"]
 unmatched_ignore_imports_alerting = "none"
 
 [[tool.importlinter.contracts]]
+name = "Bootstrap does not import entrypoints"
+type = "forbidden"
+source_modules = ["crisol.bootstrap"]
+forbidden_modules = ["crisol.entrypoints"]
+
+[[tool.importlinter.contracts]]
 name = "No ML training stacks in crisol"
 type = "forbidden"
 source_modules = ["crisol"]

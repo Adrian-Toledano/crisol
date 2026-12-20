@@ -85,7 +85,6 @@ from crisol.domain.ports import (
     ModelStore,
 )
 from crisol.domain.tuning import Experiment, RunSetting
-from crisol.entrypoints.cli.perf_tools import PerfTools, assemble_perf_tools
 from crisol.infrastructure.compose.commands import (
     capture_stdout,
     port_in_use,
@@ -907,24 +906,6 @@ def read_prompt(settings: Settings, case: str) -> str:
     raise TuneError(
         f"bench case '{case}' not found in {settings.bench_prompts}"
     )
-
-
-def build_perf_tools(
-    settings: Settings,
-    entry: Callable[[Sequence[str], Mapping[str, str]], object],
-) -> PerfTools:
-    """
-    Join the perf pieces into the tools `crisol perf` calls.
-
-    :param Settings settings: Supplies the perf folder, the models and
-        llama-swap files, the runtime, the provider and the hardware.
-    :param Callable[[Sequence[str], Mapping[str, str]], object] entry:
-        Runs a `crisol` command line in this process with some
-        environment values added (the command group supplies it).
-    :returns: The tools. Nothing is measured until a command calls them.
-    :rtype: PerfTools
-    """
-    return assemble_perf_tools(build_perf_parts(settings, entry))
 
 
 def build_perf_parts(
