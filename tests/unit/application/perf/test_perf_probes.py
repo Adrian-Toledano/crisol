@@ -4,13 +4,22 @@ No test uses a process, a GPU, a port or real time. The file is ordered
 constants, functions, then tests.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from crisol.application.perf.perf_catalog import spec_of
-from crisol.application.perf.perf_parts import PerfError
-from crisol.application.perf.perf_probes import run_probe
+from crisol.application.perf.perf_parts import BenchSetup, PerfError
+from crisol.application.perf.perf_probes import (
+    default_model_id,
+    import_summary,
+    run_bench,
+    run_cli_probe,
+    run_memory_probe,
+    run_probe,
+)
+from crisol.domain.bench import BenchCase
 from crisol.domain.perf import PerfProbe, PerfSummary
 from tests.unit.application.perf.perf_support import (
     BIG,
@@ -317,3 +326,194 @@ def test_an_unknown_probe_name_is_an_error(tmp_path: Path) -> None:
     rig = make_rig(tmp_path)
     with pytest.raises(PerfError):
         run_probe(rig.parts, {}, PerfProbe("cli.nothing", "cli", False), None)
+
+
+def test_an_unknown_cli_name_names_the_probe_in_the_error(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means the error text has the probe name.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    with pytest.raises(PerfError, match=r"cli\.nothing"):
+        run_cli_probe(rig.parts, "cli.nothing", 1, 0)
+
+
+def test_an_unknown_memory_name_names_the_probe_in_the_error(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means the error text has the probe name.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    odd = PerfProbe("memory.nothing", "memory", False)
+    with pytest.raises(PerfError, match=r"memory\.nothing"):
+        run_memory_probe(rig.parts, odd, 1)
+
+
+def test_ui_start_is_refused_when_the_stack_is_down(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means a free port but a stopped llama-swap
+        gives a refused summary and no command ran.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path, reachable=False)
+    summary = run(rig, "cli.ui_start", 1)
+    assert summary.status == "refused"
+    assert rig.commands.calls == []
+
+
+def test_the_import_note_gives_each_module_with_its_milliseconds(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means the self time is in milliseconds with
+        one decimal and the modules are joined by a comma and a space.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    note = import_summary(rig.parts).note
+    assert note == "crisol.slow_module 0.9 ms, alpha 0.1 ms"
+
+
+def test_a_failed_memory_probe_has_no_warmup(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means failed and ok memory summaries both
+        count zero warmup runs.
+    :rtype: None
+    """
+    failed = run(make_rig(tmp_path, peak_kb=0), "memory.rss_help", 1)
+    good = run(make_rig(tmp_path, peak_kb=2048), "memory.rss_help", 1)
+    assert failed.warmup == 0
+    assert good.warmup == 0
+
+
+def test_the_vram_probe_chats_and_unloads_the_default_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: Replaces the runtime unload.
+    :returns: None. A pass means one chat reached the default model and
+        the unload was asked for it.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path, used=(400, 400, 5400, 420))
+    unloaded: list[str] = []
+    monkeypatch.setattr(rig.runtime, "unload", unloaded.append)
+    run(rig, "stack.vram", 1)
+    assert rig.provider.models == [SMALL]
+    assert unloaded == [SMALL]
+
+
+def test_the_swap_runs_the_asked_number_of_times(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means the first call's row counts 2 runs,
+        not the default 3.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    assert run(rig, "stack.swap.first", 2).n == 2
+
+
+def test_a_refused_speed_pair_carries_the_gpu_reason(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means both refused rows have a note and it is
+        the same reason.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path, used=(5000,))
+    pending: dict[str, PerfSummary] = {}
+    token = run_probe(
+        rig.parts, pending, spec_of("stack.first_token").probe, 1
+    )
+    assert token.note
+    assert pending["stack.tokens_per_s"].note == token.note
+
+
+def test_a_failed_bench_names_each_probe_and_the_error(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means both speed rows are failed, each with
+        its own probe name and the same real error text.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path, reachable=False)
+    pending: dict[str, PerfSummary] = {}
+    token = run_probe(
+        rig.parts, pending, spec_of("stack.first_token").probe, 1
+    )
+    speed = pending["stack.tokens_per_s"]
+    assert (token.status, speed.status) == ("failed", "failed")
+    assert (token.probe, speed.probe) == (
+        "stack.first_token",
+        "stack.tokens_per_s",
+    )
+    assert token.note
+    assert token.note != "None"
+    assert speed.note == token.note
+
+
+def test_the_bench_passes_the_thinking_switch_on(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means every bench request carried think=True.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    setup = replace(rig.parts.bench, think=True)
+    run_bench(replace(rig.parts, bench=setup), 1)
+    assert rig.provider.thinks
+    assert set(rig.provider.thinks) == {True}
+
+
+def test_a_bench_file_without_cases_is_an_error(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means the error says the file has no case.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    setup = BenchSetup(rig.parts.bench.model_config, lambda: [], None)
+    with pytest.raises(PerfError, match=r"^the bench file has no case$"):
+        run_bench(replace(rig.parts, bench=setup), 1)
+
+
+def test_the_bench_runs_only_the_first_case(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means two cases make as many requests as one.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    one = rig.parts.bench.cases()
+    run_bench(rig.parts, 1)
+    single = len(rig.provider.models)
+    two = [*one, BenchCase("other", "Say bye.", 8)]
+    setup = replace(rig.parts.bench, cases=lambda: two)
+    run_bench(replace(rig.parts, bench=setup), 1)
+    assert len(rig.provider.models) == 2 * single
+
+
+def test_an_unknown_default_model_says_it_cannot_be_found(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means the error text starts with the reason.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    with pytest.raises(PerfError, match="cannot find the model"):
+        default_model_id(replace(rig.parts, default_model="ghost"))

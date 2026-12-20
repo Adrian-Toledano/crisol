@@ -78,6 +78,8 @@ class SpeedProvider(FakeLLMProvider):
     A fake provider whose streams end with a scripted generation speed.
 
     :ivar list[str] models: The model of every request, in order.
+    :ivar list[bool | None] thinks: The thinking switch of every
+        request, in order.
     """
 
     def __init__(self, known_models: Sequence[str]) -> None:
@@ -90,6 +92,7 @@ class SpeedProvider(FakeLLMProvider):
         """
         super().__init__(known_models=known_models)
         self.models: list[str] = []
+        self.thinks: list[bool | None] = []
 
     def chat(self, request: ChatRequest) -> ChatResult:
         """
@@ -100,6 +103,7 @@ class SpeedProvider(FakeLLMProvider):
         :rtype: ChatResult
         """
         self.models.append(request.model)
+        self.thinks.append(request.options.think)
         return super().chat(request)
 
     def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
@@ -111,6 +115,7 @@ class SpeedProvider(FakeLLMProvider):
         :rtype: Iterator[ChatChunk]
         """
         self.models.append(request.model)
+        self.thinks.append(request.options.think)
         for chunk in super().stream_chat(request):
             yield replace(chunk, timings=SPEED) if chunk.done else chunk
 
