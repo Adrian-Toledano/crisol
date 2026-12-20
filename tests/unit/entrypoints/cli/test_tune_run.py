@@ -382,3 +382,56 @@ def test_finished_block_does_not_offer_to_resume() -> None:
     text = run_it(make_tools(calls, stopped(StopReason.FINISHED, 0)))
     assert "block 2 is done" in text
     assert "resume" not in text
+
+
+def test_question_defaults_to_no(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Check that the safe answer is the default of the question.
+
+    :param pytest.MonkeyPatch monkeypatch: The patcher.
+    :returns: None; a pass means `typer.confirm` got `default=False`, so
+        an empty answer declines.
+    :rtype: None
+    """
+    monkeypatch.setattr(tune_run, "stdin_is_tty", lambda: True)
+    seen: list[bool] = []
+
+    def capture(text: str, default: bool = True) -> bool:
+        del text
+        seen.append(default)
+        return False
+
+    monkeypatch.setattr(typer, "confirm", capture)
+    run_it(make_tools(Calls()))
+    assert seen == [False]
+
+
+def test_notice_gives_the_budget_in_general_format() -> None:
+    """
+    Check the whole notice with a fractional time budget.
+
+    :returns: None; a pass means the budget reads "7.5 minutes" and the
+        notice is exactly the expected text.
+    :rtype: None
+    """
+    text = tune_run.run_notice(ESTIMATE, 7.5)
+    assert text == (
+        "This will run 12 runs of block 1, about 20 minutes. The GPU "
+        "must be free: close games, video and other programs that use "
+        "it, or the measurements are not valid. It starts no new run "
+        "after 7.5 minutes; the run in progress finishes."
+    )
+
+
+def test_record_line_shows_the_status_word() -> None:
+    """
+    Check the line of a good run and of a failed one.
+
+    :returns: None; a pass means "ok" and "failed" lead the line, the
+        good one lists its response and the failed one its error.
+    :rtype: None
+    """
+    ok = tune_run.record_line(make_record(3))
+    failed = tune_run.record_line(make_record(4, RunStatus.FAILED))
+    assert ok == "  run 3 ok: gen_tps 42.5"
+    assert failed == "  run 4 failed: server died"
