@@ -126,3 +126,63 @@ class PerfSummary:
             raise ValueError("order must be min_s <= median_s <= max_s")
         if self.status not in PROBE_STATUSES:
             raise ValueError(f"status must be one of {PROBE_STATUSES}")
+
+
+@dataclass(frozen=True, slots=True)
+class FunctionProfile:
+    """
+    One function as seen by a profiler.
+
+    The numbers are inflated by the profiler itself, so they rank
+    functions and are never read as real seconds.
+
+    :ivar str module: The file or module the function lives in, not
+        blank.
+    :ivar str function: The function name, not blank.
+    :ivar int line: The line where it is defined, zero or greater (zero
+        for built-ins, which have no line).
+    :ivar int ncalls: How many times it was called, 1 or greater.
+    :ivar float tottime: Seconds spent in the function itself, zero or
+        greater.
+    :ivar float cumtime: Seconds spent in it and in what it called,
+        `tottime` or greater.
+    """
+
+    module: str
+    function: str
+    line: int
+    ncalls: int
+    tottime: float
+    cumtime: float
+
+    def __post_init__(self) -> None:
+        """
+        Validate the profile.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If a value is invalid. The message names the
+            field.
+        """
+        if not self.module.strip():
+            raise ValueError("module must not be blank")
+        if not self.function.strip():
+            raise ValueError("function must not be blank")
+        if self.line < 0:
+            raise ValueError("line must be zero or greater")
+        if self.ncalls < 1:
+            raise ValueError("ncalls must be at least 1")
+        if self.tottime < 0:
+            raise ValueError("tottime must be zero or greater")
+        if self.cumtime < self.tottime:
+            raise ValueError("cumtime must be at least tottime")
+
+    @property
+    def label(self) -> str:
+        """
+        Name the function as `module:function:line`.
+
+        :returns: The label.
+        :rtype: str
+        """
+        return f"{self.module}:{self.function}:{self.line}"
