@@ -8,6 +8,7 @@ import pytest
 from crisol.domain.perf import (
     PROBE_GROUPS,
     PROBE_STATUSES,
+    FunctionProfile,
     PerfProbe,
     PerfSample,
     PerfSummary,
@@ -166,3 +167,71 @@ def test_summary_rejects_invalid_values(
     """
     with pytest.raises(ValueError, match=field):
         make_summary(**changes)
+
+
+def make_function(**changes: object) -> FunctionProfile:
+    """
+    Build a valid function profile, overriding some fields.
+
+    :param object changes: Field values to replace.
+    :returns: A function profile.
+    :rtype: FunctionProfile
+    """
+    fields: dict[str, object] = {
+        "module": "crisol.app",
+        "function": "run",
+        "line": 10,
+        "ncalls": 3,
+        "tottime": 0.5,
+        "cumtime": 1.0,
+    }
+    fields.update(changes)
+    return FunctionProfile(**fields)  # type: ignore[arg-type]
+
+
+def test_function_profile_accepts_valid_values() -> None:
+    """
+    A valid profile keeps its fields and names itself module:function:line.
+
+    :returns: None. A pass means the label joins the three parts.
+    :rtype: None
+    """
+    profile = make_function()
+    assert profile.label == "crisol.app:run:10"
+    assert profile.ncalls == 3
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("module", " "),
+        ("function", ""),
+        ("line", -1),
+        ("ncalls", 0),
+        ("tottime", -0.1),
+        ("cumtime", 0.1),
+    ],
+)
+def test_function_profile_rejects_bad_values(
+    field: str, value: object
+) -> None:
+    """
+    Each invalid field is refused.
+
+    :param str field: The field set to an invalid value.
+    :param object value: The invalid value.
+    :returns: None. A pass means a ValueError names the field.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=field):
+        make_function(**{field: value})
+
+
+def test_function_profile_allows_line_zero() -> None:
+    """
+    Built-in functions have no line, so zero is valid.
+
+    :returns: None. A pass means line 0 is accepted.
+    :rtype: None
+    """
+    assert make_function(line=0).line == 0
