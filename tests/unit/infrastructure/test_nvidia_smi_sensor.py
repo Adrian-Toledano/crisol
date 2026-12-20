@@ -14,6 +14,7 @@ from crisol.infrastructure.sensors.nvidia_smi_sensor import (
     SENSOR_QUERY,
     NvidiaSmiSensor,
     decode_throttle,
+    reading_from_row,
 )
 
 SENSOR_COMMAND = SENSOR_QUERY
@@ -352,3 +353,14 @@ def test_each_throttle_bit_has_its_name(bit: int, name: str) -> None:
     :rtype: None
     """
     assert decode_throttle(f"0x{bit:016x}") == (name,)
+
+
+def test_a_short_row_is_refused_with_its_reason() -> None:
+    """
+    The parser says why it refused the row.
+
+    :returns: Nothing. Passes when the message is exactly "too few fields".
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=r"^too few fields$"):
+        reading_from_row(["1", "2", "3"])

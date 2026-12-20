@@ -205,3 +205,19 @@ def test_a_garbage_samples_hash_is_shown_cut(tmp_path: Path) -> None:
     with pytest.raises(RunStoreError) as raised:
         read_samples(path, experiment)
     assert "hash qqqqqqqq," in str(raised.value)
+
+
+def test_append_samples_creates_the_missing_folders(tmp_path: Path) -> None:
+    """
+    A samples file in a folder that does not exist yet is created.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the nested folders and the rows exist.
+    :rtype: None
+    """
+    path = tmp_path / "a" / "b" / "samples.csv"
+    experiment = make_experiment()
+
+    append_samples(path, experiment, 1, SAMPLES)
+
+    assert len(read_samples(path, experiment)) == 2

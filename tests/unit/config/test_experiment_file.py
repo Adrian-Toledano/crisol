@@ -642,3 +642,51 @@ def test_factors_and_levels_must_have_their_shape(tmp_path: Path) -> None:
     )
     with pytest.raises(ConfigError, match=r"factors\[2\].levels: must be a"):
         load_text(tmp_path, bent)
+
+
+@pytest.mark.parametrize(
+    ("missing", "message"),
+    [("low", "low is required"), ("high", "high must be above low")],
+)
+def test_a_numeric_factor_needs_both_ends(
+    tmp_path: Path, missing: str, message: str
+) -> None:
+    """
+    Check a numeric factor without `low` or `high` is a readable error.
+
+    :param Path tmp_path: A temporary directory.
+    :param str missing: The end that is left out.
+    :param str message: The expected refusal.
+    :returns: None; a pass means ConfigError holds the refusal and does
+        not leak a KeyError.
+    :rtype: None
+    """
+    ends = {"low": "low: 1, ", "high": "high: 3"}
+    text = MINIMAL.replace(
+        "{name: a, kind: numeric, flag: --x, low: 1, high: 3}",
+        "{name: a, kind: numeric, flag: --x, "
+        + ", ".join(v.strip(", ") for k, v in ends.items() if k != missing)
+        + "}",
+    )
+    with pytest.raises(ConfigError, match=message):
+        load_text(tmp_path, text)
+
+
+def test_list_messages_read_in_full(tmp_path: Path) -> None:
+    """
+    Check the two list refusals say exactly what is expected.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means the whole texts after the path.
+    :rtype: None
+    """
+    head, _, tail = MINIMAL.partition("factors:\n")
+    rest = tail.split("responses:", 1)[1]
+    with pytest.raises(ConfigError) as flat:
+        load_text(tmp_path, f"{head}factors: 3\nresponses:{rest}")
+    assert str(flat.value).endswith("exp.yaml: factors: must be a list")
+    with pytest.raises(ConfigError) as names:
+        load_text(tmp_path, MINIMAL.replace("[gen_tps]", "[1]"))
+    assert str(names.value).endswith(
+        "exp.yaml: responses: must be a list of names"
+    )

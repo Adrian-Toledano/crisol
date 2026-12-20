@@ -432,3 +432,19 @@ def test_the_line_number_counts_from_the_header(tmp_path: Path) -> None:
 
     with pytest.raises(RunStoreError, match=r"row 3"):
         read_runs(path, experiment)
+
+
+def test_append_creates_the_missing_folders(tmp_path: Path) -> None:
+    """
+    A run file in a folder that does not exist yet is created.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the nested folders and the row exist.
+    :rtype: None
+    """
+    path = tmp_path / "a" / "b" / "runs.csv"
+    experiment = make_experiment()
+
+    append_run(path, experiment, make_record())
+
+    assert len(read_runs(path, experiment)) == 1
