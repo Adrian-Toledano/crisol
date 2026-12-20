@@ -5,10 +5,14 @@ constants, classes, functions, then tests.
 """
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+
+import pytest
 
 from crisol.application.perf.report import SWAP_MARK, SWAP_SUFFIXES
 from crisol.application.perf.stack_probes import (
+    DEFAULT_RUNS,
     SWAP_PROBES,
     GpuGuard,
     StackRuns,
@@ -74,6 +78,7 @@ class TimedProvider(FakeLLMProvider):
     A fake provider whose chat takes the scripted time on the clock.
 
     :ivar list[str] models: The model of every chat, in order.
+    :ivar list[ChatRequest] requests: Every request, in order.
     """
 
     def __init__(
@@ -95,6 +100,7 @@ class TimedProvider(FakeLLMProvider):
         self._clock = clock
         self._delays = tuple(delays)
         self.models: list[str] = []
+        self.requests: list[ChatRequest] = []
 
     def chat(self, request: ChatRequest) -> ChatResult:
         """
@@ -106,6 +112,7 @@ class TimedProvider(FakeLLMProvider):
         """
         position = min(len(self.models), len(self._delays) - 1)
         self.models.append(request.model)
+        self.requests.append(request)
         self._clock.now += self._delays[position]
         return super().chat(request)
 
@@ -188,6 +195,42 @@ class UsedMemory:
         return HardwareProfile((gpu,), 0)
 
 
+class RecordingHardware:
+    """
+    A detector that notes what the runtime had done at each read.
+
+    :ivar list[tuple[str, ...]] seen: The runtime calls made so far, one
+        snapshot per read.
+    """
+
+    def __init__(self, runtime: TimedRuntime, gpus: Sequence[int]) -> None:
+        """
+        Store the runtime to watch and the VRAM of each GPU.
+
+        :param TimedRuntime runtime: The runtime whose calls are noted.
+        :param Sequence[int] gpus: VRAM in use on GPU 0, GPU 1 and so on.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self._runtime = runtime
+        self._gpus = tuple(gpus)
+        self.seen: list[tuple[str, ...]] = []
+
+    def detect(self) -> HardwareProfile:
+        """
+        Note the runtime calls and describe the GPUs.
+
+        :returns: A profile with one GPU per scripted value.
+        :rtype: HardwareProfile
+        """
+        self.seen.append(tuple(self._runtime.calls))
+        gpus = tuple(
+            GpuInfo(index, "Fake GPU", 16000, used, None, ())
+            for index, used in enumerate(self._gpus)
+        )
+        return HardwareProfile(gpus, 0)
+
+
 def build_tools(
     clock: Clock,
     delays: Sequence[float] = (1.0,),
@@ -216,6 +259,23 @@ def build_tools(
         sleep=clock.sleep,
     )
     return tools, provider, runtime
+
+
+def guarded_tools(
+    gpus: Sequence[int],
+) -> tuple[StackTools, TimedProvider, TimedRuntime, RecordingHardware]:
+    """
+    Wire the probes to a recording detector with the given GPUs.
+
+    :param Sequence[int] gpus: VRAM in use on each GPU.
+    :returns: The tools, the provider, the runtime and the detector.
+    :rtype: tuple[StackTools, TimedProvider, TimedRuntime,
+        RecordingHardware]
+    """
+    clock = Clock()
+    tools, provider, runtime = build_tools(clock)
+    hardware = RecordingHardware(runtime, gpus)
+    return replace(tools, hardware=hardware), provider, runtime, hardware
 
 
 def test_load_is_the_time_of_the_first_chat_after_an_unload() -> None:
@@ -551,3 +611,127 @@ def test_swap_probe_names_are_the_ones_the_report_groups() -> None:
     first, second = names
     assert first.endswith(SWAP_SUFFIXES[0])
     assert second.endswith(SWAP_SUFFIXES[1])
+
+
+def test_one_mib_over_the_limit_is_refused() -> None:
+    """
+    :returns: None. A pass means 301 MiB with limit 300 and no wait is
+        refused, the note names 301 and no chat was sent.
+    :rtype: None
+    """
+    tools, provider, _ = build_tools(Clock(), used_mb=(301,))
+    guard = GpuGuard(max_foreign_mb=300, settle_s=0.0)
+    summary = probe_load(tools, MODEL, guard=guard, runs=ONE_RUN)
+    assert summary.status == "refused"
+    assert "301" in summary.note
+    assert provider.models == []
+
+
+def test_the_wait_polls_until_the_settle_time_is_used_up() -> None:
+    """
+    :returns: None. A pass means with a settle time of 4 s and a poll of
+        2 s memory that never drops is waited for twice (4 s in all) and
+        then refused, not one poll early or late.
+    :rtype: None
+    """
+    clock = Clock()
+    tools, _, _ = build_tools(clock, used_mb=(2000,))
+    guard = GpuGuard(max_foreign_mb=300, settle_s=4.0, poll_s=2.0)
+    summary = probe_load(tools, MODEL, guard=guard, runs=ONE_RUN)
+    assert summary.status == "refused"
+    assert clock.sleeps == [2.0, 2.0]
+
+
+def test_everything_is_unloaded_before_the_gpu_is_read() -> None:
+    """
+    :returns: None. A pass means the runtime had been emptied when the
+        first VRAM reading was taken, so a model of ours is not blamed.
+    :rtype: None
+    """
+    tools, _, _, hardware = guarded_tools((0,))
+    probe_unload(tools, MODEL, runs=ONE_RUN)
+    assert hardware.seen[0] == ("unload_all",)
+
+
+def test_a_refused_probe_only_unloads_everything_once() -> None:
+    """
+    :returns: None. A pass means a refusal leaves exactly the one
+        `unload_all` of the check in the runtime calls.
+    :rtype: None
+    """
+    tools, _, runtime, _ = guarded_tools((2000,))
+    guard = GpuGuard(settle_s=0.0)
+    probe_unload(tools, MODEL, guard=guard, runs=ONE_RUN)
+    assert runtime.calls == ["unload_all"]
+
+
+def test_only_the_first_gpu_is_judged() -> None:
+    """
+    :returns: None. A pass means a busy second GPU does not refuse the
+        probe and a busy first one does.
+    :rtype: None
+    """
+    guard = GpuGuard(settle_s=0.0)
+    tools, _, _, _ = guarded_tools((0, 5000))
+    assert probe_load(tools, MODEL, guard, ONE_RUN).status == "ok"
+    tools, _, _, _ = guarded_tools((5000, 0))
+    assert probe_load(tools, MODEL, guard, ONE_RUN).status == "refused"
+
+
+def test_zero_runs_and_a_negative_warmup_are_refused() -> None:
+    """
+    :returns: None. A pass means ValueError naming runs, and another
+        naming warmup, before anything is timed.
+    :rtype: None
+    """
+    tools, provider, _ = build_tools(Clock())
+    with pytest.raises(ValueError, match="runs"):
+        probe_load(tools, MODEL, runs=StackRuns(runs=0, warmup=0))
+    with pytest.raises(ValueError, match="warmup"):
+        probe_load(tools, MODEL, runs=StackRuns(runs=1, warmup=-1))
+    assert provider.models == []
+
+
+def test_a_zero_wall_time_to_the_first_token_is_a_figure() -> None:
+    """
+    :returns: None. A pass means 0.0 s is kept as ok and is not taken
+        for a missing value.
+    :rtype: None
+    """
+    first, _ = probe_speeds(bench_result(wall_ttft_s=0.0))
+    assert first.status == "ok"
+    assert first.median_s == 0.0
+
+
+def test_a_load_run_unloads_everything_inside_each_cycle() -> None:
+    """
+    :returns: None. A pass means one `unload_all` for the check plus one
+        per run, warmup included: 1 + 4.
+    :rtype: None
+    """
+    tools, _, runtime = build_tools(Clock())
+    probe_load(tools, MODEL, runs=THREE_RUNS)
+    assert runtime.calls.count("unload_all") == 5
+
+
+def test_the_defaults_are_the_documented_ones() -> None:
+    """
+    :returns: None. A pass means 300 MiB, a 10 s wait polled every 2 s,
+        and 3 runs after 1 warmup.
+    :rtype: None
+    """
+    assert GpuGuard() == GpuGuard(300, 10.0, 2.0)
+    assert StackRuns(3, 1) == DEFAULT_RUNS
+
+
+def test_the_tiny_chat_asks_for_eight_tokens_at_temperature_zero() -> None:
+    """
+    :returns: None. A pass means the request that times a load is short
+        and deterministic.
+    :rtype: None
+    """
+    tools, provider, _ = build_tools(Clock())
+    probe_load(tools, MODEL, runs=ONE_RUN)
+    options = provider.requests[0].options
+    assert options.max_tokens == 8
+    assert options.temperature == 0.0
