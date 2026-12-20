@@ -60,6 +60,10 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   registry; `docs/examples/models-moe.yaml` shows the entry. Pick a GGUF
   (needs a model and license choice), add it and tune it with `bench`.
   Deferred again in Phase 6 (2026-12-19).
+- **Lighter models for measurement runs (2026-12-20).** Phases 7 and 10 time
+  and tune with the 1.7B and the 8B on the owner's personal PC. Look for
+  smaller models (for example under 1B) so tuning and timing runs finish
+  faster and leave the PC free. Needs a model and license choice.
 - **Reasoning text in history.** The thinking is never sent back in later
   turns (ADR-0021); revisit if a model needs it for quality.
 - **Live check of `ttl: 0` and "/" in model ids.** Neither was verified
