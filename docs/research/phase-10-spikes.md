@@ -92,3 +92,49 @@ printed with "profiled, about 1.4 to 1.5 times slower than plain" beside
 it; the factor is measured per command by the same plain-versus-profiled
 comparison and stored with the table, not assumed. The `tune plan` run
 costs about the same as `--help`, so nearly all of its time is startup.
+
+## Live check of the v0.7.1 foreign-memory fix
+
+**Done, and the runs are still marked dirty.** `crisol tune noise
+config/tune/ctx-kv-batch.yaml --yes` with the shipped file as written
+(`abort_if_foreign_gpu_mb_over: 300`, not raised), against the real stack
+(through `CRISOL_PROVIDER=openai_compat CRISOL_RUNTIME=llamaswap
+CRISOL_REGISTRY=yaml CRISOL_HARDWARE=nvidia-smi` and the stack's own
+`llama-swap.yaml` and `models.yaml`), results in a temporary
+`CRISOL_TUNE_DIR`, at 14:07 on 2026-12-20. The command always runs 5
+baseline runs (`NOISE_RUNS`); it has no replicate option. All the models
+were unloaded first. `llama-swap.yaml` and `models.yaml` had the same
+checksum before and after.
+
+| Run | Status | Foreign MiB read before the load | Time (s) |
+|---|---|---|---|
+| 19 | dirty | 375 | 3.15 |
+| 20 | dirty | 377 | 2.04 |
+| 21 | dirty | 375 | 2.06 |
+| 22 | dirty | 376 | 2.04 |
+| 23 | dirty | 375 | 2.04 |
+
+The command ended with "fewer than two baseline runs measured a
+response". No response was measured.
+
+What this shows:
+
+- The fix works as designed: the foreign figure is now the memory in use
+  before our model loads (375 to 377 MiB, steady), not a figure that
+  includes the scratch model.
+- The shipped limit of 300 MiB is still too low for this machine: with no
+  model loaded and no compute process listed by `nvidia-smi`, the card
+  already holds 376 MiB (the desktop session). 375 is over 300, so every
+  run is dirty and the shipped example cannot run here as written.
+- The settle wait behaves: the first run took about 1 s longer (3.15 s)
+  because the sensor was read again until the value stopped falling; the
+  next runs stopped after one extra read (2.04 s each). The value was
+  already stable, so it did not wait the full 5 s.
+- Each run stopped at the start check (about 2 s), so no model was
+  measured and the GPU use of this check was under 1 minute.
+
+Not changed: nothing in `src/` or `config/` (the task was to check and
+report). Options for the owner: raise the example's limit above the idle
+use of the desktop (for example 600 on this machine), or make the limit
+relative to the reading at the start of the sitting; the second needs a
+plan decision.
