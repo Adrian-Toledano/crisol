@@ -266,3 +266,104 @@ def test_choose_error_exits_with_the_message(
         run_choose(TuneError("no baseline runs"))
     assert raised.value.exit_code == 1
     assert "no baseline runs" in capsys.readouterr().err
+
+
+def squeezed(out: str) -> list[str]:
+    """
+    Split the output into lines with single spaces.
+
+    :param str out: The console text.
+    :returns: The lines, each with runs of spaces reduced to one.
+    :rtype: list[str]
+    """
+    return [" ".join(line.split()) for line in out.splitlines()]
+
+
+def test_choose_missing_gain_and_bar_print_unavailable() -> None:
+    """
+    A gain or noise bar that is None prints "unavailable", never 0.
+
+    :returns: Nothing. Passes when the gain line says unavailable for
+        both values and no standalone 0.00 appears.
+    :rtype: None
+    """
+    choice = replace(best_choice(), gain=None, noise_bar=None)
+    out = run_choose(report_of(choice))
+    assert (
+        "Predicted gain over the baseline: unavailable "
+        "(noise bar unavailable)." in out
+    )
+    assert not re.search(r"(?<![\d.])0\.00", out)
+
+
+def test_choose_baseline_missing_one_response_says_unavailable() -> None:
+    """
+    A response with no baseline mean is "unavailable" in the baseline.
+
+    :returns: Nothing. Passes when the baseline line has the measured
+        value for one response and "unavailable" for the other.
+    :rtype: None
+    """
+    report = replace(report_of(), baseline=(("gen_tps", 100.0),))
+    assert squeezed(run_choose(report))[1] == (
+        "Baseline (measured): gen_tps 100.00, vram_mb unavailable."
+    )
+
+
+def test_choose_pareto_rows_are_exact() -> None:
+    """
+    Each Pareto row has levels with signs, runs, mean and status.
+
+    :returns: Nothing. Passes when the point within the limits and the
+        best measured one outside them print their exact rows.
+    :rtype: None
+    """
+    inside = MeasuredPoint((1.0, -1.0), (("gen_tps", 118.0),), 3, True)
+    outside = MeasuredPoint((-1.0, 1.0), (("gen_tps", 95.0),), 5, False)
+    choice = Choice(ChoiceOutcome.NO_GAIN, None, None, 2.5, ())
+    report = replace(
+        report_of(choice),
+        baseline=(("gen_tps", 100.0),),
+        pareto=(inside, outside),
+        best_measured=outside,
+    )
+    lines = squeezed(run_choose(report))
+    assert "point runs gen_tps limits" in lines
+    assert "+1 -1 3 118.00 within limits" in lines
+    assert "-1 +1 5 95.00 outside limits, best measured" in lines
+
+
+def test_choose_columns_are_the_union_of_names_once_each() -> None:
+    """
+    A response in the baseline, the predictions or the Pareto means each
+    gets one column, and one found in two places is not repeated.
+
+    :returns: Nothing. Passes when the header lists the baseline-only name,
+        the shared name, the prediction-only name and the Pareto-only
+        name once each.
+    :rtype: None
+    """
+    spread = MeasuredPoint(
+        (1.0, -1.0), (("gen_tps", 118.0), ("energy_j", 9.0)), 3, True
+    )
+    report = replace(
+        report_of(),
+        baseline=(("ttft_ms", 5.0), ("gen_tps", 100.0)),
+        pareto=(spread,),
+        best_measured=spread,
+    )
+    lines = squeezed(run_choose(report))
+    assert "point runs ttft_ms gen_tps vram_mb energy_j limits" in lines
+
+
+def test_choose_without_flags_says_none_changed() -> None:
+    """
+    A setting with no flags says so instead of printing nothing.
+
+    :returns: Nothing. Passes when the setting line reads "no flags
+        changed" with the model's own context.
+    :rtype: None
+    """
+    report = replace(report_of(), setting=RunSetting((), None))
+    out = run_choose(report)
+    assert "Setting: no flags changed; context the model's own." in out
