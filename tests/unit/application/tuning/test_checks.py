@@ -10,6 +10,7 @@ import pytest
 from crisol.application.tuning.checks import (
     TimeModel,
     check_design,
+    design_warnings,
     estimate_minutes,
     invalid_reasons,
 )
@@ -23,6 +24,7 @@ from crisol.domain.tuning import (
     Level,
     Measurement,
     RunSetting,
+    Scale,
 )
 from tests.unit.application.tuning.test_design_helpers import (
     BATCH,
@@ -235,3 +237,171 @@ def test_no_center_points_warns_about_curvature() -> None:
     experiment = make_experiment((numeric("a"), CTX), SMALL)
     warnings = check_design(experiment, build_design(experiment)).warnings
     assert any("curvature" in w for w in warnings)
+
+
+def test_ubatch_equal_to_batch_is_valid_and_above_it_is_not() -> None:
+    """
+    The micro-batch may equal the batch; one more is refused.
+
+    :returns: None; a pass means 256 with 256 is fine, 257 names both.
+    :rtype: None
+    """
+    assert not invalid_reasons(RunSetting(("-b 256", "-ub 256")))
+    reasons = invalid_reasons(RunSetting(("-b 256", "-ub 257")))
+    assert reasons == ["ubatch 257 is above batch 256"]
+
+
+@pytest.mark.parametrize("value", ["auto", "256.5", "-5", ""])
+def test_a_batch_that_is_not_a_whole_number_is_not_judged(value: str) -> None:
+    """
+    Only digits count as a batch size.
+
+    :param str value: The batch value.
+    :returns: None; a pass means no reason with a small ubatch.
+    :rtype: None
+    """
+    assert not invalid_reasons(RunSetting((f"--batch-size {value}",)))
+    assert not invalid_reasons(
+        RunSetting((f"--batch-size {value}", "--ubatch-size 4096"))
+    )
+    assert not invalid_reasons(
+        RunSetting(("--batch-size 8", f"--ubatch-size {value}"))
+    )
+
+
+@pytest.mark.parametrize("flash", ["-fa", "--flash-attn"])
+@pytest.mark.parametrize("off", ["off", "0", "false"])
+@pytest.mark.parametrize("cache", ["-ctv", "--cache-type-v"])
+def test_every_spelling_of_flash_off_and_cache_is_understood(
+    flash: str, off: str, cache: str
+) -> None:
+    """
+    Each flash spelling and off value judges a quantized V cache.
+
+    :param str flash: The flash-attention flag.
+    :param str off: A value that means off.
+    :param str cache: The V cache flag.
+    :returns: None; a pass means one reason naming the cache type.
+    :rtype: None
+    """
+    reasons = invalid_reasons(RunSetting((f"{flash} {off}", f"{cache} q4_0")))
+    assert len(reasons) == 1
+    assert "q4_0" in reasons[0]
+
+
+@pytest.mark.parametrize("ubatch", ["-ub", "--ubatch-size"])
+@pytest.mark.parametrize("batch", ["-b", "--batch-size"])
+def test_every_spelling_of_batch_flags_is_understood(
+    ubatch: str, batch: str
+) -> None:
+    """
+    Each batch and ubatch spelling is judged.
+
+    :param str ubatch: The ubatch flag.
+    :param str batch: The batch flag.
+    :returns: None; a pass means one reason.
+    :rtype: None
+    """
+    assert len(invalid_reasons(RunSetting((f"{batch} 8", f"{ubatch} 9")))) == 1
+
+
+@pytest.mark.parametrize("cache", ["f16", "bf16", "f32"])
+def test_an_unquantized_cache_without_flash_is_valid(cache: str) -> None:
+    """
+    Only quantized V caches need flash attention.
+
+    :param str cache: The unquantized type.
+    :returns: None; a pass means no reason with flash off.
+    :rtype: None
+    """
+    setting = RunSetting(("--flash-attn off", f"--cache-type-v {cache}"))
+    assert not invalid_reasons(setting)
+
+
+def test_flash_off_without_a_cache_flag_is_not_judged() -> None:
+    """
+    No V cache flag means nothing quantized is asked for.
+
+    :returns: None; a pass means no reason, and none for a bare flag with
+        no value either.
+    :rtype: None
+    """
+    assert not invalid_reasons(RunSetting(("--flash-attn off",)))
+    assert not invalid_reasons(
+        RunSetting(("--flash-attn", "--cache-type-v q8_0"))
+    )
+
+
+def test_the_last_line_of_a_repeated_flag_wins() -> None:
+    """
+    A flag given twice takes its later value.
+
+    :returns: None; a pass means the order of the two lines decides.
+    :rtype: None
+    """
+    fine = RunSetting(("-ub 4096", "-ub 64", "-b 256"))
+    bad = RunSetting(("-ub 64", "-ub 4096", "-b 256"))
+    assert not invalid_reasons(fine)
+    assert invalid_reasons(bad)
+
+
+def test_a_center_point_line_comes_after_its_corners() -> None:
+    """
+    The center point is named as such, and lines follow the run order.
+
+    :returns: None; a pass means corner 1, corner 3 and then the center
+        point, even when the plan lists the runs reversed.
+    :rtype: None
+    """
+    batch = Factor(
+        name="batch",
+        kind=FactorKind.NUMERIC,
+        flag="--batch-size",
+        low=8,
+        high=64,
+        scale=Scale.LOG,
+    )
+    ubatch = Factor(
+        name="ubatch",
+        kind=FactorKind.NUMERIC,
+        flag="--ubatch-size",
+        low=16,
+        high=64,
+    )
+    design = Design(DesignType.FULL, 1, 1)
+    experiment = make_experiment((batch, ubatch), design)
+    plan = build_design(experiment)
+    backwards = replace(plan, runs=tuple(reversed(plan.runs)))
+    lines = check_design(experiment, backwards).invalid_corners
+    assert lines == check_design(experiment, plan).invalid_corners
+    assert len(lines) == 3
+    by_order = {
+        run.order: run.std_order
+        for run in plan.runs
+        if run.std_order in (1, 3)
+    }
+    centre = next(r.order for r in plan.runs if r.std_order == 0)
+    expected = [f"corner {by_order[o]} (" for o in sorted(by_order)]
+    expected.insert(sum(o < centre for o in by_order), "center point (")
+    for line, start in zip(lines, expected, strict=True):
+        assert line.startswith(start)
+    assert any("center point (batch=0, ubatch=0)" in line for line in lines)
+    assert any("corner 1 (batch=-1, ubatch=-1)" in line for line in lines)
+    assert any("corner 3 (batch=-1, ubatch=+1)" in line for line in lines)
+
+
+def test_a_block_exactly_at_the_sitting_does_not_warn() -> None:
+    """
+    Only a block over the sitting is reported.
+
+    :returns: None; a pass means no warning at 30 of 30 minutes, one at
+        just over, and the block number is counted from 1.
+    :rtype: None
+    """
+    experiment = make_experiment()
+    sitting = experiment.measurement.block_minutes
+    at_limit = design_warnings(experiment, (float(sitting), 1.0))
+    over = design_warnings(experiment, (1.0, sitting + 0.5))
+    assert not any("block" in line for line in at_limit)
+    assert any(line.startswith("block 2 takes about") for line in over)
+    assert any(f"over the {sitting} min sitting" in line for line in over)

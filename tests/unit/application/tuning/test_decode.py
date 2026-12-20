@@ -3,9 +3,16 @@
 The file is ordered constants, helpers, then tests.
 """
 
+import math
+
 import pytest
 
-from crisol.application.tuning.decode import decode_run, factor_value
+from crisol.application.tuning.decode import (
+    decode_run,
+    factor_value,
+    format_number,
+    level_of,
+)
 from crisol.domain.tuning import Factor, FactorKind, Scale
 from tests.unit.application.tuning.test_design_helpers import (
     BATCH,
@@ -150,3 +157,78 @@ def test_wrong_length_is_refused() -> None:
     """
     with pytest.raises(ValueError, match="one value per factor"):
         decode_run(make_experiment(), (0, 0))
+
+
+def test_a_categorical_factor_switches_at_zero() -> None:
+    """
+    Below zero is the first level; zero and above is the second.
+
+    :returns: None; a pass means -1 and -0.01 give f16, 0 and 1 give q8.
+    :rtype: None
+    """
+    first = list(KV.levels[0].flags)
+    second = list(KV.levels[1].flags)
+    assert level_of(KV, -1.0).flags == tuple(first)
+    assert level_of(KV, -0.01).flags == tuple(first)
+    assert level_of(KV, 0.0).flags == tuple(second)
+    assert level_of(KV, 1.0).flags == tuple(second)
+
+
+def test_log_ends_are_exact_not_rounded_through_logarithms() -> None:
+    """
+    The ends of a log range come out as written even when exp(log(x))
+    is not exactly x.
+
+    :returns: None; a pass means 3.0 and 50.0 at -1 and +1, as integers
+        and as floats.
+    :rtype: None
+    """
+    factor = Factor(
+        name="x",
+        kind=FactorKind.NUMERIC,
+        flag="--x",
+        low=3.0,
+        high=50.0,
+        scale=Scale.LOG,
+        integer=False,
+    )
+    assert math.exp(math.log(3.0)) != 3.0
+    assert factor_value(factor, -1) == 3.0
+    assert factor_value(factor, 1) == 50.0
+    assert factor_value(factor, -1.0) == 3.0
+    mid = factor_value(factor, 0)
+    assert mid == pytest.approx(math.sqrt(3.0 * 50.0))
+
+
+def test_linear_values_between_the_ends_follow_the_line() -> None:
+    """
+    A coded 0.5 is three quarters of the way up.
+
+    :returns: None; a pass means 25 for a range of 10 to 30 at +0.5.
+    :rtype: None
+    """
+    assert factor_value(numeric("a", 10, 30), 0.5) == pytest.approx(25.0)
+    assert factor_value(numeric("a", 10, 30), -0.5) == pytest.approx(15.0)
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        (2.5, "2.5"),
+        (4096.0, "4096"),
+        (0.75, "0.75"),
+        (3.0, "3"),
+        (-2.0, "-2"),
+        (1e6, "1000000"),
+    ],
+)
+def test_numbers_are_written_short(value: float, text: str) -> None:
+    """
+    Whole numbers lose their point; others keep their digits.
+
+    :param float value: The value.
+    :param str text: The expected text.
+    :returns: None; a pass means the text matches.
+    :rtype: None
+    """
+    assert format_number(value) == text
