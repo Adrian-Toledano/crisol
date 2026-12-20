@@ -51,6 +51,23 @@ What we know:
   `CHANGELOG.md` and `tests/contracts/harness.py`.
 - The author agreed in principle to parallel coders if they cannot collide.
 
+Evidence from two runs (2026-12-19/20):
+
+- Phase 6 Step 2: five pieces in worktrees.
+- Phase 7 wave 1: eight pieces, about 3400 tests, merged with no conflicts
+  in about an hour. It worked because of a serial foundation, a table of
+  pieces with owned files, and one branch and PR.
+- See lessons 2.20 to 2.22 in [lessons-learned.md](lessons-learned.md).
+
+Caveats:
+
+- Token cost, and a rate limit was hit.
+- Review debt builds up (hundreds of surviving mutants).
+- The planning effort moves to the front, and the serial foundation
+  cannot be skipped.
+
+The question is still open: how much oversight can we remove?
+
 What we do not know:
 
 - How much upfront planning is enough.
