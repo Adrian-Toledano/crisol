@@ -183,3 +183,15 @@ def test_the_plan_shuffle_depends_on_the_block_number() -> None:
         for blocks in range(DESIGN.blocks, DESIGN.blocks + 30)
     }
     assert len(orders) > 1
+
+
+def test_the_same_seed_and_block_always_give_the_same_order() -> None:
+    """
+    Specify that the shuffle is fully determined by seed and block.
+
+    :returns: None. A pass means thirty calls with one seed and block give
+        one order.
+    :rtype: None
+    """
+    orders = {tuple(shuffled_kinds(5, 2)) for _ in range(30)}
+    assert len(orders) == 1
