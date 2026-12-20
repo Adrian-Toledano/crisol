@@ -15,7 +15,7 @@ from crisol.application.tuning.store import (
     read_runs,
     run_columns,
 )
-from crisol.domain.tuning import RunSetting
+from crisol.domain.tuning import Experiment, RunSetting
 from crisol.domain.tuning_runs import RunStatus, StartState
 from tests.unit.application.tuning.store_support import (
     CTX,
@@ -204,3 +204,231 @@ def test_other_header_is_refused_even_with_no_rows(tmp_path: Path) -> None:
     with pytest.raises(RunStoreError, match="header"):
         append_run(path, make_experiment(), make_record())
     assert path.read_text(encoding="utf-8") == "order,block\n"
+
+
+def header_line(experiment: Experiment) -> str:
+    """
+    Write the header line a store file of this experiment starts with.
+
+    :param Experiment experiment: The experiment.
+    :returns: The header with a line end.
+    :rtype: str
+    """
+    return ",".join(run_columns(experiment)) + "\r\n"
+
+
+def test_an_empty_file_is_started_with_a_header(tmp_path: Path) -> None:
+    """
+    A zero-byte file is treated as new.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means one header and one row, and reading an
+        empty file gives no runs.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    path.write_bytes(b"")
+    experiment = make_experiment()
+    assert read_runs(path, experiment) == ()
+
+    append_run(path, experiment, make_record())
+
+    with path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.reader(handle))
+    assert tuple(rows[0]) == run_columns(experiment)
+    assert len(rows) == 2
+
+
+def test_a_header_only_file_gets_rows_without_a_second_header(
+    tmp_path: Path,
+) -> None:
+    """
+    A file that holds only the right header is kept as it is.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means reading gives no runs and an append adds
+        one row under the same header.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    experiment = make_experiment()
+    path.write_text(header_line(experiment), encoding="utf-8", newline="")
+    assert read_runs(path, experiment) == ()
+
+    append_run(path, experiment, make_record())
+
+    text = path.read_text(encoding="utf-8")
+    assert text.count("experiment_hash") == 1
+    assert len(read_runs(path, experiment)) == 1
+
+
+def test_a_first_row_without_a_hash_is_accepted(tmp_path: Path) -> None:
+    """
+    An empty hash cell does not name another experiment.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means appending works.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    experiment = make_experiment()
+    blanks = "," * (len(run_columns(experiment)) - 1)
+    text = header_line(experiment) + blanks + "\r\n"
+    path.write_text(text, encoding="utf-8", newline="")
+
+    append_run(path, experiment, make_record())
+
+    assert path.read_bytes().decode("utf-8").startswith(text)
+
+
+def test_a_garbage_hash_is_shown_cut_to_eight_characters(
+    tmp_path: Path,
+) -> None:
+    """
+    The message holds the first eight characters of each hash, no more.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means eight characters of each hash appear.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    experiment = make_experiment(file_hash="b" * 64)
+    path.write_text(header_line(experiment), encoding="utf-8", newline="")
+    with path.open("a", encoding="utf-8", newline="") as handle:
+        handle.write("zzzzzzzzzzzz," + "," * 20 + "\r\n")
+
+    with pytest.raises(RunStoreError) as raised:
+        append_run(path, experiment, make_record())
+    message = str(raised.value)
+    assert "hash zzzzzzzz," in message
+    assert "zzzzzzzzz" not in message
+    assert message.endswith("bbbbbbbb")
+
+
+def test_a_header_without_rows_reports_an_unknown_hash(
+    tmp_path: Path,
+) -> None:
+    """
+    A wrong header and no first row names the hash as unknown.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the message says the file hash is
+        unknown.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    path.write_text("order,block\n", encoding="utf-8")
+
+    with pytest.raises(RunStoreError, match="hash unknown"):
+        read_runs(path, make_experiment())
+
+
+def test_a_flags_cell_with_a_blank_line_is_refused(tmp_path: Path) -> None:
+    """
+    Flags are split on line ends; a blank line is not a flag.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means RunStoreError naming the row.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    experiment = make_experiment()
+    record = replace(make_record(), setting=RunSetting(("--a 1",), 4096))
+    append_run(path, experiment, record)
+    cell = ',"--a 1\n\n--b",'
+    text = path.read_bytes().decode("utf-8").replace(",--a 1,", cell)
+    path.write_bytes(text.encode("utf-8"))
+
+    with pytest.raises(RunStoreError, match=r"row 2.*blank"):
+        read_runs(path, experiment)
+
+
+def test_flags_and_context_round_trip(tmp_path: Path) -> None:
+    """
+    Two flags and a context length are read back as written.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the same flags and context.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    experiment = make_experiment()
+    record = replace(
+        make_record(), setting=RunSetting(("--a 1", "--b 2"), 4096)
+    )
+
+    append_run(path, experiment, record)
+
+    (back,) = read_runs(path, experiment)
+    assert back.setting.flags == ("--a 1", "--b 2")
+    assert back.setting.context_length == 4096
+
+
+@pytest.mark.parametrize(
+    ("throttled", "dirty"), [(True, True), (False, False), (None, False)]
+)
+def test_start_flags_round_trip(
+    tmp_path: Path, throttled: bool | None, dirty: bool
+) -> None:
+    """
+    The yes/no cells read back as written.
+
+    :param Path tmp_path: A temporary folder.
+    :param bool | None throttled: The throttled flag.
+    :param bool dirty: The dirty flag.
+    :returns: None. A pass means both flags survive.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    experiment = make_experiment()
+    record = replace(
+        make_record(), start=StartState(40.0, throttled, 3, dirty)
+    )
+
+    append_run(path, experiment, record)
+
+    (back,) = read_runs(path, experiment)
+    assert back.start.throttled is throttled
+    assert back.start.dirty is dirty
+
+
+def test_an_unclear_yes_no_cell_names_the_row(tmp_path: Path) -> None:
+    """
+    A throttled cell that is neither true nor false is refused.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the error names the second row and the
+        value.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    experiment = make_experiment()
+    append_run(path, experiment, make_record(1))
+    append_run(path, experiment, make_record(2))
+    text = path.read_text(encoding="utf-8")
+    broken = text.replace("false", "maybe", 1)
+    path.write_text(broken, encoding="utf-8", newline="")
+
+    with pytest.raises(RunStoreError, match=r"row 2.*maybe"):
+        read_runs(path, experiment)
+
+
+def test_the_line_number_counts_from_the_header(tmp_path: Path) -> None:
+    """
+    A bad value in the third line is reported as row 3.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the message says row 3.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    experiment = make_experiment()
+    plain = RunSetting(())
+    append_run(path, experiment, replace(make_record(1), setting=plain))
+    append_run(path, experiment, replace(make_record(2), setting=plain))
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    lines[2] = lines[2].replace("12.5", "soon")
+    path.write_text("".join(lines), encoding="utf-8", newline="")
+
+    with pytest.raises(RunStoreError, match=r"row 3"):
+        read_runs(path, experiment)

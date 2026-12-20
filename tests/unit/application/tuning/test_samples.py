@@ -120,3 +120,88 @@ def test_samples_of_another_experiment_are_refused(tmp_path: Path) -> None:
         append_samples(path, other, 2, SAMPLES)
     with pytest.raises(RunStoreError, match=r"aaaaaaaa.*bbbbbbbb"):
         read_samples(path, other)
+
+
+def test_an_empty_samples_file_is_started_with_a_header(
+    tmp_path: Path,
+) -> None:
+    """
+    A zero-byte file is treated as new; a header-only file is kept.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means one header each, and the rows read back.
+    :rtype: None
+    """
+    experiment = make_experiment()
+    empty = tmp_path / "empty.csv"
+    empty.write_bytes(b"")
+    assert read_samples(empty, experiment) == ()
+    append_samples(empty, experiment, 1, SAMPLES)
+    only = tmp_path / "only.csv"
+    append_samples(only, experiment, 1, ())
+    assert read_samples(only, experiment) == ()
+    append_samples(only, experiment, 2, SAMPLES)
+    for path in (empty, only):
+        text = path.read_text(encoding="utf-8")
+        assert text.count("experiment_hash") == 1
+        assert len(read_samples(path, experiment)) == 2
+
+
+def test_throttle_reasons_share_one_cell_with_a_bar(tmp_path: Path) -> None:
+    """
+    Two reasons are written as one cell joined by a vertical bar.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the text holds both joined and an idle
+        reading has an empty cell.
+    :rtype: None
+    """
+    path = tmp_path / "samples.csv"
+    experiment = make_experiment()
+
+    append_samples(path, experiment, 1, SAMPLES)
+
+    text = path.read_text(encoding="utf-8")
+    assert "sw_power_cap|hw_slowdown" in text
+    (_, idle), (_, hot) = read_samples(path, experiment)
+    assert idle.reading.throttle_reasons == ()
+    assert hot.reading.throttle_reasons == CAPPED
+
+
+def test_a_short_row_is_reported_with_its_line(tmp_path: Path) -> None:
+    """
+    A row with missing cells is refused, not read as zeros.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the error names the file and row 3.
+    :rtype: None
+    """
+    path = tmp_path / "samples.csv"
+    experiment = make_experiment()
+    append_samples(path, experiment, 1, SAMPLES)
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    first = lines[2].split(",")
+    lines[2] = ",".join(first[:5]) + "\r\n"
+    path.write_text("".join(lines), encoding="utf-8", newline="")
+
+    with pytest.raises(RunStoreError, match=r"samples\.csv: row 3"):
+        read_samples(path, experiment)
+
+
+def test_a_garbage_samples_hash_is_shown_cut(tmp_path: Path) -> None:
+    """
+    The message holds the first eight characters of the file's hash.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means eight characters, not nine.
+    :rtype: None
+    """
+    path = tmp_path / "samples.csv"
+    experiment = make_experiment()
+    append_samples(path, experiment, 1, SAMPLES)
+    text = path.read_text(encoding="utf-8").replace("a" * 64, "q" * 20)
+    path.write_text(text, encoding="utf-8", newline="")
+
+    with pytest.raises(RunStoreError) as raised:
+        read_samples(path, experiment)
+    assert "hash qqqqqqqq," in str(raised.value)
