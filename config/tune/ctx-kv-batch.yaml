@@ -25,7 +25,7 @@ measurement:
   warmup_requests: 1
   sample_every_s: 0.25
   cooldown: {gpu_temp_c: 55, timeout_s: 120}
-  abort_if_foreign_gpu_mb_over: 300
+  abort_if_foreign_gpu_mb_over: 1000  # a desktop session holds 300-700 MiB
   block_minutes: 20
 guard:
   eval: ifeval        # set for `bench eval`; items fixed at 20, --no-think
