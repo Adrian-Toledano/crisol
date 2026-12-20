@@ -7,28 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+## [0.8.0] - 2026-12-20
 
-- `crisol perf report` no longer fails when `perf.csv` mixes timestamps with
-  and without a UTC offset; a timestamp without one is read as local time.
+Phase 10: where the time and memory go, with numbers. The first baseline is
+in `docs/perf-baseline.md`. Nothing was optimized.
 
 ### Added
 
 - `crisol perf`: times Crisol's own commands, the stack and the memory it
   uses (`run`, `report`, `compare`, `profile`), keeps the rows in
-  `perf.csv` and the slowest functions in `profile.csv`. See
-  `docs/runtime.md`, "Measuring performance". With no `--group`, `perf run`
-  times only the probes that need neither the stack nor the GPU.
+  `perf.csv` and the slowest functions in `profile.csv` (stdlib `cProfile`,
+  with the overhead factor). See `docs/runtime.md`, "Measuring
+  performance". With no `--group`, `perf run` times only the probes that
+  need neither the stack nor the GPU, and it asks first.
 - `perf_dir` setting and `CRISOL_PERF_DIR`: the folder of `perf.csv` and
   `profile.csv` (default `~/.local/share/crisol/perf`).
-- `make perf-tooling ARGS=...`: times `make check`, one `make mutate`, the
-  fast tests (slowest tests and suite total) and the CI jobs into the same
-  CSV; CPU runs are niced and capped at 10 minutes.
-- `make mutate-progress FILES=...`: `make mutate` module by module, with a
-  progress line and the time left.
+- `scripts/perf_tooling.py` and `make perf-tooling ARGS=...`: times
+  `make check`, one `make mutate`, the fast tests (slowest tests and suite
+  total) and the CI jobs into the same CSV; CPU runs are niced and capped at
+  10 minutes.
+- `scripts/mutate_progress.py` and `make mutate-progress FILES=...`:
+  `make mutate` module by module, with a progress line and the time left.
 
 ### Fixed
 
+- `crisol perf report` no longer fails when `perf.csv` mixes timestamps with
+  and without a UTC offset; a timestamp without one is read as local time.
 - The shipped example `config/tune/ctx-kv-batch.yaml` should no longer mark
   runs dirty on a desktop session with GPU memory in use: its foreign-memory
   limit is 1000 MiB, not 300. Not yet re-run live.
