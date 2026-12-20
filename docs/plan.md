@@ -1636,7 +1636,7 @@ the coordinator only runs `make check`, `make mutate FILES=<changed modules>` an
 #### Phase 7 DoD
 
 The template in `docs/dod.md`, plus:
-- [ ] Spikes S1-S6 recorded in `docs/research/phase-7-spikes.md` (partly: S1, S2, S2b, S3, S4 and S7 are recorded; S5 and S6 were not run)
+- [x] Spikes S1-S7 recorded in `docs/research/phase-7-spikes.md` (S5, S6 and S7 recorded on 2026-12-20 after the release; see the 0.7.1 notes)
 - [ ] `GpuSensor` has a contract test over the fake and the nvidia-smi adapter
 - [ ] No unit test asserts on model output; design and analysis tests use hand-computed
       numbers (a published 2^3 example checked by hand) and seeded randomization
@@ -1646,7 +1646,7 @@ The template in `docs/dod.md`, plus:
 - [ ] `make check` green, CI green on GitHub
 - [ ] `mutate`, `crisol-reviewer`, `mutation-checker`, `docs-auditor` and a walkthrough at
       each checkpoint
-- [ ] `docs/runtime.md` has the tuning procedure and the measured noise of this machine (not done: the procedure is there; the noise was not measured because S6 was not run)
+- [x] `docs/runtime.md` has the tuning procedure and the measured noise of this machine (done 2026-12-20, spike S6; one problem found: the shipped example marks every run dirty)
 - [ ] Backlog updated (sampling settings design, response surfaces, desirability score,
       more models, power limit by hand)
 

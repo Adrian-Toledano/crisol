@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - unreleased
+
+Measurements that Phase 7 left open, recorded in
+`docs/research/phase-7-spikes.md`. Documentation only.
+
+### Added
+
+- Spike S5: the KV cache formula matches the server's load log exactly (0 %
+  error for f16, q8_0, q4_0 and a mixed pair, at 2048, 4096 and 16384).
+- Spike S6: the noise of this machine, 20 baseline runs of the 1.7B: tokens/s
+  sd 1.06 (1.0 %), warm first-token time 26.7 ms, a setting change costs
+  2.90 s (sd 0.27 s). Written into `docs/runtime.md`.
+
+### Changed
+
+- Spike S7 is now recorded, not inferred: the server pads the context to a
+  multiple of 256 with flash attention on and off, and the reload check
+  accepts every value tried.
+
+### Known problems (fix pending)
+
+- The shipped `config/tune/ctx-kv-batch.yaml` makes every run dirty
+  (`abort_if_foreign_gpu_mb_over: 300` counts the scratch model's own
+  memory), so `tune noise` and `tune run` fail on it as shipped.
+- The KV estimate does not pad the context to 256, so it is low by up to 255
+  tokens of cache for sizes that are not multiples of 256.
+
 ## [0.7.0] - 2026-12-20
 
 Phase 7: `crisol tune` finds good server settings by measurement, with
@@ -56,7 +83,7 @@ small designed experiments. Decision record: ADR-0035 (accepted).
 - `tune` accepts the context size that llama-server reports rounded up to a
   multiple of 256 (for example 3072 for `--ctx-size 2896`), so the reload
   check no longer times out on sizes that are not multiples of 256. The 256
-  padding is inferred, not recorded (spike S7).
+  padding is inferred, not recorded (spike S7; recorded in 0.7.1).
 
 ### Notes
 

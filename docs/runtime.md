@@ -7,7 +7,7 @@ model).
 
 Status: the commands below (`doctor`, `bench`, `model`, `runtime`, `ui`;
 `tune` has its own section; its slow live test passed on the real GPU in
-16 s, but the noise of this machine was not measured)
+16 s; the noise of this machine was measured, see the tuning section)
 are tested against fakes and recorded responses. They were run end to end
 on 2026-12-18 on a throwaway llama-swap with Qwen3-0.6B Q8_0: `model add`,
 `pull`, `apply`, `chat` (including a preset id), `runtime`, `doctor` and
@@ -891,8 +891,19 @@ llama-swap passed on the real GPU in 16 s, after the reload fix 50c3283
 server does round to 256 with flash attention on and off, recorded in
 spike S7).
 
-Not measured yet: the run-to-run noise of this machine (spike S6). The KV
-formula was checked against the load log (S5). The spike data is in `docs/research/phase-7-spikes.md`.
+Noise of this machine (1.7B Q8_0, 4 repeats of `tune noise`, 20 runs, spike
+S6): tokens/s 109.0 with a pooled sd of 1.06 (1.0 %), VRAM 3596 MiB (sd 8),
+power 102.4 W (sd 0.40), energy 0.937 J/token (sd 0.0089), temperature sd
+2.8 C (mostly drift inside a block). Warm first-token time 26.7 ms (sd 1.0
+to 1.4 ms). A setting change, from the file rename to the first token on
+the new setting: mean 2.90 s, sd 0.27 s over 8 changes. An effect must be
+larger than about 1.4 tokens/s (1.3 %), 8 MiB of VRAM, 0.6 W or 0.015
+J/token to be told from noise with a 5-run baseline; two means of 3 runs
+need about 2 tokens/s. The KV formula was checked against the load log
+(S5). Known problem: with the shipped example
+(`abort_if_foreign_gpu_mb_over: 300`) every run is marked dirty, because the
+check counts the scratch model's own memory as foreign; the numbers above
+were taken with the limit raised to 8000 (see S6). The spike data is in `docs/research/phase-7-spikes.md`.
 
 Known limits: `tune run` and `tune noise` do not call the fit check first,
 they print only the measured responses, and a failed run is not retried

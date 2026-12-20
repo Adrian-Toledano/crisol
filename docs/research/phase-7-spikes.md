@@ -230,3 +230,71 @@ multiples of 256.
 with sliding-window layers or a different K/V length (the log lists the
 buffer per cache), other cache types (`q5_0`, `q5_1`, `q4_1`, `iq4_nl`,
 `bf16`, `f32`).
+
+## S6 Noise of this machine
+
+**Done (recorded 2026-12-20, 12:24 to 12:33).** `crisol tune noise` as
+shipped, four times in a row with the shipped example
+`config/tune/ctx-kv-batch.yaml` (the name changed per repeat so each
+repeat started its own folder; the model is the 1.7B Q8_0), against a
+throwaway llama-swap on port 18091 (`-watch-config`, flash attention on,
+K and V q8_0, scratch `models.yaml`, nothing of the user's stack touched).
+Each repeat is 5 baseline runs (the setting of the model, 16384 context),
+each restarting the server, with 512 tokens, 3 requests and 1 warm-up
+request. 20 runs in all, 16 degrees of freedom for the pooled
+pure-error estimate. The desktop held 640 to 700 MiB of VRAM.
+
+| Response | Mean | Pooled sd | CV | Range of the 4 repeat means |
+|---|---|---|---|---|
+| gen_tps (tokens/s) | 109.0 | 1.06 | 1.0 % | 108.8 to 109.3 |
+| vram_used_mb | 3596 | 8.0 | 0.2 % | 3590 to 3603 |
+| power_w | 102.4 | 0.40 | 0.4 % | 101.9 to 102.7 |
+| gpu_temp_c | 65.8 | 2.8 | 4.3 % | 62.4 to 67.8 |
+| energy_j_per_token | 0.937 | 0.0089 | 0.9 % | 0.932 to 0.942 |
+
+The smallest effect the design can see, as `tune noise` printed it for each
+repeat of 5 runs: tokens/s 0.82 to 1.83 (0.8 to 1.7 % of the mean), VRAM 3
+to 18 MiB, power 0.35 to 0.70 W, energy 0.007 to 0.016 J/token (0.7 to
+1.7 %), temperature 2 to 6 C.
+
+First-token time, warm (model already loaded, short prompt, 8 tokens):
+three sets of 8 requests gave means of 26.6, 26.7 and 26.8 ms with an sd of
+1.0 to 1.4 ms. The tune runner does not record first-token time as a
+response, so this was measured by a separate script, not by `tune`.
+
+Cost of a setting change, repeated (a script of this spike, not `tune`):
+the config file was replaced by rename with a new `--ctx-size` eight times
+(2048, 4096, 8192, 3072, 6144, 2560, 5120, 3584) and the clock stopped when
+`/props` reported the new size and a streamed request returned its first
+chunk. Mean 2.90 s, sd 0.27 s, range 2.24 to 3.11 s. The "reload seen"
+part was 2.84 to 3.04 s (the first change 2.2 s) and the first token after
+it took 20 to 80 ms more. This matches S1 (2 to 3 s).
+
+**Conclusion:** on this machine an effect must exceed about **1.4 tokens/s
+(1.3 %)** to be told from noise with one 5-run baseline (use 2 sd of the
+pooled 1.06 as a rule: about 2 tokens/s for a single comparison of two
+means of 3 runs), about 8 MiB of VRAM, 0.6 W of power, 0.015 J/token of
+energy and 6 C of temperature. Within a repeat the means agreed to 0.5
+tokens/s, so the drift between repeats was no larger than the noise. The
+temperature is a poor response: it climbed from 56 to 69 C inside each
+repeat (the next run starts at the cooldown limit), so its sd is mostly
+drift.
+
+**Finding for a fix commit (not done here):** with the shipped example
+(`abort_if_foreign_gpu_mb_over: 300`) **every run is marked dirty** and
+`tune noise` fails with "fewer than two baseline runs measured a response".
+`start_state.py` reads the total used VRAM (`reading.mem_used_mb`) after
+`wait_for_reload` has already loaded the scratch model, so the run's own
+3.5 GB counts as foreign use (the dirty record showed `foreign_gpu_mb`
+3594). A limit of 1000 was dirty too; only a limit above the model's size
+(8000 here, as the slow live test uses) lets runs through. The shipped
+example needs a limit that works, or the check must subtract the model's
+own use (read the memory before the load, or ask the server's process).
+The numbers above are from runs with the limit at 8000, the one change to
+the shipped file. The desktop held 640 to 700 MiB, so the limit did not
+hide a foreign program.
+
+**Not verified:** the 8B model; first-token time under a long prompt;
+the noise of settings far from the baseline (noise may grow with ctx or
+with quantized cache); runs started from a cold machine (the GPU was 39 C
+at the start); `power.draw` sources other than the S2b block.
