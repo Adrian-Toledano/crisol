@@ -24,6 +24,7 @@ UI = PerfProbe("cli.ui_start", "cli", False, needs_stack=True)
 APPLY = PerfProbe("cli.model_apply", "cli", False, needs_stack=True)
 LOAD = PerfProbe("stack.load", "stack", needs_gpu=True)
 PROBES = {"cli": (HELP,), "memory": (), "stack": (LOAD,)}
+MIXED = ("cli", "stack")
 
 
 class Calls:
@@ -535,3 +536,78 @@ def test_question_defaults_to_no(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(typer, "confirm", capture)
     run_it(make_tools(Calls()))
     assert seen == [False]
+
+
+def test_yes_does_not_skip_the_busy_gpu_refusal(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    Check that `--yes` only skips the question, never the GPU check.
+
+    :param pytest.MonkeyPatch monkeypatch: The patcher.
+    :param pytest.CaptureFixture[str] capsys: The captured output.
+    :returns: None; a pass means exit code 1 naming the reason, no
+        question asked, no estimate made and no probe run.
+    :rtype: None
+    """
+    monkeypatch.setattr(tune_run, "stdin_is_tty", lambda: False)
+    calls = Calls()
+    tools = make_tools(calls, blocker="python holds 2048 MiB")
+    with pytest.raises(typer.Exit) as raised:
+        run_it(tools, groups=("stack",), yes=True)
+    assert raised.value.exit_code == 1
+    assert "python holds 2048 MiB" in capsys.readouterr().err
+    assert calls.runs == []
+    assert calls.saved == []
+    assert calls.estimates == []
+
+
+def test_a_mixed_group_run_is_refused_while_the_gpu_is_busy(
+    terminal: Calls,
+) -> None:
+    """
+    Check that one GPU probe among CPU probes makes the run refuse.
+
+    :param Calls terminal: The recorded questions.
+    :returns: None; a pass means exit code 1, no question and not even
+        the CPU probe was run.
+    :rtype: None
+    """
+    calls = Calls()
+    with pytest.raises(typer.Exit) as raised:
+        run_it(make_tools(calls, blocker="busy"), groups=MIXED, yes=True)
+    assert raised.value.exit_code == 1
+    assert terminal.questions == []
+    assert calls.runs == []
+
+
+@pytest.mark.usefixtures("terminal")
+def test_a_mixed_group_notice_says_the_gpu_must_be_free() -> None:
+    """
+    Check the notice of a run that holds a CPU and a GPU probe.
+
+    :returns: None; a pass means it says the GPU must be free and does
+        not say the GPU is unused.
+    :rtype: None
+    """
+    text = run_it(make_tools(Calls()), groups=MIXED)
+    assert "GPU must be free" in text
+    assert "does not use the GPU" not in text
+
+
+@pytest.mark.usefixtures("terminal")
+def test_only_none_means_the_gpu_is_free() -> None:
+    """
+    Check that any reason, even an empty text, refuses a GPU probe.
+
+    The tools document `None` as the one answer for "free", so an empty
+    reason still counts as a refusal.
+
+    :returns: None; a pass means exit code 1 and no probe run.
+    :rtype: None
+    """
+    calls = Calls()
+    with pytest.raises(typer.Exit) as raised:
+        run_it(make_tools(calls, blocker=""), groups=("stack",), yes=True)
+    assert raised.value.exit_code == 1
+    assert calls.runs == []
