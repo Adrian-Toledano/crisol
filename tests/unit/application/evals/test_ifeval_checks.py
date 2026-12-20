@@ -7,6 +7,7 @@ import pytest
 from crisol.application.evals.ifeval import load_ifeval_items
 from crisol.application.evals.ifeval_checks import (
     CHECKED_IDS,
+    InstructionCheck,
     check_ifeval,
 )
 from crisol.domain.evals import AnswerValue, EvalItem, ExpectedInstruction
@@ -292,6 +293,234 @@ CASES: tuple[tuple[str, Kwargs, str, bool], ...] = (
         "one two",
         True,
     ),
+    # Boundaries found by the mutation pass.
+    (
+        "detectable_format:number_highlighted_sections",
+        {"num_highlights": 1},
+        "**bold**",
+        True,
+    ),
+    (
+        "detectable_format:number_highlighted_sections",
+        {"num_highlights": 2},
+        "**bold**",
+        False,
+    ),
+    (
+        "detectable_format:number_highlighted_sections",
+        {"num_highlights": 1},
+        "*X*",
+        True,
+    ),
+    ("detectable_format:title", {}, "<<X>>\nbody", True),
+    ("startend:quotation", {}, '""', True),
+    ("detectable_format:json_format", {}, '```Json\n{"a": 1}\n```', True),
+    ("detectable_format:json_format", {}, '```JSON\n{"a": 1}\n```', True),
+    ("detectable_format:json_format", {}, '```\n{"a": 1}\n```', True),
+    (
+        "length_constraints:number_paragraphs",
+        {"num_paragraphs": 3},
+        "one\n***\n***\ntwo",
+        False,
+    ),
+    (
+        "length_constraints:number_paragraphs",
+        {"num_paragraphs": 2},
+        "one\n***\ntwo\n***",
+        True,
+    ),
+    (
+        "length_constraints:number_paragraphs",
+        {"num_paragraphs": 2},
+        "***\none\n***\ntwo",
+        True,
+    ),
+    (
+        "length_constraints:nth_paragraph_first_word",
+        {"num_paragraphs": 2, "nth_paragraph": 3, "first_word": "a"},
+        "a\n\nb",
+        False,
+    ),
+    (
+        "length_constraints:nth_paragraph_first_word",
+        {"num_paragraphs": 2, "nth_paragraph": 2, "first_word": "b"},
+        "a\n\n\n\nb",
+        False,
+    ),
+    (
+        "length_constraints:nth_paragraph_first_word",
+        {"num_paragraphs": 1, "nth_paragraph": 1, "first_word": "hello"},
+        "\n\nHello",
+        False,
+    ),
+    (
+        "length_constraints:nth_paragraph_first_word",
+        {"num_paragraphs": 1, "nth_paragraph": 1, "first_word": "hello"},
+        "'Hello' there",
+        True,
+    ),
+    (
+        "length_constraints:nth_paragraph_first_word",
+        {"num_paragraphs": 1, "nth_paragraph": 1, "first_word": "xylo"},
+        "'Xylo is here",
+        True,
+    ),
+    (
+        "length_constraints:nth_paragraph_first_word",
+        {"num_paragraphs": 1, "nth_paragraph": 1, "first_word": "xylo"},
+        '"Xylo is here',
+        True,
+    ),
+    ("combination:two_responses", {}, "one ****** two ******", True),
+    ("combination:two_responses", {}, "****** one ****** two", True),
+    (
+        "startend:end_checker",
+        {"end_phrase": "is X"},
+        "This is X",
+        True,
+    ),
+    (
+        "detectable_content:postscript",
+        {"postscript_marker": "P.S."},
+        "body\np. s. spaced",
+        True,
+    ),
+    (
+        "detectable_content:postscript",
+        {"postscript_marker": "P.P.S"},
+        "body\np. p. s spaced",
+        True,
+    ),
+    (
+        "detectable_content:postscript",
+        {"postscript_marker": "P.S."},
+        "body\nP.S. a line\nand more text after it",
+        True,
+    ),
+    (
+        "detectable_content:postscript",
+        {"postscript_marker": "NB:"},
+        "body\nnb: a note",
+        True,
+    ),
+    (
+        "detectable_content:postscript",
+        {"postscript_marker": "NB:"},
+        "body only",
+        False,
+    ),
+    (
+        "detectable_content:postscript",
+        {"postscript_marker": "P.S"},
+        "body\npxs not a marker",
+        False,
+    ),
+)
+
+# (instruction id, kwargs, answer, passed, detail): the exact one-line
+# reasons the report shows, for answers that are hand-written.
+DETAIL_CASES: tuple[tuple[str, Kwargs, str, bool, str], ...] = (
+    ("punctuation:no_comma", {}, "a, b", False, "commas must be absent"),
+    (
+        "detectable_format:number_highlighted_sections",
+        {"num_highlights": 2},
+        "*a*",
+        False,
+        "highlights: 1, need at least 2",
+    ),
+    (
+        "detectable_content:number_placeholders",
+        {"num_placeholders": 2},
+        "[a]",
+        False,
+        "placeholders: 1, need at least 2",
+    ),
+    (
+        "combination:repeat_prompt",
+        {"prompt_to_repeat": "Hi"},
+        "No",
+        False,
+        "must start with prompt",
+    ),
+    ("detectable_format:title", {}, "none", False, "a <<title>> is needed"),
+    (
+        "detectable_format:multiple_sections",
+        {"section_spliter": "Section", "num_sections": 2},
+        "Section 1 a",
+        False,
+        "sections: 1, need at least 2",
+    ),
+    (
+        "startend:quotation",
+        {},
+        "plain",
+        False,
+        "answer must be wrapped in double quotes",
+    ),
+    (
+        "keywords:frequency",
+        {"keyword": "cat", "frequency": 2, "relation": AT_LEAST},
+        "cat",
+        False,
+        "keyword occurrences: 1, need at least 2",
+    ),
+    (
+        "keywords:letter_frequency",
+        {"letter": "a", "let_frequency": 2, "let_relation": LESS_THAN},
+        "aaa",
+        False,
+        "letter 'a': 3, need less than 2",
+    ),
+    (
+        "detectable_format:json_format",
+        {},
+        "nope",
+        False,
+        "answer is not valid JSON",
+    ),
+    ("detectable_format:json_format", {}, "{}", True, "valid JSON"),
+    (
+        "length_constraints:number_paragraphs",
+        {"num_paragraphs": 2},
+        "a\n***\n***\nb",
+        False,
+        "blank paragraph between dividers",
+    ),
+    (
+        "combination:two_responses",
+        {},
+        "a ****** ****** b",
+        False,
+        "blank response between separators",
+    ),
+    (
+        "startend:end_checker",
+        {"end_phrase": "bye"},
+        "hello",
+        False,
+        "answer must end with the phrase",
+    ),
+    (
+        "detectable_content:postscript",
+        {"postscript_marker": "P.S."},
+        "none",
+        False,
+        "a postscript is needed",
+    ),
+    (
+        "detectable_format:constrained_response",
+        {},
+        "Yes",
+        False,
+        "one of the fixed answers is needed",
+    ),
+    (
+        "length_constraints:number_words",
+        {"num_words": 3, "relation": AT_LEAST},
+        "a b",
+        False,
+        "words: 2, need at least 3",
+    ),
 )
 
 
@@ -428,3 +657,90 @@ def test_every_id_in_the_shipped_subset_has_a_checker() -> None:
     assert len(CHECKED_IDS) == 20
     for item in items:
         check_ifeval(item, "some text")
+
+
+@pytest.mark.parametrize(
+    ("name", "kwargs", "answer", "passed", "detail"), DETAIL_CASES
+)
+def test_each_checker_gives_its_reason(
+    name: str, kwargs: Kwargs, answer: str, passed: bool, detail: str
+) -> None:
+    """
+    The reason shown in the report is the one of the checker.
+
+    :param str name: The instruction id.
+    :param Kwargs kwargs: The instruction arguments.
+    :param str answer: A fixture answer.
+    :param bool passed: Whether the answer should pass.
+    :param str detail: The expected one-line reason.
+    :returns: None; a pass means the check carries the id, verdict and
+        reason.
+    :rtype: None
+    """
+    check = check_ifeval(make_item(((name, kwargs),)), answer).checks[0]
+    assert (check.instruction_id, check.passed, check.detail) == (
+        name,
+        passed,
+        detail,
+    )
+
+
+def test_an_empty_answer_says_so_in_the_check() -> None:
+    """
+    The check of a blank answer names the instruction and the reason.
+
+    :returns: None; a pass means a failed check with the id and
+        "empty answer".
+    :rtype: None
+    """
+    item = make_item((("punctuation:no_comma", {}),))
+    check = check_ifeval(item, " ").checks[0]
+    assert check == InstructionCheck(
+        "punctuation:no_comma", False, "empty answer"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "kwargs", "message"),
+    [
+        (
+            "length_constraints:number_words",
+            {"num_words": True, "relation": AT_LEAST},
+            "num_words must be an integer",
+        ),
+        (
+            "length_constraints:number_words",
+            {"num_words": "3", "relation": AT_LEAST},
+            "num_words must be an integer",
+        ),
+        (
+            "length_constraints:number_words",
+            {"num_words": 3, "relation": 5},
+            "relation must be text",
+        ),
+        (
+            "keywords:existence",
+            {"keywords": "apple"},
+            "keywords must be a list of text",
+        ),
+        (
+            "keywords:existence",
+            {"keywords": ("apple", 3)},
+            "keywords must be a list of text",
+        ),
+    ],
+)
+def test_a_badly_typed_argument_names_itself(
+    name: str, kwargs: Kwargs, message: str
+) -> None:
+    """
+    An argument of the wrong type is an error that names it.
+
+    :param str name: The instruction id.
+    :param Kwargs kwargs: The wrongly typed arguments.
+    :param str message: What the error says.
+    :returns: None; a pass means a ValueError with that message.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=message):
+        check_ifeval(make_item(((name, kwargs),)), "one two three")
