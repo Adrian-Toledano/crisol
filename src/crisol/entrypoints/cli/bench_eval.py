@@ -10,7 +10,7 @@ The file is ordered constants, classes, then functions.
 """
 
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
@@ -18,10 +18,7 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
-from crisol.application.evals.bfcl import load_bfcl_items
 from crisol.application.evals.compare import Rate, pass_rate
-from crisol.application.evals.gsm8k import load_gsm8k_items
-from crisol.application.evals.ifeval import load_ifeval_items
 from crisol.application.evals.results_csv import (
     EvalCsvError,
     append_eval_results,
@@ -32,6 +29,7 @@ from crisol.application.evals.runner import (
     EvalRunner,
     ItemProgress,
 )
+from crisol.application.evals.suites import SUITE_SOURCES, SuiteSource
 from crisol.bootstrap import Container, build_container
 from crisol.config.settings import ConfigError, Settings, load_settings
 from crisol.domain.errors import ModelConfigError, ProviderError
@@ -60,21 +58,6 @@ CONFIRM_ABOVE_ITEMS = 60
 
 
 @dataclass(frozen=True, slots=True)
-class SuiteSource:
-    """
-    Where the items of a suite are and how to read them.
-
-    :ivar str folder: The folder under the one of the bench prompts file.
-    :ivar str filename: The items file in that folder.
-    :ivar Callable[[Path], tuple[EvalItem, ...]] load: Reads the file.
-    """
-
-    folder: str
-    filename: str
-    load: Callable[[Path], tuple[EvalItem, ...]]
-
-
-@dataclass(frozen=True, slots=True)
 class EvalOptions:
     """
     What the user asked of one `bench eval` run.
@@ -99,16 +82,6 @@ class EvalOptions:
     csv: Path | None
     yes: bool = False
 
-
-SOURCES = {
-    SuiteChoice.IFEVAL: SuiteSource(
-        "ifeval", "prompts.jsonl", load_ifeval_items
-    ),
-    SuiteChoice.GSM8K: SuiteSource(
-        "gsm8k", "problems.jsonl", load_gsm8k_items
-    ),
-    SuiteChoice.BFCL: SuiteSource("bfcl", "items.jsonl", load_bfcl_items),
-}
 
 eval_app = typer.Typer(help=EVAL_HELP)
 eval_app.command(
@@ -421,7 +394,7 @@ def load_items(
     root = settings.bench_prompts.parent
     items: list[EvalItem] = []
     for suite in suites:
-        source = SOURCES[suite]
+        source = SUITE_SOURCES[suite.value]
         path = root / source.folder / source.filename
         items.extend(read_suite(source, path)[:limit])
     return tuple(items)

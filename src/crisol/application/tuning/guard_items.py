@@ -3,25 +3,14 @@
 The guard runs the first N items of one `bench eval` suite. The item files
 sit in one folder per suite beside the bench prompts file.
 
-The file is ordered constants, then functions.
+The file is ordered functions only.
 """
 
-from collections.abc import Callable
 from pathlib import Path
 
-from crisol.application.evals.bfcl import load_bfcl_items
-from crisol.application.evals.gsm8k import load_gsm8k_items
-from crisol.application.evals.ifeval import load_ifeval_items
+from crisol.application.evals.suites import SUITE_SOURCES
 from crisol.application.tuning.tools import TuneError
 from crisol.domain.evals import EvalItem
-
-type Loader = Callable[[Path], tuple[EvalItem, ...]]
-
-SUITE_FILES: dict[str, tuple[str, str, Loader]] = {
-    "ifeval": ("ifeval", "prompts.jsonl", load_ifeval_items),
-    "gsm8k": ("gsm8k", "problems.jsonl", load_gsm8k_items),
-    "bfcl": ("bfcl", "items.jsonl", load_bfcl_items),
-}
 
 
 def load_guard_items(
@@ -37,12 +26,12 @@ def load_guard_items(
     :rtype: tuple[EvalItem, ...]
     :raises TuneError: If the suite is unknown or its file cannot be read.
     """
-    if suite not in SUITE_FILES:
-        known = ", ".join(SUITE_FILES)
+    if suite not in SUITE_SOURCES:
+        known = ", ".join(SUITE_SOURCES)
         raise TuneError(f"unknown eval suite '{suite}': use one of {known}")
-    folder, filename, load = SUITE_FILES[suite]
-    path = root / folder / filename
+    source = SUITE_SOURCES[suite]
+    path = root / source.folder / source.filename
     try:
-        return load(path)[:count]
+        return source.load(path)[:count]
     except (OSError, ValueError, KeyError) as error:
         raise TuneError(f"cannot read {path}: {error}") from error
