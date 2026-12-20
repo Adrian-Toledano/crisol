@@ -29,6 +29,7 @@ from tests.unit.application.tuning.runner_support import (
     HEADER,
     LOW,
     BuildsProvider,
+    CountingRuntime,
     Rig,
     make_chunks,
     make_reading,
@@ -70,6 +71,34 @@ class FallingSensor:
         self.used -= 100
         self.reads += 1
         return reading
+
+
+class UnloadAwareSensor:
+    """
+    A sensor that reports a low use only once everything was unloaded.
+
+    :ivar CountingRuntime runtime: The runtime whose unloads are counted.
+    """
+
+    def __init__(self, runtime: CountingRuntime) -> None:
+        """
+        Build the sensor.
+
+        :param CountingRuntime runtime: The runtime to watch.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.runtime = runtime
+
+    def read(self) -> GpuReading | None:
+        """
+        Report 8000 MiB before the unload and 500 MiB after it.
+
+        :returns: A reading.
+        :rtype: GpuReading | None
+        """
+        used = 500 if self.runtime.unloads else 8000
+        return make_reading(temp=40.0, used=used)
 
 
 def run(rig: Rig, planned: PlannedRun = CORNER) -> RunRecord:
@@ -166,6 +195,24 @@ def test_unloads_everything_before_the_run(tmp_path: Path) -> None:
     rig = make_rig(tmp_path)
     run(rig)
     assert rig.runtime.unloads == 1
+
+
+def test_the_foreign_baseline_is_read_after_the_unload(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that the baseline is taken once nothing of ours is loaded.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means a sensor that says 8000 MiB before the
+        unload and 500 MiB after it gives a recorded foreign use of 500.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    sensor = UnloadAwareSensor(rig.runtime)
+    rig.deps = replace(rig.deps, sensor=sensor)
+    record = run(rig)
+    assert record.start.foreign_gpu_mb == 500
 
 
 def test_waits_for_the_server_to_pick_up_the_setting(tmp_path: Path) -> None:
@@ -588,6 +635,27 @@ def test_the_kv_estimate_uses_the_context_the_server_allocates(
         responses=("gen_tps", "kv_cache_est_mb"),
     )
     assert run(rig, BASELINE).value("kv_cache_est_mb") == 3.0
+
+
+def test_a_missing_context_uses_the_padded_model_default(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that the model default context is rounded up like any other.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means a default of 4000 tokens and no context
+        in the setting give the estimate of 4096 tokens, 4 MiB of f16.
+    :rtype: None
+    """
+    rig = make_rig(
+        tmp_path,
+        header=HEADER,
+        baseline=RunSetting(()),
+        responses=("gen_tps", "kv_cache_est_mb"),
+    )
+    rig.deps = replace(rig.deps, default_context=4000)
+    assert run(rig, BASELINE).value("kv_cache_est_mb") == 4.0
 
 
 def test_no_room_left_gives_zero_extra_context(tmp_path: Path) -> None:
