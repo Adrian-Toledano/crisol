@@ -138,3 +138,6 @@ report). Options for the owner: raise the example's limit above the idle
 use of the desktop (for example 600 on this machine), or make the limit
 relative to the reading at the start of the sitting; the second needs a
 plan decision.
+
+Resolved: the example now sets 1000 (`config/tune/ctx-kv-batch.yaml`); a
+re-run at 1000 on the GPU has not been done.

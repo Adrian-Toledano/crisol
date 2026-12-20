@@ -925,8 +925,8 @@ scratch model loads. The shipped example sets the limit to 1000 MiB because
 a desktop session holds 300 to 700 MiB of GPU memory with no model loaded
 (376 MiB was seen), which a limit of 300 marks as dirty on every run. The
 domain default stays 300 for a file that does not set it. The limit is
-covered by unit tests and was not re-run on the GPU after the fix. The spike
-data is in `docs/research/phase-7-spikes.md`.
+covered by unit tests. The limit of 300 was run live (every run was dirty);
+1000 has not been run live. The spike data is in `docs/research/phase-7-spikes.md`.
 
 Known limits: `tune run` and `tune noise` do not call the fit check first,
 they print only the measured responses, and a failed run is not retried
@@ -950,6 +950,67 @@ a result than it holds):
   speed is under 10 s and energy is a response.
 - The block is coded as a numeric column in the model, not as a category.
 - `Experiment.baseline` cannot be loaded from the experiment file yet.
+
+## Measuring performance
+
+`crisol perf` times Crisol's own commands, the stack and the memory it uses,
+and keeps one row per probe in `~/.local/share/crisol/perf/perf.csv`
+(`CRISOL_PERF_DIR` or `perf_dir` in the settings moves the folder). Each row
+carries the commit (the whole sha), the version, the machine text (cpu, RAM,
+GPU and driver) and the llama-swap build. Reports give numbers and ratios,
+never a verdict.
+
+### The sittings
+
+Run them in this order. Every `run` says how long it takes and asks first;
+`--yes` skips the question.
+
+1. Sitting 1, no stack needed: `crisol perf run --yes`. The default groups
+   (`cli` and `memory`) need no stack.
+2. Sitting 2: `crisol perf run --group cli --yes` with the stack up and the
+   UI stopped. It runs `doctor --deep`, which loads a model, and it rewrites
+   the generated llama-swap config and then restores it.
+3. Sitting 3: `crisol perf run --group stack --yes` with the GPU free, at
+   most 20 minutes. It times model load, swap and `ui start`; it never
+   touches an `open-webui` container on port 3000.
+4. Sitting 4, the developer tools, on the CPU only:
+   `make perf-tooling ARGS="check"` (three `make check` runs), `ARGS="mutate"`
+   (one small module), `ARGS="tests"` (the slowest tests and the suite
+   total), `ARGS="ci"` (reads GitHub Actions, read only) or `ARGS="all"`. They
+   run at `nice -n 19` with a 10-minute cap; a run cut by the cap is
+   `partial`, not `ok`. `make mutate-progress FILES=...` is `make mutate` with
+   a progress line and the time left. Both scripts are standard library only
+   and write to the same CSV.
+
+### Profiles
+
+`crisol perf profile [COMMAND]...` runs a command in this process under
+`cProfile` and stores the slowest functions in `profile.csv`, as two tables:
+by own time and by call count. Without a command it profiles all of them
+(`help`, `doctor`, `connect continue`, `tune plan`, `tune report`,
+`bench report`, `bench eval report`, `tests`). The profiler slows a command
+down; the overhead factor (profiled time over plain time) is printed with the
+tables, and profile seconds are not real seconds. Use the tables to find where
+to look, and the timing rows for real times. `crisol perf report --profile
+[--command C]` shows the stored profiles.
+
+### Reading the results
+
+- `crisol perf report [--group G] [--sha S] [--baseline S]` prints one table
+  per group. `--baseline` adds the ratio to that commit. `--write-doc` writes
+  `docs/perf-baseline.md` from the latest run.
+- `crisol perf compare BEFORE AFTER` prints the probes of two commits. A
+  change is marked only when the two ranges (min to max) do not overlap. A
+  bigger median inside overlapping ranges reads "ranges overlap": the runs
+  cannot tell it from noise, so the two are not comparable on that probe.
+  "only in A" or "only in B" means one commit has no row for the probe. A row
+  whose status is `partial` or `failed` was cut or broken; do not compare it.
+- Compare runs from the same machine. The machine text is in every row and the
+  baseline document lists the machines it covers.
+- Speed in tokens per second is stored and shown as seconds per token, with
+  the speed in the label (for example `stack.tokens_per_s (s per token, 40.0
+  tokens/s)`). Every probe is then a time, so a ratio above 1 always means
+  slower.
 
 ## Open WebUI
 
