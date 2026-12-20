@@ -260,3 +260,95 @@ def test_the_call_waits_less_than_one_second() -> None:
 
     NvidiaSmiSensor(runner).read()
     assert 0 < seen[0] < 1.0
+
+
+def test_an_empty_script_still_counts_its_reads() -> None:
+    """
+    A fake with no samples counts the reads it answered with None.
+
+    :returns: Nothing. Passes when two reads give a count of 2 and None.
+    :rtype: None
+    """
+    sensor = FakeGpuSensor(())
+    assert sensor.read() is None
+    assert sensor.read() is None
+    assert sensor.reads == 2
+
+
+def test_the_query_asks_for_the_fields_in_the_order_they_are_read() -> None:
+    """
+    The query fields line up with the order the row is unpacked in.
+
+    :returns: Nothing. Passes when the nine field names are in the
+        expected order.
+    :rtype: None
+    """
+    _, option = SENSOR_QUERY[0], SENSOR_QUERY[1]
+    fields = option.partition("=")[2].split(",")
+    assert fields == [
+        "power.draw",
+        "temperature.gpu",
+        "clocks.sm",
+        "clocks.mem",
+        "utilization.gpu",
+        "utilization.memory",
+        "clocks_throttle_reasons.active",
+        "memory.used",
+        "memory.total",
+    ]
+
+
+def test_each_column_goes_to_its_own_reading_field() -> None:
+    """
+    A row of nine distinct values lands in the matching fields.
+
+    :returns: Nothing. Passes when every field has its own column value.
+    :rtype: None
+    """
+    row = "11.5, 22, 33, 44, 55, 66, 0x8, 77, 88"
+    sensor, _ = sensor_for(row)
+    assert sensor.read() == GpuReading(
+        11.5, 22.0, 33, 44, 55, 66, ("hw_slowdown",), 77, 88
+    )
+
+
+def test_a_row_with_eight_fields_gives_none() -> None:
+    """
+    One field short is not a reading; one extra is ignored.
+
+    :returns: Nothing. Passes when eight fields give None and ten give the
+        reading of the first nine.
+    :rtype: None
+    """
+    eight = "11.5, 22, 33, 44, 55, 66, 0x0, 77"
+    ten = "11.5, 22, 33, 44, 55, 66, 0x0, 77, 88, 99"
+    assert sensor_for(eight)[0].read() is None
+    reading = sensor_for(ten)[0].read()
+    assert reading is not None
+    assert reading.mem_total_mb == 88
+
+
+@pytest.mark.parametrize(
+    ("bit", "name"),
+    [
+        (0x1, "gpu_idle"),
+        (0x2, "applications_clocks_setting"),
+        (0x4, "sw_power_cap"),
+        (0x8, "hw_slowdown"),
+        (0x10, "sync_boost"),
+        (0x20, "sw_thermal_slowdown"),
+        (0x40, "hw_thermal_slowdown"),
+        (0x80, "hw_power_brake_slowdown"),
+        (0x100, "display_clocks_setting"),
+    ],
+)
+def test_each_throttle_bit_has_its_name(bit: int, name: str) -> None:
+    """
+    Every named bit decodes alone to its own name.
+
+    :param int bit: The bit.
+    :param str name: Its expected name.
+    :returns: Nothing. Passes when the single bit gives that single name.
+    :rtype: None
+    """
+    assert decode_throttle(f"0x{bit:016x}") == (name,)
