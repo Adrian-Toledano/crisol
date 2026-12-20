@@ -7,7 +7,8 @@ The file is ordered constants, classes, functions, then tests.
 """
 
 import json
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -16,8 +17,9 @@ from crisol.application.evals.runner import (
     TEMPERATURE,
     THINK_MAX_TOKENS,
     EvalRunner,
+    utc_now,
 )
-from crisol.domain.chat import ChatRequest, Role, ToolCall
+from crisol.domain.chat import ChatRequest, ChatResult, Role, ToolCall
 from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.evals import (
     EvalItem,
@@ -367,3 +369,144 @@ def test_a_provider_error_stops_the_run_and_still_releases_the_gpu() -> None:
     with pytest.raises(ProviderUnavailable):
         make_runner(provider, runtime).run("m1", ALL_ITEMS)
     assert runtime.unloads == 1
+
+
+def test_the_build_probe_is_one_greedy_token_with_the_think_switch() -> None:
+    """
+    The first request of a run asks for one token of a short user message
+    at temperature 0 and carries the think switch.
+
+    :returns: Nothing. Passes when the probe has those fields.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(known_models=["m1"])
+    make_runner(provider, think=True).run("m1", (GSM8K,))
+    probe = provider.requests[0]
+    assert [m.role for m in probe.messages] == [Role.USER]
+    assert probe.messages[0].content == "Hi."
+    assert probe.options.max_tokens == 1
+    assert probe.options.temperature == 0.0
+    assert probe.options.think is True
+    assert probe.model == "m1"
+
+
+class NoUsageProvider(FakeLLMProvider):
+    """
+    A fake whose whole replies carry no usage.
+    """
+
+    def chat(self, request: ChatRequest) -> ChatResult:
+        """
+        Answer as the fake does, without usage.
+
+        :param ChatRequest request: The request.
+        :returns: The reply, with `usage` None.
+        :rtype: ChatResult
+        """
+        return replace(super().chat(request), usage=None)
+
+
+def test_a_reply_without_usage_leaves_the_token_count_unknown() -> None:
+    """
+    No usage from the server is an unknown count, not an error.
+
+    :returns: Nothing. Passes when `completion_tokens` is None.
+    :rtype: None
+    """
+    provider = NoUsageProvider(known_models=["m1"])
+    result = make_runner(provider).run("m1", (GSM8K,))[0]
+    assert result.completion_tokens is None
+
+
+def test_the_default_clock_is_utc() -> None:
+    """
+    The time source of a real run is UTC, so the CSV does not depend on
+    the machine's zone.
+
+    :returns: Nothing. Passes when the offset is zero.
+    :rtype: None
+    """
+    assert utc_now().utcoffset() == timedelta(0)
+
+
+def test_a_rule_that_cannot_be_applied_fails_the_item_with_a_reason() -> None:
+    """
+    An unknown relation in an item is a failed item, never a stop.
+
+    :returns: Nothing. Passes when the item fails and says why.
+    :rtype: None
+    """
+    item = EvalItem(
+        "if-2",
+        "ifeval",
+        "Write.",
+        instructions=(
+            ExpectedInstruction(
+                "length_constraints:number_words",
+                (("num_words", 3), ("relation", "exactly")),
+            ),
+        ),
+    )
+    provider = FakeLLMProvider(known_models=["m1"])
+    result = make_runner(provider).run("m1", (item,))[0]
+    assert result.passed is False
+    assert result.detail.startswith("could not score the answer: relation")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "start"),
+    [
+        ("{not json", "unreadable tool call: arguments are not JSON ("),
+        ("", "unreadable tool call: arguments are not JSON ("),
+        ("[1, 2]", "unreadable tool call: arguments are not a JSON object"),
+    ],
+)
+def test_unreadable_arguments_give_their_reason(
+    arguments: str, start: str
+) -> None:
+    """
+    The detail says whether the arguments were not JSON or not an object.
+
+    :param str arguments: The raw arguments.
+    :param str start: How the detail starts.
+    :returns: Nothing. Passes when the detail is as expected.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(
+        known_models=["m1"], tool_calls=[ToolCall("get_weather", arguments)]
+    )
+    result = make_runner(provider).run("m1", (BFCL,))[0]
+    assert result.detail.startswith(start)
+    assert result.detail.endswith(")") is start.endswith("(")
+
+
+class BrokenUnload(LoggedRuntime):
+    """
+    A runtime whose release always fails.
+    """
+
+    def unload_all(self) -> None:
+        """
+        Fail as an engine that went away.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ProviderUnavailable: Always.
+        """
+        raise ProviderUnavailable("gone")
+
+
+def test_a_failed_release_is_added_as_a_note_to_the_run_error() -> None:
+    """
+    When the run fails and the release fails too, the first error is the
+    one raised and it carries the second as a note.
+
+    :returns: Nothing. Passes when the note names the release failure.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(known_models=["m1"], unavailable=True)
+    runner = make_runner(provider, BrokenUnload())
+    with pytest.raises(ProviderUnavailable) as error:
+        runner.run("m1", (GSM8K,))
+    assert str(error.value) == "the fake provider is unavailable"
+    assert error.value.__notes__ == ["unload_all also failed: gone"]

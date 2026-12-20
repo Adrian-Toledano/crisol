@@ -14,6 +14,7 @@ from crisol.application.evals.bfcl import (
     check_bfcl,
     escape_name,
     load_bfcl_items,
+    standardize_string,
     unescape_name,
 )
 from crisol.domain.evals import EvalItem, ExpectedCall
@@ -420,3 +421,173 @@ def test_shipped_items_are_intact() -> None:
         names = [json.loads(t)["function"]["name"] for t in item.tools]
         assert all("." not in n for n in names)
         assert check_bfcl(item, _ground_truth_call(item))[0], item.item_id
+
+
+def test_a_pass_says_ok() -> None:
+    """
+    The reason of a pass is the short word.
+
+    :returns: Nothing. Passes when the detail is "ok".
+    :rtype: None
+    """
+    assert check_bfcl(ITEM, call()) == (True, "ok")
+
+
+@pytest.mark.parametrize(
+    ("override", "detail"),
+    [
+        ({"city": DROP}, "missing required parameter 'city'"),
+        ({"city": 5}, "wrong type for 'city': 5"),
+        ({"days": "3"}, "wrong type for 'days': '3'"),
+        ({"days": 4}, "value not accepted for 'days': 4"),
+        ({"ratio": "x"}, "wrong type for 'ratio': 'x'"),
+        ({"metric": 1}, "wrong type for 'metric': 1"),
+        ({"tags": "ab"}, "wrong type for 'tags': 'ab'"),
+        ({"tags": (1, 2)}, "wrong type for 'tags': (1, 2)"),
+        ({"extra": 1}, "unexpected parameter 'extra'"),
+        ({"tags": DROP}, "parameter 'tags' omitted but not optional"),
+    ],
+)
+def test_each_failure_names_its_reason(
+    override: dict[str, object], detail: str
+) -> None:
+    """
+    Each way to fail gives its own reason, naming the parameter.
+
+    :param dict[str, object] override: What to change in the good call.
+    :param str detail: The expected reason.
+    :returns: Nothing. Passes when the call fails with that reason.
+    :rtype: None
+    """
+    assert check_bfcl(ITEM, call(**override)) == (False, detail)
+
+
+def test_a_number_accepts_an_int_and_a_float_but_not_a_bool() -> None:
+    """
+    The type `number` takes ints and floats; a bool is neither.
+
+    :returns: Nothing. Passes for 1 vs 0.5 vs True on `ratio`.
+    :rtype: None
+    """
+    item = EvalItem(
+        "bfcl-5",
+        "bfcl",
+        "p",
+        calls=(
+            ExpectedCall(
+                "weather.get",
+                (("city", ("a",)), ("days", (1,)), ("ratio", (0.5, 1))),
+            ),
+        ),
+        tools=(json.dumps(TOOL),),
+    )
+    base = {"city": "a", "days": 1, "tags": DROP}
+    assert check_bfcl(item, call(**base, ratio=0.5))[0]
+    assert check_bfcl(item, call(**base, ratio=1))[0]
+    assert check_bfcl(item, call(**base, ratio=True))[0] is False
+
+
+def test_an_array_without_item_types_takes_any_elements() -> None:
+    """
+    An array schema with no `items` checks only that it is a list.
+
+    :returns: Nothing. Passes when mixed elements pass and a scalar fails.
+    :rtype: None
+    """
+    schema = {
+        "type": "object",
+        "properties": {"raw": {"type": "array"}},
+        "required": ["raw"],
+    }
+    tool = {
+        "type": "function",
+        "function": {"name": "f", "description": "d", "parameters": schema},
+    }
+    item = EvalItem(
+        "bfcl-6",
+        "bfcl",
+        "p",
+        calls=(ExpectedCall("f", (("raw", ((1, "a"),)),)),),
+        tools=(json.dumps(tool),),
+    )
+    good = (ReturnedCall("f", (("raw", (1, "a")),)),)
+    scalar = (ReturnedCall("f", (("raw", 1),)),)
+    assert check_bfcl(item, good) == (True, "ok")
+    assert check_bfcl(item, scalar)[0] is False
+
+
+def test_a_function_with_no_schema_rejects_every_argument() -> None:
+    """
+    When the item offers no tool of that name, any parameter is
+    unexpected and a call with none is judged on the accepted values.
+
+    :returns: Nothing. Passes when a given parameter is named as
+        unexpected.
+    :rtype: None
+    """
+    item = EvalItem(
+        "bfcl-7",
+        "bfcl",
+        "p",
+        calls=(ExpectedCall("weather.get", (("city", ("a",)),)),),
+        tools=(json.dumps(OTHER_TOOL),),
+    )
+    verdict = check_bfcl(item, call(city="a"))
+    assert verdict == (False, "unexpected parameter 'city'")
+
+
+def test_a_parameter_the_item_does_not_accept_is_unexpected() -> None:
+    """
+    A parameter that is in the schema but has no accepted values in the
+    item is unexpected, not a crash.
+
+    :returns: Nothing. Passes when the reason names `ratio`.
+    :rtype: None
+    """
+    item = EvalItem(
+        "bfcl-8",
+        "bfcl",
+        "p",
+        calls=(
+            ExpectedCall("weather.get", (("city", ("a",)), ("days", (1,)))),
+        ),
+        tools=(json.dumps(TOOL),),
+    )
+    verdict = check_bfcl(item, call(city="a", days=1, ratio=0.5, tags=DROP))
+    assert verdict == (False, "unexpected parameter 'ratio'")
+
+
+def test_a_schema_without_required_has_no_required_parameters() -> None:
+    """
+    A function whose schema lists no `required` can be called with none.
+
+    :returns: Nothing. Passes when the empty call passes.
+    :rtype: None
+    """
+    tool = {
+        "type": "function",
+        "function": {
+            "name": "f",
+            "description": "d",
+            "parameters": {"type": "object"},
+        },
+    }
+    item = EvalItem(
+        "bfcl-9",
+        "bfcl",
+        "p",
+        calls=(ExpectedCall("f", ()),),
+        tools=(json.dumps(tool),),
+    )
+    assert check_bfcl(item, (ReturnedCall("f"),)) == (True, "ok")
+
+
+def test_standardize_string_drops_marks_lowercases_and_swaps_quotes() -> None:
+    """
+    The comparison form of a string.
+
+    :returns: Nothing. Passes when each rule shows in the result.
+    :rtype: None
+    """
+    assert standardize_string("A b,C.d/E-f_G*h^I") == "abcdefghi"
+    assert standardize_string("It's") == 'it"s'

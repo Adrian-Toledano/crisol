@@ -3,6 +3,8 @@
 The file is ordered constants, helpers, then tests.
 """
 
+import re
+from collections.abc import Callable
 from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime
 
@@ -329,3 +331,53 @@ def test_one_line_joins_lines_and_cuts_at_the_limit() -> None:
     assert len(one_line("x" * 500)) == 200
     assert one_line("y" * 200) == "y" * 200
     EvalResult("i", "gsm8k", True, one_line("z\n" * 300), "m", NOW)
+
+
+BAD_FIELDS = (
+    (lambda: ExpectedInstruction(" "), "instruction_id must not be blank"),
+    (lambda: ExpectedCall(" "), "name must not be blank"),
+    (lambda: ifeval_item(item_id=" "), "item_id must not be blank"),
+    (lambda: ifeval_item(prompt=" "), "prompt must not be blank"),
+    (
+        lambda: ifeval_item(instructions=()),
+        "instructions must not be empty for ifeval",
+    ),
+    (
+        lambda: EvalItem("g", "gsm8k", "q"),
+        "final_number is required for gsm8k",
+    ),
+    (
+        lambda: EvalItem("b", "bfcl", "q", tools=("{}",)),
+        "calls must not be empty for bfcl",
+    ),
+    (
+        lambda: EvalItem("b", "bfcl", "q", calls=(CALL,)),
+        "tools must not be empty for bfcl",
+    ),
+    (lambda: result(item_id=" "), "item_id must not be blank"),
+    (lambda: result(model=" "), "model must not be blank"),
+    (
+        lambda: result(detail="x" * 201),
+        "detail must be one line of 200 characters",
+    ),
+    (
+        lambda: result(completion_tokens=-1),
+        "completion_tokens must be 0 or greater",
+    ),
+)
+
+
+@pytest.mark.parametrize(("build", "message"), BAD_FIELDS)
+def test_each_invalid_value_has_its_exact_message(
+    build: Callable[[], object], message: str
+) -> None:
+    """
+    The error text of each rule is the sentence the user will read.
+
+    :param Callable[[], object] build: Builds the invalid entity.
+    :param str message: The expected message.
+    :returns: Nothing. Passes when the ValueError holds that message.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        build()

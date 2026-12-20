@@ -72,7 +72,7 @@ def test_a_new_file_gets_the_header_and_its_folder(tmp_path: Path) -> None:
     :returns: Nothing. Passes when the file is header plus one row.
     :rtype: None
     """
-    path = tmp_path / "deep" / "eval.csv"
+    path = tmp_path / "deep" / "deeper" / "eval.csv"
     append_eval_results(path, [make_result()], write_if_changed)
     rows = rows_of(path)
     assert tuple(rows[0]) == COLUMNS
@@ -375,3 +375,68 @@ def test_a_block_is_appended_with_one_write(
     append_eval_results(path, results, write_if_changed)
     assert len(writes) == 1
     assert len(rows_of(path)) == 4
+
+
+def test_a_carriage_return_and_non_ascii_text_survive_a_round_trip(
+    tmp_path: Path,
+) -> None:
+    """
+    A detail with a lone carriage return and accents reads back as it
+    was written.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the read result equals the written one.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    odd = make_result("a", detail="line\rbreak, año \u2713")
+    append_eval_results(path, [odd], write_if_changed)
+    assert read_eval_results(path) == (odd,)
+
+
+def test_an_empty_file_gets_the_header_on_append(tmp_path: Path) -> None:
+    """
+    A file with no bytes is treated as new.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the header is the first line.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    path.write_bytes(b"")
+    append_eval_results(path, [make_result()], write_if_changed)
+    assert tuple(rows_of(path)[0]) == COLUMNS
+
+
+def test_a_one_byte_file_is_not_empty_and_is_refused(tmp_path: Path) -> None:
+    """
+    A file with a single stray byte is someone else's file, not a new one.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when append raises and the byte stays.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    path.write_bytes(b"x")
+    with pytest.raises(EvalCsvError, match=r"eval\.csv"):
+        append_eval_results(path, [make_result()], write_if_changed)
+    assert path.read_bytes() == b"x"
+
+
+def test_a_bad_flag_says_what_was_expected(tmp_path: Path) -> None:
+    """
+    The message of a bad boolean cell names the allowed values.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the error holds "expected true or
+        false" and the bad text.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    append_eval_results(path, [make_result()], write_if_changed)
+    text = path.read_text(encoding="utf-8").replace("true", "maybe")
+    path.write_text(text, encoding="utf-8", newline="")
+    with pytest.raises(
+        EvalCsvError, match="expected true or false, not 'maybe'"
+    ):
+        read_eval_results(path)

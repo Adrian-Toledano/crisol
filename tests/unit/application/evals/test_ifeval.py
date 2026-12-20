@@ -1,5 +1,6 @@
 """Data-integrity tests for the shipped IFEval subset."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -131,3 +132,55 @@ def test_attribution_and_license_files_exist() -> None:
     assert "Copyright The Google Research Authors" in attribution
     assert "2311.07911" in attribution
     assert "Apache License" in license_text
+
+
+def write_line(tmp_path: Path, **changes: object) -> Path:
+    """
+    Write one JSONL line of an IFEval prompt, with some fields replaced.
+
+    :param Path tmp_path: A fresh directory.
+    :param object changes: Fields to override.
+    :returns: The file.
+    :rtype: Path
+    """
+    row: dict[str, object] = {
+        "key": 7,
+        "prompt": "Say hi.",
+        "instruction_id_list": ["punctuation:no_comma"],
+        "kwargs": [{}],
+    }
+    row.update(changes)
+    path = tmp_path / "p.jsonl"
+    path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    return path
+
+
+def test_ids_and_kwargs_of_different_size_are_refused(tmp_path: Path) -> None:
+    """
+    A line whose lists differ in size is an error naming its key.
+
+    :param Path tmp_path: A fresh directory.
+    :returns: None; a pass means a ValueError with the key and the reason.
+    :rtype: None
+    """
+    path = write_line(tmp_path, kwargs=[{}, {}])
+    with pytest.raises(ValueError, match="key 7: ids and kwargs differ"):
+        load_ifeval_items(path)
+
+
+def test_null_arguments_load_and_other_objects_are_refused(
+    tmp_path: Path,
+) -> None:
+    """
+    A `null` argument is kept as None; an object is not a supported value.
+
+    :param Path tmp_path: A fresh directory.
+    :returns: None; a pass means None is loaded and a dict raises.
+    :rtype: None
+    """
+    path = write_line(tmp_path, kwargs=[{"letter": None, "list": [1, "a"]}])
+    kwargs = load_ifeval_items(path)[0].instructions[0].kwargs
+    assert kwargs == (("letter", None), ("list", (1, "a")))
+    bad = write_line(tmp_path, kwargs=[{"x": {"a": 1}}])
+    with pytest.raises(ValueError, match="unsupported argument value"):
+        load_ifeval_items(bad)

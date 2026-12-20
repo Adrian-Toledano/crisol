@@ -10,12 +10,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from crisol.application.evals.compare import pass_rate
+from crisol.application.evals.compare import Rate, pass_rate
 from crisol.application.evals.report import (
     SMALL_RUN_ITEMS,
     build_eval_report,
     eval_ids,
     find_run,
+    last_build,
+    ranges_meet,
 )
 from crisol.domain.evals import EvalResult
 
@@ -311,3 +313,81 @@ def test_find_run_takes_the_newest_run_of_an_id_and_suite() -> None:
     assert other.results == tuple(preset)
     assert find_run(results, "alpha", "ifeval") is None
     assert find_run(results, "beta", "gsm8k") is None
+
+
+def test_a_row_keeps_the_think_switch_of_its_run() -> None:
+    """
+    The think switch shows in the row, as set, on or off or unknown.
+
+    :returns: Nothing. Passes when each row carries its run's switch.
+    :rtype: None
+    """
+    results = [
+        *make_run(think=True),
+        *make_run(think=False),
+        *make_run(think=None),
+    ]
+    rows = build_eval_report(results)
+    assert {row.think for row in rows} == {True, False, None}
+
+
+def test_rows_of_one_model_are_ordered_by_think_none_off_then_on() -> None:
+    """
+    The same model, preset and suite lists unknown, off, then on.
+
+    :returns: Nothing. Passes when the order is None, False, True.
+    :rtype: None
+    """
+    results = [
+        *make_run(think=True),
+        *make_run(think=None),
+        *make_run(think=False),
+    ]
+    rows = build_eval_report(results)
+    assert [row.think for row in rows] == [None, False, True]
+
+
+def test_a_base_run_of_the_same_moment_is_the_base_of_a_preset_run() -> None:
+    """
+    The base run that finished at the same time counts as not later.
+
+    :returns: Nothing. Passes when the preset row has a difference.
+    :rtype: None
+    """
+    base = make_run(passes=5, minutes=3)
+    preset = make_run(preset="fast", passes=8, minutes=3)
+    rows = build_eval_report([*base, *preset])
+    fast = next(row for row in rows if row.preset == "fast")
+    assert fast.delta_points == pytest.approx(30.0)
+
+
+def test_ranges_that_only_touch_still_meet() -> None:
+    """
+    Ends count: a range ending where the other starts meets it.
+
+    :returns: Nothing. Passes for touching ranges both ways and fails for
+        a gap.
+    :rtype: None
+    """
+    left = Rate(passes=1, n=2, rate=0.5, low=0.1, high=0.4)
+    right = Rate(passes=1, n=2, rate=0.5, low=0.4, high=0.9)
+    apart = Rate(passes=1, n=2, rate=0.5, low=0.5, high=0.9)
+    assert ranges_meet(left, right) is True
+    assert ranges_meet(right, left) is True
+    assert ranges_meet(left, apart) is False
+    assert ranges_meet(apart, left) is False
+
+
+def test_last_build_is_the_last_known_one() -> None:
+    """
+    Unknown builds are skipped and the newest known one is taken.
+
+    :returns: Nothing. Passes with two builds, a gap, and none.
+    :rtype: None
+    """
+    run = make_run(n=3, build="")
+    first = replace(run[0], server_build="b1")
+    second = replace(run[1], server_build="b2")
+    assert last_build([first, second, run[2]]) == "b2"
+    assert last_build([second, first]) == "b1"
+    assert last_build(run) == ""

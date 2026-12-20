@@ -132,6 +132,7 @@ def test_prompt_has_question_and_marker_instruction() -> None:
         ("#### -5", -5),
         ("no marker, answer -8", -8),
         ("#### 18.0", 18),
+        ("#### 18..", 18),
         ("the total is 1,000 dollars", 1000),
         ("#### 7 and then 9", 7),
         ("no digits here", None),
@@ -207,3 +208,42 @@ def test_check_fails_when_no_number() -> None:
     passed, detail = check_gsm8k(ITEM, "I do not know")
     assert not passed
     assert "no number" in detail
+
+
+def test_every_detail_is_exact() -> None:
+    """
+    Check the one-line reasons word for word, for each way to be read.
+
+    :returns: None. A pass means the five details are as written.
+    :rtype: None
+    """
+    assert check_gsm8k(ITEM, "#### 18") == (True, "marker: 18")
+    assert check_gsm8k(ITEM, "so 18") == (True, "last number: 18")
+    assert check_gsm8k(ITEM, "#### 17") == (
+        False,
+        "marker: got 17, expected 18",
+    )
+    assert check_gsm8k(ITEM, "so 5") == (
+        False,
+        "last number: got 5, expected 18",
+    )
+    assert check_gsm8k(ITEM, "none") == (
+        False,
+        "no number found, expected 18",
+    )
+
+
+def test_loader_rejects_an_answer_without_a_marker(tmp_path: Path) -> None:
+    """
+    Check a reference solution with no `####` line is a ValueError that
+    names the problem, not an attribute error.
+
+    :param Path tmp_path: A fresh directory.
+    :returns: None. A pass means a ValueError naming the id.
+    :rtype: None
+    """
+    path = tmp_path / "p.jsonl"
+    row = {"id": "gsm8k-9", "question": "q", "answer": "no marker here"}
+    path.write_text(json.dumps(row) + "\n")
+    with pytest.raises(ValueError, match="gsm8k-9: final answer"):
+        load_gsm8k_items(path)
