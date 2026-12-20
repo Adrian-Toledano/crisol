@@ -118,7 +118,8 @@ is the `slow` live test.
 ## Spikes (docs/research/phase-7-spikes.md)
 
 Run once on the owner's GPU with a throwaway llama-swap and the 1.7B model.
-**S5 and S6 were not run.**
+S5, S6 and S7 were recorded afterwards and the two problems they showed were
+fixed in 0.7.1.
 
 - **S1, cost of a setting change:** about 2 to 3 s per change; the reload wait
   is a 2 s poll. The runner must wait for the reload before the first request.
@@ -131,10 +132,16 @@ Run once on the owner's GPU with a throwaway llama-swap and the 1.7B model.
   should still avoid duplicates.
 - **S4, flag names of b13119:** there is no `--mlock` or `--no-mmap`; use
   `--load-mode`. Which pairs fail to load is not known.
-- **S7, `/props` context size:** inferred, not recorded. `context_matches`
-  accepts the asked size or that size rounded up to 256
-  (`padded_context`). With flash attention off the padding may be 32, and the
-  check could time out a valid run. Unverified.
+- **S5, KV formula:** the estimate matches the server's load log exactly
+  (f16, q8_0, q4_0 and a mixed pair, at 2048, 4096 and 16384). The context
+  is rounded up to 256 first (fixed in 0.7.1).
+- **S6, noise:** tokens/s sd 1.0 %, a setting change costs about 2.9 s; see
+  `docs/runtime.md`. It also showed that the foreign-memory check counted the
+  scratch model's own memory; fixed in 0.7.1 (foreign is the memory in use
+  before our model loads).
+- **S7, `/props` context size:** recorded: the server pads the context to a
+  multiple of 256 with flash attention on and off, and `context_matches`
+  accepts it.
 
 Also unverified: the 8B model, the failure path of a flag the model cannot
 load with, and other GPUs or drivers.

@@ -19,6 +19,9 @@ Measurements that Phase 7 left open, recorded in
 - Spike S6: the noise of this machine, 20 baseline runs of the 1.7B: tokens/s
   sd 1.06 (1.0 %), warm first-token time 26.7 ms, a setting change costs
   2.90 s (sd 0.27 s). Written into `docs/runtime.md`.
+- `tune plan` warns when `max_tokens` divided by the assumed speed is under
+  10 s and energy per token is a response: the power reading is smoothed over
+  about 2.4 s, so the energy of short requests reads low.
 
 ### Changed
 
@@ -26,17 +29,17 @@ Measurements that Phase 7 left open, recorded in
   multiple of 256 with flash attention on and off, and the reload check
   accepts every value tried.
 
-- `tune plan` warns when `max_tokens` divided by the assumed speed is under
-  10 s and energy per token is a response: the power reading is smoothed over
-  about 2.4 s, so the energy of short requests reads low.
-
 ### Fixed
 
 - The foreign-GPU-memory check no longer counts the scratch model's own
   memory. The memory in use is read right after the models are unloaded and
   before the scratch preset loads; that value is the foreign use. The shipped
-  `config/tune/ctx-kv-batch.yaml` (limit 300) now runs, and a program that
-  really holds more than the limit still marks the run dirty.
+  `config/tune/ctx-kv-batch.yaml` (limit 300) should now run (covered by unit
+  tests; not re-run on the GPU after the fix), and a program that really
+  holds more than the limit still marks the run dirty. The baseline waits
+  until the memory stops falling (at most 5 s) so a model that is still being
+  freed does not read as foreign use. A failed cooldown read keeps the
+  baseline and its limit check.
 - The KV estimate and the model fit check round the context up to a multiple
   of 256 before the formula, as the server allocates it (one shared rule,
   `padded_context`, also used by the reload check).
@@ -97,7 +100,7 @@ small designed experiments. Decision record: ADR-0035 (accepted).
 - The slow live test (one block on a throwaway llama-swap) passed on the real
   GPU in 16 s after the reload fix.
 - Not measured yet: the noise of this machine (spike S6) and the KV formula
-  against the load log (S5); see `docs/backlog.md`.
+  against the load log (S5); see `docs/backlog.md` (recorded in 0.7.1).
 
 ## [0.6.1] - 2026-12-19
 

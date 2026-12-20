@@ -71,7 +71,7 @@ was right.
 server parses the model's call when it runs with `--jinja`). It does not
 parse calls written in the reply text; that is deliberate, since the suite
 measures native tool calling. The per-case decisions are in
-`tests/unit/application/evals/test_bfcl_messy.py` (30 cases, hand-written
+`tests/unit/application/evals/test_bfcl_messy.py` (29 cases, hand-written
 replies). Decisions, per the BFCL rule:
 
 | Messy output | Counts? | Why |

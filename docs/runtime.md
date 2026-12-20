@@ -903,7 +903,9 @@ need about 2 tokens/s. The KV formula was checked against the load log
 (S5). The numbers above were taken with the limit
 `abort_if_foreign_gpu_mb_over` raised to 8000, before the foreign-memory
 check was fixed (see S6); the check now reads the memory in use before the
-scratch model loads, so the shipped limit of 300 works. The spike data is in `docs/research/phase-7-spikes.md`.
+scratch model loads, so the shipped limit of 300 should work. That limit is
+covered by unit tests and was not re-run on the GPU after the fix. The spike
+data is in `docs/research/phase-7-spikes.md`.
 
 Known limits: `tune run` and `tune noise` do not call the fit check first,
 they print only the measured responses, and a failed run is not retried

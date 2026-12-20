@@ -206,11 +206,6 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
     tuning estimate); merge them.
   - `Experiment.baseline` cannot be loaded from the file yet.
   - A failed run is not retried automatically; run the block again to resume.
-  - Spikes S5 (KV formula against the load log) and S6 (run-to-run noise)
-    were not run; the noise of this machine is not in `docs/runtime.md` yet.
-  - The 256 padding that the reload check accepts for `n_ctx` is inferred, not
-    recorded (S7 in `docs/research/phase-7-spikes.md`); with flash attention
-    off the padding may be 32.
   - Review notes, known limits of the analysis (see `docs/runtime.md`): the
     pure error ignores the block term (safe direction, can hide effects;
     candidate: include the block in the error estimate); the keep rule
