@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 (the reflection loop, commits 28-40) is dropped (ADR-0034, 2026-12-19); the server (commits 42-46) stays deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review, commits 176-206, `v0.8.1`) and 10 (performance measurement, commits 207-239, `v0.8.0`) now have draft plans; their build has not started. Execution order decided 2026-12-20: Phase 10 first (its baseline is the "before"), then Phase 9 (its re-run is the "after"). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is prepared: version, CHANGELOG, ADR-0033 and the docs are done; the full real eval run is deferred by the user (too slow with thinking on) and only one full entry (`qwen3-1.7b-q8_0`) was measured (2026-12-19); a short 20-item run with thinking off covered the 1.7B, its `agent` preset and `qwen3-8b-q4_k_m` (2026-12-19/20), with no difference distinguishable from noise. Phase 7 (constrained tuning with designed experiments, commits 112-175, `v0.7.0`) is planned as a draft and its build has not started (2026-12-19; ADR-0035). Expected order, decided 2026-12-19/20: 6, then 7, then 10 (`v0.8.0`), then 9 (`v0.8.1`); a backlog review comes later. Phase 8 is relevant but low priority.
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 (the reflection loop, commits 28-40) is dropped (ADR-0034, 2026-12-19); the server (commits 42-46) stays deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review, commits 176-206, `v0.9.0`) and 10 (performance measurement, commits 207-239, `v0.8.0`) now have draft plans; their build has not started. Execution order decided 2026-12-20: Phase 10 first (its baseline is the "before"), then Phase 9 (its re-run is the "after"). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is prepared: version, CHANGELOG, ADR-0033 and the docs are done; the full real eval run is deferred by the user (too slow with thinking on) and only one full entry (`qwen3-1.7b-q8_0`) was measured (2026-12-19); a short 20-item run with thinking off covered the 1.7B, its `agent` preset and `qwen3-8b-q4_k_m` (2026-12-19/20), with no difference distinguishable from noise. Phase 7 (constrained tuning with designed experiments, commits 112-175, `v0.7.0`) is planned as a draft and its build has not started (2026-12-19; ADR-0035). Expected order, decided 2026-12-19/20: 6, then 7, then 10 (`v0.8.0`), then 9 (`v0.9.0`); a backlog review comes later. Phase 8 is relevant but low priority.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -383,8 +383,13 @@ class AuditLog(Protocol):
 > modular: either may run before Phase 5. Phase 8 (remote access, client-server)
 > is only a placeholder with no commits (ADR-0029). Phase 9 (consolidation review) and Phase 10
 > (performance measurement) have draft plans, nothing built. The expected order (user, 2026-12-20) is
-> 6, then 7, then 10 (`v0.8.0`), then 9 (`v0.8.1`); a backlog review comes later. Phase numbers
+> 6, then 7, then 10 (`v0.8.0`), then 9 (`v0.9.0`); a backlog review comes later. Phase numbers
 > are the order of ideation, not of execution.
+
+> **Versioning** (user, 2026-12-20): each phase is released as one minor bump in execution
+> order (Phase 7 `v0.7.0`, Phase 10 `v0.8.0`, Phase 9 `v0.9.0`, any later phase `v0.10.0`,
+> `v0.11.0`, ...), not as patches, until the project is ready to be public; that release is
+> `v1.0.0`. Tags are created only on `main`, after the merge, when the owner asks.
 > Phase 2 is dropped (ADR-0034). Phase 8 stays relevant but is low priority. See
 > `docs/research/tuning-and-benchmarks.md`. Training model weights (fine-tuning) is an
 > undecided idea and out of scope: no phase owns it. This supersedes the `finetune` item in §9,
@@ -1699,7 +1704,7 @@ its flags (it is still reachable as raw flags), and any dependency.
    suggests context size, KV type and ubatch for chat on the 1.7B). Needs the user's
    choice and a free GPU.
 10. **Order after this phase** (user, 2026-12-20): Phase 10 (`v0.8.0`), then Phase 9
-    (`v0.8.1`), then a backlog review.
+    (`v0.9.0`), then a backlog review.
 
 ### Phase 8: Remote access (client-server) — DEFERRED (relevant, low priority)
 Status: placeholder (2026-12-18). No commits, no version, no code. Anchored on
@@ -1718,11 +1723,11 @@ any code:
   bind without a key is a FAIL).
 It is not scheduled; see the backlog entry "Remote / client-server access".
 
-### Phase 9: Consolidation review → `v0.8.1` (provisional)
+### Phase 9: Consolidation review → `v0.9.0` (provisional)
 
 Status: **DRAFT for the user's review, nothing built (2026-12-20).** Execution order
 (user, 2026-12-20): Phase 10 runs first after Phase 7 and is tagged `v0.8.0`; this phase
-runs after it and is tagged `v0.8.1`. Build starts only after Phase 7 is merged AND the
+runs after it and is tagged `v0.9.0`. Build starts only after Phase 7 is merged AND the
 Phase 10 baseline `perf.csv` exists, because the review reads the whole codebase and the
 phase ends by timing the result against that baseline. Commit numbers (176-206) are
 stable slots and do not follow the execution order; titles are proposals; the refactor
@@ -1757,7 +1762,7 @@ consolidation is a number, not a belief.
 #### Decisions already made (user, 2026-12-19/20)
 
 1. Order (2026-12-20): after Phase 7 comes Phase 10 (`v0.8.0`), then this phase
-   (`v0.8.1`), then a backlog review.
+   (`v0.9.0`), then a backlog review.
 2. The PC is the user's personal machine: only fast runs. The review and refactors need no
    GPU; only the closing perf re-run reuses Phase 10's sittings (GPU sitting at most 20
    minutes, asked first).
@@ -1899,7 +1904,7 @@ candidates):*
 *Z Release:*
 
 205. `docs: plan, backlog and architecture after the review; perf re-run against the Phase 10 baseline; ADR for any layer decision`
-206. `chore: CHANGELOG and version 0.8.1` (a patch: no behavior changed)
+206. `chore: CHANGELOG and version 0.9.0` (a minor release, no behavior changed)
 
 Unused slots are skipped, not filled.
 
@@ -1910,7 +1915,7 @@ Unused slots are skipped, not filled.
 - **B:** the approved refactors, 185-204, grouped by piece, each group with CI green,
   `crisol-reviewer`, `mutation-checker`, `make mutate FILES=<touched modules>`,
   `docs-auditor` and a walkthrough in `docs/walkthrough/`.
-- **C:** 205-206, release `v0.8.1`, after the perf re-run against the Phase 10 baseline.
+- **C:** 205-206, release `v0.9.0`, after the perf re-run against the Phase 10 baseline.
 
 #### ADRs
 
@@ -1961,7 +1966,7 @@ modules for taste, changing the model or the presets, and any run that needs the
 
 Answered 2026-12-20:
 
-1. **Order:** Phase 10 first (`v0.8.0`), then this phase (`v0.8.1`), so there is a before
+1. **Order:** Phase 10 first (`v0.8.0`), then this phase (`v0.9.0`), so there is a before
    and after measurement.
 2. **`fastapi` and `uvicorn`:** dropped, as the fixed slots 185-186. Phase 8 adds its own
    server if it comes back.
@@ -1969,7 +1974,7 @@ Answered 2026-12-20:
    the gate.
 4. **Legacy CSV schemas:** kept unless the review finds them unused; a candidate finding;
    check the owner's `bench.csv` before dropping.
-5. **Version:** `v0.8.1` (patch, no behavior change).
+5. **Version:** `v0.9.0` (the next minor after `v0.8.0`; no behavior change).
 
 Still open (recommendations stand):
 
@@ -1983,7 +1988,7 @@ Still open (recommendations stand):
 Status: **DRAFT for the user's review, nothing built (2026-12-20).** Execution order
 (user, 2026-12-20): this phase runs FIRST after Phase 7 and is tagged `v0.8.0`, so the
 baseline is the "before" of the consolidation; Phase 9 runs after it and is tagged
-`v0.8.1`. Commit numbers (207-239) are stable slots that continue Phase 9's range; they
+`v0.9.0`. Commit numbers (207-239) are stable slots that continue Phase 9's range; they
 do not follow the execution order. Commit titles are proposals.
 
 #### Goal
@@ -2020,7 +2025,7 @@ It optimizes nothing; it writes a baseline and a report.
 #### Decisions already made (user, 2026-12-19/20)
 
 1. Order (2026-12-20): after Phase 7 comes this phase (`v0.8.0`), then Phase 9
-   (`v0.8.1`), then a backlog review. The first baseline is taken on the Phase 7 code,
+   (`v0.9.0`), then a backlog review. The first baseline is taken on the Phase 7 code,
    before any consolidation, and Phase 9 re-runs it as its "after".
 2. The PC is the user's personal machine: FAST runs only. A sitting is at most about 20
    minutes, says how long it will take and asks first; the GPU sitting is separate from
@@ -2265,7 +2270,7 @@ CSV harness, and any dependency.
 
 Answered 2026-12-20:
 
-1. **Order:** this phase first (`v0.8.0`), then Phase 9 (`v0.8.1`).
+1. **Order:** this phase first (`v0.8.0`), then Phase 9 (`v0.9.0`).
 2. **`crisol perf` plus a script:** both, same `perf.csv` (see "How: a command or a
    script?").
 3. **Models for load and swap:** the 1.7B and the 8B for now (a swap needs two); lighter

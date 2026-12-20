@@ -188,7 +188,7 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   reliable for Continue edits and try the 8B.
 - **Phase 9: consolidation review.** Read the whole codebase and remove
   repeated or unused code, ports, options and docs, in behavior-preserving
-  commits. Draft plan in `docs/plan.md` (Phase 9, commits 176-206, `v0.8.1`);
+  commits. Draft plan in `docs/plan.md` (Phase 9, commits 176-206, `v0.9.0`);
   runs after Phase 10 so its effect is measured against the Phase 10 baseline.
 - **Phase 10: performance measurement of the project.** Find the bottlenecks
   (CLI timings, model load and swap, tokens/s, VRAM, test and CI time) before
