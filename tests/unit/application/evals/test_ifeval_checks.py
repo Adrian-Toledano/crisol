@@ -744,3 +744,99 @@ def test_a_badly_typed_argument_names_itself(
     """
     with pytest.raises(ValueError, match=message):
         check_ifeval(make_item(((name, kwargs),)), "one two three")
+
+
+# (instruction id, kwargs, answer, expected pass) for the edge rules of
+# the mutation review. Strings are fixtures.
+EDGE_CASES: tuple[tuple[str, Kwargs, str, bool], ...] = (
+    (
+        "keywords:forbidden_words",
+        {"forbidden_words": ("bad", "evil", "vile")},
+        "all fine, but evil here",
+        False,
+    ),
+    (
+        "keywords:forbidden_words",
+        {"forbidden_words": ("bad", "evil", "vile")},
+        "only the vile one",
+        False,
+    ),
+    (
+        "detectable_format:number_bullet_lists",
+        {"num_bullets": 1},
+        "* one\n**bold**\nplain",
+        True,
+    ),
+    (
+        "detectable_format:number_bullet_lists",
+        {"num_bullets": 2},
+        "- one\n- two",
+        True,
+    ),
+    (
+        "detectable_format:multiple_sections",
+        {"section_spliter": "Section", "num_sections": 3},
+        "Section 1\na\nSection 2\nb",
+        False,
+    ),
+    (
+        "detectable_format:multiple_sections",
+        {"section_spliter": "Part+", "num_sections": 2},
+        "Part+ 1\na\nPart+ 2\nb",
+        True,
+    ),
+    (
+        "detectable_format:multiple_sections",
+        {"section_spliter": "Part+", "num_sections": 2},
+        "Parttt 1\na\nParttt 2\nb",
+        False,
+    ),
+    (
+        "length_constraints:number_paragraphs",
+        {"num_paragraphs": 2},
+        "a *** b",
+        True,
+    ),
+    (
+        "detectable_content:postscript",
+        {"postscript_marker": "P.S."},
+        "P. S. first line is the note",
+        True,
+    ),
+    (
+        "detectable_content:postscript",
+        {"postscript_marker": "P.S."},
+        "line one\nline two\nline three\nP.S. last",
+        True,
+    ),
+    (
+        "length_constraints:number_words",
+        {"num_words": 4, "relation": AT_LEAST},
+        "well-known don't",
+        True,
+    ),
+    (
+        "length_constraints:number_words",
+        {"num_words": 5, "relation": AT_LEAST},
+        "well-known don't",
+        False,
+    ),
+)
+
+
+@pytest.mark.parametrize(("name", "kwargs", "answer", "expected"), EDGE_CASES)
+def test_edge_rules_of_the_checkers(
+    name: str, kwargs: Kwargs, answer: str, expected: bool
+) -> None:
+    """
+    Each edge rule of a checker decides the hand-written string.
+
+    :param str name: The instruction id.
+    :param Kwargs kwargs: The instruction arguments.
+    :param str answer: A fixture answer.
+    :param bool expected: Whether the answer should pass.
+    :returns: None; a pass means the verdict equals `expected`.
+    :rtype: None
+    """
+    verdict = check_ifeval(make_item(((name, kwargs),)), answer)
+    assert verdict.passed is expected, verdict.checks[0].detail
