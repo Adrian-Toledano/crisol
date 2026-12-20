@@ -129,8 +129,10 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   on the user's GPU, the BFCL rules not yet ported (see `bfcl.py`), and more
   categories than `simple_python` and `multiple`.
 - **Run the full real eval (deferred 2026-12-19, ADR-0033).** Too slow with
-  thinking on (one entry takes 30 to 60 minutes or more). Only
-  `qwen3-1.7b-q8_0` (thinking on) finished. With the GPU free:
+  thinking on (one entry takes 30 to 60 minutes or more). Done so far: the
+  1.7B base with thinking on (full), and a short thinking-off run
+  (`--no-think --limit 20`) of the 1.7B, its agent preset and the 8B. Still
+  open: the full thinking-on run of the preset and the 8B. With the GPU free:
   `crisol bench eval -m qwen3-1.7b-q8_0 --presets --limit 20` and
   `crisol bench eval -m qwen3-8b-q4_k_m --limit 20`, or `--no-think` for a
   faster pass (not comparable with thinking-on scores); then
