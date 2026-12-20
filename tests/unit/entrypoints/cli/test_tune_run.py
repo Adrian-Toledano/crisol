@@ -99,7 +99,7 @@ def make_tools(calls: Calls, result: BlockResult | None = None) -> TuneTools:
 
     def estimate(path: Path, block: int | None) -> RunEstimate:
         calls.estimates.append((path, block))
-        return ESTIMATE
+        return replace(ESTIMATE, block=block)
 
     def run_block(
         path: Path,
@@ -130,19 +130,45 @@ def say_no(text: str, default: bool = False) -> bool:
     return False
 
 
-def run_it(tools: TuneTools, yes: bool = False) -> str:
+def run_it(
+    tools: TuneTools,
+    yes: bool = False,
+    block: int | None = None,
+    max_minutes: float | None = None,
+) -> str:
     """
     Run the command and return what it printed.
 
     :param TuneTools tools: The tools.
     :param bool yes: The `--yes` switch.
+    :param int | None block: The `--block` option.
+    :param float | None max_minutes: The `--max-minutes` option.
     :returns: The console text.
     :rtype: str
     """
     buffer = StringIO()
     console = Console(file=buffer, width=200, highlight=False)
-    tune_run.run_command(console, tools, EXPERIMENT, yes=yes)
+    tune_run.run_command(
+        console,
+        tools,
+        EXPERIMENT,
+        yes=yes,
+        block=block,
+        max_minutes=max_minutes,
+    )
     return buffer.getvalue()
+
+
+def stopped(reason: StopReason, remaining: int) -> BlockResult:
+    """
+    Build a block result with one recorded run.
+
+    :param StopReason reason: Why the block ended.
+    :param int remaining: Runs still to do.
+    :returns: The result.
+    :rtype: BlockResult
+    """
+    return BlockResult(2, (make_record(5),), remaining, reason)
 
 
 @pytest.fixture
@@ -289,3 +315,70 @@ def test_nothing_left_does_not_ask(terminal: Calls) -> None:
     assert "nothing left to run" in text
     assert terminal.questions == []
     assert calls.runs == []
+
+
+@pytest.mark.usefixtures("terminal")
+def test_block_and_budget_reach_the_tools() -> None:
+    """
+    Check that `--block` and `--max-minutes` are passed on.
+
+    :returns: None; a pass means the estimate and the run got the block,
+        the run got the budget, and the notice names both.
+    :rtype: None
+    """
+    calls = Calls()
+    text = run_it(make_tools(calls), block=2, max_minutes=15.0)
+    assert calls.estimates == [(EXPERIMENT, 2)]
+    assert calls.runs == [(EXPERIMENT, 2, 15.0)]
+    assert "block 2" in text
+    assert "15 minutes" in text
+
+
+@pytest.mark.usefixtures("terminal")
+def test_time_budget_message_says_how_to_resume() -> None:
+    """
+    Check the message when the budget ran out.
+
+    :returns: None; a pass means it names the reason, the runs left and
+        that running the same command resumes.
+    :rtype: None
+    """
+    calls = Calls()
+    tools = make_tools(calls, stopped(StopReason.TIME_BUDGET, 7))
+    text = run_it(tools)
+    assert "time budget" in text
+    assert "7 runs left in block 2" in text
+    assert "run the same command to resume" in text
+
+
+@pytest.mark.usefixtures("terminal")
+def test_interrupt_message_says_the_run_was_not_recorded() -> None:
+    """
+    Check the message after Ctrl-C.
+
+    :returns: None; a pass means it says the run in progress was not
+        recorded and how to resume.
+    :rtype: None
+    """
+    calls = Calls()
+    tools = make_tools(calls, stopped(StopReason.INTERRUPTED, 3))
+    text = run_it(tools)
+    assert "interrupted" in text
+    assert "not recorded" in text
+    assert "3 runs left in block 2" in text
+    assert "run the same command to resume" in text
+
+
+@pytest.mark.usefixtures("terminal")
+def test_finished_block_does_not_offer_to_resume() -> None:
+    """
+    Check the message when the block is complete.
+
+    :returns: None; a pass means it says the block is done and does not
+        mention resuming.
+    :rtype: None
+    """
+    calls = Calls()
+    text = run_it(make_tools(calls, stopped(StopReason.FINISHED, 0)))
+    assert "block 2 is done" in text
+    assert "resume" not in text

@@ -5,22 +5,47 @@ is done. It asks the tools how long the block will take, says the GPU must
 be free, asks (or refuses when there is no terminal and no `--yes`, as
 `bench eval` does), then runs the block and prints one line per run.
 
-The file is ordered constants, then functions.
+The file is ordered constants, classes, then functions.
 """
 
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import typer
 from rich.console import Console
 
 from crisol.application.tuning.tools import (
+    BlockResult,
     RunEstimate,
+    StopReason,
     TuneError,
     TuneTools,
 )
 from crisol.domain.tuning_runs import RunRecord
 from crisol.entrypoints.cli.common import exit_with_error
+
+STOP_TEXT = {
+    StopReason.INTERRUPTED: (
+        "interrupted (Ctrl-C), the run in progress was not recorded"
+    ),
+    StopReason.TIME_BUDGET: "the time budget ran out",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class RunOptions:
+    """
+    What the user asked of one `tune run`.
+
+    :ivar bool yes: Whether to skip the question.
+    :ivar int | None block: The block, or None for the next one.
+    :ivar float | None max_minutes: The time budget, or None.
+    """
+
+    yes: bool
+    block: int | None
+    max_minutes: float | None
 
 
 def run_command(
@@ -29,6 +54,8 @@ def run_command(
     path: Path,
     *,
     yes: bool = False,
+    block: int | None = None,
+    max_minutes: float | None = None,
 ) -> None:
     """
     Run the next block of the experiment after asking.
@@ -37,19 +64,24 @@ def run_command(
     :param TuneTools tools: The tune tools.
     :param Path path: The experiment file.
     :param bool yes: Skip the question; needed without a terminal.
+    :param int | None block: The block to run, or None for the next one
+        with runs left.
+    :param float | None max_minutes: Stop starting runs after this many
+        minutes, or None for no limit.
     :returns: Nothing. Prints the notice, one line per run and a summary.
     :rtype: None
     :raises typer.Exit: With code 1 on a `TuneError`, or when a question
         is needed but standard input is not a terminal.
     """
+    options = RunOptions(yes, block, max_minutes)
     try:
-        run_block(console, tools, path, yes)
+        run_block(console, tools, path, options)
     except TuneError as error:
         exit_with_error(str(error))
 
 
 def run_block(
-    console: Console, tools: TuneTools, path: Path, yes: bool
+    console: Console, tools: TuneTools, path: Path, options: RunOptions
 ) -> None:
     """
     Estimate, ask, run and summarize.
@@ -57,61 +89,92 @@ def run_block(
     :param Console console: Where output goes.
     :param TuneTools tools: The tune tools.
     :param Path path: The experiment file.
-    :param bool yes: Skip the question.
+    :param RunOptions options: What was asked.
     :returns: Nothing.
     :rtype: None
     :raises TuneError: If a tool fails.
     """
-    estimate = tools.estimate_run(path, None)
+    estimate = tools.estimate_run(path, options.block)
     if estimate.runs == 0:
         say(console, "nothing left to run in this block")
         return
-    if not confirmed(console, estimate, yes):
+    if not confirmed(console, estimate, options):
         return
     result = tools.run_block(
-        path, None, None, lambda record: print_record(console, record)
+        path,
+        options.block,
+        options.max_minutes,
+        lambda record: print_record(console, record),
     )
-    message = f"{len(result.done)} runs recorded"
-    say(console, message)
+    say(console, summary(result))
 
 
-def confirmed(console: Console, estimate: RunEstimate, yes: bool) -> bool:
+def confirmed(
+    console: Console, estimate: RunEstimate, options: RunOptions
+) -> bool:
     """
     Say what will happen and ask, unless `--yes` was given.
 
     :param Console console: Where output goes.
     :param RunEstimate estimate: The runs and minutes.
-    :param bool yes: Skip the question.
+    :param RunOptions options: What was asked.
     :returns: True to go on; False when the user declined.
     :rtype: bool
     :raises typer.Exit: With code 1 when a question is needed but standard
         input is not a terminal.
     """
-    if not yes and not stdin_is_tty():
+    if not options.yes and not stdin_is_tty():
         exit_with_error(
             "this run asks first, but there is no terminal; add --yes "
             "to run it anyway."
         )
-    say(console, run_notice(estimate))
-    if yes or typer.confirm("Run it?", default=False):
+    say(console, run_notice(estimate, options.max_minutes))
+    if options.yes or typer.confirm("Run it?", default=False):
         return True
     say(console, "nothing was run")
     return False
 
 
-def run_notice(estimate: RunEstimate) -> str:
+def run_notice(estimate: RunEstimate, max_minutes: float | None) -> str:
     """
     Describe the length of the run and the condition on the GPU.
 
     :param RunEstimate estimate: The runs and minutes.
+    :param float | None max_minutes: The time budget, or None.
     :returns: The text shown before the question.
     :rtype: str
     """
-    return (
-        f"This will run {estimate.runs} runs, about "
+    where = "" if estimate.block is None else f" of block {estimate.block}"
+    text = (
+        f"This will run {estimate.runs} runs{where}, about "
         f"{estimate.minutes:.0f} minutes. The GPU must be free: close "
         "games, video and other programs that use it, or the "
         "measurements are not valid."
+    )
+    if max_minutes is not None:
+        text += (
+            f" It starts no new run after {max_minutes:g} minutes; the "
+            "run in progress finishes."
+        )
+    return text
+
+
+def summary(result: BlockResult) -> str:
+    """
+    Say how the block call ended and how to go on.
+
+    :param BlockResult result: What the call did.
+    :returns: One text: the count of runs recorded, and for a block not
+        finished the reason, the runs left and how to resume.
+    :rtype: str
+    """
+    recorded = f"{len(result.done)} runs recorded"
+    if result.stopped_by is StopReason.FINISHED:
+        return f"block {result.block} is done: {recorded}"
+    return (
+        f"{recorded}; {STOP_TEXT[result.stopped_by]}; {result.remaining} "
+        f"runs left in block {result.block}; run the same command to "
+        "resume"
     )
 
 
