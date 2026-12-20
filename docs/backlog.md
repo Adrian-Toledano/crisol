@@ -219,6 +219,16 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
     single-observation interval; the block is a numeric column.
   - Mutation survivors left after the final round:
     `docs/research/phase-7-mutation-backlog.md`.
+- **Progress and time estimate for mutation runs (asked 2026-12-20).**
+  `make mutate` and the `mutation-checker` agent give no progress indicator
+  and no duration estimate: one run took over an hour, and a stalled agent
+  could not be told from a slow one. Wanted: a progress line (modules done
+  of total, mutants tested of total, elapsed time, and the time left
+  estimated from the rate so far), a per-module timing log, and a documented
+  typical duration per module size (for example: a small module takes under
+  a minute, the 58-module first pass over an hour). Suggested as one small
+  tooling commit in Phase 9 (consolidation), or as a standalone docs and
+  tooling pull request before it. Not implemented yet.
 - **Later tuning versions (unlocked by Phase 7).** Sampling settings (their
   own design; quality is too noisy at 20 items), response-surface and
   steepest-ascent designs, a weighted desirability score, more models than
