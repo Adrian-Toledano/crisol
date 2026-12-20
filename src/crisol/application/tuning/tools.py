@@ -211,6 +211,11 @@ class ChooseReport:
         within the limits, or None.
     :ivar RunSetting | None setting: The settings of the chosen candidate
         decoded to flags and context, or None when nothing was chosen.
+    :ivar tuple[str, ...] factor_names: The factor names, in the order of
+        every coded point; empty when not given (points print unnamed).
+    :ivar tuple[str, ...] responses: Every response the experiment asked
+        for, measured or not, so one that nobody measured can be shown as
+        unavailable; empty when not given.
     """
 
     experiment: str
@@ -219,6 +224,8 @@ class ChooseReport:
     pareto: tuple[MeasuredPoint, ...]
     best_measured: MeasuredPoint | None
     setting: RunSetting | None
+    factor_names: tuple[str, ...] = ()
+    responses: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
