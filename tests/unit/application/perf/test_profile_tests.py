@@ -174,3 +174,81 @@ def test_probe_with_unreadable_output_is_one_failed_row() -> None:
     assert [r.status for r in rows] == ["failed"]
     assert rows[0].probe == "tooling.suite.fast"
     assert rows[0].median_s == 0.0
+
+
+@pytest.mark.parametrize("code", [1, 2, 124])
+def test_probe_marks_any_non_zero_exit_partial(code: int) -> None:
+    """
+    Every non-zero exit code, such as 2 (interrupted) or 124 (timeout),
+    is partial and names the code.
+
+    :param int code: The exit code of the scripted pytest.
+    :returns: None. A pass means status partial and the code in the note.
+    :rtype: None
+    """
+    runner = ScriptedRunner(OutputResult(code, SAMPLE))
+    rows = probe_durations(runner, COMMAND, "fast")
+    assert {row.status for row in rows} == {"partial"}
+    assert rows[0].note == f"exit code {code}"
+
+
+def test_a_clean_run_is_ok_with_the_pass_count() -> None:
+    """
+    A zero exit is ok and the note counts the passed tests.
+
+    :returns: None. A pass means every row is ok and the note says 4552.
+    :rtype: None
+    """
+    runner = ScriptedRunner(OutputResult(0, SAMPLE))
+    rows = probe_durations(runner, COMMAND, "fast")
+    assert {row.status for row in rows} == {"ok"}
+    assert rows[0].note == "4552 passed"
+
+
+def test_the_last_summary_line_is_the_one_read() -> None:
+    """
+    Two summary lines (a rerun) give the last one.
+
+    :returns: None. A pass means 2.00 s and 2 passed, not the first.
+    :rtype: None
+    """
+    text = "= 1 passed in 1.00s =\n= 2 passed in 2.00s =\n"
+    report = parse_durations(text)
+    assert (report.total_s, report.passed) == (2.0, 2)
+
+
+def test_a_duration_line_is_not_taken_for_a_summary() -> None:
+    """
+    A duration line that ends like a summary is skipped when searching.
+
+    :returns: None. A pass means the summary above it is read.
+    :rtype: None
+    """
+    text = "= 3 passed in 4.00s =\n9.00s call     tests/a.py::t in 5s\n"
+    report = parse_durations(text)
+    assert (report.total_s, report.passed) == (4.0, 3)
+    assert [t.seconds for t in report.tests] == [9.0]
+
+
+def test_a_duration_line_alone_is_not_a_summary() -> None:
+    """
+    Output with only a summary-like duration line has no summary.
+
+    :returns: None. A pass means ValueError about the summary line.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="summary"):
+        parse_durations("9.00s call     tests/a.py::t in 5s\n")
+
+
+def test_duration_lines_are_stripped_of_the_space_around_them() -> None:
+    """
+    An indented or padded duration line still parses.
+
+    :returns: None. A pass means the test id has no outer space and keeps
+        the space inside it.
+    :rtype: None
+    """
+    text = "   1.50s call     tests/a.py::t[x, y]   \n= 1 passed in 2s =\n"
+    report = parse_durations(text)
+    assert [t.test_id for t in report.tests] == ["tests/a.py::t[x, y]"]

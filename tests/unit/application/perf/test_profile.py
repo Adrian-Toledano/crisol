@@ -18,6 +18,7 @@ from crisol.application.perf.profile import (
     profile_command,
     read_dump,
     read_profile,
+    to_function,
 )
 
 CALLS = 5
@@ -156,6 +157,12 @@ def test_read_dump_matches_the_profiler(tmp_path: Path) -> None:
         ("/w/crisol/src/crisol/app.py", "crisol/app.py"),
         ("/v/lib/site-packages/httpx/_api.py", "httpx/_api.py"),
         ("/usr/lib/python3.12/os.py", "/usr/lib/python3.12/os.py"),
+        ("/w/src/crisol/src/app.py", "app.py"),
+        ("/w/src/", "/w/src/"),
+        ("/v/site-packages/", "/v/site-packages/"),
+        ("/v/site-packages/x/src/", "x/src/"),
+        ("/v/site-packages/x/src/y.py", "y.py"),
+        ("/w/src/a/site-packages/b.py", "a/site-packages/b.py"),
     ],
 )
 def test_module_of_shortens_known_roots(filename: str, expected: str) -> None:
@@ -168,3 +175,16 @@ def test_module_of_shortens_known_roots(filename: str, expected: str) -> None:
     :rtype: None
     """
     assert module_of(filename) == expected
+
+
+def test_to_function_never_lets_cumulative_time_fall_below_own_time() -> None:
+    """
+    A recursive function can report less cumulative than own time.
+
+    :returns: None. A pass means 0.4 cumulative with 0.5 own becomes 0.5,
+        and a normal pair is kept.
+    :rtype: None
+    """
+    key = ("/w/src/pkg/mod.py", 7, "f")
+    assert to_function(key, 3, 0.5, 0.4).cumtime == 0.5
+    assert to_function(key, 3, 0.5, 0.9).cumtime == 0.9
