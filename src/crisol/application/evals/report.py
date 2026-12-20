@@ -2,9 +2,8 @@
 with the pass count, its 95 percent range and the change against the base.
 
 Pure functions over `EvalResult`, so the numbers can be tested without rich
-or files. The CSV has no run column. A run is a block of consecutive rows of
-one model, preset, think switch and suite in which no item id repeats; when
-an id comes again, a new run starts.
+or files. A run is the rows that share a run id, a model, a preset, a think
+switch and a suite: one `crisol bench eval` entry gives one run per suite.
 
 The change against the base model compares two runs that may not share the
 same items (for example one with `--limit`). It is the plain difference of
@@ -119,25 +118,18 @@ def build_eval_report(
 
 def split_runs(results: Sequence[EvalResult]) -> list[EvalRun]:
     """
-    Cut the rows into runs.
+    Cut the rows into runs, by run id and combination.
 
     :param Sequence[EvalResult] results: Rows in file order.
     :returns: The runs, ordered by where each starts in the file.
     :rtype: list[EvalRun]
     """
-    blocks: list[tuple[RunKey, list[EvalResult]]] = []
-    open_block: dict[RunKey, list[EvalResult]] = {}
+    blocks: dict[tuple[str, RunKey], list[EvalResult]] = {}
     for result in results:
-        key = run_key(result)
-        block = open_block.get(key)
-        if block is None or any(r.item_id == result.item_id for r in block):
-            block = []
-            open_block[key] = block
-            blocks.append((key, block))
-        block.append(result)
+        blocks.setdefault((result.run_id, run_key(result)), []).append(result)
     return [
         EvalRun(key, tuple(block), max(r.at for r in block))
-        for key, block in blocks
+        for (_, key), block in blocks.items()
     ]
 
 
@@ -313,16 +305,16 @@ def eval_ids(results: Sequence[EvalResult]) -> tuple[str, ...]:
 
 
 def find_run(
-    results: Sequence[EvalResult], run_id: str, suite: str
+    results: Sequence[EvalResult], model_id: str, suite: str
 ) -> EvalRun | None:
     """
-    Find the newest run of an id on a suite.
+    Find the newest run of a model id on a suite.
 
     The newest is the last one in file order, whatever its think switch.
     Every run is complete: rows are appended only when a model finishes.
 
     :param Sequence[EvalResult] results: Every CSV row, in file order.
-    :param str run_id: `model` or `model:preset`.
+    :param str model_id: `model` or `model:preset`.
     :param str suite: The suite.
     :returns: The run, or None when the id has none on that suite.
     :rtype: EvalRun | None
@@ -330,7 +322,7 @@ def find_run(
     matching = [
         run
         for run in split_runs(results)
-        if full_id(run.key[0], run.key[1]) == run_id and run.key[3] == suite
+        if full_id(run.key[0], run.key[1]) == model_id and run.key[3] == suite
     ]
     return matching[-1] if matching else None
 

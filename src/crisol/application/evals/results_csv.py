@@ -10,8 +10,10 @@ version 1. A later version only appends columns, lists the old header in
 with padded rows. A header that is not a known one raises `EvalCsvError`
 and the file is never touched. Rows are only added, never changed.
 
-A run is not stored as such: it is a block of consecutive rows of the same
-model, preset, think switch and suite, in which no item id repeats.
+Column order: `at`, `model`, `preset`, `think`, `suite`, `item_id`,
+`passed`, `detail`, `completion_tokens`, `server_build`, then `run_id`, the
+last one. A run is the rows that share a `run_id` (one `crisol bench eval`
+entry), split by suite.
 
 The file is ordered constants, classes, then functions.
 """
@@ -35,6 +37,7 @@ COLUMNS = (
     "detail",
     "completion_tokens",
     "server_build",
+    "run_id",
 )
 OLDER_HEADERS: tuple[tuple[str, ...], ...] = ()
 BOOLEAN_TEXTS = ("true", "false")
@@ -152,6 +155,7 @@ def to_row(result: EvalResult) -> list[str]:
         if result.completion_tokens is None
         else str(result.completion_tokens),
         result.server_build,
+        result.run_id,
     ]
 
 
@@ -211,6 +215,7 @@ def parse_row(path: Path, number: int, row: dict[str, str]) -> EvalResult:
             think=flag_value(think) if think else None,
             completion_tokens=int(tokens) if tokens else None,
             server_build=row["server_build"],
+            run_id=row["run_id"],
         )
     except (KeyError, TypeError, ValueError) as error:
         raise EvalCsvError(f"{path}: row {number}: {error}") from error

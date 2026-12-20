@@ -118,10 +118,22 @@ def test_a_result_survives_a_write_and_a_read(tmp_path: Path) -> None:
         think=False,
         completion_tokens=12,
         server_build="b1234-abcdef0",
+        run_id="2026-12-19T10:30:00+00:00",
     )
     empty = make_result("b", think=None, completion_tokens=None)
     append_eval_results(path, [full, empty], write_if_changed)
     assert read_eval_results(path) == (full, empty)
+
+
+def test_the_run_id_is_the_last_column() -> None:
+    """
+    The column order is documented: the run id comes last.
+
+    :returns: Nothing. Passes when `run_id` is the final column.
+    :rtype: None
+    """
+    assert COLUMNS[-1] == "run_id"
+    assert COLUMNS[:2] == ("at", "model")
 
 
 def test_a_missing_file_reads_as_empty(tmp_path: Path) -> None:

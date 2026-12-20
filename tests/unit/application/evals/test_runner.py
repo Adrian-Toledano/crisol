@@ -152,6 +152,27 @@ def test_one_result_per_item_in_order_with_the_run_facts() -> None:
         assert "\n" not in result.detail
 
 
+def test_every_result_of_one_run_shares_the_start_time_as_run_id() -> None:
+    """
+    The run id is the clock at the start of the run, the same on every
+    result, and a later run gets another one.
+
+    :returns: Nothing. Passes when the ids agree inside a run and differ
+        between runs.
+    :rtype: None
+    """
+    ticks = iter(
+        datetime(2026, 12, 19, 9, minute, tzinfo=UTC) for minute in range(60)
+    )
+    provider = FakeLLMProvider(known_models=["m1"])
+    runner = EvalRunner(provider, LoggedRuntime(), clock=lambda: next(ticks))
+    first = runner.run("m1", ALL_ITEMS)
+    second = runner.run("m1", (GSM8K,))
+    assert {r.run_id for r in first} == {"2026-12-19T09:00:00+00:00"}
+    assert second[0].run_id not in {r.run_id for r in first}
+    assert second[0].run_id
+
+
 def test_an_unknown_build_and_usage_are_left_unknown() -> None:
     """
     Without a fingerprint the build is empty; a base model has no preset.

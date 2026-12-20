@@ -143,6 +143,9 @@ class EvalResult:
     :ivar int | None completion_tokens: Tokens the model generated for the
         answer, zero or greater, or None when the server did not say.
     :ivar str server_build: The llama.cpp build id, or empty when unknown.
+    :ivar str run_id: Names the run this result belongs to: one id for every
+        result of one `crisol bench eval` entry (model, preset, think
+        switch), its start time. Empty when unknown.
     """
 
     item_id: str
@@ -155,6 +158,7 @@ class EvalResult:
     think: bool | None = None
     completion_tokens: int | None = None
     server_build: str = ""
+    run_id: str = ""
 
     def __post_init__(self) -> None:
         """

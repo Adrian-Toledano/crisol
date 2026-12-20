@@ -88,7 +88,8 @@ class EvalRunner:
         One tiny request is sent first to read the server build from the
         final chunk, because a whole reply does not carry it. Then each
         item is one request. A provider error ends the run and no result
-        of this call is returned.
+        of this call is returned. Every result carries the same run id,
+        the time the call started.
 
         :param str model_id: The runtime id, `model` or `model:preset`.
         :param Sequence[EvalItem] items: The items, run in order.
@@ -97,8 +98,9 @@ class EvalRunner:
         :raises ProviderError: If the provider fails, or if the GPU cannot
             be released after a good run.
         """
+        run_id = self._clock().isoformat()
         try:
-            results = self._run_items(model_id, items)
+            results = self._run_items(model_id, items, run_id)
         except BaseException as error:
             self._release_after(error)
             raise
@@ -120,19 +122,22 @@ class EvalRunner:
             error.add_note(f"unload_all also failed: {unload_error}")
 
     def _run_items(
-        self, model_id: str, items: Sequence[EvalItem]
+        self, model_id: str, items: Sequence[EvalItem], run_id: str
     ) -> list[EvalResult]:
         """
         Read the build, then answer and score each item.
 
         :param str model_id: The runtime id.
         :param Sequence[EvalItem] items: The items.
+        :param str run_id: The id put on every result.
         :returns: One result per item.
         :rtype: list[EvalResult]
         :raises ProviderError: If the provider fails.
         """
         build = self._read_build(model_id)
-        return [self._run_item(model_id, item, build) for item in items]
+        return [
+            self._run_item(model_id, item, build, run_id) for item in items
+        ]
 
     def _read_build(self, model_id: str) -> str:
         """
@@ -158,7 +163,7 @@ class EvalRunner:
         return build
 
     def _run_item(
-        self, model_id: str, item: EvalItem, build: str
+        self, model_id: str, item: EvalItem, build: str, run_id: str
     ) -> EvalResult:
         """
         Ask the model one item and score its answer.
@@ -166,6 +171,7 @@ class EvalRunner:
         :param str model_id: The runtime id.
         :param EvalItem item: The item.
         :param str build: The server build, or empty.
+        :param str run_id: The id of the run.
         :returns: The result.
         :rtype: EvalResult
         :raises ProviderError: If the provider fails.
@@ -186,6 +192,7 @@ class EvalRunner:
             think=self._think,
             completion_tokens=usage.completion_tokens if usage else None,
             server_build=build,
+            run_id=run_id,
         )
 
     def _request_for(self, model_id: str, item: EvalItem) -> ChatRequest:

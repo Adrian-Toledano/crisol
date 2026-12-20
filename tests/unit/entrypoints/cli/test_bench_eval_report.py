@@ -66,6 +66,7 @@ def make_run(
             detail="d",
             model=model,
             at=NOW + timedelta(minutes=minutes),
+            run_id=f"run-{minutes}",
             preset=preset,
             think=False,
             completion_tokens=tokens,

@@ -5,6 +5,7 @@ Pure functions over `EvalResult` lists, no files and no rich.
 The file is ordered constants, functions, then tests.
 """
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -55,6 +56,7 @@ def make_run(
             detail="d",
             model=model,
             at=NOW + timedelta(minutes=minutes),
+            run_id=f"run-{minutes}",
             preset=preset,
             think=think,
             completion_tokens=tokens,
@@ -66,7 +68,7 @@ def make_run(
 
 def test_the_latest_run_of_each_combination_is_kept() -> None:
     """
-    When an item id repeats a new run starts, and only the newest run of
+    Each run id is a run, and only the newest run of
     the same model, preset, think and suite shows.
 
     :returns: Nothing. Passes when one row holds the second run's count.
@@ -76,6 +78,24 @@ def test_the_latest_run_of_each_combination_is_kept() -> None:
     second = make_run(passes=8, minutes=5)
     rows = build_eval_report([*first, *second])
     assert [(r.rate.passes, r.rate.n) for r in rows] == [(8, 10)]
+
+
+def test_runs_with_different_ids_are_split_even_on_different_items() -> None:
+    """
+    A run is told by its run id, not by repeated item ids: two runs of one
+    combination over different items stay two runs, and the rows of one
+    run id stay together even when its item ids repeat across suites.
+
+    :returns: Nothing. Passes when two runs show, with their own counts.
+    :rtype: None
+    """
+    head = make_run(passes=5, n=5, minutes=0)
+    tail = [
+        replace(r, item_id=f"j{r.item_id}", passed=False)
+        for r in make_run(passes=0, n=5, minutes=5)
+    ]
+    rows = build_eval_report([*head, *tail], show_all=True)
+    assert [(r.rate.passes, r.rate.n) for r in rows] == [(5, 5), (0, 5)]
 
 
 def test_all_lists_every_run_oldest_first() -> None:
@@ -141,6 +161,7 @@ def test_mean_tokens_ignores_unknown_counts_and_is_none_without_any() -> None:
         NOW,
         think=False,
         completion_tokens=40,
+        run_id="run-0",
     )
     mixed[1] = EvalResult(
         "i1",
@@ -151,6 +172,7 @@ def test_mean_tokens_ignores_unknown_counts_and_is_none_without_any() -> None:
         NOW,
         think=False,
         completion_tokens=None,
+        run_id="run-0",
     )
     assert build_eval_report(mixed)[0].mean_tokens == 20.0
     unknown = make_run(tokens=None)
