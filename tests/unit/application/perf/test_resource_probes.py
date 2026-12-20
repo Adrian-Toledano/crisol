@@ -3,6 +3,7 @@
 from crisol.application.perf.resource_probes import (
     VramStages,
     children_peak_kb,
+    foreign_gpu_blocker,
     measure_vram_stages,
     peak_child_rss_mb,
 )
@@ -134,3 +135,85 @@ def test_vram_stages_are_none_without_a_gpu() -> None:
 
     assert stages == VramStages(None, None, None)
     assert events == ["load", "unload"]
+
+
+def test_blocker_is_none_when_gpu_memory_is_under_the_threshold() -> None:
+    """
+    Check a quiet GPU is not refused.
+
+    :returns: None. A pass means 250 MiB with a 300 MiB limit gives None.
+    :rtype: None
+    """
+    hardware = make_hardware(250)
+
+    reason = foreign_gpu_blocker(hardware, 300, 0.0, lambda _s: None)
+
+    assert reason is None
+
+
+def test_blocker_names_the_memory_and_the_processes() -> None:
+    """
+    Check a busy GPU is refused with a reason that says why.
+
+    :returns: None. A pass means the reason holds the MiB in use, the
+        limit and the process holding the GPU.
+    :rtype: None
+    """
+    gpu = GpuInfo(0, "gpu", 12000, 4000, None, ("42:firefox",))
+    hardware = FakeHardware(HardwareProfile((gpu,), 0))
+
+    reason = foreign_gpu_blocker(hardware, 300, 0.0, lambda _s: None)
+
+    assert reason is not None
+    assert "4000" in reason
+    assert "300" in reason
+    assert "42:firefox" in reason
+
+
+def test_blocker_waits_the_settle_time_before_reading() -> None:
+    """
+    Check the wait comes first, so freed memory has time to be released.
+
+    :returns: None. A pass means the sleep got 1.5 seconds and the read
+        happened after it.
+    :rtype: None
+    """
+    events: list[str] = []
+    hardware = make_hardware(0)
+    original = hardware.detect
+
+    def spy_detect() -> HardwareProfile:
+        events.append("read")
+        return original()
+
+    hardware.detect = spy_detect  # type: ignore[method-assign]
+
+    foreign_gpu_blocker(
+        hardware, 300, 1.5, lambda seconds: events.append(f"sleep {seconds}")
+    )
+
+    assert events == ["sleep 1.5", "read"]
+
+
+def test_blocker_is_none_without_a_gpu() -> None:
+    """
+    Check a machine with no GPU is not refused by this check.
+
+    :returns: None. A pass means no GPU gives None.
+    :rtype: None
+    """
+    hardware = FakeHardware(HardwareProfile((), 0))
+
+    assert foreign_gpu_blocker(hardware, 300, 0.0, lambda _s: None) is None
+
+
+def test_blocker_at_the_threshold_is_not_refused() -> None:
+    """
+    Check the limit itself is allowed, only more than it is refused.
+
+    :returns: None. A pass means exactly 300 MiB gives None.
+    :rtype: None
+    """
+    hardware = make_hardware(300)
+
+    assert foreign_gpu_blocker(hardware, 300, 0.0, lambda _s: None) is None

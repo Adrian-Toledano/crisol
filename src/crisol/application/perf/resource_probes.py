@@ -95,3 +95,39 @@ def vram_used_mb(detector: HardwareDetector) -> int | None:
     if not gpus:
         return None
     return gpus[0].vram_used_mb
+
+
+def foreign_gpu_blocker(
+    detector: HardwareDetector,
+    threshold_mb: int,
+    settle_seconds: float,
+    sleep: Callable[[float], object],
+) -> str | None:
+    """
+    Say why a GPU probe must not start, or None when the GPU is free.
+
+    Call it with `functools.partial` to get the `gpu_blocker` callable
+    (`() -> str | None`). It waits `settle_seconds` first so memory just
+    freed by a previous run is released before the read. With none of
+    our models loaded, every MiB in use belongs to other programs.
+
+    :param HardwareDetector detector: Reads the GPU memory in use.
+    :param int threshold_mb: The most foreign MiB allowed.
+    :param float settle_seconds: How long to wait before reading.
+    :param Callable[[float], object] sleep: Waits that many seconds.
+    :returns: The reason to refuse, or None when the GPU is free or no
+        GPU answers.
+    :rtype: str | None
+    """
+    sleep(settle_seconds)
+    gpus = detector.detect().gpus
+    if not gpus:
+        return None
+    gpu = gpus[0]
+    if gpu.vram_used_mb <= threshold_mb:
+        return None
+    holders = ", ".join(gpu.compute_processes) or "unknown programs"
+    return (
+        f"other programs hold {gpu.vram_used_mb} MiB of GPU memory "
+        f"(limit {threshold_mb} MiB): {holders}"
+    )
