@@ -191,6 +191,30 @@ def make_progress(passed: bool, detail: str) -> ItemProgress:
     return ItemProgress("gsm8k", 12, 97, result)
 
 
+def as_terminal(monkeypatch: pytest.MonkeyPatch, is_terminal: bool) -> None:
+    """
+    Make the command believe standard input is, or is not, a terminal.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param bool is_terminal: What the check should answer.
+    :returns: Nothing.
+    :rtype: None
+    """
+    monkeypatch.setattr(eval_module, "stdin_is_tty", lambda: is_terminal)
+
+
+def full_run(*args: str, answer: str | None = None) -> Result:
+    """
+    Run `bench eval` over every suite, with no limit, on the fakes.
+
+    :param str args: Extra arguments.
+    :param str | None answer: Text typed on standard input, if any.
+    :returns: The `CliRunner` result.
+    :rtype: Result
+    """
+    return RUNNER.invoke(app, ["bench", "eval", *args], input=answer)
+
+
 @pytest.fixture(autouse=True)
 def eval_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """
@@ -716,3 +740,126 @@ def test_the_progress_line_wording_for_passed_failed_and_truncated() -> None:
     assert line(make_progress(False, "no")) == "  gsm8k 12/97 gsm8k-7 failed"
     cut = make_progress(False, f"{TRUNCATED_PREFIX}no")
     assert line(cut) == "  gsm8k 12/97 gsm8k-7 failed (truncated)"
+
+
+@pytest.mark.parametrize("answer", ["n\n", "\n"])
+def test_declining_the_question_runs_nothing(
+    monkeypatch: pytest.MonkeyPatch, eval_files: Path, answer: str
+) -> None:
+    """
+    A full run explains its cost and asks; "n" or just Enter (the default
+    is No) ends the command with exit 0 and no request to the provider.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path eval_files: The eval CSV path, from the fixture.
+    :param str answer: What is typed.
+    :returns: Nothing. Passes when the text names the entries, the hours,
+        `--limit` and `--no-think`, says nothing was run, and no request
+        or file was made.
+    :rtype: None
+    """
+    as_terminal(monkeypatch, True)
+    provider = FailsOn()
+    install(monkeypatch, make_container(provider, FakeRuntime(IDS)))
+    result = full_run("-m", "alpha", "-m", "beta", answer=answer)
+    text = plain(result.output)
+    assert result.exit_code == 0, text
+    assert "2 entries" in text
+    assert "187 items" in text
+    assert "hours" in text
+    assert "--limit" in text
+    assert "--no-think" in text
+    assert "nothing was run" in text
+    assert provider.requests == []
+    assert not eval_files.exists()
+
+
+def test_accepting_the_question_runs_the_entries(
+    monkeypatch: pytest.MonkeyPatch, eval_files: Path
+) -> None:
+    """
+    Answering "y" runs the whole set.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path eval_files: The eval CSV path, from the fixture.
+    :returns: Nothing. Passes when exit is 0 and every item has a row.
+    :rtype: None
+    """
+    as_terminal(monkeypatch, True)
+    result = full_run(answer="y\n")
+    assert result.exit_code == 0, result.output
+    assert len(read_csv(eval_files)) == 187
+
+
+def test_yes_skips_the_question(
+    monkeypatch: pytest.MonkeyPatch, eval_files: Path
+) -> None:
+    """
+    `--yes` runs a full set without asking, even without a terminal.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path eval_files: The eval CSV path, from the fixture.
+    :returns: Nothing. Passes when exit is 0, nothing was asked and all
+        items have a row.
+    :rtype: None
+    """
+    as_terminal(monkeypatch, False)
+    result = full_run("--yes")
+    assert result.exit_code == 0, result.output
+    assert "hours" not in plain(result.output)
+    assert len(read_csv(eval_files)) == 187
+
+
+def test_without_a_terminal_a_full_run_is_refused_not_awaited(
+    monkeypatch: pytest.MonkeyPatch, eval_files: Path
+) -> None:
+    """
+    With no terminal and no `--yes` there is nobody to ask, so the
+    command stops at once instead of waiting.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path eval_files: The eval CSV path, from the fixture.
+    :returns: Nothing. Passes when exit is 1, the message names `--yes`
+        and no request or file was made.
+    :rtype: None
+    """
+    as_terminal(monkeypatch, False)
+    provider = FailsOn()
+    install(monkeypatch, make_container(provider, FakeRuntime(IDS)))
+    result = full_run()
+    assert result.exit_code == 1
+    assert "--yes" in plain(result.output)
+    assert provider.requests == []
+    assert not eval_files.exists()
+
+
+def test_the_question_starts_above_sixty_items_per_entry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Three suites with `--limit 20` are 60 items per entry and run without
+    a question; `--limit 21` is 63 and needs one.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when, with no terminal, 60 items run and 63
+        are refused.
+    :rtype: None
+    """
+    as_terminal(monkeypatch, False)
+    assert full_run("--limit", "20").exit_code == 0
+    assert full_run("--limit", "21").exit_code == 1
+
+
+def test_help_names_the_yes_option() -> None:
+    """
+    `bench eval --help` lists `--yes`.
+
+    :returns: Nothing. Passes when the help names it.
+    :rtype: None
+    """
+    result = RUNNER.invoke(
+        app,
+        ["bench", "eval", "--help"],
+        env={"COLUMNS": "200", "NO_COLOR": "1"},
+    )
+    assert "--yes" in plain(result.stdout)

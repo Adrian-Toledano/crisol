@@ -9,6 +9,7 @@ presets of each base model.
 The file is ordered constants, classes, then functions.
 """
 
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -47,11 +48,15 @@ from crisol.entrypoints.cli.common import (
     ProviderChoice,
     SuiteChoice,
     apply_provider,
+    exit_with_error,
     think_option,
 )
 from crisol.entrypoints.cli.completion import complete_model
 
 EVAL_HELP = "Score models on public quality items (IFEval, GSM8K, BFCL)."
+# A run of more items per entry than this asks before it starts: with
+# thinking on one item can take a minute, so one entry can take hours.
+CONFIRM_ABOVE_ITEMS = 60
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +87,7 @@ class EvalOptions:
     :ivar int | None limit: Items per suite (the first ones), or None for
         all.
     :ivar Path | None csv: The CSV to append to, or None for the setting.
+    :ivar bool yes: Whether to skip the question before a long run.
     """
 
     models: tuple[str, ...]
@@ -91,6 +97,7 @@ class EvalOptions:
     think: bool | None
     limit: int | None
     csv: Path | None
+    yes: bool = False
 
 
 SOURCES = {
@@ -171,6 +178,15 @@ def eval_command(
             help="Append to this CSV instead of the `eval_csv` setting.",
         ),
     ] = None,
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes",
+            help="Do not ask before a long run (more than "
+            f"{CONFIRM_ABOVE_ITEMS} items per model). Needed when there "
+            "is no terminal.",
+        ),
+    ] = False,
 ) -> None:
     """
     Run the eval, turning domain errors into a short message.
@@ -187,6 +203,7 @@ def eval_command(
     :param bool | None think: Thinking switch, or None for the setting.
     :param int | None limit: Items per suite, at least 1, or None for all.
     :param Path | None csv: The CSV path, or None for the setting.
+    :param bool yes: Skip the question before a long run.
     :returns: Nothing. Prints one block per model and the CSV path; on a
         domain error writes a message to standard error and exits with
         code 1. A failing model stops the run; earlier rows stay.
@@ -203,6 +220,7 @@ def eval_command(
         think,
         limit,
         csv,
+        yes,
     )
     try:
         run_eval(Console(), options)
@@ -246,6 +264,8 @@ def run_eval(console: Console, options: EvalOptions) -> None:
     think = options.think
     if think is None:
         think = think_option(settings.think)
+    if not confirmed(console, options, len(model_ids), len(items)):
+        return
     runner = EvalRunner(
         container.provider,
         container.runtime,
@@ -261,6 +281,71 @@ def run_eval(console: Console, options: EvalOptions) -> None:
         saved += len(results)
     message = f"{saved} rows appended to {path}"
     console.print(message, markup=False, highlight=False, soft_wrap=True)
+
+
+def confirmed(
+    console: Console, options: EvalOptions, entries: int, items: int
+) -> bool:
+    """
+    Ask before a long run, unless it is short or `--yes` was given.
+
+    :param Console console: Where output goes.
+    :param EvalOptions options: What was asked.
+    :param int entries: Models to score, presets included.
+    :param int items: Items each entry will run.
+    :returns: True to go on; False when the user declined, after saying
+        nothing was run.
+    :rtype: bool
+    :raises typer.Exit: With code 1 when a question is needed but standard
+        input is not a terminal.
+    """
+    if options.yes or items <= CONFIRM_ABOVE_ITEMS:
+        return True
+    if not stdin_is_tty():
+        exit_with_error(
+            f"this run has {items} items per entry and would ask first, "
+            "but there is no terminal; add --yes to run it anyway, or "
+            f"--limit N to keep it to {CONFIRM_ABOVE_ITEMS} items or fewer."
+        )
+    console.print(
+        long_run_notice(entries, items),
+        markup=False,
+        highlight=False,
+        soft_wrap=True,
+    )
+    if typer.confirm("Run it?", default=False):
+        return True
+    console.print("nothing was run", markup=False, highlight=False)
+    return False
+
+
+def long_run_notice(entries: int, items: int) -> str:
+    """
+    Explain what a full run costs and how to make it shorter.
+
+    :param int entries: Models to score, presets included.
+    :param int items: Items each entry will run.
+    :returns: The text shown before the question.
+    :rtype: str
+    """
+    word = "entry" if entries == 1 else "entries"
+    return (
+        f"This run scores {entries} {word} of {items} items each. With "
+        "thinking on it can take hours (one entry often takes 30 to 60 "
+        "minutes or more). --limit N runs only the first N items of each "
+        "suite; --no-think is much faster but its scores are not "
+        "comparable with thinking-on ones."
+    )
+
+
+def stdin_is_tty() -> bool:
+    """
+    Tell whether standard input is a terminal.
+
+    :returns: True when somebody can answer a question.
+    :rtype: bool
+    """
+    return sys.stdin.isatty()
 
 
 def print_progress(console: Console, progress: ItemProgress) -> None:
