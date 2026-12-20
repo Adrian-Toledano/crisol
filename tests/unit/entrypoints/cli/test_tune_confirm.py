@@ -22,8 +22,12 @@ from crisol.application.tuning.tools import (
     TuneTools,
     unavailable_tools,
 )
-from crisol.domain.tuning_runs import ConfirmVerdict, RunRecord
-from crisol.entrypoints.cli.tune_confirm import confirm_command
+from crisol.domain.tuning_runs import ConfirmVerdict, RunKind, RunRecord
+from crisol.entrypoints.cli.tune_confirm import (
+    confirm_command,
+    guard_line,
+    print_progress,
+)
 from tests.unit.application.tuning.store_support import make_record
 
 FILE = Path("experiment.yaml")
@@ -279,3 +283,51 @@ def test_progress_line_per_run(capsys: pytest.CaptureFixture[str]) -> None:
     out = capsys.readouterr().out
     assert "run 1" in out
     assert "run 2" in out
+
+
+def test_guard_line_is_exact_for_loss_and_no_loss() -> None:
+    """
+    The guard line carries the right verdict word for each outcome.
+
+    :returns: None. A pass means the whole line is as expected for a loss
+        and for no loss, so the two words cannot be swapped.
+    :rtype: None
+    """
+    loss = guard_line(GuardOutcome("coding", 40, 1, 9, 0.02, True))
+    clean = guard_line(GuardOutcome("coding", 40, 3, 1, 0.625, False))
+    assert loss == (
+        "quality guard coding: 40 items, 1 better, 9 worse, p 0.020: "
+        "loss found"
+    )
+    assert clean == (
+        "quality guard coding: 40 items, 3 better, 1 worse, p 0.625: no loss"
+    )
+
+
+def test_guard_line_p_value_text() -> None:
+    """
+    The p-value has three decimals, or "n/a" when there is none.
+
+    :returns: None. A pass means None gives "p n/a" and 0.0456 gives
+        "p 0.046".
+    :rtype: None
+    """
+    none = guard_line(GuardOutcome("coding", 40, 0, 0, None, False))
+    rounded = guard_line(GuardOutcome("coding", 40, 1, 2, 0.0456, False))
+    assert ", p n/a: " in none
+    assert ", p 0.046: " in rounded
+
+
+def test_progress_line_is_exact(capsys: pytest.CaptureFixture[str]) -> None:
+    """
+    The progress line names the order, kind, status and seconds.
+
+    :param pytest.CaptureFixture[str] capsys: Captured output.
+    :returns: None. A pass means a run 2 at the center prints
+        "run 2 (center): ok, 12 s".
+    :rtype: None
+    """
+    record = make_record(2)
+    planned = replace(record.planned, kind=RunKind.CENTER)
+    print_progress(replace(record, planned=planned, duration_s=12.0))
+    assert capsys.readouterr().out == "run 2 (center): ok, 12 s\n"
