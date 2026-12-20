@@ -193,14 +193,15 @@ def select_run(
     Pick the rows a report shows.
 
     :param Sequence[ProfileCsvRow] rows: Every row of the file.
-    :param str | None sha: The commit to show, or None for the latest run
-        of each command.
-    :returns: The rows of that commit, or the rows of each command's
-        latest timestamp, in file order.
+    :param str | None sha: The commit to show, whole or its start, or
+        None for every commit.
+    :returns: The rows of that commit (a commit profiled twice shows only
+        its latest run of each command), or of every commit, the rows of
+        each command's latest timestamp, in file order.
     :rtype: tuple[ProfileCsvRow, ...]
     """
     if sha is not None:
-        return tuple(row for row in rows if row.git_sha == sha)
+        rows = [row for row in rows if sha and row.git_sha.startswith(sha)]
     latest: dict[str, datetime] = {}
     for row in rows:
         stamp = row.timestamp or NEVER

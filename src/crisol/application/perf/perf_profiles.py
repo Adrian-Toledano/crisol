@@ -32,6 +32,7 @@ from crisol.domain.perf import FunctionProfile
 
 PLAN_FILE = "config/tune/ctx-kv-batch.yaml"
 SUITE_COMMAND = ("-m", "pytest", "-m", "not slow", "-q")
+MAX_STORED_FUNCTIONS = 200
 OVERHEAD_RUNS = 3
 OVERHEAD_WARMUP = 1
 NO_FIXTURE = (
@@ -214,6 +215,10 @@ def save_profile(
     """
     Append the functions of one command to `profile.csv`.
 
+    Only the busiest are stored: the top `MAX_STORED_FUNCTIONS` by own
+    time plus the top `MAX_STORED_FUNCTIONS` by calls, each function
+    once, so a long suite run does not add tens of thousands of lines.
+
     :param PerfParts parts: The adapters and files.
     :param str name: The command name.
     :param Sequence[FunctionProfile] functions: Every function seen.
@@ -235,9 +240,29 @@ def save_profile(
             machine=machine,
             overhead_factor=overhead_factor,
         )
-        for function in functions
+        for function in busiest(functions)
     ]
     append_profile(parts.files.profile_csv, rows, parts.files.write_file)
+
+
+def busiest(
+    functions: Sequence[FunctionProfile],
+) -> tuple[FunctionProfile, ...]:
+    """
+    Keep the functions that rank high by own time or by calls.
+
+    :param Sequence[FunctionProfile] functions: Every function seen.
+    :returns: The top `MAX_STORED_FUNCTIONS` by own time and the top by
+        calls, each once, in the order they were given.
+    :rtype: tuple[FunctionProfile, ...]
+    """
+    if len(functions) <= MAX_STORED_FUNCTIONS:
+        return tuple(functions)
+    by_time = sorted(functions, key=lambda f: f.tottime, reverse=True)
+    by_calls = sorted(functions, key=lambda f: f.ncalls, reverse=True)
+    top = MAX_STORED_FUNCTIONS
+    keep = {id(item) for item in (*by_time[:top], *by_calls[:top])}
+    return tuple(item for item in functions if id(item) in keep)
 
 
 def read_profile_rows_of(

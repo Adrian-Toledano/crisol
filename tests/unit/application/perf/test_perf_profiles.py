@@ -13,6 +13,7 @@ import pytest
 from crisol.application.perf.cli_probes import CommandResult
 from crisol.application.perf.perf_parts import PerfError
 from crisol.application.perf.perf_profiles import (
+    MAX_STORED_FUNCTIONS,
     profile_functions,
     profile_overhead,
     read_profile_rows_of,
@@ -272,6 +273,42 @@ def test_saved_functions_read_back_with_the_facts(tmp_path: Path) -> None:
     assert (first.command, first.git_sha) == ("help", "abc1234")
     assert (first.crisol_version, first.machine) == ("0.0.1", "test machine")
     assert first.overhead_factor == 1.5
+
+
+def test_only_the_busiest_functions_are_stored(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means a command with more functions than the
+        cap keeps the top by own time plus the top by calls, each
+        function once.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    count = MAX_STORED_FUNCTIONS * 3
+    functions = [
+        FunctionProfile("m", f"f{i}", i, 1 + (count - i), i / 1000, i / 1000)
+        for i in range(count)
+    ]
+    save_profile(rig.parts, "help", functions, None)
+    stored = {
+        row.function.function for row in read_profile_rows_of(rig.parts, None)
+    }
+    slowest = {f"f{i}" for i in range(count - MAX_STORED_FUNCTIONS, count)}
+    busiest = {f"f{i}" for i in range(MAX_STORED_FUNCTIONS)}
+    assert stored == slowest | busiest
+    assert len(stored) == 2 * MAX_STORED_FUNCTIONS
+
+
+def test_a_small_profile_is_stored_whole(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means a command under the cap loses nothing.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    functions = profile_functions(rig.parts, "help", ("--help",), True)
+    save_profile(rig.parts, "help", functions, None)
+    assert len(read_profile_rows_of(rig.parts, None)) == len(functions)
 
 
 def test_reading_profiles_by_sha(tmp_path: Path) -> None:

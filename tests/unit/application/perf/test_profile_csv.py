@@ -210,6 +210,33 @@ def test_select_run_by_sha_keeps_that_commit() -> None:
     assert select_run(rows, "b") == (rows[1],)
 
 
+def test_select_run_by_sha_matches_its_start() -> None:
+    """
+    A short sha selects the commit whose sha starts with it.
+
+    :returns: None. A pass means the rows of the long sha come back and
+        the rows of another commit and of an empty sha do not.
+    :rtype: None
+    """
+    rows = (make_row(sha="abc1234ffff"), make_row(sha="def5678"))
+    assert select_run(rows, "abc") == (rows[0],)
+    assert select_run(rows, "") == ()
+
+
+def test_select_run_by_sha_keeps_the_latest_run_of_each_command() -> None:
+    """
+    A commit profiled twice shows only its latest run per command.
+
+    :returns: None. A pass means the older run of the same sha is dropped
+        and another command's only run is kept.
+    :rtype: None
+    """
+    old = make_row(command="tune plan", sha="a", stamp=NOW)
+    new = make_row(command="tune plan", sha="a", stamp=LATER)
+    other = make_row(command="doctor", sha="a", stamp=NOW)
+    assert select_run((old, new, other), "a") == (new, other)
+
+
 def test_select_run_without_sha_keeps_latest_per_command() -> None:
     """
     No sha selects, for each command, the rows of its latest run.
