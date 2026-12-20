@@ -30,6 +30,10 @@ Cycle = Callable[[], tuple[PerfSample, ...]]
 
 LOAD_PROBE = PerfProbe("stack.load", "stack", needs_gpu=True)
 UNLOAD_PROBE = PerfProbe("stack.unload", "stack", needs_gpu=True)
+SWAP_PROBES = (
+    PerfProbe("stack.swap_first", "stack", needs_gpu=True),
+    PerfProbe("stack.swap_second", "stack", needs_gpu=True),
+)
 TINY_PROMPT = "Reply with one word."
 TINY_TOKENS = 8
 WARM_CACHE_NOTE = "warm page cache"
@@ -140,6 +144,40 @@ def probe_unload(
         return (sample,)
 
     return run_guarded(tools, (UNLOAD_PROBE,), guard, runs, cycle)[0]
+
+
+def probe_swap(
+    tools: StackTools,
+    model_from: str,
+    model_to: str,
+    guard: GpuGuard = DEFAULT_GUARD,
+    runs: StackRuns = DEFAULT_RUNS,
+) -> tuple[PerfSummary, PerfSummary]:
+    """
+    Time a swap between two models, the first and second call apart.
+
+    Each run sends an untimed chat to `model_from`, then times two chat
+    requests to `model_to`: the first pays the swap, the second does not.
+
+    :param StackTools tools: The runtime, provider, hardware and clock.
+    :param str model_from: The model that is loaded before the swap.
+    :param str model_to: The model swapped in.
+    :param GpuGuard guard: When to refuse.
+    :param StackRuns runs: How often to repeat.
+    :returns: The summaries of `stack.swap_first` and `stack.swap_second`.
+    :rtype: tuple[PerfSummary, PerfSummary]
+    """
+
+    def call() -> None:
+        tiny_chat(tools, model_to)
+
+    def cycle() -> tuple[PerfSample, ...]:
+        tiny_chat(tools, model_from)
+        first = time_once(call, tools.clock)
+        return (first, time_once(call, tools.clock))
+
+    first, second = run_guarded(tools, SWAP_PROBES, guard, runs, cycle)
+    return (first, second)
 
 
 def run_guarded(

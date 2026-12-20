@@ -11,6 +11,7 @@ from crisol.application.perf.stack_probes import (
     StackRuns,
     StackTools,
     probe_load,
+    probe_swap,
     probe_unload,
 )
 from crisol.domain.chat import ChatRequest, ChatResult
@@ -387,4 +388,65 @@ def test_unload_is_refused_when_other_programs_hold_gpu_memory() -> None:
     guard = GpuGuard(max_foreign_mb=300, settle_s=0.0)
     summary = probe_unload(tools, MODEL, guard=guard, runs=ONE_RUN)
     assert summary.status == "refused"
+    assert provider.models == []
+
+
+def test_swap_records_the_first_and_the_second_call_apart() -> None:
+    """
+    Check that the swap gives two summaries, first call and second call.
+
+    :returns: None. A pass means the first call after the swap is the slow
+        one (4 s) and the second the fast one (0.5 s).
+    :rtype: None
+    """
+    clock = Clock()
+    delays = (1.0, 4.0, 0.5)
+    tools, provider, _ = build_tools(clock, delays=delays)
+    first, second = probe_swap(tools, "model-a", "model-b", runs=ONE_RUN)
+    assert (first.probe, second.probe) == (
+        "stack.swap_first",
+        "stack.swap_second",
+    )
+    assert (first.median_s, second.median_s) == (4.0, 0.5)
+    assert provider.models == ["model-a", "model-b", "model-b"]
+
+
+def test_swap_loads_the_first_model_untimed_before_each_run() -> None:
+    """
+    Check that each run goes back to the first model before the swap.
+
+    :returns: None. A pass means 3 runs plus 1 warmup send a chat to the
+        first model before each swap, and N is 3.
+    :rtype: None
+    """
+    tools, provider, _ = build_tools(Clock())
+    first, second = probe_swap(tools, "model-a", "model-b", runs=THREE_RUNS)
+    assert (first.n, second.n) == (3, 3)
+    assert provider.models == ["model-a", "model-b", "model-b"] * 4
+
+
+def test_swap_summaries_are_labelled_warm_page_cache() -> None:
+    """
+    Check that both swap summaries carry the page cache label.
+
+    :returns: None. A pass means the label is in both notes.
+    :rtype: None
+    """
+    tools, _, _ = build_tools(Clock())
+    first, second = probe_swap(tools, "model-a", "model-b", runs=ONE_RUN)
+    assert "warm page cache" in first.note
+    assert "warm page cache" in second.note
+
+
+def test_swap_is_refused_when_other_programs_hold_gpu_memory() -> None:
+    """
+    Check that both swap summaries are refused and nothing is sent.
+
+    :returns: None. A pass means two refused summaries and no chat.
+    :rtype: None
+    """
+    tools, provider, _ = build_tools(Clock(), used_mb=(2000,))
+    guard = GpuGuard(max_foreign_mb=300, settle_s=0.0)
+    summaries = probe_swap(tools, "model-a", "model-b", guard, ONE_RUN)
+    assert [s.status for s in summaries] == ["refused", "refused"]
     assert provider.models == []
