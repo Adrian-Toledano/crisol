@@ -29,6 +29,7 @@ Sleep = Callable[[float], None]
 Cycle = Callable[[], tuple[PerfSample, ...]]
 
 LOAD_PROBE = PerfProbe("stack.load", "stack", needs_gpu=True)
+UNLOAD_PROBE = PerfProbe("stack.unload", "stack", needs_gpu=True)
 TINY_PROMPT = "Reply with one word."
 TINY_TOKENS = 8
 WARM_CACHE_NOTE = "warm page cache"
@@ -113,6 +114,32 @@ def probe_load(
         return (time_once(lambda: tiny_chat(tools, model), tools.clock),)
 
     return run_guarded(tools, (LOAD_PROBE,), guard, runs, cycle)[0]
+
+
+def probe_unload(
+    tools: StackTools,
+    model: str,
+    guard: GpuGuard = DEFAULT_GUARD,
+    runs: StackRuns = DEFAULT_RUNS,
+) -> PerfSummary:
+    """
+    Time unloading a model: each run loads it untimed, then times the unload.
+
+    :param StackTools tools: The runtime, provider, hardware and clock.
+    :param str model: The runtime model id to load and unload.
+    :param GpuGuard guard: When to refuse.
+    :param StackRuns runs: How often to repeat.
+    :returns: The summary of `stack.unload`; status `refused` when other
+        programs hold GPU memory, `failed` when the engine errors.
+    :rtype: PerfSummary
+    """
+
+    def cycle() -> tuple[PerfSample, ...]:
+        tiny_chat(tools, model)
+        sample = time_once(lambda: tools.runtime.unload(model), tools.clock)
+        return (sample,)
+
+    return run_guarded(tools, (UNLOAD_PROBE,), guard, runs, cycle)[0]
 
 
 def run_guarded(

@@ -11,6 +11,7 @@ from crisol.application.perf.stack_probes import (
     StackRuns,
     StackTools,
     probe_load,
+    probe_unload,
 )
 from crisol.domain.chat import ChatRequest, ChatResult
 from crisol.domain.errors import ProviderUnavailable
@@ -341,3 +342,49 @@ def test_a_server_that_is_down_gives_a_failed_summary() -> None:
     assert str(ProviderUnavailable("the fake provider is unavailable")) in (
         summary.note
     )
+
+
+def test_unload_times_only_the_unload_call() -> None:
+    """
+    Check that the model is loaded untimed and the unload is timed.
+
+    :returns: None. A pass means the sample is the 0.5 s unload, not the
+        4 s chat that loaded the model.
+    :rtype: None
+    """
+    clock = Clock()
+    tools, provider, runtime = build_tools(clock, delays=(4.0,), unload_s=0.5)
+    summary = probe_unload(tools, MODEL, runs=ONE_RUN)
+    assert summary.probe == "stack.unload"
+    assert summary.median_s == 0.5
+    assert provider.models == [MODEL]
+    assert runtime.calls[-1] == f"unload {MODEL}"
+
+
+def test_unload_repeats_with_a_warmup_and_a_load_each_run() -> None:
+    """
+    Check that every run, warmup included, loads the model first.
+
+    :returns: None. A pass means 4 chats and 4 unloads for 3 runs plus 1
+        warmup, and N is 3.
+    :rtype: None
+    """
+    tools, provider, runtime = build_tools(Clock(), unload_s=0.5)
+    summary = probe_unload(tools, MODEL, runs=THREE_RUNS)
+    assert summary.n == 3
+    assert len(provider.models) == 4
+    assert runtime.calls.count(f"unload {MODEL}") == 4
+
+
+def test_unload_is_refused_when_other_programs_hold_gpu_memory() -> None:
+    """
+    Check that the unload probe refuses like the load probe.
+
+    :returns: None. A pass means status refused and no chat sent.
+    :rtype: None
+    """
+    tools, provider, _ = build_tools(Clock(), used_mb=(2000,))
+    guard = GpuGuard(max_foreign_mb=300, settle_s=0.0)
+    summary = probe_unload(tools, MODEL, guard=guard, runs=ONE_RUN)
+    assert summary.status == "refused"
+    assert provider.models == []
