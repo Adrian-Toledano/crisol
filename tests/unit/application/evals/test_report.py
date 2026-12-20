@@ -1,0 +1,251 @@
+"""Tests for the eval report rows: latest runs, ranges, base differences.
+
+Pure functions over `EvalResult` lists, no files and no rich.
+
+The file is ordered constants, functions, then tests.
+"""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from crisol.application.evals.compare import pass_rate
+from crisol.application.evals.report import (
+    SMALL_RUN_ITEMS,
+    build_eval_report,
+)
+from crisol.domain.evals import EvalResult
+
+NOW = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+
+
+def make_run(
+    model: str = "alpha",
+    preset: str = "",
+    suite: str = "gsm8k",
+    passes: int = 5,
+    n: int = 10,
+    minutes: int = 0,
+    think: bool | None = False,
+    tokens: int | None = 100,
+    build: str = "b1-abc",
+) -> list[EvalResult]:
+    """
+    Build the results of one run: `passes` of `n` items passed.
+
+    :param str model: The base model id.
+    :param str preset: The preset name.
+    :param str suite: The suite.
+    :param int passes: Items that passed (the first ones).
+    :param int n: Items in the run.
+    :param int minutes: Minutes after a fixed time.
+    :param bool | None think: The thinking switch.
+    :param int | None tokens: Completion tokens of each item.
+    :param str build: The server build.
+    :returns: The results, in item order.
+    :rtype: list[EvalResult]
+    """
+    return [
+        EvalResult(
+            item_id=f"i{index}",
+            suite=suite,
+            passed=index < passes,
+            detail="d",
+            model=model,
+            at=NOW + timedelta(minutes=minutes),
+            preset=preset,
+            think=think,
+            completion_tokens=tokens,
+            server_build=build,
+        )
+        for index in range(n)
+    ]
+
+
+def test_the_latest_run_of_each_combination_is_kept() -> None:
+    """
+    When an item id repeats a new run starts, and only the newest run of
+    the same model, preset, think and suite shows.
+
+    :returns: Nothing. Passes when one row holds the second run's count.
+    :rtype: None
+    """
+    first = make_run(passes=2, minutes=0)
+    second = make_run(passes=8, minutes=5)
+    rows = build_eval_report([*first, *second])
+    assert [(r.rate.passes, r.rate.n) for r in rows] == [(8, 10)]
+
+
+def test_all_lists_every_run_oldest_first() -> None:
+    """
+    With `show_all` every run is a row.
+
+    :returns: Nothing. Passes when both runs show, in file order.
+    :rtype: None
+    """
+    first = make_run(passes=2, minutes=0)
+    second = make_run(passes=8, minutes=5)
+    rows = build_eval_report([*first, *second], show_all=True)
+    assert [r.rate.passes for r in rows] == [2, 8]
+
+
+def test_runs_that_differ_in_think_suite_or_preset_are_separate() -> None:
+    """
+    Each combination keeps its own latest run.
+
+    :returns: Nothing. Passes when four rows show.
+    :rtype: None
+    """
+    results = [
+        *make_run(think=False),
+        *make_run(think=None),
+        *make_run(suite="ifeval"),
+        *make_run(preset="fast"),
+    ]
+    assert len(build_eval_report(results)) == 4
+
+
+def test_a_row_carries_the_rate_range_tokens_build_and_time() -> None:
+    """
+    The row holds the Wilson rate of the run, the mean of the known token
+    counts, the build, and the time of the run.
+
+    :returns: Nothing. Passes when each value is that of the run.
+    :rtype: None
+    """
+    run = make_run(passes=5, n=10, tokens=100, minutes=3)
+    row = build_eval_report(run)[0]
+    assert row.rate == pass_rate(run)
+    assert row.mean_tokens == 100.0
+    assert row.server_build == "b1-abc"
+    assert row.at == NOW + timedelta(minutes=3)
+
+
+def test_mean_tokens_ignores_unknown_counts_and_is_none_without_any() -> None:
+    """
+    Unknown token counts are left out of the mean; with none known the
+    mean is unknown.
+
+    :returns: Nothing. Passes for a mixed run and an all-unknown run.
+    :rtype: None
+    """
+    mixed = make_run(n=4, tokens=10)
+    mixed[0] = EvalResult(
+        "i0",
+        "gsm8k",
+        True,
+        "d",
+        "alpha",
+        NOW,
+        think=False,
+        completion_tokens=40,
+    )
+    mixed[1] = EvalResult(
+        "i1",
+        "gsm8k",
+        True,
+        "d",
+        "alpha",
+        NOW,
+        think=False,
+        completion_tokens=None,
+    )
+    assert build_eval_report(mixed)[0].mean_tokens == 20.0
+    unknown = make_run(tokens=None)
+    assert build_eval_report(unknown)[0].mean_tokens is None
+
+
+def test_a_preset_row_shows_points_against_the_base_run() -> None:
+    """
+    The difference is in percentage points of the pass rate against the
+    newest base run not later than the preset run; the base has none.
+
+    :returns: Nothing. Passes when the preset is +30.0 and the base None.
+    :rtype: None
+    """
+    base = make_run(passes=4, n=10, minutes=0)
+    late_base = make_run(passes=9, n=10, minutes=30)
+    preset = make_run(preset="fast", passes=7, n=10, minutes=10)
+    rows = build_eval_report([*base, *preset, *late_base])
+    by_preset = {r.preset: r for r in rows}
+    assert by_preset["fast"].delta_points == pytest.approx(30.0)
+    assert by_preset[""].delta_points is None
+
+
+def test_no_base_run_means_no_difference() -> None:
+    """
+    A preset without a base run of the same suite and think has no
+    difference and no overlap claim.
+
+    :returns: Nothing. Passes when both are unknown.
+    :rtype: None
+    """
+    preset = make_run(preset="fast")
+    other_suite = make_run(suite="ifeval")
+    row = next(
+        r
+        for r in build_eval_report([*preset, *other_suite])
+        if r.preset == "fast"
+    )
+    assert row.delta_points is None
+    assert row.overlaps is None
+
+
+def test_overlap_is_flagged_only_when_the_ranges_meet() -> None:
+    """
+    Close rates on few items have overlapping ranges; far rates on many do
+    not.
+
+    :returns: Nothing. Passes when the first pair overlaps, the second not.
+    :rtype: None
+    """
+    near = [
+        *make_run(passes=5, n=10),
+        *make_run(preset="fast", passes=6, n=10, minutes=1),
+    ]
+    far = [
+        *make_run(passes=10, n=200),
+        *make_run(preset="fast", passes=180, n=200, minutes=1),
+    ]
+    assert build_eval_report(near)[1].overlaps is True
+    assert build_eval_report(far)[1].overlaps is False
+
+
+def test_filters_by_model_id_or_base_and_by_suite() -> None:
+    """
+    `models` keeps a base (and its presets) or one full id; `suites` keeps
+    the named suites. Differences still use the unfiltered base.
+
+    :returns: Nothing. Passes for each filter.
+    :rtype: None
+    """
+    results = [
+        *make_run("alpha"),
+        *make_run("alpha", preset="fast", minutes=1),
+        *make_run("beta", suite="ifeval", minutes=2),
+    ]
+    both = build_eval_report(results, models=("alpha",))
+    assert [(r.model, r.preset) for r in both] == [
+        ("alpha", ""),
+        ("alpha", "fast"),
+    ]
+    one = build_eval_report(results, models=("alpha:fast",))
+    assert [r.preset for r in one] == ["fast"]
+    assert one[0].delta_points == 0.0
+    assert [
+        r.model for r in build_eval_report(results, suites=("ifeval",))
+    ] == ["beta"]
+
+
+def test_small_runs_are_marked() -> None:
+    """
+    A run below `SMALL_RUN_ITEMS` items is small; one at the limit is not.
+
+    :returns: Nothing. Passes at the boundary.
+    :rtype: None
+    """
+    small = build_eval_report(make_run(n=SMALL_RUN_ITEMS - 1))[0]
+    enough = build_eval_report(make_run(n=SMALL_RUN_ITEMS))[0]
+    assert small.small is True
+    assert enough.small is False
+    assert SMALL_RUN_ITEMS == 30

@@ -22,6 +22,16 @@ class ProviderChoice(StrEnum):
     OPENAI_COMPAT = "openai_compat"
 
 
+class SuiteChoice(StrEnum):
+    """
+    The values `--suite` accepts, as in `EVAL_SUITES`.
+    """
+
+    IFEVAL = "ifeval"
+    GSM8K = "gsm8k"
+    BFCL = "bfcl"
+
+
 def apply_provider(
     settings: Settings, provider: ProviderChoice | None
 ) -> Settings:

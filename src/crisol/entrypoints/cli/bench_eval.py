@@ -11,7 +11,6 @@ The file is ordered constants, classes, then functions.
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -32,6 +31,7 @@ from crisol.bootstrap import Container, build_container
 from crisol.config.settings import ConfigError, Settings, load_settings
 from crisol.domain.errors import ModelConfigError, ProviderError
 from crisol.domain.evals import EvalItem, EvalResult
+from crisol.entrypoints.cli.bench_eval_report import report_command
 from crisol.entrypoints.cli.bench_models import (
     announce,
     fail,
@@ -40,22 +40,13 @@ from crisol.entrypoints.cli.bench_models import (
 )
 from crisol.entrypoints.cli.common import (
     ProviderChoice,
+    SuiteChoice,
     apply_provider,
     think_option,
 )
 from crisol.entrypoints.cli.completion import complete_model
 
 EVAL_HELP = "Score models on public quality items (IFEval, GSM8K, BFCL)."
-
-
-class SuiteChoice(StrEnum):
-    """
-    The values `--suite` accepts, as in `EVAL_SUITES`.
-    """
-
-    IFEVAL = "ifeval"
-    GSM8K = "gsm8k"
-    BFCL = "bfcl"
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +99,10 @@ SOURCES = {
 }
 
 eval_app = typer.Typer(help=EVAL_HELP)
+eval_app.command(
+    name="report",
+    help="Show the eval CSV as a table with ranges, read only.",
+)(report_command)
 
 
 @eval_app.callback(invoke_without_command=True)
