@@ -611,3 +611,152 @@ def test_only_none_means_the_gpu_is_free() -> None:
         run_it(make_tools(calls, blocker=""), groups=("stack",), yes=True)
     assert raised.value.exit_code == 1
     assert calls.runs == []
+
+
+def test_the_default_is_to_ask_and_a_notice_names_the_repeats(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check that `yes` is off by default and the notice shows the repeats.
+
+    :param pytest.MonkeyPatch monkeypatch: The patcher.
+    :returns: None; a pass means a call without `yes` and without a
+        terminal exits with code 1 before any probe, and the notice of a
+        run with a repeat count says it.
+    :rtype: None
+    """
+    monkeypatch.setattr(tune_run, "stdin_is_tty", lambda: False)
+    calls = Calls()
+    console = Console(file=StringIO(), width=200, highlight=False)
+    with pytest.raises(typer.Exit) as raised:
+        perf_run.run_command(console, make_tools(calls), ("cli",))
+    assert raised.value.exit_code == 1
+    assert calls.runs == []
+    assert ", 5 runs each," in perf_run.run_notice((HELP,), 4.0, 5)
+    assert "runs each" not in perf_run.run_notice((HELP,), 4.0, None)
+
+
+def test_the_notice_is_written_in_full() -> None:
+    """
+    Check the whole notice of a CPU run and of a GPU run.
+
+    :returns: None; a pass means each notice is the exact sentence,
+        ending with what the run does to the GPU.
+    :rtype: None
+    """
+    cpu = perf_run.run_notice((HELP,), 0.2, None)
+    assert cpu == (
+        "This will time 1 probes, less than a minute. It does not use the GPU."
+    )
+    gpu = perf_run.run_notice((LOAD,), 4.0, 2)
+    assert gpu == (
+        "This will time 1 probes, 2 runs each, about 4 minutes. "
+        "The stack probes unload the loaded models first. "
+        "The GPU must be free: close games, video and other "
+        "programs that use it, or the measurements are not valid."
+    )
+
+
+def test_the_stack_notice_is_written_in_full() -> None:
+    """
+    Check the lines about what each stack probe does.
+
+    :returns: None; a pass means the doctor, ui and model apply lines are
+        the exact sentences, in call order.
+    :rtype: None
+    """
+    text = perf_run.stack_notice((DEEP, UI, APPLY))
+    assert text == (
+        "The Crisol stack must be up (llama-swap running). "
+        "`doctor --deep` loads a model (it uses the GPU). "
+        "`ui start` starts and stops Crisol's own Open WebUI. "
+        "`model apply` rewrites the config and restores it. "
+    )
+
+
+@pytest.mark.parametrize(
+    ("groups", "repeats", "message"),
+    [
+        (("tooling",), None, "the tooling group is timed by `make perf-t"),
+        (("nope",), None, "unknown group nope; use "),
+        (("cli",), 0, "--repeats must be 1 or greater"),
+    ],
+)
+def test_a_bad_option_says_why(
+    capsys: pytest.CaptureFixture[str],
+    groups: tuple[str, ...],
+    repeats: int | None,
+    message: str,
+) -> None:
+    """
+    Check the message of each refused option.
+
+    :param pytest.CaptureFixture[str] capsys: The captured output.
+    :param tuple[str, ...] groups: The groups asked for.
+    :param int | None repeats: The repeat count.
+    :param str message: What the error must say.
+    :returns: None; a pass means the error text holds the message.
+    :rtype: None
+    """
+    with pytest.raises(typer.Exit):
+        run_it(make_tools(Calls()), groups=groups, repeats=repeats)
+    error = " ".join(capsys.readouterr().err.split())
+    assert message in error
+
+
+@pytest.mark.usefixtures("terminal")
+def test_the_errors_of_a_run_are_shown(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    Check the text of a tool error and of the refused count.
+
+    :param pytest.CaptureFixture[str] capsys: The captured output.
+    :returns: None; a pass means the tool message is shown as it is and
+        two refused probes are counted as 2.
+    :rtype: None
+    """
+
+    def broken(groups: tuple[str, ...]) -> tuple[PerfProbe, ...]:
+        del groups
+        raise PerfToolError("perf.csv is not readable")
+
+    tools = replace(make_tools(Calls()), select=broken)
+    with pytest.raises(typer.Exit):
+        run_it(tools, yes=True)
+    assert "perf.csv is not readable" in capsys.readouterr().err
+    both = {"cli.help": "refused", "stack.load": "refused"}
+    with pytest.raises(typer.Exit):
+        run_it(make_tools(Calls(), statuses=both), groups=MIXED, yes=True)
+    error = capsys.readouterr().err
+    assert "error: 2 probes were refused, see above" in error
+
+
+@pytest.mark.usefixtures("terminal")
+def test_a_busy_gpu_error_says_what_to_do(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    Check the advice in the busy GPU refusal.
+
+    :param pytest.CaptureFixture[str] capsys: The captured output.
+    :returns: None; a pass means the error tells to run again or choose
+        another group.
+    :rtype: None
+    """
+    with pytest.raises(typer.Exit):
+        run_it(make_tools(Calls(), blocker="busy"), groups=("stack",))
+    error = " ".join(capsys.readouterr().err.split())
+    assert "use it and run again, or run another group" in error
+
+
+@pytest.mark.usefixtures("terminal")
+def test_the_run_notice_shows_the_repeats_asked() -> None:
+    """
+    Check that the repeat count of the command reaches the notice.
+
+    :returns: None; a pass means the printed notice says 7 runs each.
+    :rtype: None
+    """
+    text = run_it(make_tools(Calls()), repeats=7)
+    assert "7 runs each" in text
