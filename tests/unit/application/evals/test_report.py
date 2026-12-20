@@ -388,6 +388,8 @@ def test_last_build_is_the_last_known_one() -> None:
     run = make_run(n=3, build="")
     first = replace(run[0], server_build="b1")
     second = replace(run[1], server_build="b2")
+    third = replace(run[2], server_build="b3")
     assert last_build([first, second, run[2]]) == "b2"
+    assert last_build([first, second, third]) == "b3"
     assert last_build([second, first]) == "b1"
     assert last_build(run) == ""

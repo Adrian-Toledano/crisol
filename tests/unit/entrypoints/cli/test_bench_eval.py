@@ -370,7 +370,10 @@ def test_presets_and_aliases_resolve_like_bench(
     assert result.exit_code == 0
     pairs = [(r["model"], r["preset"]) for r in read_csv(eval_files)]
     assert pairs == [("id-a", "")] * 2 + [("id-a", "long")] * 2
-    assert "(2 of 2)" in plain(result.stdout)
+    text = plain(result.stdout)
+    assert "id-a (1 of 2)" in text
+    assert "id-a:long (2 of 2)" in text
+    assert "4 rows appended to" in text
 
 
 def test_a_name_outside_the_registry_warns_and_a_bad_preset_stops(

@@ -350,3 +350,44 @@ def test_help_lists_compare() -> None:
         "", RUNNER.invoke(app, ["bench", "eval", "--help"]).output
     )
     assert "compare" in text
+
+
+def test_items_missing_in_a_are_listed_too(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means ids only B has are named under A.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    write_runs(
+        path,
+        make_run("alpha", [0], n=8),
+        make_run("beta", [0], n=10, minutes=1),
+    )
+    text = plain(run_compare(path, "alpha", "beta", "--suite", "gsm8k"))
+    assert "not in A's run: i8, i9" in text
+    assert "not in B's run" not in text
+
+
+def test_the_messages_name_the_file_and_the_remedy(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means each error says which file it read and
+        the same-id one is a sentence of its own.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    write_runs(
+        path, make_run("alpha", [0]), make_run("beta", [0], suite="ifeval")
+    )
+    unknown = run_compare(path, "alpha", "gamma", "--suite", "gsm8k")
+    assert f"ids in {path}: alpha, beta" in unknown.stderr
+    missing = run_compare(path, "alpha", "beta", "--suite", "gsm8k")
+    assert f"no gsm8k run for beta in {path}" in missing.stderr
+    same = run_compare(path, "alpha", "alpha", "--suite", "gsm8k")
+    assert (
+        same.stderr
+        == "error: A and B are the same id; give two different ones\n"
+    )
+    empty = run_compare(tmp_path / "none.csv", "a", "b", "--suite", "gsm8k")
+    assert "none.csv. Run `crisol bench eval` to create some." in empty.stderr
