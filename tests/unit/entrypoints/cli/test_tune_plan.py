@@ -26,7 +26,11 @@ from crisol.domain.tuning_runs import (
     PlannedRun,
     RunKind,
 )
-from crisol.entrypoints.cli.tune_plan import show_plan
+from crisol.entrypoints.cli.tune_plan import (
+    minutes_text,
+    plan_lines,
+    show_plan,
+)
 
 RUNNER = CliRunner()
 FILE = Path("experiment.yaml")
@@ -305,3 +309,58 @@ def test_plan_rounds_estimate_to_whole_minutes(minutes: float) -> None:
     _, out, _ = run_plan(tools_for(make_report(minutes_estimate=minutes)))
     assert "60 min" not in out
     assert "." not in out.split("estimate")[1].splitlines()[0]
+
+
+@pytest.mark.parametrize(
+    ("minutes", "text"),
+    [
+        (0.5, "0 min"),
+        (0.6, "1 min"),
+        (59.5, "1 h 0 min"),
+        (89.6, "1 h 30 min"),
+    ],
+)
+def test_minutes_text_rounds_to_the_nearest_minute(
+    minutes: float, text: str
+) -> None:
+    """
+    The estimate is rounded, not truncated, and hours carry over.
+
+    :param float minutes: The estimate.
+    :param str text: The expected text.
+    :returns: None. A pass means 0.6 gives "1 min" (not 0), 59.5 carries
+        into "1 h 0 min" (not "59 min") and 89.6 gives "1 h 30 min".
+    :rtype: None
+    """
+    assert minutes_text(minutes) == text
+
+
+@pytest.mark.parametrize(
+    ("resolution", "text"),
+    [(3, "resolution III"), (4, "resolution IV"), (5, "resolution V")],
+)
+def test_plan_names_each_resolution(resolution: int, text: str) -> None:
+    """
+    The resolution is written in Roman numerals.
+
+    :param int resolution: The design resolution.
+    :param str text: The expected words.
+    :returns: None. A pass means the header line ends with the text.
+    :rtype: None
+    """
+    plan = replace(make_report().plan, resolution=resolution)
+    lines = plan_lines(make_report(plan=plan))
+    assert lines[1] == f"3 runs in 2 blocks, {text}"
+
+
+def test_plan_joins_several_aliased_labels_with_equals() -> None:
+    """
+    An effect mixed with two others lists all three.
+
+    :returns: None. A pass means the line reads "A = B = C".
+    :rtype: None
+    """
+    aliases = (AliasGroup("A", ("B", "C")),)
+    plan = replace(make_report().plan, aliases=aliases)
+    lines = plan_lines(make_report(plan=plan))
+    assert "  A = B = C" in lines
