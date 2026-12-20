@@ -30,6 +30,7 @@ from crisol.infrastructure.openai_compat._wire import (
     parse_chat_response,
     parse_timings,
     parse_usage,
+    read_message_tool_calls,
 )
 
 HELLO = (Message(Role.USER, "hello"),)
@@ -584,3 +585,33 @@ def test_malformed_tool_calls_are_a_provider_error(calls: Any) -> None:
     reply["choices"][0]["message"]["tool_calls"] = calls
     with pytest.raises(ProviderError):
         parse_chat_response(reply, fallback_model="m")
+
+
+def test_a_message_that_is_null_has_no_tool_calls() -> None:
+    """
+    A choice whose message is null or missing yields no tool calls, not an
+    error (the text reader is the one that refuses it).
+
+    :returns: Nothing. Passes when both give an empty tuple.
+    :rtype: None
+    """
+    assert read_message_tool_calls({"message": None}) == ()
+    assert read_message_tool_calls({}) == ()
+
+
+def test_only_the_first_choice_is_read_for_tool_calls() -> None:
+    """
+    A second choice with tool calls is ignored.
+
+    :returns: Nothing. Passes when the calls are those of choice 0.
+    :rtype: None
+    """
+    first = {"function": {"name": "a", "arguments": "{}"}}
+    second = {"function": {"name": "b", "arguments": "{}"}}
+    reply = make_response()
+    reply["choices"][0]["message"]["tool_calls"] = [first]
+    reply["choices"].append(
+        {"message": {"role": "assistant", "tool_calls": [second]}}
+    )
+    result = parse_chat_response(reply, fallback_model="m")
+    assert result.tool_calls == (ToolCall("a", "{}"),)
