@@ -14,6 +14,7 @@ from crisol.application.perf.perf_csv import (
     PerfCsvError,
     PerfRow,
     Rewrite,
+    build_row,
     read_rows,
 )
 from crisol.application.perf.perf_csv import append_rows as append_with
@@ -409,3 +410,26 @@ def test_append_to_an_empty_existing_file_writes_the_header(
     cells = read_cells(path)
     assert tuple(cells[0]) == COLUMNS
     assert len(cells) == 2
+
+
+def test_a_naive_timestamp_reads_as_aware_and_sorts_with_aware() -> None:
+    """
+    Naive (script) and aware (crisol perf) stamps can be compared.
+
+    :returns: None; a pass means both rows are aware and max() works.
+    :rtype: None
+    """
+    base = {
+        "probe": "p",
+        "group": "cli",
+        "n": "3",
+        "warmup": "0",
+        "min_s": "1",
+        "median_s": "1",
+        "max_s": "1",
+    }
+    naive = build_row({**base, "timestamp": "2026-12-20T10:00:00"})
+    aware = build_row({**base, "timestamp": NOW.isoformat()})
+    stamps = [naive.timestamp, aware.timestamp]
+    assert all(s is not None and s.tzinfo is not None for s in stamps)
+    assert max(s for s in stamps if s is not None) is not None

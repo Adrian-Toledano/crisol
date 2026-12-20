@@ -688,7 +688,7 @@ def real_environment() -> Environment:
         ask=input,
         which=shutil.which,
         say=print,
-        now=lambda: datetime.now().isoformat(timespec="seconds"),
+        now=lambda: datetime.now().astimezone().isoformat(timespec="seconds"),
         version=version,
         machine=read_machine(),
     )

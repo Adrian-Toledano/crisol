@@ -20,6 +20,7 @@ from crisol.application.perf.perf_csv import (
     append_cells,
     cell,
     number_or_none,
+    parse_stamp,
     read_dicts,
 )
 from crisol.domain.perf import FunctionProfile
@@ -178,7 +179,7 @@ def build_row(cells: dict[str, str]) -> ProfileCsvRow:
     return ProfileCsvRow(
         function=function,
         command=required["command"],
-        timestamp=datetime.fromisoformat(stamp) if stamp else None,
+        timestamp=parse_stamp(stamp),
         git_sha=cells.get("git_sha") or "",
         crisol_version=cells.get("crisol_version") or "",
         machine=cells.get("machine") or "",

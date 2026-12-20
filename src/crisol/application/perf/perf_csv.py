@@ -298,12 +298,29 @@ def build_row(cells: dict[str, str]) -> PerfRow:
     )
     return PerfRow(
         summary=summary,
-        timestamp=datetime.fromisoformat(stamp) if stamp else None,
+        timestamp=parse_stamp(stamp),
         git_sha=cells.get("git_sha") or "",
         crisol_version=cells.get("crisol_version") or "",
         machine=cells.get("machine") or "",
         llama_swap_build=cells.get("llama_swap_build") or "",
     )
+
+
+def parse_stamp(text: str) -> datetime | None:
+    """
+    Read a timestamp cell as an aware datetime.
+
+    A cell without an offset (older rows from `scripts/perf_tooling.py`,
+    written in local time) is read as local time, so every row compares.
+
+    :param str text: The cell, empty when unknown.
+    :returns: The aware datetime, or None for an empty cell.
+    :rtype: datetime | None
+    :raises ValueError: If the text is not an ISO timestamp.
+    """
+    if not text:
+        return None
+    return datetime.fromisoformat(text).astimezone()
 
 
 def number_or_none(text: str) -> float | None:

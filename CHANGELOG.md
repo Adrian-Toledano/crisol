@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `crisol perf report` no longer fails when `perf.csv` mixes timestamps with
+  and without a UTC offset; a timestamp without one is read as local time.
+
 ### Added
 
 - `crisol perf`: times Crisol's own commands, the stack and the memory it
