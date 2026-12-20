@@ -1047,6 +1047,19 @@ wants it, adds small quality checks copied from public sets.
 10. **Default model for now:** the lightest available, `qwen3-1.7b-q8_0` (already the
     default). Phase 6 ends with an ADR that confirms or changes it from the data.
 11. **Phase 10 later reuses this harness and CSV.**
+12. **Step 2 decisions (user, 2026-12-19).**
+    - IFEval: our own checks for the simple string-rule ids only (the 20 listed as
+      easy, including `number_words` counted with `re.findall(r"\w+")`). Prompts that
+      need `langdetect` or `nltk` are dropped. No new dependency. Strict scoring only.
+    - GSM8K: the prompt asks the model to end with `#### <number>`. The answer is that
+      number; if the marker is missing, the last number in the text.
+    - BFCL: 30-50 items from `simple_python` and `multiple`, from the GitHub v4 files
+      pinned to one commit hash. Types are converted to JSON Schema (`dict` to `object`,
+      `float` to `number`, `tuple` to `array`, `any` unconstrained) and the conversion
+      is marked as a modification. Dotted function names are escaped for the request and
+      mapped back when checking.
+    - The license summary in the research note is accepted.
+    - The Step 2 pieces are built in parallel branches and merged.
 
 #### Composition of the bench
 

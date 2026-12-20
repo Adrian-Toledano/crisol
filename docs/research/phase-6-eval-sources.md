@@ -177,12 +177,21 @@ converted. Cite the project BibTeX in the HF README.
 - UNVERIFIED whether BFCL has a NOTICE file or per-file headers.
 - UNVERIFIED whether items contain third-party text (they look synthetic).
 
-## 4. Decisions pending the user
+## 4. Decisions (user, 2026-12-19)
 
-1. IFEval checkers: write our own rules for the ~20 simple ids and drop
-   prompts that need langdetect or nltk, or add the dependencies (needs an
-   ADR).
-2. GSM8K extraction rule: reference `#### N`, last number, or both.
-3. BFCL source and version (v4 from GitHub at a pinned commit, or v3 from
-   HF), the type conversion, and dotted function names.
-4. Acceptance of this license summary.
+The user answered all four; Step 2 follows these.
+
+1. IFEval checkers: our own rules for the simple string-rule ids only (the 20
+   listed as easy, including `number_words` counted with `re.findall(r"\w+")`).
+   Prompts that need `langdetect` or `nltk` are dropped. No new dependency. Strict
+   scoring only.
+2. GSM8K extraction rule: the prompt asks the model to end with `#### <number>`;
+   the answer is that number, falling back to the last number in the text if the
+   marker is missing.
+3. BFCL: 30-50 items from `simple_python` and `multiple`, from the GitHub v4 files
+   pinned to one commit hash. Types converted to JSON Schema (`dict` to `object`,
+   `float` to `number`, `tuple` to `array`, `any` unconstrained) and marked as a
+   modification. Dotted function names are escaped and mapped back.
+4. The license summary is accepted.
+
+Also decided: Step 2 pieces are built in parallel branches and merged.
