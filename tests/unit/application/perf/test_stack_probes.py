@@ -5,16 +5,19 @@ constants, classes, functions, then tests.
 """
 
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 
 from crisol.application.perf.stack_probes import (
     GpuGuard,
     StackRuns,
     StackTools,
     probe_load,
+    probe_speeds,
     probe_swap,
     probe_unload,
 )
-from crisol.domain.chat import ChatRequest, ChatResult
+from crisol.domain.bench import BenchResult
+from crisol.domain.chat import ChatRequest, ChatResult, Timings
 from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.infrastructure.fakes.llm_provider import FakeLLMProvider
@@ -450,3 +453,84 @@ def test_swap_is_refused_when_other_programs_hold_gpu_memory() -> None:
     summaries = probe_swap(tools, "model-a", "model-b", guard, ONE_RUN)
     assert [s.status for s in summaries] == ["refused", "refused"]
     assert provider.models == []
+
+
+def bench_result(
+    gen_tps: float | None = 50.0,
+    wall_ttft_s: float | None = 0.25,
+    repeats: int = 3,
+    spread: float | None = 4.0,
+) -> BenchResult:
+    """
+    Build a bench result with the speeds a test needs.
+
+    :param float | None gen_tps: Generation speed in tokens per second.
+    :param float | None wall_ttft_s: Wall seconds to the first text.
+    :param int repeats: How many repeats the result summarizes.
+    :param float | None spread: Spread of the generation speed in percent.
+    :returns: The result.
+    :rtype: BenchResult
+    """
+    return BenchResult(
+        model=MODEL,
+        case="short",
+        timings=Timings(100.0, gen_tps, timedelta(milliseconds=30)),
+        vram_after_case_mb=None,
+        flags_fingerprint="abc",
+        at=datetime(2026, 1, 1, tzinfo=UTC),
+        repeats=repeats,
+        gen_spread_pct=spread,
+        wall_ttft_s=wall_ttft_s,
+    )
+
+
+def test_first_token_is_the_wall_time_of_the_bench_result() -> None:
+    """
+    Check that the first token summary reads wall_ttft_s, not prompt_ms.
+
+    :returns: None. A pass means 0.25 s with N equal to the repeats.
+    :rtype: None
+    """
+    first, _ = probe_speeds(bench_result())
+    assert first.probe == "stack.first_token"
+    assert (first.min_s, first.median_s, first.max_s) == (0.25, 0.25, 0.25)
+    assert (first.n, first.status) == (3, "ok")
+
+
+def test_tokens_per_second_is_read_back_as_seconds_per_token() -> None:
+    """
+    Check that 50 tokens/s becomes 0.02 s per token, with the speed noted.
+
+    :returns: None. A pass means the median is 1/50 and the note has 50
+        and the spread.
+    :rtype: None
+    """
+    _, speed = probe_speeds(bench_result(gen_tps=50.0))
+    assert speed.probe == "stack.tokens_per_s"
+    assert speed.median_s == 1 / 50.0
+    assert "50" in speed.note
+    assert "4" in speed.note
+
+
+def test_a_result_without_speeds_gives_partial_summaries() -> None:
+    """
+    Check that missing speeds give failed summaries with a reason.
+
+    :returns: None. A pass means both are failed and say what is missing.
+    :rtype: None
+    """
+    first, speed = probe_speeds(bench_result(None, None))
+    assert (first.status, speed.status) == ("failed", "failed")
+    assert "wall_ttft_s" in first.note
+    assert "gen_tps" in speed.note
+
+
+def test_a_zero_speed_is_not_divided() -> None:
+    """
+    Check that a generation speed of zero is reported as failed.
+
+    :returns: None. A pass means no ZeroDivisionError and status failed.
+    :rtype: None
+    """
+    _, speed = probe_speeds(bench_result(gen_tps=0.0))
+    assert speed.status == "failed"

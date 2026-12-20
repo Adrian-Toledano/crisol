@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from crisol.application.perf.stats import summarize
 from crisol.application.perf.timer import time_once
+from crisol.domain.bench import BenchResult
 from crisol.domain.chat import (
     ChatRequest,
     GenerationOptions,
@@ -30,6 +31,8 @@ Cycle = Callable[[], tuple[PerfSample, ...]]
 
 LOAD_PROBE = PerfProbe("stack.load", "stack", needs_gpu=True)
 UNLOAD_PROBE = PerfProbe("stack.unload", "stack", needs_gpu=True)
+FIRST_TOKEN_PROBE = PerfProbe("stack.first_token", "stack", needs_gpu=True)
+SPEED_PROBE = PerfProbe("stack.tokens_per_s", "stack", needs_gpu=True)
 SWAP_PROBES = (
     PerfProbe("stack.swap_first", "stack", needs_gpu=True),
     PerfProbe("stack.swap_second", "stack", needs_gpu=True),
@@ -178,6 +181,77 @@ def probe_swap(
 
     first, second = run_guarded(tools, SWAP_PROBES, guard, runs, cycle)
     return (first, second)
+
+
+def probe_speeds(result: BenchResult) -> tuple[PerfSummary, PerfSummary]:
+    """
+    Read the first token and the speed back from a bench runner result.
+
+    Nothing is run here: the bench runner measured them, with its repeats.
+    The first token is the wall time (`wall_ttft_s`), not the server's
+    `prompt_ms`. The speed is stored as seconds per generated token
+    (1 / `gen_tps`) because a summary holds seconds; the note keeps the
+    tokens per second and the spread. Both are the median of the repeats,
+    so min, median and max are equal and N is the number of repeats.
+
+    :param BenchResult result: One case of a bench run.
+    :returns: The summaries of `stack.first_token` and
+        `stack.tokens_per_s`; `failed` with a note when the result lacks
+        the figure.
+    :rtype: tuple[PerfSummary, PerfSummary]
+    """
+    return (first_token_summary(result), speed_summary(result))
+
+
+def first_token_summary(result: BenchResult) -> PerfSummary:
+    """
+    Summarize the wall time to the first token of a bench result.
+
+    :param BenchResult result: One case of a bench run.
+    :returns: The summary, or a failed one when `wall_ttft_s` is None.
+    :rtype: PerfSummary
+    """
+    seconds = result.wall_ttft_s
+    if seconds is None:
+        return failed(FIRST_TOKEN_PROBE, "the bench result has no wall_ttft_s")
+    note = f"median of {result.repeats} bench repeats, case {result.case}"
+    return repeated(FIRST_TOKEN_PROBE, seconds, result.repeats, note)
+
+
+def speed_summary(result: BenchResult) -> PerfSummary:
+    """
+    Summarize the generation speed of a bench result.
+
+    :param BenchResult result: One case of a bench run.
+    :returns: The summary in seconds per token, or a failed one when
+        `gen_tps` is None or zero.
+    :rtype: PerfSummary
+    """
+    speed = result.timings.gen_tps
+    if not speed:
+        return failed(SPEED_PROBE, "the bench result has no gen_tps")
+    note = (
+        f"gen_tps {speed:g}, spread {result.gen_spread_pct}%, median of "
+        f"{result.repeats} bench repeats, case {result.case}"
+    )
+    return repeated(SPEED_PROBE, 1 / speed, result.repeats, note)
+
+
+def repeated(
+    probe: PerfProbe, seconds: float, repeats: int, note: str
+) -> PerfSummary:
+    """
+    Summarize one median figure that stands for several repeats.
+
+    :param PerfProbe probe: The probe.
+    :param float seconds: The median figure.
+    :param int repeats: How many repeats it summarizes.
+    :param str note: Free text.
+    :returns: The summary with n equal to `repeats`.
+    :rtype: PerfSummary
+    """
+    samples = [PerfSample(seconds)] * repeats
+    return summarize(probe, samples, 0, note=note)
 
 
 def run_guarded(
