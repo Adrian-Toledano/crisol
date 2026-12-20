@@ -51,7 +51,9 @@ def test_samples_read_back_with_their_run_order(tmp_path: Path) -> None:
 
     append_samples(path, experiment, 4, SAMPLES)
 
-    assert read_samples(path) == tuple((4, sample) for sample in SAMPLES)
+    assert read_samples(path, experiment) == tuple(
+        (4, sample) for sample in SAMPLES
+    )
 
 
 def test_second_run_is_added_under_one_header(tmp_path: Path) -> None:
@@ -68,7 +70,7 @@ def test_second_run_is_added_under_one_header(tmp_path: Path) -> None:
     append_samples(path, experiment, 1, SAMPLES[:1])
     append_samples(path, experiment, 2, SAMPLES[1:])
 
-    rows = read_samples(path)
+    rows = read_samples(path, experiment)
     assert [order for order, _ in rows] == [1, 2]
     assert path.read_text(encoding="utf-8").count("experiment_hash") == 1
 
@@ -81,7 +83,7 @@ def test_missing_file_reads_as_no_samples(tmp_path: Path) -> None:
     :returns: None. A pass means an empty tuple.
     :rtype: None
     """
-    assert read_samples(tmp_path / "samples.csv") == ()
+    assert read_samples(tmp_path / "samples.csv", make_experiment()) == ()
 
 
 def test_unreadable_sample_names_the_file_and_line(tmp_path: Path) -> None:
@@ -93,9 +95,28 @@ def test_unreadable_sample_names_the_file_and_line(tmp_path: Path) -> None:
     :rtype: None
     """
     path = tmp_path / "samples.csv"
-    append_samples(path, make_experiment(), 1, SAMPLES[:1])
+    experiment = make_experiment()
+    append_samples(path, experiment, 1, SAMPLES[:1])
     text = path.read_text(encoding="utf-8").replace("80.5", "hot")
     path.write_text(text, encoding="utf-8")
 
     with pytest.raises(RunStoreError, match=r"samples\.csv: row 2"):
-        read_samples(path)
+        read_samples(path, experiment)
+
+
+def test_samples_of_another_experiment_are_refused(tmp_path: Path) -> None:
+    """
+    A samples file of another experiment is not appended to or read.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means both calls raise and name the hashes.
+    :rtype: None
+    """
+    path = tmp_path / "samples.csv"
+    append_samples(path, make_experiment(), 1, SAMPLES)
+    other = make_experiment(file_hash="b" * 64)
+
+    with pytest.raises(RunStoreError, match=r"aaaaaaaa.*bbbbbbbb"):
+        append_samples(path, other, 2, SAMPLES)
+    with pytest.raises(RunStoreError, match=r"aaaaaaaa.*bbbbbbbb"):
+        read_samples(path, other)

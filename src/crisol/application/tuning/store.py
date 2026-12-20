@@ -4,7 +4,8 @@ The header is derived from the experiment and is the schema, as in
 ADR-0032: the fixed columns, then one `factor_<name>` column per factor
 (its coded value) and one `response_<name>` column per response. The first
 column is the experiment hash. There is no migration: a file written for
-another experiment is refused, never rewritten.
+another experiment (a different header, or rows with another hash) is
+refused with both hashes named, and the file is never touched.
 
 Each append is one write call (the header too, for a new file), so a
 stopped program leaves whole rows. Rows are only added, never changed. A
@@ -45,6 +46,7 @@ RESULT_COLUMNS = (
 FACTOR_PREFIX = "factor_"
 RESPONSE_PREFIX = "response_"
 FLAG_SEPARATOR = "\n"
+HASH_SHOWN = 8
 
 
 class RunStoreError(Exception):
@@ -87,8 +89,10 @@ def append_run(path: Path, experiment: Experiment, record: RunRecord) -> None:
     :param RunRecord record: The run to add.
     :returns: Nothing.
     :rtype: None
+    :raises RunStoreError: If the file belongs to another experiment.
     :raises OSError: If the file cannot be written.
     """
+    check_schema(path, run_columns(experiment), experiment)
     path.parent.mkdir(parents=True, exist_ok=True)
     is_new = not path.exists() or path.stat().st_size == 0
     out = io.StringIO()
@@ -98,6 +102,43 @@ def append_run(path: Path, experiment: Experiment, record: RunRecord) -> None:
     writer.writerow(to_row(experiment, record))
     with path.open("a", newline="", encoding="utf-8") as handle:
         handle.write(out.getvalue())
+
+
+def check_schema(
+    path: Path,
+    columns: tuple[str, ...],
+    experiment: Experiment,
+) -> None:
+    """
+    Refuse a file that was written for another experiment.
+
+    Only the header and the first row are looked at: a folder holds one
+    experiment, so the first row names the hash of the whole file.
+
+    :param Path path: The CSV file; a missing or empty one passes.
+    :param tuple[str, ...] columns: The header this experiment expects.
+    :param Experiment experiment: The experiment, for its hash.
+    :returns: Nothing.
+    :rtype: None
+    :raises RunStoreError: If the header differs from `columns` or the
+        first row carries another hash. The message names both hashes.
+    :raises OSError: If the file cannot be read.
+    """
+    if not path.exists() or path.stat().st_size == 0:
+        return
+    with path.open(newline="", encoding="utf-8") as handle:
+        reader = csv.reader(handle)
+        header = tuple(next(reader, ()))
+        first = next(reader, [])
+    found = first[0] if first else ""
+    if header == columns and found in ("", experiment.file_hash):
+        return
+    found_text = found[:HASH_SHOWN] or "unknown"
+    raise RunStoreError(
+        f"{path}: the header or hash is not this experiment's: file has "
+        f"hash {found_text}, this experiment has "
+        f"{experiment.file_hash[:HASH_SHOWN]}"
+    )
 
 
 def to_row(experiment: Experiment, record: RunRecord) -> list[str]:
@@ -165,12 +206,13 @@ def read_runs(path: Path, experiment: Experiment) -> tuple[RunRecord, ...]:
     :param Experiment experiment: The experiment, for the column names.
     :returns: The runs; empty when the file does not exist.
     :rtype: tuple[RunRecord, ...]
-    :raises RunStoreError: If a row is missing a column or has a value
-        that cannot be read.
+    :raises RunStoreError: If the file belongs to another experiment, a
+        row is missing a column or has a value that cannot be read.
     :raises OSError: If the file exists and cannot be read.
     """
     if not path.exists():
         return ()
+    check_schema(path, run_columns(experiment), experiment)
     with path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     return tuple(

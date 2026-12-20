@@ -165,3 +165,42 @@ def test_unreadable_row_names_the_file_and_line(tmp_path: Path) -> None:
 
     with pytest.raises(RunStoreError, match=r"runs\.csv: row 2"):
         read_runs(path, experiment)
+
+
+def test_other_experiment_file_is_refused_with_its_hash(
+    tmp_path: Path,
+) -> None:
+    """
+    A file written for another experiment is not appended to or read.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means both calls raise, name the hash found in
+        the file and the hash expected, and leave the file as it was.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    append_run(path, make_experiment(), make_record())
+    before = path.read_text(encoding="utf-8")
+    other = make_experiment(file_hash="b" * 64)
+
+    with pytest.raises(RunStoreError, match=r"aaaaaaaa.*bbbbbbbb"):
+        append_run(path, other, make_record(2))
+    with pytest.raises(RunStoreError, match=r"aaaaaaaa.*bbbbbbbb"):
+        read_runs(path, other)
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_other_header_is_refused_even_with_no_rows(tmp_path: Path) -> None:
+    """
+    A header from another set of factors is refused.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means appending raises and writes nothing.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    path.write_text("order,block\n", encoding="utf-8")
+
+    with pytest.raises(RunStoreError, match="header"):
+        append_run(path, make_experiment(), make_record())
+    assert path.read_text(encoding="utf-8") == "order,block\n"

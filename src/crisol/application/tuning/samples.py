@@ -16,6 +16,7 @@ from pathlib import Path
 from crisol.application.tuning.store import (
     HASH_COLUMN,
     RunStoreError,
+    check_schema,
 )
 from crisol.domain.tuning import Experiment
 from crisol.domain.tuning_runs import GpuReading, Phase, SensorSample
@@ -65,8 +66,10 @@ def append_samples(
     :param Sequence[SensorSample] samples: The readings, in time order.
     :returns: Nothing.
     :rtype: None
+    :raises RunStoreError: If the file belongs to another experiment.
     :raises OSError: If the file cannot be written.
     """
+    check_schema(path, COLUMNS, experiment)
     path.parent.mkdir(parents=True, exist_ok=True)
     is_new = not path.exists() or path.stat().st_size == 0
     out = io.StringIO()
@@ -111,20 +114,25 @@ def to_row(
     ]
 
 
-def read_samples(path: Path) -> tuple[tuple[int, SensorSample], ...]:
+def read_samples(
+    path: Path,
+    experiment: Experiment,
+) -> tuple[tuple[int, SensorSample], ...]:
     """
     Read every reading of the file, in file order.
 
     :param Path path: The `samples.csv` file.
+    :param Experiment experiment: The experiment, for its hash.
     :returns: (run order, reading) pairs; empty when the file does not
         exist.
     :rtype: tuple[tuple[int, SensorSample], ...]
-    :raises RunStoreError: If a row is missing a column or has a value
-        that cannot be read.
+    :raises RunStoreError: If the file belongs to another experiment, a
+        row is missing a column or has a value that cannot be read.
     :raises OSError: If the file exists and cannot be read.
     """
     if not path.exists():
         return ()
+    check_schema(path, COLUMNS, experiment)
     with path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     return tuple(
