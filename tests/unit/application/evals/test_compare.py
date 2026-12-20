@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 import pytest
 
 from crisol.application.evals.compare import (
+    Rate,
     compare_paired,
     pass_rate,
     summary_line,
@@ -365,3 +366,94 @@ def test_summary_line_for_nothing_to_compare() -> None:
     line = summary_line(compare_paired([], []))
     assert "\n" not in line
     assert "no items in common" in line
+
+
+def test_pass_rate_of_nothing_is_the_exact_empty_rate() -> None:
+    """
+    Check the empty rate field by field.
+
+    :returns: None; a pass means 0 passes of 0 over the whole range.
+    :rtype: None
+    """
+    assert pass_rate([]) == Rate(passes=0, n=0, rate=0.0, low=0.0, high=1.0)
+
+
+def test_wilson_interval_matches_the_known_values() -> None:
+    """
+    Check the Wilson interval of 5 of 10 and its cut at 1.
+
+    :returns: None; a pass means (0.2366, 0.7634) and a high end of 1.0
+        for 5 of 5, where the formula gives a hair over 1.
+    :rtype: None
+    """
+    rate = pass_rate(make_run([True] * 5 + [False] * 5))
+    assert rate.low == pytest.approx(0.2366, abs=1e-4)
+    assert rate.high == pytest.approx(0.7634, abs=1e-4)
+    assert pass_rate(make_run([True] * 5)).high == 1.0
+
+
+def test_a_duplicate_id_names_the_side() -> None:
+    """
+    Check the error says which run holds the repeated id.
+
+    :returns: None; a pass means "in run A" for the first, "in run B" for
+        the second.
+    :rtype: None
+    """
+    twice = make_run([True]) + make_run([True])
+    with pytest.raises(ValueError, match="in run A"):
+        compare_paired(twice, make_run([True]))
+    with pytest.raises(ValueError, match="in run B"):
+        compare_paired(make_run([True]), twice)
+
+
+def test_one_item_that_only_a_passes_has_a_point_range() -> None:
+    """
+    Check the smallest paired comparison: variance 0, so no spread.
+
+    :returns: None; a pass means difference, low and high are all 1.0.
+    :rtype: None
+    """
+    result = compare_paired(make_run([True]), make_run([False]))
+    assert (result.difference, result.low, result.high) == (1.0, 1.0, 1.0)
+
+
+def test_an_even_split_of_discordant_items_still_has_a_range() -> None:
+    """
+    Check 3 against 3 gives difference 0 but a range around it.
+
+    :returns: None; a pass means low below 0 below high.
+    :rtype: None
+    """
+    a = make_run([True] * 3 + [False] * 3 + [True] * 4)
+    b = make_run([False] * 3 + [True] * 3 + [True] * 4)
+    result = compare_paired(a, b)
+    assert result.difference == 0.0
+    assert result.low < 0.0 < result.high
+
+
+def test_the_exact_test_never_disagrees_with_the_range() -> None:
+    """
+    Check that whenever the sign test says different, the range excludes 0.
+
+    :returns: None; a pass means no split of up to 30 items breaks this.
+    :rtype: None
+    """
+    for only_a in range(31):
+        for only_b in range(31):
+            a = make_run([True] * only_a + [False] * only_b)
+            b = make_run([False] * only_a + [True] * only_b)
+            result = compare_paired(a, b)
+            if result.distinguishable:
+                assert result.low > 0.0 or result.high < 0.0
+
+
+def test_nothing_in_common_gives_the_exact_line() -> None:
+    """
+    Check the wording of the empty comparison.
+
+    :returns: None; a pass means the whole line is as written.
+    :rtype: None
+    """
+    line = summary_line(compare_paired([], []))
+    assert line == "no items in common; nothing to compare"

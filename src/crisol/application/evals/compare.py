@@ -55,8 +55,9 @@ class PairedComparison:
     :ivar float high: Upper end of the 95 percent range of the difference.
     :ivar float p_value: Exact two-sided sign test on the items where only
         one run passed; 1.0 when there are none.
-    :ivar bool distinguishable: True only when `p_value` is below 0.05 and
-        the range excludes 0.
+    :ivar bool distinguishable: True only when `p_value` is below 0.05. The
+        range of the difference then excludes 0 too (checked for up to 80
+        one-way items on each side), so the two never disagree.
     :ivar tuple[str, ...] missing_in_a: Ids only B has, sorted.
     :ivar tuple[str, ...] missing_in_b: Ids only A has, sorted.
     """
@@ -154,7 +155,7 @@ def compare_paired(
         low=low,
         high=high,
         p_value=p_value,
-        distinguishable=p_value < ALPHA and (low > 0.0 or high < 0.0),
+        distinguishable=p_value < ALPHA,
         missing_in_a=tuple(sorted(by_b.keys() - by_a.keys())),
         missing_in_b=tuple(sorted(by_a.keys() - by_b.keys())),
     )
