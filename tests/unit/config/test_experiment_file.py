@@ -3,6 +3,7 @@
 The file is ordered constants, functions, then tests.
 """
 
+import hashlib
 import re
 from pathlib import Path
 
@@ -18,6 +19,8 @@ from crisol.domain.tuning import (
     Scale,
 )
 
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SHIPPED = REPO_ROOT / "config" / "tune" / "ctx-kv-batch.yaml"
 EXAMPLE = """\
 name: demo
 model: qwen3-1.7b-q8_0
@@ -240,3 +243,34 @@ def test_a_missing_file_and_bad_yaml_are_config_errors(
         load_text(tmp_path, "a: [1,")
     with pytest.raises(ConfigError, match="mapping"):
         load_text(tmp_path, "- 1\n")
+
+
+def test_the_hash_is_the_sha256_of_the_file_bytes(tmp_path: Path) -> None:
+    """
+    Check the hash follows the bytes, so a changed file is a new one.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means the digest matches and changes with a
+        one-character edit.
+    :rtype: None
+    """
+    path = write(tmp_path, EXAMPLE)
+    first = load_experiment(path)
+    assert first.file_hash == hashlib.sha256(EXAMPLE.encode()).hexdigest()
+    path.write_text(EXAMPLE.replace("seed: 7", "seed: 8"))
+    assert load_experiment(path).file_hash != first.file_hash
+
+
+def test_the_shipped_example_file_loads() -> None:
+    """
+    Check `config/tune/ctx-kv-batch.yaml` is a valid experiment.
+
+    :returns: None; a pass means it loads with its three factors, five
+        responses and two limits.
+    :rtype: None
+    """
+    experiment = load_experiment(SHIPPED)
+    assert experiment.factor_names == ("ctx", "ubatch", "kv_type")
+    assert len(experiment.responses) == 5
+    assert len(experiment.objective.limits) == 2
+    assert experiment.model == "qwen3-1.7b-q8_0"
