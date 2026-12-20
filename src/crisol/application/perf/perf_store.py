@@ -7,6 +7,7 @@ the command wrapper turns them into a message.
 The file is ordered constants, then functions.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 from crisol.application.perf.compare import Comparison, compare_commits
@@ -18,6 +19,11 @@ from crisol.domain.ports import HardwareDetector
 
 NOTHING_MEASURED = "nothing measured yet: run `crisol perf run` first"
 NO_SHA = "the latest run has no git sha, so no baseline can be named"
+NO_CHECKOUT = (
+    "the baseline document can only be written when Crisol runs from a "
+    "source checkout; run it from the repository's environment"
+)
+DIRTY_NOTE = "uncommitted changes in the working tree"
 NO_GPU = "no GPU"
 SEPARATOR = "; "
 
@@ -35,7 +41,7 @@ def save_summary(parts: PerfParts, summary: PerfSummary) -> None:
     """
     facts = parts.facts
     row = PerfRow(
-        summary=summary,
+        summary=with_dirty_note(summary, facts.dirty()),
         timestamp=facts.now(),
         git_sha=facts.git_sha(),
         crisol_version=facts.version,
@@ -43,6 +49,22 @@ def save_summary(parts: PerfParts, summary: PerfSummary) -> None:
         llama_swap_build=facts.llama_swap_build(),
     )
     append_rows(parts.files.perf_csv, [row], parts.files.write_file)
+
+
+def with_dirty_note(summary: PerfSummary, dirty: bool) -> PerfSummary:
+    """
+    Add the dirty-tree warning to the note of a summary.
+
+    :param PerfSummary summary: The result of the probe.
+    :param bool dirty: True when the working tree has uncommitted changes.
+    :returns: The same summary, or a copy whose note ends with the
+        warning.
+    :rtype: PerfSummary
+    """
+    if not dirty:
+        return summary
+    note = f"{summary.note}; {DIRTY_NOTE}" if summary.note else DIRTY_NOTE
+    return replace(summary, note=note)
 
 
 def read_summaries(
@@ -105,7 +127,8 @@ def write_baseline_doc(parts: PerfParts) -> Path:
     :param PerfParts parts: The adapters and files.
     :returns: The path written.
     :rtype: Path
-    :raises PerfError: If there are no rows or the latest has no sha.
+    :raises PerfError: If there are no rows, the latest has no sha or
+        Crisol does not run from a source checkout.
     :raises PerfCsvError: If the file cannot be read.
     :raises OSError: If a file cannot be read or written.
     """
@@ -116,6 +139,8 @@ def write_baseline_doc(parts: PerfParts) -> Path:
     if not sha:
         raise PerfError(NO_SHA)
     target = parts.files.baseline_doc
+    if target is None:
+        raise PerfError(NO_CHECKOUT)
     target.parent.mkdir(parents=True, exist_ok=True)
     parts.files.write_file(target, render_baseline_doc(rows, sha))
     return target

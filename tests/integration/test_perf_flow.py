@@ -169,6 +169,7 @@ def build_rig(
         return port_taken
 
     monkeypatch.setattr(bootstrap, "port_in_use", port)
+    monkeypatch.setattr(bootstrap, "find_repo_root", lambda: tmp_path)
     return rig
 
 

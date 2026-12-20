@@ -38,6 +38,9 @@ class PerfFacts:
         driver, empty when unknown.
     :ivar Callable[[], str] llama_swap_build: The llama-swap build, empty
         when unknown.
+    :ivar Callable[[], bool] dirty: True when the working tree has
+        uncommitted changes, so the sha does not describe the code that
+        was measured. A row says so in its note.
     """
 
     now: Callable[[], datetime]
@@ -45,6 +48,7 @@ class PerfFacts:
     version: str
     machine: Callable[[], str]
     llama_swap_build: Callable[[], str]
+    dirty: Callable[[], bool] = lambda: False
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,7 +58,8 @@ class PerfFiles:
 
     :ivar Path perf_csv: `perf.csv`.
     :ivar Path profile_csv: `profile.csv`.
-    :ivar Path baseline_doc: `docs/perf-baseline.md`, written on request.
+    :ivar Path | None baseline_doc: `docs/perf-baseline.md`, written on
+        request; None when Crisol does not run from a source checkout.
     :ivar Path fixtures: The folder with the recorded inputs of the
         profiled commands (`tests/fixtures/perf`).
     :ivar Rewrite write_file: The atomic replace used to upgrade an older
@@ -63,7 +68,7 @@ class PerfFiles:
 
     perf_csv: Path
     profile_csv: Path
-    baseline_doc: Path
+    baseline_doc: Path | None
     fixtures: Path
     write_file: Rewrite
 

@@ -6,6 +6,7 @@ then tests.
 """
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from crisol.infrastructure.perf.system import (
     TIMEOUT_CODE,
     FileStateGuard,
     parse_cpu_name,
+    read_git_dirty,
     read_git_sha,
     run_exec,
     run_peak_kb,
@@ -101,6 +103,32 @@ def test_read_git_sha_is_empty_outside_a_repository(tmp_path: Path) -> None:
     :rtype: None
     """
     assert read_git_sha(tmp_path) == ""
+
+
+def test_read_git_dirty_is_false_outside_a_repository(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A folder that is not a repository.
+    :returns: None. A pass means no repository is not a dirty tree.
+    :rtype: None
+    """
+    assert read_git_dirty(tmp_path) is False
+
+
+def test_read_git_dirty_sees_uncommitted_changes(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder made a repository here.
+    :returns: None. A pass means a new file makes the tree dirty and a
+        commit makes it clean again.
+    :rtype: None
+    """
+    identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True)
+    (tmp_path / "file.txt").write_text("one")
+    assert read_git_dirty(tmp_path) is True
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    commit = ["git", "-C", str(tmp_path), *identity, "commit", "-qm", "x"]
+    subprocess.run(commit, check=True)
+    assert read_git_dirty(tmp_path) is False
 
 
 def test_parse_cpu_name_takes_the_first_model_name() -> None:

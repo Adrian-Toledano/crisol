@@ -133,6 +133,7 @@ from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 from crisol.infrastructure.perf.system import (
     FileStateGuard,
     read_cpu_name,
+    read_git_dirty,
     read_git_sha,
     run_exec,
     run_peak_kb,
@@ -152,6 +153,7 @@ PERF_FOREIGN_GPU_MB = 1000
 PERF_GPU_SETTLE_S = 2.0
 PERF_FIXTURES = Path("tests/fixtures/perf")
 PERF_BASELINE_DOC = Path("docs/perf-baseline.md")
+REPO_PARENTS = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -938,6 +940,7 @@ def build_perf_parts(
     :returns: The parts.
     :rtype: PerfParts
     """
+    root = find_repo_root()
     hardware = build_hardware(settings)
     runtime = build_runtime(settings)
     stack = StackTools(
@@ -974,19 +977,35 @@ def build_perf_parts(
         python=sys.executable,
         crisol_script=shutil.which("crisol") or "crisol",
         entry=entry,
-        facts=build_perf_facts(settings, hardware),
+        facts=build_perf_facts(settings, hardware, root or Path.cwd()),
         files=PerfFiles(
             settings.perf_dir / "perf.csv",
             settings.perf_dir / "profile.csv",
-            PERF_BASELINE_DOC,
-            PERF_FIXTURES,
+            None if root is None else root / PERF_BASELINE_DOC,
+            PERF_FIXTURES if root is None else root / PERF_FIXTURES,
             write_if_changed,
         ),
     )
 
 
+def find_repo_root() -> Path | None:
+    """
+    Find the source checkout this package runs from.
+
+    :returns: The folder with `pyproject.toml` and `src/crisol` two
+        levels above the package, or None when the package is installed
+        somewhere else (then nothing can be written into a repository).
+    :rtype: Path | None
+    """
+    root = Path(crisol.__file__).resolve().parents[REPO_PARENTS]
+    found = (root / "pyproject.toml").is_file()
+    return root if found and (root / "src" / "crisol").is_dir() else None
+
+
 def build_perf_facts(
-    settings: Settings, hardware: HardwareDetector
+    settings: Settings,
+    hardware: HardwareDetector,
+    repo: Path,
 ) -> PerfFacts:
     """
     Create what every perf row records about where it was measured.
@@ -995,6 +1014,7 @@ def build_perf_facts(
 
     :param Settings settings: Supplies the llama-swap config folder.
     :param HardwareDetector hardware: Describes the machine.
+    :param Path repo: The folder whose commit and state are recorded.
     :returns: The facts.
     :rtype: PerfFacts
     """
@@ -1006,8 +1026,9 @@ def build_perf_facts(
 
     return PerfFacts(
         now=lambda: datetime.now(UTC),
-        git_sha=cache(partial(read_git_sha, Path.cwd())),
+        git_sha=cache(partial(read_git_sha, repo)),
         version=crisol.__version__,
         machine=cache(lambda: describe_machine(read_cpu_name(), hardware)),
         llama_swap_build=cache(swap_build),
+        dirty=cache(partial(read_git_dirty, repo)),
     )

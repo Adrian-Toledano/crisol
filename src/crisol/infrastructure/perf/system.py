@@ -165,6 +165,21 @@ def read_git_sha(folder: Path) -> str:
     return output.strip() if code == 0 else ""
 
 
+def read_git_dirty(folder: Path) -> bool:
+    """
+    Say whether the folder's repository has uncommitted changes.
+
+    :param Path folder: A folder of the repository.
+    :returns: True when `git status` lists a change or an untracked file;
+        False for a clean tree, a missing git or a folder that is not a
+        repository.
+    :rtype: bool
+    """
+    command = ("git", "-C", str(folder), "status", "--porcelain")
+    code, output, _ = run_exec(command, GIT_TIMEOUT_S)
+    return code == 0 and bool(output.strip())
+
+
 def read_cpu_name() -> str:
     """
     Read the processor name of this machine.

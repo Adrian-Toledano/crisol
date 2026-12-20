@@ -19,6 +19,7 @@ from crisol.application.perf.perf_parts import PerfParts
 from crisol.application.ui import UI_HOST, UI_PORT
 from crisol.config.settings import Settings
 from crisol.entrypoints.cli.perf_tools import PerfTools
+from crisol.infrastructure.perf.system import read_git_sha
 from tests.unit.application.perf.perf_support import ScriptedHardware
 
 REPO = Path(__file__).parents[2]
@@ -111,22 +112,56 @@ def test_rows_go_to_perf_csv_in_the_perf_dir(tmp_path: Path) -> None:
     parts = build_parts(tmp_path)
     assert parts.files.perf_csv == tmp_path / "perf" / "perf.csv"
     assert parts.files.profile_csv == tmp_path / "perf" / "profile.csv"
-    assert parts.files.fixtures == Path("tests/fixtures/perf")
-    assert parts.files.baseline_doc == Path("docs/perf-baseline.md")
+    assert parts.files.fixtures == REPO / "tests" / "fixtures" / "perf"
+    assert parts.files.baseline_doc == REPO / "docs" / "perf-baseline.md"
     assert parts.facts.version == __version__
 
 
-def test_the_git_sha_is_the_commit_of_the_working_folder(
-    tmp_path: Path,
+def test_the_repository_is_found_from_the_package_not_the_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
     :param Path tmp_path: The scratch folder.
-    :returns: None. A pass means the sha is 40 hex digits (or empty
-        where git is missing) and is read once.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means running from another folder still finds
+        the checkout the package lives in.
     :rtype: None
     """
+    monkeypatch.chdir(tmp_path)
+    assert bootstrap.find_repo_root() == REPO
+
+
+def test_outside_a_checkout_the_baseline_has_no_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    :param Path tmp_path: The scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means with no checkout the document path is
+        None and the fixtures are looked for from the working folder.
+    :rtype: None
+    """
+    monkeypatch.setattr(bootstrap, "find_repo_root", lambda: None)
+    parts = build_parts(tmp_path)
+    assert parts.files.baseline_doc is None
+    assert parts.files.fixtures == Path("tests/fixtures/perf")
+
+
+def test_the_git_sha_is_the_commit_of_the_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    :param Path tmp_path: The scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means the sha is 40 hex digits (or empty
+        where git is missing) even when the working folder is not the
+        repository.
+    :rtype: None
+    """
+    monkeypatch.chdir(tmp_path)
     sha = build_parts(tmp_path).facts.git_sha()
     assert re.fullmatch(r"[0-9a-f]{40}|", sha)
+    assert sha == read_git_sha(REPO)
 
 
 def test_the_llama_swap_build_is_the_tag_in_the_env_file(

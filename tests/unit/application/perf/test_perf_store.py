@@ -83,6 +83,40 @@ def test_a_saved_summary_carries_the_facts_of_the_run(
     assert row.summary.median_s == 0.5
 
 
+def test_a_dirty_tree_is_said_in_the_note(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means a row measured with uncommitted changes
+        says so in its note, and a clean tree leaves the note alone.
+    :rtype: None
+    """
+    parts = make_rig(tmp_path).parts
+    dirty = replace(parts, facts=replace(parts.facts, dirty=lambda: True))
+    save_summary(dirty, summary("cli.help", 1.0))
+    save_summary(parts, summary("cli.version", 1.0))
+    notes = {
+        r.summary.probe: r.summary.note
+        for r in read_rows(parts.files.perf_csv)
+    }
+    assert "uncommitted changes" in notes["cli.help"]
+    assert notes["cli.version"] == ""
+
+
+def test_the_baseline_doc_needs_a_source_checkout(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means with no place for the document (the
+        package is not run from a checkout) the command refuses with a
+        message and writes nothing.
+    :rtype: None
+    """
+    parts = make_rig(tmp_path).parts
+    save_summary(parts, summary("cli.help", 1.0))
+    nowhere = replace(parts, files=replace(parts.files, baseline_doc=None))
+    with pytest.raises(PerfError, match="source checkout"):
+        write_baseline_doc(nowhere)
+
+
 def test_saving_appends_and_keeps_earlier_rows(tmp_path: Path) -> None:
     """
     :param Path tmp_path: A scratch folder.
@@ -208,7 +242,7 @@ def test_the_baseline_doc_needs_rows(tmp_path: Path) -> None:
     parts = make_rig(tmp_path).parts
     with pytest.raises(PerfError, match="perf run"):
         write_baseline_doc(parts)
-    assert not parts.files.baseline_doc.exists()
+    assert not (tmp_path / "docs" / "perf-baseline.md").exists()
 
 
 def test_the_machine_text_lists_cpu_ram_gpu_and_driver() -> None:
