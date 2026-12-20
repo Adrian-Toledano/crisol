@@ -6,13 +6,17 @@ points. All values are coded: -1 low, +1 high, 0 the numeric center.
 """
 
 from dataclasses import dataclass
-from itertools import product
 
-from crisol.domain.tuning import Experiment, FactorKind
+from crisol.application.tuning.fractions import (
+    HIGH,
+    LOW,
+    Fraction,
+    build_fraction,
+    corner_rows,
+)
+from crisol.domain.tuning import DesignType, Experiment, FactorKind
 from crisol.domain.tuning_runs import DesignPlan, PlannedRun, RunKind
 
-LOW = -1.0
-HIGH = 1.0
 CENTER = 0.0
 
 
@@ -42,29 +46,32 @@ def build_design(experiment: Experiment) -> DesignPlan:
     :returns: The plan: corners per replicate, then the center points.
     :rtype: DesignPlan
     """
-    rows = corner_rows(len(experiment.factors))
+    fraction = fraction_of(experiment)
+    rows = fraction.rows if fraction else corner_rows(len(experiment.factors))
     drafts = corner_drafts(rows, experiment.design.replicates)
     drafts += center_drafts(experiment)
     return DesignPlan(
         factor_names=experiment.factor_names,
         runs=number_runs(drafts),
         blocks=1,
-        resolution=None,
-        aliases=(),
+        resolution=fraction.resolution if fraction else None,
+        aliases=fraction.aliases if fraction else (),
     )
 
 
-def corner_rows(factor_count: int) -> tuple[tuple[float, ...], ...]:
+def fraction_of(experiment: Experiment) -> Fraction | None:
     """
-    List every corner of a box in standard (Yates) order.
+    Build the fraction when the design asks for one.
 
-    :param int factor_count: How many factors, 1 or more.
-    :returns: The 2^k rows; the first factor changes fastest.
-    :rtype: tuple[tuple[float, ...], ...]
+    :param Experiment experiment: The experiment.
+    :returns: The fraction, or None for a full design.
+    :rtype: Fraction | None
+    :raises ValueError: If the fraction cannot be built.
     """
-    levels = (LOW, HIGH)
-    reversed_rows = product(levels, repeat=factor_count)
-    return tuple(tuple(reversed(row)) for row in reversed_rows)
+    if experiment.design.type is not DesignType.FRACTION:
+        return None
+    count = len(experiment.factors)
+    return build_fraction(count, experiment.design.generators)
 
 
 def corner_drafts(
