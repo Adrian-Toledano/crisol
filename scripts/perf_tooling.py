@@ -4,27 +4,31 @@ Standard library only. It times `make check` step by step, `make mutate`
 of one fixed module and the CI jobs, and writes rows with `group=tooling`
 in the same CSV as `crisol perf` (the header is the schema, append only).
 
-Run it with `make perf-tooling ARGS="check"`. It says how long a run takes
-and asks first. The subprocess runner and the clock are injected, so the
-tests never start `make` or read real time.
+Run it with `make perf-tooling ARGS="check"` (also `mutate`, `tests`,
+`ci` or `all`). It says how long a run takes and asks first. The file is
+`$CRISOL_PERF_DIR/perf.csv`, by default
+`~/.local/share/crisol/perf/perf.csv`. The subprocess runner and the
+clock are injected, so the tests never start `make` or read real time.
 """
 
 import argparse
 import csv
 import json
 import os
-import platform
+import re
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 COLUMNS = (
     "timestamp",
@@ -46,17 +50,53 @@ COLUMNS = (
 )
 CHECK_STEPS = ("lint", "typecheck", "imports", "test")
 CHECK_RUNS = 3
+CHECK_CAP_S = 600
+NICE = ("nice", "-n", "19")
 REQUIRED_TOOLS = ("make", "uv")
 MUTATE_FILE = "src/crisol/domain/perf.py"
 MUTATE_CAP_S = 600
 TIMEOUT_CODE = 124
-TARGETS = ("check", "mutate", "ci")
-SLOW_TARGETS = ("check", "mutate")
+TESTS_CAP_S = 600
+TESTS_COMMAND = (
+    *NICE,
+    "uv",
+    "run",
+    "pytest",
+    "-m",
+    "not slow",
+    "--durations=20",
+    "-q",
+)
+SUITE_LABEL = "fast"
+TARGETS = ("check", "mutate", "tests", "ci")
+SLOW_TARGETS = ("check", "mutate", "tests")
 CI_RUNS = 20
-DEFAULT_CSV = Path.home() / ".local/share/crisol/perf/perf.csv"
+PERF_DIR_VARIABLE = "CRISOL_PERF_DIR"
+DEFAULT_PERF_DIR = "~/.local/share/crisol/perf"
+CPUINFO = Path("/proc/cpuinfo")
+MEMINFO = Path("/proc/meminfo")
+GPU_QUERY = (
+    "nvidia-smi",
+    "--query-gpu=name,memory.total,driver_version",
+    "--format=csv,noheader,nounits",
+)
+DURATION_LINE = re.compile(
+    r"^(?P<seconds>\d+(?:\.\d+)?)s\s+(?P<phase>call|setup|teardown)\s+"
+    r"(?P<test_id>\S.*)$"
+)
+SUMMARY_LINE = re.compile(
+    r"(?:(?P<passed>\d+) passed.*)? in (?P<seconds>\d+(?:\.\d+)?)s"
+)
 LENGTHS = {
-    "check": "about 3 x the time of one `make check` (3 to 10 minutes)",
+    "check": (
+        f"3 runs of `make check`, each niced and capped at "
+        f"{CHECK_CAP_S // 60} min (3 to 30 minutes)"
+    ),
     "mutate": f"one run of {MUTATE_FILE}, capped at {MUTATE_CAP_S // 60} min",
+    "tests": (
+        "one run of the fast tests with durations, niced, capped at "
+        f"{TESTS_CAP_S // 60} min"
+    ),
     "ci": "a few seconds, read only",
 }
 
@@ -125,6 +165,18 @@ def main(argv: Sequence[str], env: Environment) -> int:
     return 0
 
 
+def default_csv(environ: Mapping[str, str]) -> Path:
+    """
+    Name the CSV file, the same folder `crisol perf` uses.
+
+    :param Mapping[str, str] environ: The environment variables.
+    :returns: `perf.csv` in `CRISOL_PERF_DIR`, or in the default folder.
+    :rtype: Path
+    """
+    folder = environ.get(PERF_DIR_VARIABLE) or DEFAULT_PERF_DIR
+    return Path(folder).expanduser() / "perf.csv"
+
+
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     """
     Read the command line.
@@ -135,7 +187,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", choices=(*TARGETS, "all"), nargs="?")
-    parser.add_argument("--csv", type=Path, default=DEFAULT_CSV)
+    parser.add_argument("--csv", type=Path, default=default_csv(os.environ))
     parser.add_argument("--yes", action="store_true", help="do not ask")
     parsed = parser.parse_args(list(argv))
     if parsed.target is None:
@@ -199,6 +251,8 @@ def collect_rows(
         rows.extend(time_check(env.runner, env.clock))
     if "mutate" in targets:
         rows.extend(time_mutate(env.runner, env.clock))
+    if "tests" in targets:
+        rows.extend(time_tests(env.runner))
     if "ci" in targets and env.which("gh") is not None:
         rows.extend(time_ci(env.runner))
     return rows
@@ -208,23 +262,60 @@ def time_check(runner: Runner, clock: Clock) -> list[dict[str, str]]:
     """
     Time every `make check` step three times, plus the total of each run.
 
+    Each run is niced and has a ten-minute budget shared by its steps; a
+    step cut by the budget is `partial` and the rest of that run is skipped.
+
     :param Runner runner: Runs a command.
     :param Clock clock: Returns seconds.
-    :returns: One row per step and one for the total.
+    :returns: One row per step that ran and one for the total.
     :rtype: list[dict[str, str]]
     """
     seconds: dict[str, list[float]] = {step: [] for step in CHECK_STEPS}
-    failures: dict[str, int] = {}
+    codes: dict[str, int] = {}
+    totals: list[float] = []
     for _ in range(CHECK_RUNS):
-        for step in CHECK_STEPS:
-            elapsed, code = timed(runner, clock, ("make", step), None)
-            seconds[step].append(elapsed)
-            if code != 0:
-                failures[step] = code
-    rows = [check_row(step, seconds[step], failures) for step in CHECK_STEPS]
-    totals = [sum(run) for run in zip(*seconds.values(), strict=True)]
-    rows.append(summary_row("tooling.check.total", totals, bool(failures)))
+        totals.append(run_check_once(runner, clock, seconds, codes))
+    rows = [
+        check_row(step, seconds[step], codes)
+        for step in CHECK_STEPS
+        if seconds[step]
+    ]
+    failed = bool(codes)
+    total = summary_row("tooling.check.total", totals, failed)
+    if TIMEOUT_CODE in codes.values():
+        total["status"] = "partial"
+        total["note"] = f"cut by the {CHECK_CAP_S} s cap"
+    rows.append(total)
     return rows
+
+
+def run_check_once(
+    runner: Runner,
+    clock: Clock,
+    seconds: dict[str, list[float]],
+    codes: dict[str, int],
+) -> float:
+    """
+    Run the four steps once inside the budget of one run.
+
+    :param Runner runner: Runs a command.
+    :param Clock clock: Returns seconds.
+    :param dict seconds: Step to timings, updated in place.
+    :param dict codes: Step to the last non-zero exit code, updated.
+    :returns: The seconds the run took.
+    :rtype: float
+    """
+    spent = 0.0
+    for step in CHECK_STEPS:
+        command = (*NICE, "make", step)
+        elapsed, code = timed(runner, clock, command, CHECK_CAP_S - spent)
+        seconds[step].append(elapsed)
+        spent += elapsed
+        if code != 0:
+            codes[step] = code
+        if code == TIMEOUT_CODE:
+            break
+    return spent
 
 
 def time_mutate(runner: Runner, clock: Clock) -> list[dict[str, str]]:
@@ -249,6 +340,81 @@ def time_mutate(runner: Runner, clock: Clock) -> list[dict[str, str]]:
     elif code != 0:
         row["note"] = f"exit {code}"
     return [row]
+
+
+def time_tests(runner: Runner) -> list[dict[str, str]]:
+    """
+    Run the fast tests once and take the suite time and the slowest tests.
+
+    The rows, names and status rule are those of `probe_durations` in
+    `crisol.application.perf.profile`. The suite time is the one pytest
+    prints, so no clock is needed.
+
+    :param Runner runner: Runs a command.
+    :returns: The suite row, then one row per slow test; one failed row
+        when the output has no summary line.
+    :rtype: list[dict[str, str]]
+    """
+    result = runner(TESTS_COMMAND, TESTS_CAP_S)
+    name = f"tooling.suite.{SUITE_LABEL}"
+    try:
+        tests, total, passed = parse_durations(result.stdout)
+    except ValueError as error:
+        return [single_row(name, 0.0, "failed", str(error))]
+    if result.returncode == 0:
+        status, note = "ok", f"{passed} passed"
+    else:
+        status, note = "partial", f"exit code {result.returncode}"
+    rows = [single_row(name, total, status, note)]
+    for seconds, phase, test_id in tests:
+        test_name = f"tooling.test.{phase}.{test_id}"
+        rows.append(single_row(test_name, seconds, status, ""))
+    return rows
+
+
+def single_row(
+    probe: str, seconds: float, status: str, note: str
+) -> dict[str, str]:
+    """
+    Build the row of one measured run (n is 1).
+
+    :param str probe: The probe name.
+    :param float seconds: The measured time.
+    :param str status: One of the summary statuses.
+    :param str note: Free text.
+    :returns: The row, with numbers as text.
+    :rtype: dict[str, str]
+    """
+    row = summary_row(probe, [seconds], False, note)
+    row["status"] = status
+    return row
+
+
+def parse_durations(
+    text: str,
+) -> tuple[list[tuple[float, str, str]], float, int]:
+    """
+    Parse the text of `pytest --durations=N`, as the package does.
+
+    :param str text: The standard output of pytest.
+    :returns: The slow tests as (seconds, phase, test id), the suite
+        seconds and the number passed.
+    :rtype: tuple[list[tuple[float, str, str]], float, int]
+    :raises ValueError: If there is no summary line.
+    """
+    lines = text.splitlines()
+    matches = [DURATION_LINE.match(line.strip()) for line in lines]
+    tests = [
+        (float(m["seconds"]), m["phase"], m["test_id"].strip())
+        for m in matches
+        if m is not None
+    ]
+    for line in reversed(lines):
+        found = SUMMARY_LINE.search(line.strip("= "))
+        if found and not DURATION_LINE.match(line.strip()):
+            passed = int(found["passed"] or 0)
+            return tests, float(found["seconds"]), passed
+    raise ValueError("no pytest summary line found")
 
 
 def time_ci(runner: Runner) -> list[dict[str, str]]:
@@ -334,10 +500,15 @@ def check_row(
     :returns: The row.
     :rtype: dict[str, str]
     """
+    probe = f"tooling.check.{step}"
     if step not in failures:
-        return summary_row(f"tooling.check.{step}", seconds, False)
-    note = f"exit {failures[step]}"
-    return summary_row(f"tooling.check.{step}", seconds, True, note)
+        return summary_row(probe, seconds, False)
+    if failures[step] == TIMEOUT_CODE:
+        row = summary_row(probe, seconds, True)
+        row["status"] = "partial"
+        row["note"] = f"cut by the {CHECK_CAP_S} s cap"
+        return row
+    return summary_row(probe, seconds, True, f"exit {failures[step]}")
 
 
 def timed(
@@ -398,7 +569,7 @@ def stamp_rows(
     :returns: New rows with the stamp columns filled.
     :rtype: list[dict[str, str]]
     """
-    sha = env.runner(("git", "rev-parse", "--short", "HEAD"), None)
+    sha = env.runner(("git", "rev-parse", "HEAD"), None)
     stamp = {
         "timestamp": env.now(),
         "git_sha": sha.stdout.strip(),
@@ -412,34 +583,64 @@ def append_rows(path: Path, rows: list[dict[str, str]]) -> None:
     """
     Append rows to the CSV, creating it or upgrading an older header.
 
+    The file is replaced in one step (a temp file in the same folder, then
+    `os.replace`), so a failure leaves the old file whole. Columns this
+    script does not know are kept, after the known ones.
+
     :param Path path: The CSV file.
     :param list rows: The rows; a missing column is written empty.
     :returns: Nothing.
     :rtype: None
+    :raises OSError: If the file cannot be written.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    kept = upgraded_rows(path)
-    with path.open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=COLUMNS, restval="")
-        writer.writeheader()
-        writer.writerows([*kept, *rows])
+    kept, extras = upgraded_rows(path)
+    columns = (*COLUMNS, *extras)
+    with tempfile.NamedTemporaryFile(
+        "w", newline="", dir=path.parent, prefix=".perf-", delete=False
+    ) as handle:
+        try:
+            write_csv(handle, columns, [*kept, *rows])
+            handle.flush()
+            Path(handle.name).replace(path)
+        except BaseException:
+            Path(handle.name).unlink(missing_ok=True)
+            raise
 
 
-def upgraded_rows(path: Path) -> list[dict[str, str]]:
+def write_csv(
+    handle: TextIO, columns: Sequence[str], rows: list[dict[str, str]]
+) -> None:
+    """
+    Write the header and the rows.
+
+    :param TextIO handle: The open text file.
+    :param Sequence[str] columns: The header.
+    :param list rows: The rows; a missing column is written empty.
+    :returns: Nothing.
+    :rtype: None
+    """
+    writer = csv.DictWriter(handle, fieldnames=list(columns), restval="")
+    writer.writeheader()
+    writer.writerows(rows)
+
+
+def upgraded_rows(path: Path) -> tuple[list[dict[str, str]], list[str]]:
     """
     Read the rows already in the file, by column name.
 
     :param Path path: The CSV file, which may not exist.
-    :returns: The existing rows; columns not in the file read as empty.
-    :rtype: list[dict[str, str]]
+    :returns: The existing rows and the names of the columns that are not
+        in `COLUMNS`, in file order.
+    :rtype: tuple[list[dict[str, str]], list[str]]
     """
     if not path.exists():
-        return []
+        return [], []
     with path.open(newline="") as handle:
-        return [
-            {key: value for key, value in row.items() if key in COLUMNS}
-            for row in csv.DictReader(handle)
-        ]
+        reader = csv.DictReader(handle)
+        rows = [dict(row) for row in reader]
+        names = reader.fieldnames or ()
+    return rows, [name for name in names if name not in COLUMNS]
 
 
 def subprocess_runner(
@@ -448,22 +649,27 @@ def subprocess_runner(
     """
     Run a command for real, as the script does outside tests.
 
+    The command starts in its own session; on a timeout the whole process
+    group is killed, so grandchildren (mutmut workers) stop too.
+
     :param Sequence[str] command: The command line.
     :param float | None timeout: The cap in seconds, or None.
     :returns: The exit code (124 on a timeout, as `timeout(1)`) and output.
     :rtype: RunResult
     """
-    try:
-        done = subprocess.run(
-            list(command),
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        return RunResult(TIMEOUT_CODE, "")
-    return RunResult(done.returncode, done.stdout)
+    with subprocess.Popen(
+        list(command),
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    ) as process:
+        try:
+            output, _ = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+            return RunResult(TIMEOUT_CODE, "")
+    return RunResult(process.returncode, output)
 
 
 def real_environment() -> Environment:
@@ -484,8 +690,104 @@ def real_environment() -> Environment:
         say=print,
         now=lambda: datetime.now().isoformat(timespec="seconds"),
         version=version,
-        machine=f"{platform.machine()}, {os.cpu_count()} cpus",
+        machine=read_machine(),
     )
+
+
+def read_machine() -> str:
+    """
+    Describe this machine in the text `crisol perf` writes.
+
+    :returns: The machine text; unknown facts are left out.
+    :rtype: str
+    """
+    cpu = parse_cpu_name(read_text(CPUINFO))
+    ram_mb = parse_ram_mb(read_text(MEMINFO))
+    return machine_text(cpu, ram_mb, read_gpu_line())
+
+
+def machine_text(cpu: str, ram_mb: int, gpu_line: str) -> str:
+    """
+    Join the facts as `describe_machine` in the package does.
+
+    :param str cpu: The processor name, empty when unknown.
+    :param int ram_mb: Total RAM in MiB, 0 when unknown.
+    :param str gpu_line: `name, vram MiB, driver` of the first GPU, or an
+        empty text when there is none.
+    :returns: The facts joined by `; `, ending in `no GPU` when there is
+        no GPU.
+    :rtype: str
+    """
+    facts = [cpu] if cpu else []
+    if ram_mb:
+        facts.append(f"{ram_mb} MiB RAM")
+    parts = [part.strip() for part in gpu_line.split(",")]
+    if len(parts) != 3:
+        facts.append("no GPU")
+        return "; ".join(facts)
+    name, vram, driver = parts
+    facts.append(f"{name}, {vram} MiB")
+    if driver:
+        facts.append(f"driver {driver}")
+    return "; ".join(facts)
+
+
+def read_text(path: Path) -> str:
+    """
+    Read a text file, or give an empty text.
+
+    :param Path path: The file.
+    :returns: Its text, or an empty text when it cannot be read.
+    :rtype: str
+    """
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def parse_cpu_name(text: str) -> str:
+    """
+    Find the first `model name` line of a `/proc/cpuinfo` text.
+
+    :param str text: The text.
+    :returns: The name, or an empty text when there is none.
+    :rtype: str
+    """
+    for line in text.splitlines():
+        key, _, value = line.partition(":")
+        if key.strip() == "model name":
+            return value.strip()
+    return ""
+
+
+def parse_ram_mb(text: str) -> int:
+    """
+    Read `MemTotal` of a `/proc/meminfo` text.
+
+    :param str text: The text.
+    :returns: Total RAM in MiB, 0 when there is no such line.
+    :rtype: int
+    """
+    found = re.search(r"^MemTotal:\s+(\d+) kB", text, re.MULTILINE)
+    return int(found[1]) // 1024 if found else 0
+
+
+def read_gpu_line() -> str:
+    """
+    Ask `nvidia-smi` for the first GPU, when the tool exists.
+
+    :returns: `name, vram MiB, driver`, or an empty text.
+    :rtype: str
+    """
+    if shutil.which(GPU_QUERY[0]) is None:
+        return ""
+    try:
+        result = subprocess_runner(GPU_QUERY, 10)
+    except OSError:
+        return ""
+    lines = result.stdout.splitlines()
+    return lines[0] if result.returncode == 0 and lines else ""
 
 
 if __name__ == "__main__":

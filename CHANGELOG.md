@@ -7,11 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `crisol perf`: times Crisol's own commands, the stack and the memory it
+  uses (`run`, `report`, `compare`, `profile`), keeps the rows in
+  `perf.csv` and the slowest functions in `profile.csv`. See
+  `docs/runtime.md`, "Measuring performance".
+- `perf_dir` setting and `CRISOL_PERF_DIR`: the folder of `perf.csv` and
+  `profile.csv` (default `~/.local/share/crisol/perf`).
+- `make perf-tooling ARGS=...`: times `make check`, one `make mutate`, the
+  fast tests (slowest tests and suite total) and the CI jobs into the same
+  CSV; CPU runs are niced and capped at 10 minutes.
+- `make mutate-progress FILES=...`: `make mutate` module by module, with a
+  progress line and the time left.
+
 ### Fixed
 
-- The shipped example `config/tune/ctx-kv-batch.yaml` no longer marks runs
-  dirty on a desktop with GPU memory in use: its foreign-memory limit is
-  1000 MiB, not 300.
+- The shipped example `config/tune/ctx-kv-batch.yaml` should no longer mark
+  runs dirty on a desktop session with GPU memory in use: its foreign-memory
+  limit is 1000 MiB, not 300. Not yet re-run live.
 
 ## [0.7.1] - 2026-12-20
 
