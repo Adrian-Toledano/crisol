@@ -35,3 +35,60 @@ needs a page cache drop, which needs root and is not done; report it as
 
 **Not verified:** swap with the page cache dropped; N of repeats (only
 2 swaps in each direction here).
+
+## P2 Cost of one `nvidia-smi` call
+
+**Done.** `nvidia-smi --query-gpu=<fields> --format=csv,noheader,nounits`
+run 20 times as a subprocess, the stack idle.
+
+| Query | Median (ms) | Min | Max | Mean | sd |
+|---|---|---|---|---|---|
+| `clocks.sm,clocks.mem,temperature.gpu,memory.used,utilization.gpu` | 20.7 | 20.2 | 25.1 | 21.2 | 1.2 |
+| `memory.used` only | 18.2 | 17.8 | 29.3 | 18.9 | 2.5 |
+
+**Conclusion:** one call costs about 20 ms (18 ms for the memory field
+alone); the cost hardly depends on the fields. Reading the VRAM once
+before and once after a probe adds about 40 ms of wall time, but it is
+taken outside the timed region of the probe, so it is not subtracted from
+the probe's seconds; it is reported in `perf.csv` notes as "VRAM read
+about 20 ms". It would matter only for a probe that reads between
+requests, and even then is under 1 % of a 3 s swap. A probe that is
+itself shorter than about 200 ms must not read VRAM inside its timed
+region.
+
+## P3 Startup of `crisol --help`
+
+**Done.** `.venv/bin/crisol --help` as a subprocess, 20 runs after 2
+warm-up runs, output discarded, `nice -n 19`. Two sets were taken, the
+second just before the GPU window.
+
+| Set | Median (ms) | Min | Max | Mean | sd | (max-min)/median |
+|---|---|---|---|---|---|---|
+| 1 | 491.5 | 466.1 | 530.7 | 496.0 | 18.5 | 13.2 % |
+| 2 | 465.8 | 435.0 | 516.3 | 467.7 | 21.3 | 17.5 % |
+
+**Conclusion:** the spread inside a set is 13 to 18 % of the median, and
+the medians of two sets differ by 5 %. With a spread this small a median
+of 7 runs is stable to a few percent, so the plan's N for CLI probes
+stays at 7 (3 would let one slow run move the median; 20 gives little
+more). Report median, min and max, never the mean.
+
+## P4 Cost of profiling
+
+**Done.** Each command run 10 times (after 2 warm-up runs) plain and
+under `python -m cProfile -o /dev/null <path to .venv/bin/crisol> <args>`
+(the console script is a Python file, so `cProfile` wraps the whole
+process, startup and imports included). The `tune plan` form is
+`crisol tune plan config/tune/ctx-kv-batch.yaml`.
+
+| Command | Plain median (ms) | cProfile median (ms) | Factor |
+|---|---|---|---|
+| `crisol --help` | 461.1 | 699.3 | 1.52 |
+| `crisol tune plan config/tune/ctx-kv-batch.yaml` | 468.6 | 657.9 | 1.40 |
+
+**Conclusion:** `cProfile` adds 40 to 52 % on these two commands (the
+time is mostly imports, many small calls). Every profile table is
+printed with "profiled, about 1.4 to 1.5 times slower than plain" beside
+it; the factor is measured per command by the same plain-versus-profiled
+comparison and stored with the table, not assumed. The `tune plan` run
+costs about the same as `--help`, so nearly all of its time is startup.
