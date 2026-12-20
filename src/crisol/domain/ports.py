@@ -43,6 +43,9 @@ class LLMProvider(Protocol):
     - `ChatRequest.cache_prompt` is True by default. When False the server
       must not reuse a cached prompt, so prompt eval is measured cold.
       Since: 0.6.
+    - `ChatRequest.tools` offers OpenAI tool schemas. The calls the model
+      made come back as `ToolCall`s on `ChatResult.tool_calls` and on the
+      last chunk only, empty when it made none. Since: 0.6.
     - An unknown model raises `ModelNotFound`. An unreachable server raises
       `ProviderUnavailable`. Raw library errors never escape.
     - Engine-agnostic: it speaks the OpenAI chat-completions contract only.

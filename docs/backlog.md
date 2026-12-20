@@ -119,13 +119,32 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   existing agent or browser-automation tool (Open WebUI tools, an open-source
   browser agent) already works with Crisol as the model server (UNVERIFIED).
   Reference: `docs/research/phase-5b-tool-loop.md`.
-- **Tool-call support in `LLMProvider` (only when a Crisol feature needs
-  it).** Not built (P4, ADR-0031); the endpoint already passes tool calls
-  through to clients.
-- **Tool-selection eval (Phase 6, Step 2).** Measure how reliably local models
-  pick the right tool and arguments, default `qwen3-1.7b-q8_0` with its agent
-  preset, the 8B optional, talking to the endpoint directly. Planned as copied
-  BFCL items, not authored ones (UNVERIFIED license and format).
+- **Tool-call support in `LLMProvider`.** Built in Phase 6 Step 2
+  (`ChatRequest.tools`, `ToolCall`, the reply's `tool_calls`), because the BFCL
+  items needed it. A Crisol tool loop is still not built (P4, ADR-0031).
+- **Tool-selection eval (Phase 6, Step 2).** Partly done: `crisol bench eval
+  --suite bfcl` scores 40 copied BFCL items (Apache-2.0, `config/bench/bfcl/`)
+  for the right function and arguments, through the endpoint and `tools`.
+  Still open: running it on the default model with its agent preset and the 8B
+  on the user's GPU, the BFCL rules not yet ported (see `bfcl.py`), and more
+  categories than `simple_python` and `multiple`.
+- **Run the full real eval (deferred 2026-12-19, ADR-0033).** Too slow with
+  thinking on (one entry takes 30 to 60 minutes or more). Done so far: the
+  1.7B base with thinking on (full), and a short thinking-off run
+  (`--no-think --limit 20`) of the 1.7B, its agent preset and the 8B. Still
+  open: the full thinking-on run of the preset and the 8B. With the GPU free:
+  `crisol bench eval -m qwen3-1.7b-q8_0 --presets --limit 20` and
+  `crisol bench eval -m qwen3-8b-q4_k_m --limit 20`, or `--no-think` for a
+  faster pass (not comparable with thinking-on scores); then
+  `crisol bench eval report` and fill the table in `docs/runtime.md`.
+- **`bench eval` progress per item (done 2026-12-19).** It prints one line
+  per finished item (`ifeval 12/97 ifeval-136 passed`) and asks before a run
+  of more than 60 items per model (`--yes` skips it).
+- **The log prints the summary of an entry only when the entry ends.** A run
+  that is stopped halfway shows nothing in the terminal, although the rows
+  already written stay in `eval.csv`. The per-item lines now show progress,
+  but the rows of an entry are still saved only when it ends, and the pass
+  count per suite is still printed only then.
 - **Quality evals (cut from Phase 6, 2026-12-19).** lm-evaluation-harness
   (`api` extra, separate environment; optional external cross-check),
   perplexity and KL divergence (they do not rank different models). Pointers:

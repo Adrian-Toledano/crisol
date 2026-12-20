@@ -8,6 +8,7 @@ from crisol.domain.chat import (
     ChatResult,
     Message,
     Role,
+    ToolCall,
     Usage,
 )
 from crisol.domain.errors import ModelNotFound, ProviderUnavailable
@@ -34,6 +35,8 @@ class FakeLLMProvider:
         unavailable: bool = False,
         reasoning: str = "",
         fingerprint: str = "",
+        tool_calls: Sequence[ToolCall] = (),
+        finish_reason: str = "stop",
     ) -> None:
         """
         Build the fake.
@@ -49,6 +52,10 @@ class FakeLLMProvider:
             from the reply text. Empty means the fake does not think.
         :param str fingerprint: Server build id put on the final chunk.
             Empty means the fake does not report one.
+        :param Sequence[ToolCall] tool_calls: Calls the fake makes when a
+            request offers tools. Empty means it never calls a tool.
+        :param str finish_reason: The finish reason of every whole reply,
+            such as "stop" or "length".
         :returns: Nothing.
         :rtype: None
         :raises ValueError: If `chunk_size` is below 1.
@@ -62,6 +69,8 @@ class FakeLLMProvider:
         self._unavailable = unavailable
         self._reasoning = reasoning
         self._fingerprint = fingerprint
+        self._tool_calls = tuple(tool_calls)
+        self._finish_reason = finish_reason
         self.requests: list[ChatRequest] = []
 
     def chat(self, request: ChatRequest) -> ChatResult:
@@ -69,7 +78,8 @@ class FakeLLMProvider:
         Return the whole scripted reply.
 
         :param ChatRequest request: The conversation and options.
-        :returns: The reply, with word-count usage and finish reason "stop".
+        :returns: The reply, with word-count usage and the configured
+            finish reason.
         :rtype: ChatResult
         :raises ProviderUnavailable: If the fake was built unavailable.
         :raises ModelNotFound: If the model is not in `known_models`.
@@ -81,8 +91,9 @@ class FakeLLMProvider:
             model=request.model,
             usage=self._usage_for(request, reply),
             timings=None,
-            finish_reason="stop",
+            finish_reason=self._finish_reason,
             reasoning=self._reasoning,
+            tool_calls=self._tool_calls_for(request),
         )
 
     def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
@@ -101,7 +112,8 @@ class FakeLLMProvider:
         """
         self._check(request)
         reply = self._reply_for(request)
-        return self._chunks(reply, self._usage_for(request, reply))
+        usage = self._usage_for(request, reply)
+        return self._chunks(reply, usage, self._tool_calls_for(request))
 
     def _check(self, request: ChatRequest) -> None:
         """
@@ -133,6 +145,16 @@ class FakeLLMProvider:
                 last_user_text = message.content
         return self._replies.get(last_user_text, self._default_reply)
 
+    def _tool_calls_for(self, request: ChatRequest) -> tuple[ToolCall, ...]:
+        """
+        Give the scripted tool calls when the request offers tools.
+
+        :param ChatRequest request: The conversation.
+        :returns: The scripted calls, or none when no tools were offered.
+        :rtype: tuple[ToolCall, ...]
+        """
+        return self._tool_calls if request.tools else ()
+
     def _usage_for(self, request: ChatRequest, reply: str) -> Usage:
         """
         Count words as tokens: the prompt is all messages, the completion the
@@ -149,12 +171,15 @@ class FakeLLMProvider:
             completion_tokens=len(reply.split()),
         )
 
-    def _chunks(self, reply: str, usage: Usage) -> Iterator[ChatChunk]:
+    def _chunks(
+        self, reply: str, usage: Usage, tool_calls: tuple[ToolCall, ...]
+    ) -> Iterator[ChatChunk]:
         """
         Cut the reply into chunks and end with the final chunk.
 
         :param str reply: The reply text.
         :param Usage usage: Usage to put on the final chunk.
+        :param tuple[ToolCall, ...] tool_calls: Calls for the final chunk.
         :returns: The chunks in order.
         :rtype: Iterator[ChatChunk]
         """
@@ -171,4 +196,5 @@ class FakeLLMProvider:
             done=True,
             usage=usage,
             server_fingerprint=self._fingerprint,
+            tool_calls=tool_calls,
         )

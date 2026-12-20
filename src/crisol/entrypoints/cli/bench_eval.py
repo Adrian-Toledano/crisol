@@ -1,0 +1,511 @@
+"""`crisol bench eval`: score models on public quality items.
+
+It sends the items of IFEval, GSM8K and BFCL to each chosen model, one
+model after another, prints how many each suite passed with a 95 percent
+range, appends one CSV row per item to its own file (`eval_csv`, apart from
+`bench.csv`) and releases the GPU after each model. `--presets` adds the
+presets of each base model.
+
+The file is ordered constants, classes, then functions.
+"""
+
+import sys
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from rich.console import Console
+
+from crisol.application.evals.bfcl import load_bfcl_items
+from crisol.application.evals.compare import Rate, pass_rate
+from crisol.application.evals.gsm8k import load_gsm8k_items
+from crisol.application.evals.ifeval import load_ifeval_items
+from crisol.application.evals.results_csv import (
+    EvalCsvError,
+    append_eval_results,
+    check_header,
+)
+from crisol.application.evals.runner import (
+    TRUNCATED_PREFIX,
+    EvalRunner,
+    ItemProgress,
+)
+from crisol.bootstrap import Container, build_container
+from crisol.config.settings import ConfigError, Settings, load_settings
+from crisol.domain.errors import ModelConfigError, ProviderError
+from crisol.domain.evals import EvalItem, EvalResult
+from crisol.entrypoints.cli.bench_eval_compare import compare_command
+from crisol.entrypoints.cli.bench_eval_report import report_command
+from crisol.entrypoints.cli.bench_models import (
+    announce,
+    fail,
+    resolve_model_ids,
+    warn_if_runtime_is_fake,
+)
+from crisol.entrypoints.cli.common import (
+    ProviderChoice,
+    SuiteChoice,
+    apply_provider,
+    exit_with_error,
+    think_option,
+)
+from crisol.entrypoints.cli.completion import complete_model
+
+EVAL_HELP = "Score models on public quality items (IFEval, GSM8K, BFCL)."
+# A run of more items per entry than this asks before it starts: with
+# thinking on one item can take a minute, so one entry can take hours.
+CONFIRM_ABOVE_ITEMS = 60
+
+
+@dataclass(frozen=True, slots=True)
+class SuiteSource:
+    """
+    Where the items of a suite are and how to read them.
+
+    :ivar str folder: The folder under the one of the bench prompts file.
+    :ivar str filename: The items file in that folder.
+    :ivar Callable[[Path], tuple[EvalItem, ...]] load: Reads the file.
+    """
+
+    folder: str
+    filename: str
+    load: Callable[[Path], tuple[EvalItem, ...]]
+
+
+@dataclass(frozen=True, slots=True)
+class EvalOptions:
+    """
+    What the user asked of one `bench eval` run.
+
+    :ivar tuple[str, ...] models: Aliases or ids; empty means the default.
+    :ivar bool presets: Whether to add the presets of each base model.
+    :ivar tuple[SuiteChoice, ...] suites: The suites to run, in order.
+    :ivar ProviderChoice | None provider: Provider override, or None.
+    :ivar bool | None think: Thinking switch, or None for the setting.
+    :ivar int | None limit: Items per suite (the first ones), or None for
+        all.
+    :ivar Path | None csv: The CSV to append to, or None for the setting.
+    :ivar bool yes: Whether to skip the question before a long run.
+    """
+
+    models: tuple[str, ...]
+    presets: bool
+    suites: tuple[SuiteChoice, ...]
+    provider: ProviderChoice | None
+    think: bool | None
+    limit: int | None
+    csv: Path | None
+    yes: bool = False
+
+
+SOURCES = {
+    SuiteChoice.IFEVAL: SuiteSource(
+        "ifeval", "prompts.jsonl", load_ifeval_items
+    ),
+    SuiteChoice.GSM8K: SuiteSource(
+        "gsm8k", "problems.jsonl", load_gsm8k_items
+    ),
+    SuiteChoice.BFCL: SuiteSource("bfcl", "items.jsonl", load_bfcl_items),
+}
+
+eval_app = typer.Typer(help=EVAL_HELP)
+eval_app.command(
+    name="report",
+    help="Show the eval CSV as a table with ranges, read only.",
+)(report_command)
+eval_app.command(
+    name="compare",
+    help="Compare two runs item by item, with a 95% range, read only.",
+)(compare_command)
+
+
+@eval_app.callback(invoke_without_command=True)
+def eval_command(
+    ctx: typer.Context,
+    model: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--model",
+            "-m",
+            help="Registry alias or llama-swap model id; repeat to score "
+            "several, one after another. Default: the default model of "
+            "the settings.",
+            autocompletion=complete_model,
+        ),
+    ] = None,
+    presets: Annotated[
+        bool,
+        typer.Option(
+            "--presets",
+            help="Also score every preset of each given base model, as "
+            "`<base>:<preset>`, after the base.",
+        ),
+    ] = False,
+    suite: Annotated[
+        list[SuiteChoice] | None,
+        typer.Option(
+            "--suite",
+            help="Suite to run; repeat for several. Default: all three. "
+            "bfcl needs llama-server started with --jinja.",
+        ),
+    ] = None,
+    provider: Annotated[
+        ProviderChoice | None,
+        typer.Option(help="Provider for this run, instead of the settings."),
+    ] = None,
+    think: Annotated[
+        bool | None,
+        typer.Option(
+            "--think/--no-think",
+            help="Turn thinking on or off for every item. Default: the "
+            "`think` setting.",
+        ),
+    ] = None,
+    limit: Annotated[
+        int | None,
+        typer.Option(
+            "--limit",
+            min=1,
+            help="Only the first N items of each suite, for a quick run.",
+        ),
+    ] = None,
+    csv: Annotated[
+        Path | None,
+        typer.Option(
+            "--csv",
+            help="Append to this CSV instead of the `eval_csv` setting.",
+        ),
+    ] = None,
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes",
+            help="Do not ask before a long run (more than "
+            f"{CONFIRM_ABOVE_ITEMS} items per model). Needed when there "
+            "is no terminal.",
+        ),
+    ] = False,
+) -> None:
+    """
+    Run the eval, turning domain errors into a short message.
+
+    This is the callback of the `eval` group: it runs unless a subcommand
+    was named.
+
+    :param typer.Context ctx: The Typer context.
+    :param list[str] | None model: Aliases or model ids, or None for the
+        default.
+    :param bool presets: Whether to add the presets of each base model.
+    :param list[SuiteChoice] | None suite: Suites to run, or None for all.
+    :param ProviderChoice | None provider: Provider override, or None.
+    :param bool | None think: Thinking switch, or None for the setting.
+    :param int | None limit: Items per suite, at least 1, or None for all.
+    :param Path | None csv: The CSV path, or None for the setting.
+    :param bool yes: Skip the question before a long run.
+    :returns: Nothing. Prints one block per model and the CSV path; on a
+        domain error writes a message to standard error and exits with
+        code 1. A failing model stops the run; earlier rows stay.
+    :rtype: None
+    :raises typer.Exit: With code 1 when a domain error happens.
+    """
+    if ctx.invoked_subcommand is not None:
+        return
+    options = EvalOptions(
+        tuple(model or ()),
+        presets,
+        tuple(dict.fromkeys(suite or tuple(SuiteChoice))),
+        provider,
+        think,
+        limit,
+        csv,
+        yes,
+    )
+    try:
+        run_eval(Console(), options)
+    except (
+        ProviderError,
+        ConfigError,
+        ModelConfigError,
+        EvalCsvError,
+        OSError,
+    ) as error:
+        fail(error)
+
+
+def run_eval(console: Console, options: EvalOptions) -> None:
+    """
+    Load the settings and the items, score each model, report and save.
+
+    The CSV header is checked and the items are read before the first
+    request, so a problem there costs no model time. Each model's rows are
+    appended when it finishes; if a model fails, the run stops there, its
+    rows are not saved, the earlier ones stay and the error is raised.
+
+    :param Console console: Where output goes.
+    :param EvalOptions options: What was asked.
+    :returns: Nothing.
+    :rtype: None
+    :raises ProviderError: If the provider fails.
+    :raises ConfigError: If the settings or the items are invalid.
+    :raises EvalCsvError: If the CSV header is not a known one.
+    :raises ModelNotFound: If a name with a preset is unknown.
+    :raises OSError: If the CSV cannot be read or written.
+    """
+    settings = apply_provider(load_settings(), options.provider)
+    warn_if_runtime_is_fake(settings)
+    path = options.csv or settings.eval_csv
+    check_header(path)
+    items = load_items(settings, options.suites, options.limit)
+    container = build_container(settings)
+    names = options.models or (settings.default_model,)
+    model_ids = resolve_model_ids(container.registry, names, options.presets)
+    think = options.think
+    if think is None:
+        think = think_option(settings.think)
+    if not confirmed(console, options, len(model_ids), len(items)):
+        return
+    runner = EvalRunner(
+        container.provider,
+        container.runtime,
+        think=think,
+        on_item=lambda progress: print_progress(console, progress),
+    )
+    note_jinja(console, options.suites)
+    saved = 0
+    for position, model_id in enumerate(model_ids, start=1):
+        announce(console, model_id, position, len(model_ids))
+        results = run_entry(runner, model_id, items)
+        save_and_report(console, container, path, results)
+        saved += len(results)
+    message = f"{saved} rows appended to {path}"
+    console.print(message, markup=False, highlight=False, soft_wrap=True)
+
+
+def confirmed(
+    console: Console, options: EvalOptions, entries: int, items: int
+) -> bool:
+    """
+    Ask before a long run, unless it is short or `--yes` was given.
+
+    :param Console console: Where output goes.
+    :param EvalOptions options: What was asked.
+    :param int entries: Models to score, presets included.
+    :param int items: Items each entry will run.
+    :returns: True to go on; False when the user declined, after saying
+        nothing was run.
+    :rtype: bool
+    :raises typer.Exit: With code 1 when a question is needed but standard
+        input is not a terminal.
+    """
+    if options.yes or items <= CONFIRM_ABOVE_ITEMS:
+        return True
+    if not stdin_is_tty():
+        exit_with_error(
+            f"this run has {items} items per entry and would ask first, "
+            "but there is no terminal; add --yes to run it anyway, or "
+            f"--limit N to keep it to {CONFIRM_ABOVE_ITEMS} items or fewer."
+        )
+    console.print(
+        long_run_notice(entries, items),
+        markup=False,
+        highlight=False,
+        soft_wrap=True,
+    )
+    if typer.confirm("Run it?", default=False):
+        return True
+    console.print("nothing was run", markup=False, highlight=False)
+    return False
+
+
+def long_run_notice(entries: int, items: int) -> str:
+    """
+    Explain what a full run costs and how to make it shorter.
+
+    :param int entries: Models to score, presets included.
+    :param int items: Items each entry will run.
+    :returns: The text shown before the question.
+    :rtype: str
+    """
+    word = "entry" if entries == 1 else "entries"
+    return (
+        f"This run scores {entries} {word} of {items} items each. With "
+        "thinking on it can take hours (one entry often takes 30 to 60 "
+        "minutes or more). --limit N runs only the first N items of each "
+        "suite; --no-think is much faster but its scores are not "
+        "comparable with thinking-on ones."
+    )
+
+
+def stdin_is_tty() -> bool:
+    """
+    Tell whether standard input is a terminal.
+
+    :returns: True when somebody can answer a question.
+    :rtype: bool
+    """
+    return sys.stdin.isatty()
+
+
+def print_progress(console: Console, progress: ItemProgress) -> None:
+    """
+    Print the line of one finished item as the entry runs.
+
+    :param Console console: Where output goes.
+    :param ItemProgress progress: The finished item.
+    :returns: Nothing. Prints one line.
+    :rtype: None
+    """
+    console.print(
+        progress_line(progress), markup=False, highlight=False, soft_wrap=True
+    )
+
+
+def progress_line(progress: ItemProgress) -> str:
+    """
+    Describe a finished item on one line.
+
+    :param ItemProgress progress: The finished item.
+    :returns: Text such as "  ifeval 12/97 ifeval-136 passed", with
+        " (truncated)" added when the reply was cut at the token limit.
+    :rtype: str
+    """
+    result = progress.result
+    verdict = "passed" if result.passed else "failed"
+    cut = " (truncated)" if result.detail.startswith(TRUNCATED_PREFIX) else ""
+    return (
+        f"  {progress.suite} {progress.position}/{progress.total} "
+        f"{result.item_id} {verdict}{cut}"
+    )
+
+
+def note_jinja(console: Console, suites: Sequence[SuiteChoice]) -> None:
+    """
+    Remind that the BFCL suite needs the server started with `--jinja`.
+
+    :param Console console: Where output goes.
+    :param Sequence[SuiteChoice] suites: The suites of the run.
+    :returns: Nothing. Prints one line when BFCL is among them.
+    :rtype: None
+    """
+    if SuiteChoice.BFCL in suites:
+        console.print(
+            "note: bfcl needs llama-server started with --jinja, or no "
+            "tool call comes back.",
+            markup=False,
+            highlight=False,
+            soft_wrap=True,
+        )
+
+
+def load_items(
+    settings: Settings,
+    suites: Sequence[SuiteChoice],
+    limit: int | None,
+) -> tuple[EvalItem, ...]:
+    """
+    Read the items of the chosen suites, cut to `limit` each.
+
+    The item files sit beside the bench prompts file, in one folder per
+    suite.
+
+    :param Settings settings: Supplies `bench_prompts`.
+    :param Sequence[SuiteChoice] suites: The suites, in run order.
+    :param int | None limit: Items per suite, or None for all.
+    :returns: The items of each suite in file order, suite after suite.
+    :rtype: tuple[EvalItem, ...]
+    :raises ConfigError: If an items file is invalid.
+    :raises OSError: If an items file cannot be read.
+    """
+    root = settings.bench_prompts.parent
+    items: list[EvalItem] = []
+    for suite in suites:
+        source = SOURCES[suite]
+        path = root / source.folder / source.filename
+        items.extend(read_suite(source, path)[:limit])
+    return tuple(items)
+
+
+def read_suite(source: SuiteSource, path: Path) -> tuple[EvalItem, ...]:
+    """
+    Read one items file, turning a bad file into a configuration error.
+
+    :param SuiteSource source: How to read the suite.
+    :param Path path: The items file.
+    :returns: The items.
+    :rtype: tuple[EvalItem, ...]
+    :raises ConfigError: If the file holds an invalid item.
+    :raises OSError: If the file cannot be read.
+    """
+    try:
+        return source.load(path)
+    except (ValueError, KeyError) as error:
+        raise ConfigError(f"{path}: {error}") from error
+
+
+def run_entry(
+    runner: EvalRunner, model_id: str, items: Sequence[EvalItem]
+) -> list[EvalResult]:
+    """
+    Score one model; on failure say which one stopped the run.
+
+    :param EvalRunner runner: The runner.
+    :param str model_id: The runtime id.
+    :param Sequence[EvalItem] items: The items.
+    :returns: One result per item.
+    :rtype: list[EvalResult]
+    :raises ProviderError: If the model fails; it is raised again after a
+        line on standard error says which model stopped the run.
+    """
+    try:
+        return runner.run(model_id, items)
+    except ProviderError:
+        typer.echo(
+            f"eval stopped at {model_id}; its rows were not saved, the "
+            "rows of the earlier models are kept, the rest were not run.",
+            err=True,
+        )
+        raise
+
+
+def save_and_report(
+    console: Console,
+    container: Container,
+    path: Path,
+    results: Sequence[EvalResult],
+) -> None:
+    """
+    Append the rows of one model, then print its count per suite.
+
+    :param Console console: Where output goes.
+    :param Container container: Supplies the atomic file writer.
+    :param Path path: The CSV file.
+    :param Sequence[EvalResult] results: The model's results.
+    :returns: Nothing.
+    :rtype: None
+    :raises EvalCsvError: If the header is not a known one.
+    :raises OSError: If the file cannot be written.
+    """
+    append_eval_results(path, results, container.write_file)
+    for suite in SuiteChoice:
+        scored = [r for r in results if r.suite == suite.value]
+        if scored:
+            line = rate_line(suite.value, pass_rate(scored))
+            console.print(line, markup=False, highlight=False)
+
+
+def rate_line(suite: str, rate: Rate) -> str:
+    """
+    Describe a suite result on one line, with its range.
+
+    :param str suite: The suite name.
+    :param Rate rate: The pass rate and its range.
+    :returns: Text such as "ifeval: 31/97 passed (32%, 95% range 23% to
+        42%)".
+    :rtype: str
+    """
+    return (
+        f"{suite}: {rate.passes}/{rate.n} passed ({rate.rate:.0%}, "
+        f"95% range {rate.low:.0%} to {rate.high:.0%})"
+    )

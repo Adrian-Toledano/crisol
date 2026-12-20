@@ -75,6 +75,20 @@ class GenerationOptions:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolCall:
+    """
+    One function call the model asked for.
+
+    :ivar str name: The function name.
+    :ivar str arguments_json: The arguments as the raw JSON text the model
+        wrote. The domain does not parse it.
+    """
+
+    name: str
+    arguments_json: str
+
+
+@dataclass(frozen=True, slots=True)
 class ChatRequest:
     """
     A request to generate the next reply of a conversation.
@@ -90,12 +104,15 @@ class ChatRequest:
         cached prompt of an earlier request. False asks it to process the
         whole prompt again; only the bench sets it, so repeats measure
         prompt eval and not the cache.
+    :ivar tuple[str, ...] tools: Tools the model may call, one JSON text per
+        OpenAI tool schema. Empty (the default) offers none.
     """
 
     model: str
     messages: tuple[Message, ...]
     options: GenerationOptions = field(default_factory=GenerationOptions)
     cache_prompt: bool = True
+    tools: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """
@@ -197,6 +214,8 @@ class ChatChunk:
     :ivar str server_fingerprint: Opaque id of the server build, from the
         OpenAI `system_fingerprint`. Empty when unknown. Only the last chunk
         may have it.
+    :ivar tuple[ToolCall, ...] tool_calls: The calls the model made. Only the
+        last chunk may have them.
     """
 
     delta: str
@@ -205,6 +224,7 @@ class ChatChunk:
     timings: Timings | None = None
     reasoning: str = ""
     server_fingerprint: str = ""
+    tool_calls: tuple[ToolCall, ...] = ()
 
     def __post_init__(self) -> None:
         """
@@ -212,17 +232,19 @@ class ChatChunk:
 
         :returns: Nothing.
         :rtype: None
-        :raises ValueError: If usage, timings or the fingerprint are set
+        :raises ValueError: If usage, timings, the fingerprint or tool calls
+            are set
             while done is False.
         """
         has_extras = (
             self.usage is not None
             or self.timings is not None
             or bool(self.server_fingerprint)
+            or bool(self.tool_calls)
         )
         if has_extras and not self.done:
             raise ValueError(
-                "usage, timings and fingerprint need done=True (last chunk)"
+                "usage, timings, fingerprint and tool calls need done=True"
             )
 
 
@@ -238,6 +260,8 @@ class ChatResult:
     :ivar str | None finish_reason: Why generation ended, for example "stop".
     :ivar str reasoning: The model's thinking text, apart from the reply.
         Empty when the model did not think. It is never part of `message`.
+    :ivar tuple[ToolCall, ...] tool_calls: The calls the model made. Empty
+        when it made none.
     """
 
     message: Message
@@ -246,6 +270,7 @@ class ChatResult:
     timings: Timings | None
     finish_reason: str | None
     reasoning: str = ""
+    tool_calls: tuple[ToolCall, ...] = ()
 
     def __post_init__(self) -> None:
         """

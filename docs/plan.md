@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Phase 6 (benchmarks): Step 1 (commits 91-102) is built and released as `v0.6.0` (the tag follows the merge); Step 2 (commits 103-111) is provisional and not built (2026-12-19). Expected order, decided 2026-12-19: 6, then 7; after that the user chooses among Phase 2, Phase 8, Phase 9 and Phase 10.
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is prepared: version, CHANGELOG, ADR-0033 and the docs are done; the full real eval run is deferred by the user (too slow with thinking on) and only one full entry (`qwen3-1.7b-q8_0`) was measured (2026-12-19); a short 20-item run with thinking off covered the 1.7B, its `agent` preset and `qwen3-8b-q4_k_m` (2026-12-19/20), with no difference distinguishable from noise. Expected order, decided 2026-12-19: 6, then 7; after that the user chooses among Phase 2, Phase 8, Phase 9 and Phase 10.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -1047,6 +1047,19 @@ wants it, adds small quality checks copied from public sets.
 10. **Default model for now:** the lightest available, `qwen3-1.7b-q8_0` (already the
     default). Phase 6 ends with an ADR that confirms or changes it from the data.
 11. **Phase 10 later reuses this harness and CSV.**
+12. **Step 2 decisions (user, 2026-12-19).**
+    - IFEval: our own checks for the simple string-rule ids only (the 20 listed as
+      easy, including `number_words` counted with `re.findall(r"\w+")`). Prompts that
+      need `langdetect` or `nltk` are dropped. No new dependency. Strict scoring only.
+    - GSM8K: the prompt asks the model to end with `#### <number>`. The answer is that
+      number; if the marker is missing, the last number in the text.
+    - BFCL: 30-50 items from `simple_python` and `multiple`, from the GitHub v4 files
+      pinned to one commit hash. Types are converted to JSON Schema (`dict` to `object`,
+      `float` to `number`, `tuple` to `array`, `any` unconstrained) and the conversion
+      is marked as a modification. Dotted function names are escaped for the request and
+      mapped back when checking.
+    - The license summary in the research note is accepted.
+    - The Step 2 pieces are built in parallel branches and merged.
 
 #### Composition of the bench
 
@@ -1060,8 +1073,8 @@ wants it, adds small quality checks copied from public sets.
 | Preset effect | Same measures for `model` and `model:preset`, shown side by side with the base | Registry presets | No | 1 |
 | Answer length and think | Completion tokens reported separately; `--think/--no-think` recorded | Existing prompts | No | 1 |
 | Instruction following | Count of pass over about 60-100 prompts, ported easy checkers | IFEval subset (Apache 2.0, license text to read first) | No (copied, with attribution and a NOTICE) | 2 |
-| Math reasoning | Count of pass over about 50 problems | GSM8K sample (license UNVERIFIED) | No (copied, after a license check) | 2 |
-| Tool selection and arguments | Right tool and valid arguments over copied simple and multiple items, native `tools` | BFCL items (UNVERIFIED: counts, license, format) | No (copied if format and license fit) | 2 |
+| Math reasoning | Count of pass over about 50 problems | GSM8K sample (MIT, VERIFIED 2026-12-19) | No (copied, with attribution) | 2 |
+| Tool selection and arguments | Right tool and valid arguments over copied simple and multiple items, native `tools` | BFCL items (Apache-2.0, VERIFIED 2026-12-19; counts and format in the research page) | No (copied, with attribution and a NOTICE) | 2 |
 
 #### The two steps
 
@@ -1071,7 +1084,8 @@ must keep working (tested with an old-format fixture).
 
 **Step 2 (checkpoint B, provisional, only after the user confirms).** Copied public
 subsets with counts and confidence ranges. Cut if Step 1 shows that variance or run time
-makes it impractical.
+makes it impractical. Licenses and formats of the three sets:
+`docs/research/phase-6-eval-sources.md`.
 
 #### Commits (numbering continues after 90; 91 and up are free again)
 
@@ -1094,7 +1108,7 @@ the user's review.
 101. `test(slow): bench against a throwaway llama-swap on another port` (never the user's stack on 8080)
 102. `docs: runtime.md bench procedure, architecture.md, CHANGELOG, ADR-0032; release v0.6.0`
 
-*Step 2, checkpoint B (provisional, after the user confirms):*
+*Step 2, checkpoint B (built on `phase-6b`; the titles below are the plan's, the built ones differ slightly):*
 
 103. `docs: license and format checks for IFEval, GSM8K and BFCL, recorded` (docs only; before any copy)
 104. `feat(domain): eval item and eval result types`
@@ -1104,7 +1118,25 @@ the user's review.
 108. `feat(config,app): BFCL-derived tool items and check` (or the user's decision on an authored set)
 109. `feat(app,cli): bench eval with its own CSV`
 110. `feat(app): paired item-by-item comparison with a confidence range`
-111. `docs: ADR-0033 default model from the data, runtime.md summary, CHANGELOG; release v0.6.1` (provisional)
+111. `docs: ADR-0033 default model from the data, runtime.md summary, CHANGELOG; release v0.6.1` (built as the release commit; the default stays `qwen3-1.7b-q8_0` and the real comparison is deferred, see ADR-0033)
+
+Extra commits of Step 2 that the plan did not list:
+- `91c3f54 feat(openai_compat): send tools and read tool calls` (tool-call support in
+  `ChatRequest.tools` and `ToolCall`, needed by the BFCL items).
+- `3ac369a feat(cli): bench eval report, pass counts with ranges by model and preset`.
+- `71d8dc9 feat(cli): bench eval compare, paired item-by-item with a confidence range`.
+- The review fix batch of checkpoint B: `cfb70f6` (exact sign test for
+  "distinguishable"), `7d8b70f` (truncated replies marked, prompt cache off),
+  `a3b0a9a` (the `run_id` column, so a run is one `bench eval` entry and not a block of
+  rows without a repeated item id), `4cbc5ec` (one write per append, foreign headers
+  refused on read), `3e76540` and `b94366d` (the `--jinja` note and hint, the BFCL
+  optional rule, one detail helper), `69d5995` (pinned upstream commits), then the
+  boundary tests from the mutation pass.
+- Further fix batches of checkpoint B: the review of the eval messages and the boundary
+  tests of the checkers, the report and the CLI (`5d580c8`, `a3b3668`, `169e922`,
+  `a08b36f`, `b33ee43`, `7e6498d`, `9e9d7e8`, `38f59bf`, `5fd1a35`, `ceb7aba`), the
+  refactor that decides "distinguishable" by the sign test alone (`5e2949b`) and the
+  tool-call merging tests (`bd9128c`).
 
 Confidence arithmetic for 110 (half-width of a 95 percent interval near 50 percent,
 1.96 x sqrt(p(1-p)/n)): n=30 about 18 points, 50 about 14, 100 about 10, 541 about 4.
@@ -1129,14 +1161,14 @@ Differences under about 10 points on 100 items are noise unless paired.
 #### Phase 6 DoD
 
 The template in `docs/dod.md`, plus:
-- [ ] Spikes recorded in the research doc (done: S1-S4)
-- [ ] An old-format `bench.csv` is still read; `crisol model show` still works
-- [ ] No unit test asserts on model output
+- [x] Spikes recorded in the research doc (done: S1-S4)
+- [x] An old-format `bench.csv` is still read; `crisol model show` still works
+- [x] No unit test asserts on model output
 - [ ] `make check` green, CI green on GitHub
 - [ ] `mutate`, `crisol-reviewer`, `mutation-checker`, `docs-auditor` and a walkthrough at each checkpoint
-- [ ] Preset-versus-base table in `docs/runtime.md` from real runs, with the llama.cpp build
+- [ ] Preset-versus-base table in `docs/runtime.md` from real runs, with the llama.cpp build (deferred 2026-12-19: the full eval is too slow with thinking on; one entry, `qwen3-1.7b-q8_0`, is recorded)
 - [ ] Backlog updated (iGPU, MoE, quality evals, `llama-bench` cross-check, optional authored set)
-- [ ] The ADR on the default model (Step 2), or a note that Step 2 was not done and the default is unchanged
+- [x] The ADR on the default model (Step 2), or a note that Step 2 was not done and the default is unchanged (ADR-0033: default unchanged, comparison deferred)
 
 #### Risks
 
@@ -1148,9 +1180,10 @@ The template in `docs/dod.md`, plus:
   rather than guessed.
 - **Load time may not be separable** from prompt processing from the client side
   (UNVERIFIED). It is dropped if it cannot be measured honestly.
-- **Licenses and formats of IFEval, GSM8K and BFCL** are not all checked; GSM8K and BFCL
-  are UNVERIFIED. A failed check drops that item, with the user asked about an authored
-  set only if nothing is left.
+- **Licenses and formats of IFEval, GSM8K and BFCL** were checked on 2026-12-19: Apache-2.0,
+  MIT and Apache-2.0 (VERIFIED, `docs/research/phase-6-eval-sources.md`), and each folder
+  under `config/bench/` carries its attribution. The scoring rules ported from the
+  originals are not all ported (UNVERIFIED against real use; see the module docstrings).
 - **Small samples:** a 50-item sample cannot rank close models; the report prints counts
   and intervals, never a bare percentage.
 - **Thinking models** can spend `max_tokens` on thinking and truncate answers; answer

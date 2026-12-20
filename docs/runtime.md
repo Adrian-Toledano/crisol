@@ -694,6 +694,119 @@ header Crisol does not know raises an error and the file is left alone.
 The prompts must stay stable: rows are only comparable while the prompts do
 not change.
 
+## Quality eval with `crisol bench eval`
+
+`bench` measures speed; `bench eval` measures whether a model gets small
+public tasks right. It sends the copied items of three sets (ADR-0033) and
+scores each reply with a rule, not with a model:
+
+- **IFEval** (97 prompts): our own port of the string rules of the original
+  checks. Strict scoring only (no loose variant).
+- **GSM8K** (50 problems): the prompt asks the model to end with
+  `#### <number>`. The answer is that number; if the marker is missing, the
+  last number in the reply.
+- **BFCL** (40 items): the model gets tools and must call the right function
+  with the right arguments. It needs `llama-server` started with `--jinja`
+  (without it no tool call comes back and every item fails); `bench eval`
+  says so when that happens.
+
+```bash
+uv run crisol bench eval -m qwen3-1.7b-q8_0                 # all three suites
+uv run crisol bench eval -m qwen3-1.7b-q8_0 --presets       # base, then presets
+uv run crisol bench eval -m <a> -m <b> --suite gsm8k --limit 30
+uv run crisol bench eval -m qwen3-1.7b-q8_0 --no-think      # much faster
+uv run crisol bench eval report                             # pass counts, ranges
+uv run crisol bench eval compare <a> <b> --suite ifeval     # paired
+```
+
+The settings of a real run are the ones of `bench` (provider, runtime,
+registry, hardware). The results go to `~/.local/share/crisol/eval.csv`
+(setting `eval_csv`, environment `CRISOL_EVAL_CSV`, or `--csv`); the file is
+apart from `bench.csv`. `--limit N` runs the first N items of each suite.
+`--think/--no-think` is recorded in each row. The server's prompt cache is
+off for every request.
+
+While an entry runs, one line per finished item is printed, for example
+`  ifeval 12/97 ifeval-136 passed` (`failed`, and `(truncated)` when the reply
+was cut at the token limit); the counter is per suite. A run with more than
+60 items per model (no `--limit`, or a limit that leaves more) first prints
+how many entries and items it will score, says it can take hours with
+thinking on and what `--limit N` and `--no-think` do, and asks `Run it?`
+(default No). Answering no ends the command with exit 0 and "nothing was
+run"; no request is sent. `--yes` skips the question. When standard input is
+not a terminal and `--yes` is absent, the command stops with exit 1 instead
+of waiting.
+
+Columns of `eval.csv`: `at`, `model`, `preset`, `think`, `suite`, `item_id`,
+`passed`, `detail`, `completion_tokens`, `server_build` and `run_id`. The
+`run_id` is the same for every row of one `bench eval` entry (one model or
+preset), so two runs of the same id can be told apart. A reply cut at the
+token limit is marked as truncated in `detail`; a truncated reply usually
+fails, so many of them mean the limit, not the model, decided the score.
+
+Reading the numbers: the report prints the passed count out of the total and
+a 95 percent range (Wilson). With 50 items the range is wide (a half-width of
+about 14 points near 50 percent), so two close scores are not different. For
+two models, `bench eval compare A B --suite S` pairs the items both ran and
+counts the ones only one passed; it calls the models different only after an
+exact sign test. Thinking-on and no-think scores are not comparable: compare
+runs with the same switch.
+
+### Real numbers
+
+Entry run on 2026-12-20 (UTC), server build `b13119-d26407674`, thinking on
+(the default setting), all items of each suite, 95 percent range:
+
+| Model | Think | IFEval | GSM8K | BFCL |
+|---|---|---|---|---|
+| `qwen3-1.7b-q8_0` | on | 66/97 (68%, 58-76%) | 44/50 (88%, 76-94%) | 38/40 (95%, 83-99%) |
+
+Ten items were truncated at the 4096-token limit. Average completion tokens:
+IFEval 1246, GSM8K 1169, BFCL 251.
+
+A short run on 2026-12-19/20 (UTC), same server build `b13119-d26407674`,
+thinking off (`--no-think`), the first 20 items of each suite, 95 percent
+range:
+
+| Model | Think | IFEval | GSM8K | BFCL |
+|---|---|---|---|---|
+| `qwen3-1.7b-q8_0` | off | 14/20 (70%, 48-85%) | 17/20 (85%, 64-95%) | 18/20 (90%, 70-97%) |
+| `qwen3-1.7b-q8_0:agent` | off | 14/20 (70%, 48-85%) | 17/20 (85%, 64-95%) | 18/20 (90%, 70-97%) |
+| `qwen3-8b-q4_k_m` | off | 17/20 (85%, 64-95%) | 18/20 (90%, 70-97%) | 20/20 (100%, 84-100%) |
+
+Average completion tokens: 1.7B 274 (IFEval), 216 (GSM8K), 40 (BFCL); 8B 275,
+286, 42. The `agent` preset only changes the context size, so its counts equal
+the base model's.
+
+Thinking-on and thinking-off scores are not comparable, so the two tables must
+not be read against each other. With 20 items a range is wide (about 20 points
+either side), so these numbers are a first look, not a ranking.
+
+Paired comparison, 1.7B (A) against 8B (B), same 20 items per suite:
+
+| Suite | Only A | Only B | Difference | Range | Sign test p |
+|---|---|---|---|---|---|
+| IFEval | 0 | 3 | -15.0 pts | -30.6 to +0.6 | 0.250 |
+| GSM8K | 1 | 2 | -5.0 pts | -21.8 to +11.8 | 1.000 |
+| BFCL | 0 | 2 | -10.0 pts | -23.1 to +3.1 | 0.500 |
+
+None of the three differences can be told from noise. The 8B is ahead on every
+suite, but that is not proven, and the default stays `qwen3-1.7b-q8_0`.
+
+The full run (all items of every suite, thinking on, agent preset and
+`qwen3-8b-q4_k_m`) was not run because it is too slow (hours: one entry takes
+30 to 60 minutes or more). Deferred. To run it later, with the GPU free:
+
+```bash
+uv run crisol bench eval -m qwen3-1.7b-q8_0 --presets --limit 20
+uv run crisol bench eval -m qwen3-8b-q4_k_m --limit 20
+# a faster pass; its scores are not comparable with the thinking-on ones:
+uv run crisol bench eval -m qwen3-1.7b-q8_0 -m qwen3-8b-q4_k_m --presets --no-think --yes
+uv run crisol bench eval report
+```
+
+Run the full sets (no `--limit`) for numbers that can go in this table.
+
 ## Open WebUI
 
 `deploy/runtime/compose.yaml` also defines `open-webui`, the chat UI. It is

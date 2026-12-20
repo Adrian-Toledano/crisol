@@ -7,6 +7,7 @@ swapped for any other without the application layer noticing.
 The file is ordered constants, functions, then tests.
 """
 
+import json
 from dataclasses import replace
 
 import pytest
@@ -16,6 +17,7 @@ from crisol.domain.chat import (
     GenerationOptions,
     Message,
     Role,
+    ToolCall,
 )
 from crisol.domain.errors import ModelNotFound, ProviderUnavailable
 from tests.contracts.harness import ProviderHarness
@@ -243,3 +245,83 @@ def test_a_request_with_the_prompt_cache_off_is_accepted(
     chunks = list(harness.provider.stream_chat(request))
     assert result.message.role is Role.ASSISTANT
     assert chunks[-1].done
+
+
+WEATHER_TOOL = json.dumps(
+    {
+        "type": "function",
+        "function": {
+            "name": "get_weather",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    }
+)
+
+
+def build_tool_request(model: str) -> ChatRequest:
+    """
+    Build a request that offers one tool.
+
+    :param str model: The model id to ask.
+    :returns: The deterministic request with `tools` set.
+    :rtype: ChatRequest
+    """
+    return replace(build_request(model), tools=(WEATHER_TOOL,))
+
+
+def test_a_request_with_tools_is_accepted(
+    harness: ProviderHarness,
+) -> None:
+    """
+    `tools` is a valid part of a request for every implementation.
+
+    :param ProviderHarness harness: The implementation under test.
+    :returns: Nothing. Passes when chat and stream_chat both answer, the
+        reply is from the assistant and the stream ends with a done chunk.
+    :rtype: None
+    """
+    request = build_tool_request(harness.model)
+    result = harness.provider.chat(request)
+    chunks = list(harness.provider.stream_chat(request))
+    assert result.message.role is Role.ASSISTANT
+    assert chunks[-1].done
+
+
+def test_tool_calls_come_back_on_the_final_chunk_only(
+    harness: ProviderHarness,
+) -> None:
+    """
+    The tool calls the model made are on the last chunk, never earlier.
+
+    Whether a live model calls the tool is not asserted; when the harness
+    knows what the server is set to return, that exact value must arrive.
+
+    :param ProviderHarness harness: The implementation under test.
+    :returns: Nothing. Passes when only the last chunk has tool calls, and
+        chat() and the stream agree, equal to the expected ones when known.
+    :rtype: None
+    """
+    request = build_tool_request(harness.model)
+    result = harness.provider.chat(request)
+    chunks = list(harness.provider.stream_chat(request))
+    assert all(chunk.tool_calls == () for chunk in chunks[:-1])
+    assert all(isinstance(c, ToolCall) for c in chunks[-1].tool_calls)
+    if harness.tool_calls is not None:
+        assert chunks[-1].tool_calls == harness.tool_calls
+        assert result.tool_calls == harness.tool_calls
+
+
+def test_no_tool_calls_when_no_tools_were_offered(
+    harness: ProviderHarness,
+) -> None:
+    """
+    A request without tools gets no tool calls back.
+
+    :param ProviderHarness harness: The implementation under test.
+    :returns: Nothing. Passes when chat() and the final chunk have none.
+    :rtype: None
+    """
+    request = build_request(harness.model)
+    chunks = list(harness.provider.stream_chat(request))
+    assert harness.provider.chat(request).tool_calls == ()
+    assert chunks[-1].tool_calls == ()

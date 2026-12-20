@@ -21,6 +21,7 @@ from crisol.domain.chat import (
     Message,
     Role,
     Timings,
+    ToolCall,
     Usage,
 )
 from crisol.domain.errors import ProviderError
@@ -29,6 +30,7 @@ from crisol.infrastructure.openai_compat._wire import (
     parse_chat_response,
     parse_timings,
     parse_usage,
+    read_message_tool_calls,
 )
 
 HELLO = (Message(Role.USER, "hello"),)
@@ -510,3 +512,106 @@ def test_a_reply_reasoning_that_is_not_text_is_a_provider_error(
         ProviderError, match="reply message reasoning is not text"
     ):
         parse_chat_response(reply, fallback_model="m")
+
+
+WEATHER_TOOL = {
+    "type": "function",
+    "function": {"name": "get_weather", "parameters": {"type": "object"}},
+}
+
+
+def test_tools_are_sent_as_json_objects_and_left_out_when_empty() -> None:
+    """
+    Each tool text goes on the wire as the JSON object it holds.
+
+    :returns: Nothing. Passes when `tools` holds the decoded objects in
+        order, and the key is absent for a request without tools.
+    :rtype: None
+    """
+    plain = make_request()
+    with_tools = ChatRequest(
+        model="m",
+        messages=HELLO,
+        tools=(json.dumps(WEATHER_TOOL), json.dumps(WEATHER_TOOL)),
+    )
+    assert "tools" not in build_request_body(plain, stream=False)
+    body = build_request_body(with_tools, stream=True)
+    assert body["tools"] == [WEATHER_TOOL, WEATHER_TOOL]
+
+
+def test_a_reply_with_tool_calls_keeps_name_and_raw_arguments() -> None:
+    """
+    The tool calls of the first choice become `ToolCall`s, in order.
+
+    :returns: Nothing. Passes when names and argument texts are carried over
+        unparsed, and a reply without tool calls (or null) gives none.
+    :rtype: None
+    """
+    calls = [
+        {"function": {"name": "a", "arguments": '{"x": 1}'}},
+        {"function": {"name": "b", "arguments": "{}"}},
+    ]
+    reply = make_response()
+    reply["choices"][0]["message"]["tool_calls"] = calls
+    result = parse_chat_response(reply, fallback_model="m")
+    assert result.tool_calls == (
+        ToolCall("a", '{"x": 1}'),
+        ToolCall("b", "{}"),
+    )
+    reply["choices"][0]["message"]["tool_calls"] = None
+    assert parse_chat_response(reply, "m").tool_calls == ()
+    assert parse_chat_response(make_response(), "m").tool_calls == ()
+
+
+@pytest.mark.parametrize(
+    "calls",
+    [
+        "x",
+        [1],
+        [{"function": "x"}],
+        [{"function": {"arguments": "{}"}}],
+        [{"function": {"name": "a", "arguments": 3}}],
+    ],
+)
+def test_malformed_tool_calls_are_a_provider_error(calls: Any) -> None:
+    """
+    A tool call that is not a well-formed object is a provider error.
+
+    :param Any calls: A bad `tool_calls` value.
+    :returns: Nothing. Passes when ProviderError is raised.
+    :rtype: None
+    """
+    reply = make_response()
+    reply["choices"][0]["message"]["tool_calls"] = calls
+    with pytest.raises(ProviderError):
+        parse_chat_response(reply, fallback_model="m")
+
+
+def test_a_message_that_is_null_has_no_tool_calls() -> None:
+    """
+    A choice whose message is null or missing yields no tool calls, not an
+    error (the text reader is the one that refuses it).
+
+    :returns: Nothing. Passes when both give an empty tuple.
+    :rtype: None
+    """
+    assert read_message_tool_calls({"message": None}) == ()
+    assert read_message_tool_calls({}) == ()
+
+
+def test_only_the_first_choice_is_read_for_tool_calls() -> None:
+    """
+    A second choice with tool calls is ignored.
+
+    :returns: Nothing. Passes when the calls are those of choice 0.
+    :rtype: None
+    """
+    first = {"function": {"name": "a", "arguments": "{}"}}
+    second = {"function": {"name": "b", "arguments": "{}"}}
+    reply = make_response()
+    reply["choices"][0]["message"]["tool_calls"] = [first]
+    reply["choices"].append(
+        {"message": {"role": "assistant", "tool_calls": [second]}}
+    )
+    result = parse_chat_response(reply, fallback_model="m")
+    assert result.tool_calls == (ToolCall("a", "{}"),)

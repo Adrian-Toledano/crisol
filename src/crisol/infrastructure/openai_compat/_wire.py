@@ -8,6 +8,7 @@ The file is ordered constants, then functions. Functions follow the stepdown
 rule: each public function comes first, followed by the helpers it calls.
 """
 
+import json
 from collections.abc import Mapping
 from datetime import timedelta
 from typing import Any, TypeGuard
@@ -19,6 +20,7 @@ from crisol.domain.chat import (
     Message,
     Role,
     Timings,
+    ToolCall,
     Usage,
 )
 from crisol.domain.errors import ProviderError
@@ -31,6 +33,8 @@ def build_request_body(request: ChatRequest, stream: bool) -> dict[str, Any]:
     :param ChatRequest request: The conversation, model and options.
         `cache_prompt: false` is sent only when the request turns the cache
         off; otherwise the key is left out and the server keeps its cache.
+        `tools` is sent as the decoded JSON objects, and left out when
+        empty.
     :param bool stream: True to ask for a streamed reply. Streamed requests
         also ask the server to report token usage in the last event.
     :returns: A dictionary that holds only JSON types.
@@ -44,6 +48,8 @@ def build_request_body(request: ChatRequest, stream: bool) -> dict[str, Any]:
     body.update(options_to_json(request.options))
     if not request.cache_prompt:
         body["cache_prompt"] = False
+    if request.tools:
+        body["tools"] = [json.loads(tool) for tool in request.tools]
     if stream:
         body["stream_options"] = {"include_usage": True}
     return body
@@ -114,6 +120,7 @@ def parse_chat_response(
         timings=parse_timings(payload.get("timings")),
         finish_reason=read_finish_reason(choice),
         reasoning=read_message_reasoning(choice),
+        tool_calls=read_message_tool_calls(choice),
     )
 
 
@@ -177,6 +184,47 @@ def read_message_reasoning(choice: Mapping[str, Any]) -> str:
     if not isinstance(reasoning, str):
         raise ProviderError("reply message reasoning is not text")
     return reasoning
+
+
+def read_message_tool_calls(choice: Mapping[str, Any]) -> tuple[ToolCall, ...]:
+    """
+    Read the tool calls of a choice.
+
+    :param Mapping[str, Any] choice: One element of `choices`.
+    :returns: The calls in order, or an empty tuple when the key is missing
+        or null.
+    :rtype: tuple[ToolCall, ...]
+    :raises ProviderError: If `tool_calls` is not a list of calls with a
+        function name and text arguments.
+    """
+    message = choice.get("message")
+    if not isinstance(message, Mapping):
+        return ()
+    calls = message.get("tool_calls")
+    if calls is None:
+        return ()
+    if not isinstance(calls, list):
+        raise ProviderError("reply tool_calls is not a list")
+    return tuple(parse_tool_call(call) for call in calls)
+
+
+def parse_tool_call(call: object) -> ToolCall:
+    """
+    Read one element of `tool_calls`.
+
+    :param object call: The decoded element.
+    :returns: Its `function.name` and `function.arguments`.
+    :rtype: ToolCall
+    :raises ProviderError: If the element or its function is not an object,
+        or the name or the arguments are not text.
+    """
+    function = require_mapping(call, "tool call").get("function")
+    function = require_mapping(function, "tool call function")
+    name = function.get("name")
+    arguments = function.get("arguments")
+    if not isinstance(name, str) or not isinstance(arguments, str):
+        raise ProviderError("malformed tool call: name and arguments are text")
+    return ToolCall(name=name, arguments_json=arguments)
 
 
 def read_model_name(payload: Mapping[str, Any], fallback_model: str) -> str:

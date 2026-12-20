@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from crisol.domain.chat import ChatChunk, Timings, Usage
+from crisol.domain.chat import ChatChunk, Timings, ToolCall, Usage
 from crisol.domain.errors import ProviderError
 from crisol.infrastructure.openai_compat._sse import SseParser
 from crisol.infrastructure.openai_compat._stream import (
@@ -469,3 +469,183 @@ def test_a_missing_or_non_text_fingerprint_is_empty(value: object) -> None:
     event = parse_stream_event(payload(system_fingerprint=value))
     assert event.fingerprint == ""
     assert parse_stream_event(payload()).fingerprint == ""
+
+
+def tool_event(index: int, **function: str) -> str:
+    """
+    Make an event that carries a fragment of one tool call.
+
+    :param int index: Which tool call the fragment belongs to.
+    :param str function: The `name` and/or `arguments` fragment.
+    :returns: The event as JSON text.
+    :rtype: str
+    """
+    fragment = {"index": index, "function": function}
+    return payload(choices=[{"delta": {"tool_calls": [fragment]}}])
+
+
+def test_tool_call_fragments_are_joined_on_the_final_chunk() -> None:
+    """
+    Fragments with the same index are merged: the name once, the arguments
+    concatenated, and the result is on the final chunk only.
+
+    :returns: Nothing. Passes when two interleaved calls come out whole and
+        in index order on the last chunk, and no other chunk has any.
+    :rtype: None
+    """
+    events = [
+        tool_event(0, name="a", arguments=""),
+        tool_event(1, name="b", arguments='{"y"'),
+        tool_event(0, arguments='{"x":'),
+        tool_event(0, arguments=" 1}"),
+        tool_event(1, arguments=": 2}"),
+        DONE,
+    ]
+    chunks = list(chunks_from_data(events))
+    assert chunks[-1].tool_calls == (
+        ToolCall("a", '{"x": 1}'),
+        ToolCall("b", '{"y": 2}'),
+    )
+    assert all(chunk.tool_calls == () for chunk in chunks[:-1])
+
+
+def test_a_stream_without_tool_calls_has_none() -> None:
+    """
+    A plain text stream ends with no tool calls.
+
+    :returns: Nothing. Passes when the final chunk has an empty tuple.
+    :rtype: None
+    """
+    chunks = list(chunks_from_data([delta_event("a"), DONE]))
+    assert chunks[-1].tool_calls == ()
+
+
+@pytest.mark.parametrize(
+    "fragments",
+    ["x", [1], [{"index": "0"}], [{"index": 0, "function": "x"}]],
+)
+def test_malformed_tool_call_fragments_are_a_provider_error(
+    fragments: Any,
+) -> None:
+    """
+    A fragment list that is not well-formed is a provider error.
+
+    :param Any fragments: A bad `delta.tool_calls` value.
+    :returns: Nothing. Passes when ProviderError is raised.
+    :rtype: None
+    """
+    event = payload(choices=[{"delta": {"tool_calls": fragments}}])
+    with pytest.raises(ProviderError):
+        list(chunks_from_data([event, DONE]))
+
+
+def test_a_name_sent_in_two_pieces_keeps_the_first() -> None:
+    """
+    The first non-empty name of a call wins; a later one is ignored.
+
+    :returns: Nothing. Passes when the call has the first name and all the
+        arguments.
+    :rtype: None
+    """
+    events = [
+        tool_event(0, name="first", arguments="{"),
+        tool_event(0, name="second", arguments="}"),
+        DONE,
+    ]
+    chunks = list(chunks_from_data(events))
+    assert chunks[-1].tool_calls == (ToolCall("first", "{}"),)
+
+
+def test_fragments_arriving_index_one_then_zero_come_out_in_order() -> None:
+    """
+    Calls come out by index, not by arrival.
+
+    :returns: Nothing. Passes when index 0 comes before index 1.
+    :rtype: None
+    """
+    events = [
+        tool_event(1, name="b", arguments="{}"),
+        tool_event(0, name="a", arguments="{}"),
+        DONE,
+    ]
+    chunks = list(chunks_from_data(events))
+    assert [c.name for c in chunks[-1].tool_calls] == ["a", "b"]
+
+
+def test_a_fragment_without_index_joins_index_zero() -> None:
+    """
+    A piece with no `index` belongs to call 0.
+
+    :returns: Nothing. Passes when the pieces are one call.
+    :rtype: None
+    """
+    bare = {"function": {"arguments": " 1}"}}
+    events = [
+        tool_event(0, name="a", arguments="{"),
+        payload(choices=[{"delta": {"tool_calls": [bare]}}]),
+        DONE,
+    ]
+    chunks = list(chunks_from_data(events))
+    assert chunks[-1].tool_calls == (ToolCall("a", "{ 1}"),)
+
+
+def test_a_call_that_never_names_itself_keeps_an_empty_name() -> None:
+    """
+    No name in any piece gives the empty name, with the arguments.
+
+    :returns: Nothing. Passes when the call has name "".
+    :rtype: None
+    """
+    events = [tool_event(0, arguments="{}"), DONE]
+    chunks = list(chunks_from_data(events))
+    assert chunks[-1].tool_calls == (ToolCall("", "{}"),)
+
+
+@pytest.mark.parametrize(
+    "function",
+    [{"name": 5}, {"arguments": 5}, {"name": ["a"], "arguments": "{}"}],
+)
+def test_a_tool_name_or_arguments_that_is_not_text_is_an_error(
+    function: Any,
+) -> None:
+    """
+    Non-text name or arguments in a piece are a provider error.
+
+    :param Any function: A bad `function` object.
+    :returns: Nothing. Passes when ProviderError is raised.
+    :rtype: None
+    """
+    fragment = {"index": 0, "function": function}
+    event = payload(choices=[{"delta": {"tool_calls": [fragment]}}])
+    with pytest.raises(ProviderError):
+        list(chunks_from_data([event, DONE]))
+
+
+def test_choices_that_are_not_a_list_are_an_error_for_tool_pieces() -> None:
+    """
+    A non-list `choices` is a provider error, for text and tool pieces.
+
+    :returns: Nothing. Passes when ProviderError is raised.
+    :rtype: None
+    """
+    with pytest.raises(ProviderError, match="choices is not a list"):
+        list(chunks_from_data([payload(choices="x"), DONE]))
+
+
+def test_only_the_first_choice_is_read_for_tool_pieces() -> None:
+    """
+    Pieces of a second choice are ignored.
+
+    :returns: Nothing. Passes when only the first choice's call remains.
+    :rtype: None
+    """
+    first = {"index": 0, "function": {"name": "a", "arguments": "{}"}}
+    second = {"index": 1, "function": {"name": "b", "arguments": "{}"}}
+    event = payload(
+        choices=[
+            {"delta": {"tool_calls": [first]}},
+            {"delta": {"tool_calls": [second]}},
+        ]
+    )
+    chunks = list(chunks_from_data([event, DONE]))
+    assert chunks[-1].tool_calls == (ToolCall("a", "{}"),)

@@ -5,7 +5,7 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
 > Demo GIF: deferred (not recorded yet; there is no image here).
 
-Status: v0.6.0 is released (Phase 6, bench hardening and `crisol bench report`; before it Phase 5a, released as v0.5.0, VS Code through Continue.dev and Copilot
+Status: v0.6.1 is prepared (Phase 6, `crisol bench eval`; its full real run is deferred, see docs/runtime.md). v0.6.0 is released (Phase 6, bench hardening and `crisol bench report`; before it Phase 5a, released as v0.5.0, VS Code through Continue.dev and Copilot
 Chat), on top of Phase 4 (model management, v0.4.0, with a fix in v0.4.1) and
 Phase 3 (v0.3.0): chat, `doctor`, `bench`, the thinking switch, a model
 registry in `config/models.yaml`, Open WebUI on llama-swap (`crisol ui`),
@@ -54,6 +54,9 @@ Today:
 - `crisol bench` measures speed, load time and VRAM (one reading of GPU 0 per
   prompt, not a true peak) per model, preset and flag set, with repeats and a
   median; `crisol bench report` shows the results side by side.
+- `crisol bench eval` scores models on small public quality sets (IFEval,
+  GSM8K, BFCL) and prints pass counts with a 95 percent range; it appends to
+  its own `eval.csv`. `bench eval report` and `bench eval compare` read it.
 - `crisol model` manages the models of `config/models.yaml` (list, show, add,
   set, remove, pull with a VRAM fit check) and `crisol model apply` generates
   `deploy/runtime/llama-swap.yaml` from it. Presets (`<base>:<preset>`) give a
@@ -305,6 +308,9 @@ uv run crisol doctor --provider fake
 | `crisol doctor [--json] [--deep] [--provider P]` | Checks the setup; exit 1 on a FAIL. `--deep` is opt-in: it also sends the requests an editor sends, which loads a model and can swap the one that is loaded. |
 | `crisol bench [-m M]... [--presets] [--repeat N] [--think/--no-think] [--provider P]` | Runs the fixed prompts (one warmup, then N repeats, median), appends rows to `~/.local/share/crisol/bench.csv`. |
 | `crisol bench report [--csv F] [-m M]... [--all]` | Shows the bench CSV as a table, read only. |
+| `crisol bench eval [-m M]... [--presets] [--suite S]... [--limit N] [--think/--no-think] [--provider P] [--csv F] [--yes]` | Scores models on IFEval, GSM8K and BFCL (BFCL needs `llama-server --jinja`); appends one row per item to `~/.local/share/crisol/eval.csv` (`CRISOL_EVAL_CSV`), prints a line per finished item and pass counts with a 95 percent range. A run with thinking on takes very long, so one of more than 60 items per model asks first; `--yes` skips the question (needed without a terminal). |
+| `crisol bench eval report [--csv F] [-m M]... [--suite S]... [--all] [--wide]` | Shows the eval CSV as a table, read only. |
+| `crisol bench eval compare A B --suite S [--csv F]` | Compares the newest runs of two ids item by item with an exact sign test. |
 | `crisol ui` | Runs `ui start` (which waits up to 30 s for Open WebUI) and then `ui open`; does not open the browser if the start fails or Open WebUI is still starting. |
 | `crisol ui start` | Starts llama-swap and Open WebUI (`docker compose up -d`), waits until Open WebUI answers, then prints the URL. If it is still starting after 30 s it says so and exits 0. |
 | `crisol ui stop` | Stops and removes only the Open WebUI container; llama-swap and the chat volume stay. |
@@ -321,7 +327,7 @@ uv run crisol doctor --provider fake
 
 Deferred (ADR-0022): `crisol server`, `crisol loop run`, `crisol loop eval`.
 Tab completion: `crisol --install-completion` installs it for your shell (restart the shell). Then
-`crisol chat --model <TAB>` (also `bench`, `model show|pull|set|remove`, `runtime unload` and
+`crisol chat --model <TAB>` (also `bench`, `bench eval`, `model show|pull|set|remove`, `runtime unload` and
 `connect continue|copilot --model`) completes aliases and runtime ids, and `<id>:<TAB>` the presets. In
 bash, `:` splits words, so after the colon nothing completes unless you add
 `COMP_WORDBREAKS=${COMP_WORDBREAKS//:}` to `~/.bashrc` before the completion script (Crisol does not edit
