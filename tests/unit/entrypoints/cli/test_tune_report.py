@@ -312,3 +312,72 @@ def test_report_calls_a_short_run_a_hint() -> None:
     """
     out = run_report(report_of(analysis()))
     assert "a hint, not proof" in out
+
+
+def squeezed(out: str) -> list[str]:
+    """
+    Split the output into lines with single spaces.
+
+    :param str out: The console text.
+    :returns: The lines, each with runs of spaces reduced to one.
+    :rtype: list[str]
+    """
+    return [" ".join(line.split()) for line in out.splitlines()]
+
+
+def test_report_effect_rows_are_exact() -> None:
+    """
+    Each effect cell has its sign, status and alias or dash.
+
+    :returns: Nothing. Passes when a negative effect prints "-6.00", a
+        positive one "+8.50", a term with no aliases prints "-" in the
+        last cell, and the header row names the five columns.
+    :rtype: None
+    """
+    lines = squeezed(run_report(report_of(analysis())))
+    assert "term effect t status mixed with" in lines
+    assert "ctx -6.00 5.0 kept batch*kv" in lines
+    assert "kv +8.50 - below noise -" in lines
+    assert "ctx*kv +3.00 5.0 kept -" in lines
+
+
+def curvature_of(significant: bool, difference: float) -> CurvatureTest:
+    """
+    Build a curvature test whose center and corner means differ.
+
+    :param bool significant: Whether the test found curvature.
+    :param float difference: The center minus the corner mean.
+    :returns: The test; the means are 90 and 100 or 110 and 100.
+    :rtype: CurvatureTest
+    """
+    corner = 100.0
+    return CurvatureTest(
+        response="gen_tps",
+        center_mean=corner + difference,
+        corner_mean=corner,
+        difference=difference,
+        t_ratio=4.0,
+        significant=significant,
+        approximate=False,
+    )
+
+
+def test_report_curvature_lines_are_exact() -> None:
+    """
+    The curvature line gives the verdict, both means and the difference.
+
+    :returns: Nothing. Passes when a significant negative difference and
+        a non-significant positive one each print their exact line, so the
+        verdict and the center and corner order cannot be swapped.
+    :rtype: None
+    """
+    found = run_report(report_of(analysis(curvature=curvature_of(True, -10))))
+    clear = run_report(report_of(analysis(curvature=curvature_of(False, 5))))
+    assert (
+        "Curvature: curvature detected (centers 90.00, corners 100.00, "
+        "difference -10.00)." in found
+    )
+    assert (
+        "Curvature: no curvature detected (centers 105.00, corners "
+        "100.00, difference +5.00)." in clear
+    )
