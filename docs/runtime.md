@@ -6,7 +6,8 @@ ADR-0003 (llama.cpp + llama-swap) and ADR-0005 (finite ttl, one resident
 model).
 
 Status: the commands below (`doctor`, `bench`, `model`, `runtime`, `ui`;
-`tune` has its own section and was not run on a real server yet)
+`tune` has its own section; its slow live test passed on the real GPU in
+16 s, but the noise of this machine was not measured)
 are tested against fakes and recorded responses. They were run end to end
 on 2026-12-18 on a throwaway llama-swap with Qwen3-0.6B Q8_0: `model add`,
 `pull`, `apply`, `chat` (including a preset id), `runtime`, `doctor` and
@@ -881,16 +882,36 @@ What the numbers mean:
   one.
 - Quantized V cache needs flash attention on (the stack sets it).
 
-Not measured yet: the run-to-run noise of this machine (spike S6), the KV
-formula against the load log (S5), and the slow test that runs one block
-against a throwaway llama-swap. Until they run, the example numbers and the
-real flags of the 1.7B are unverified, and so is the `/upstream/<id>/props`
-route the reload check reads. The spike data is in
-`docs/research/phase-7-spikes.md`.
+Measured: the slow test that runs one block against a throwaway
+llama-swap passed on the real GPU in 16 s, after the reload fix 50c3283
+(the check accepts a context size rounded up to a multiple of 256; that
+padding is inferred, not recorded, spike S7).
+
+Not measured yet: the run-to-run noise of this machine (spike S6) and the KV
+formula against the load log (S5). Until they run, the example numbers are
+unverified. The spike data is in `docs/research/phase-7-spikes.md`.
 
 Known limits: `tune run` and `tune noise` do not call the fit check first,
 they print only the measured responses, and a failed run is not retried
 automatically (run the block again to resume).
+
+Known limits of the analysis (from review, recorded so nobody reads more into
+a result than it holds):
+
+- The pure-error estimate of the noise ignores the block term. This errs on
+  the safe side (it can only make the noise look larger or equal) but it can
+  hide a real effect. Backlog item only; no code change.
+- Effects are kept by the rule |t| >= 2, while the effect bar shown in the
+  report uses the exact t value for the degrees of freedom at hand; the two
+  can disagree near the edge.
+- The quality guard at 20 items vetoes only large losses: a 5-0 split in
+  favor of the baseline still gives p = 0.0625, so it does not veto.
+- The verdict compares the mean of 3 confirmation runs with an interval built
+  from a single observation, so it is not a like-for-like comparison.
+- Energy for short requests reads low: the Power Samples are smoothed over
+  about 2.4 s.
+- The block is coded as a numeric column in the model, not as a category.
+- `Experiment.baseline` cannot be loaded from the experiment file yet.
 
 ## Open WebUI
 

@@ -1,10 +1,11 @@
-# Phase 7 spikes (S1, S2, S2b, S3, S4)
+# Phase 7 spikes (S1, S2, S2b, S3, S4, S7)
 
 Run on 2026-12-20 on the owner's GPU, with a throwaway llama-swap
 container (same image as the stack, `v280-cuda-b13119`) on port 18081, a
 copy of the config in a scratch folder, the models directory read-only and
 only the 1.7B Q8_0 model. The container was removed afterwards. S5 and S6
-were not run.
+were not run. S7 is inferred, not recorded (see its section). After the
+reload fix (50c3283) the slow live test passed on the real GPU in 16 s.
 
 `nvidia-smi` shows `power.draw` as `[N/A]` on this machine. Fields that
 work: `clocks.sm`, `clocks.mem`, `temperature.gpu`, `memory.used`,

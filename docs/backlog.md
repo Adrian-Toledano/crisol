@@ -196,8 +196,8 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   (CLI timings, model load and swap, tokens/s, VRAM, test and CI time) before
   optimizing. Draft plan in `docs/plan.md` (Phase 10, commits 207-239, `v0.8.0`);
   runs first after Phase 7, reuses Phase 6's harness.
-- **Phase 7 open points (2026-12-20).** Built and tested on fakes; not yet
-  run for real.
+- **Phase 7 open points (2026-12-20).** Built and tested on fakes; the slow
+  live test passed on the real GPU in 16 s (after the reload fix 50c3283).
   - `run_feasibility` (the fit estimate of the worst corner) is built but
     `tune run` does not call it.
   - `tune run` and `tune noise` print only the measured responses, not the
@@ -206,12 +206,19 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
     tuning estimate); merge them.
   - `Experiment.baseline` cannot be loaded from the file yet.
   - A failed run is not retried automatically; run the block again to resume.
-  - The slow live test (one block on a throwaway llama-swap on another port)
-    has not been run, and neither have spikes S5 (KV formula against the load
-    log) and S6 (run-to-run noise); the noise of this machine is not in
-    `docs/runtime.md` yet.
-  - The real flags of the 1.7B and the `/upstream/<id>/props` route of the
-    reload check are unverified until the slow test runs.
+  - Spikes S5 (KV formula against the load log) and S6 (run-to-run noise)
+    were not run; the noise of this machine is not in `docs/runtime.md` yet.
+  - The 256 padding that the reload check accepts for `n_ctx` is inferred, not
+    recorded (S7 in `docs/research/phase-7-spikes.md`); with flash attention
+    off the padding may be 32.
+  - Review notes, known limits of the analysis (see `docs/runtime.md`): the
+    pure error ignores the block term (safe direction, can hide effects;
+    candidate: include the block in the error estimate); the keep rule
+    |t| >= 2 differs from the exact-t effect bar; the quality guard at 20
+    items vetoes only large losses; the verdict compares a 3-run mean with a
+    single-observation interval; the block is a numeric column.
+  - Mutation survivors left after the final round:
+    `docs/research/phase-7-mutation-backlog.md`.
 - **Later tuning versions (unlocked by Phase 7).** Sampling settings (their
   own design; quality is too noisy at 20 items), response-surface and
   steepest-ascent designs, a weighted desirability score, more models than
