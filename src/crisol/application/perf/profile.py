@@ -13,6 +13,7 @@ The file is ordered constants, then functions.
 import cProfile
 import pstats
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from crisol.domain.perf import FunctionProfile
@@ -20,6 +21,42 @@ from crisol.domain.perf import FunctionProfile
 BUILT_IN_FILE = "~"
 BUILT_IN_MODULE = "built-in"
 SOURCE_MARKERS = ("/src/", "/site-packages/")
+TOP = 20
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileRow:
+    """
+    One line of a top table.
+
+    :ivar FunctionProfile function: The function.
+    :ivar float share: Its part of the total, 0 to 1: of all own time in
+        the own-time table, of all calls in the call table.
+    """
+
+    function: FunctionProfile
+    share: float
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileTables:
+    """
+    The two tables of a profile and what they were divided by.
+
+    :ivar tuple[ProfileRow, ...] by_own_time: The functions with the most
+        own time, largest first.
+    :ivar tuple[ProfileRow, ...] by_calls: The most called functions,
+        largest first.
+    :ivar float total_s: All own time, in profiler seconds (not real
+        seconds).
+    :ivar float | None overhead_factor: How many times the profiler
+        slows the command (measured by spike P4), or None when unknown.
+    """
+
+    by_own_time: tuple[ProfileRow, ...]
+    by_calls: tuple[ProfileRow, ...]
+    total_s: float
+    overhead_factor: float | None = None
 
 
 def profile_call(run: Callable[[], object]) -> tuple[FunctionProfile, ...]:
@@ -150,3 +187,56 @@ def module_of(filename: str) -> str:
         if found and tail:
             return tail
     return filename
+
+
+def build_tables(
+    functions: Sequence[FunctionProfile],
+    overhead_factor: float | None = None,
+    top: int = TOP,
+) -> ProfileTables:
+    """
+    Build the top tables by own time and by call count.
+
+    :param Sequence[FunctionProfile] functions: Every function seen.
+    :param float | None overhead_factor: The measured slowdown of the
+        profiler, 1 or greater, or None when unknown.
+    :param int top: How many rows per table, 1 or greater.
+    :returns: The two tables, ties ordered by label.
+    :rtype: ProfileTables
+    :raises ValueError: If `top` is below 1 or the factor is below 1.
+    """
+    if top < 1:
+        raise ValueError("top must be at least 1")
+    if overhead_factor is not None and overhead_factor < 1:
+        raise ValueError("overhead factor must be 1 or greater")
+    total_s = sum(f.tottime for f in functions)
+    total_calls = sum(f.ncalls for f in functions)
+    by_time = sorted(functions, key=lambda f: (-f.tottime, f.label))
+    by_calls = sorted(functions, key=lambda f: (-f.ncalls, f.label))
+    return ProfileTables(
+        by_own_time=rows(by_time[:top], total_s, lambda f: f.tottime),
+        by_calls=rows(by_calls[:top], total_calls, lambda f: f.ncalls),
+        total_s=total_s,
+        overhead_factor=overhead_factor,
+    )
+
+
+def rows(
+    functions: Sequence[FunctionProfile],
+    total: float,
+    value: Callable[[FunctionProfile], float],
+) -> tuple[ProfileRow, ...]:
+    """
+    Pair each function with its share of the total.
+
+    :param Sequence[FunctionProfile] functions: The kept functions.
+    :param float total: What the shares divide by.
+    :param Callable[[FunctionProfile], float] value: The number a share
+        is taken of.
+    :returns: The rows, in the order given; shares are 0 when the total
+        is 0.
+    :rtype: tuple[ProfileRow, ...]
+    """
+    return tuple(
+        ProfileRow(f, value(f) / total if total else 0.0) for f in functions
+    )
