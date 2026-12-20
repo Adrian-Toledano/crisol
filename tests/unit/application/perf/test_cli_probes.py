@@ -190,6 +190,31 @@ def test_import_probe_failed_exit_is_a_failed_summary() -> None:
     assert result.modules == ()
 
 
+def test_a_failed_import_probe_notes_the_exit_code_and_no_warmup() -> None:
+    """
+    Check the failed import summary says why and counts no warmup.
+
+    :returns: None. A pass means the note is the exit code and warmup 0.
+    :rtype: None
+    """
+    runner = FakeRunner(CommandResult(returncode=3, stderr=""))
+    summary = probe_imports(runner, TickClock(), top=15).summary
+    assert summary.note == "exit code 3"
+    assert summary.warmup == 0
+
+
+def test_the_import_probe_defaults_to_the_python_on_the_path() -> None:
+    """
+    Check the interpreter is `python` when none is given.
+
+    :returns: None. A pass means the child command starts with `python`.
+    :rtype: None
+    """
+    runner = FakeRunner(CommandResult(returncode=0, stderr=IMPORT_STDERR))
+    probe_imports(runner, TickClock(), top=1)
+    assert runner.calls[0][0] == "python"
+
+
 def test_stack_probes_run_the_expected_commands() -> None:
     """
     Check the command line of each probe against the running stack.
