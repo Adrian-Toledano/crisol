@@ -112,7 +112,7 @@ def test_a_clock_that_goes_back_is_refused() -> None:
     :rtype: None
     """
     clock = ScriptedClock([5.0, 4.0])
-    with pytest.raises(ValueError, match="clock"):
+    with pytest.raises(ValueError, match=r"^clock went back during a run$"):
         time_runs(Counter(), clock, runs=1, warmup=0)
 
 
@@ -125,8 +125,8 @@ def test_runs_below_one_and_negative_warmup_are_refused() -> None:
     """
     action = Counter()
     clock = ScriptedClock([])
-    with pytest.raises(ValueError, match="runs"):
+    with pytest.raises(ValueError, match=r"^runs must be at least 1$"):
         time_runs(action, clock, runs=0, warmup=0)
-    with pytest.raises(ValueError, match="warmup"):
+    with pytest.raises(ValueError, match=r"^warmup must be zero or greater$"):
         time_runs(action, clock, runs=1, warmup=-1)
     assert action.runs == 0

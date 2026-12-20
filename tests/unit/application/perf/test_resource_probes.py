@@ -324,6 +324,7 @@ def test_blocker_survives_a_runtime_that_is_down() -> None:
 
     assert reason is not None
     assert "4000" in reason
+    assert "a model may be loaded" not in reason
 
 
 def test_blocker_one_mib_over_the_threshold_is_refused() -> None:
@@ -398,3 +399,16 @@ def test_the_before_reading_is_taken_before_the_load() -> None:
     stages = measure_vram_stages(hardware, load, unload)
 
     assert stages == VramStages(100, 9000, 100)
+
+
+def test_blocker_lists_the_holders_separated_by_commas() -> None:
+    """
+    :returns: None. A pass means two processes are written with a comma
+        and a space between them.
+    :rtype: None
+    """
+    gpu = GpuInfo(0, "gpu", 12000, 4000, None, ("1:a", "2:b"))
+    hardware = FakeHardware(HardwareProfile((gpu,), 0))
+    reason = foreign_gpu_blocker(hardware, 300, 0.0, lambda _s: None)
+    assert reason is not None
+    assert reason.endswith(": 1:a, 2:b")

@@ -137,3 +137,18 @@ def test_the_estimate_grows_with_the_repeat_count() -> None:
     assert estimate_minutes(cli, 9) > estimate_minutes(cli, 1) > 0
     assert estimate_minutes(stack, None) > estimate_minutes(cli, None)
     assert estimate_minutes((), None) == 0
+
+
+def test_the_estimate_counts_the_warmup_runs_in_minutes() -> None:
+    """
+    :returns: None. A pass means one probe takes its seconds per run times
+        the measured and the warmup runs, divided by 60.
+    :rtype: None
+    """
+    (probe,) = select_probes(("cli",))[:1]
+    spec = spec_of(probe.name)
+    assert spec.warmup > 0
+    expected = spec.seconds * (spec.runs + spec.warmup) / 60
+    assert estimate_minutes((probe,), None) == pytest.approx(expected)
+    wanted = spec.seconds * (5 + spec.warmup) / 60
+    assert estimate_minutes((probe,), 5) == pytest.approx(wanted)
