@@ -104,7 +104,7 @@ def run_block(
         path,
         options.block,
         options.max_minutes,
-        lambda record: print_record(console, record),
+        lambda record: print_record(console, record, estimate.responses),
     )
     if result.feasibility is not None:
         say(console, feasibility_text(result.feasibility))
@@ -233,29 +233,53 @@ def stdin_is_tty() -> bool:
     return sys.stdin.isatty()
 
 
-def print_record(console: Console, record: RunRecord) -> None:
+def print_record(
+    console: Console, record: RunRecord, expected: tuple[str, ...] = ()
+) -> None:
     """
     Print the line of one finished run.
 
     :param Console console: Where output goes.
     :param RunRecord record: The run.
+    :param tuple[str, ...] expected: The responses the experiment asked
+        for.
     :returns: Nothing. Prints one line.
     :rtype: None
     """
-    say(console, record_line(record))
+    say(console, record_line(record, expected))
 
 
-def record_line(record: RunRecord) -> str:
+def record_line(record: RunRecord, expected: tuple[str, ...] = ()) -> str:
     """
     Describe one run on one line.
 
     :param RunRecord record: The run.
-    :returns: Text such as "  run 3 ok: gen_tps 42.5"; a failed run shows
-        its error. A response that was not measured is not listed.
+    :param tuple[str, ...] expected: The responses the experiment asked
+        for, in that order.
+    :returns: Text such as "  run 3 ok: gen_tps 42.5, power_w
+        unavailable"; a failed run shows its error. A response that was
+        asked for and not measured is "unavailable", never a number; a
+        measured one that was not asked for follows the others.
     :rtype: str
     """
     head = f"  run {record.planned.order} {record.status.value}"
     if record.error:
         return f"{head}: {record.error}"
-    values = ", ".join(f"{name} {value:g}" for name, value in record.responses)
+    measured = dict(record.responses)
+    names = [*expected, *(n for n in measured if n not in expected)]
+    values = ", ".join(value_text(name, measured) for name in names)
     return f"{head}: {values}"
+
+
+def value_text(name: str, measured: dict[str, float]) -> str:
+    """
+    Write one response of a run.
+
+    :param str name: The response name.
+    :param dict[str, float] measured: What the run measured.
+    :returns: `name value`, or `name unavailable` when it has no value.
+    :rtype: str
+    """
+    if name not in measured:
+        return f"{name} unavailable"
+    return f"{name} {measured[name]:g}"

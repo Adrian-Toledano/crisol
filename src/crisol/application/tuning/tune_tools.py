@@ -136,7 +136,8 @@ def estimate_block(
     if chosen is None:
         return RunEstimate(0, 0.0, None)
     count = len(remaining_runs(plan, records, chosen))
-    return RunEstimate(count, estimate_minutes(experiment, count), chosen)
+    minutes = estimate_minutes(experiment, count)
+    return RunEstimate(count, minutes, chosen, experiment.responses)
 
 
 def next_block(plan: DesignPlan, records: tuple[RunRecord, ...]) -> int | None:
@@ -242,7 +243,8 @@ def estimate_noise(parts: TuneParts, path: Path) -> RunEstimate:
     experiment = load_experiment_file(parts.source, path)
     records = list(read_records(parts.source, experiment))
     missing = max(NOISE_RUNS - usable_baselines(records), 0)
-    return RunEstimate(missing, estimate_minutes(experiment, missing), None)
+    minutes = estimate_minutes(experiment, missing)
+    return RunEstimate(missing, minutes, None, experiment.responses)
 
 
 def run_noise_tool(
@@ -263,7 +265,8 @@ def run_noise_tool(
     plan = build_design(experiment)
     deps = deps_for(parts, experiment)
     try:
-        return run_noise(deps, plan, NOISE_RUNS, on_progress)
+        report = run_noise(deps, plan, NOISE_RUNS, on_progress)
+        return replace(report, responses=experiment.responses)
     except (RunStoreError, OSError) as error:
         raise TuneError(str(error)) from error
     finally:

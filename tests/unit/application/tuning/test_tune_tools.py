@@ -318,7 +318,8 @@ def test_more_usable_baselines_than_needed_leave_nothing_to_run(
     """
     tools, _rig, path = make_tools_over_rig(tmp_path)
     monkeypatch.setattr(tune_tools, "usable_baselines", lambda _r: 9)
-    assert tools.estimate_noise(path) == RunEstimate(0, 0.0, None)
+    estimate = tools.estimate_noise(path)
+    assert (estimate.runs, estimate.minutes, estimate.block) == (0, 0.0, None)
 
 
 @pytest.mark.parametrize("error", [ConfigError("bad"), OSError("disk")])
@@ -448,3 +449,23 @@ def test_a_worst_corner_that_cannot_run_stops_before_the_block(
     assert len(seen) == 1
     assert tools.plan(path).runs_done == 1
     assert find_leftovers(rig.deps.edit.edit) == ()
+
+
+def test_estimates_and_the_noise_report_carry_the_expected_responses(
+    tmp_path: Path,
+) -> None:
+    """
+    Hand the names of the responses the experiment asked for to the CLI.
+
+    :param Path tmp_path: The results root.
+    :returns: None. A pass means the run estimate, the noise estimate and
+        the noise report each name the experiment's responses, so a
+        response nobody measured can be called unavailable.
+    :rtype: None
+    """
+    tools, rig, path = make_tools_over_rig(tmp_path)
+    wanted = rig.deps.experiment.responses
+    assert wanted
+    assert tools.estimate_run(path, None).responses == wanted
+    assert tools.estimate_noise(path).responses == wanted
+    assert tools.run_noise(path, sink).responses == wanted

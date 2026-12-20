@@ -527,8 +527,8 @@ def test_noise_hands_the_path_to_both_tools_and_shows_progress() -> None:
     assert seen == [EXPERIMENT, EXPERIMENT]
     assert "  run 7 ok: gen_tps 42.5" in lines
     assert lines[-1] == (
-        "effects smaller than these cannot be told from noise; a response "
-        "that is not listed was not measured twice."
+        "effects smaller than these cannot be told from noise; an "
+        "unavailable response was not measured twice."
     )
 
 

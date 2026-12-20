@@ -228,8 +228,12 @@ def test_the_whole_tune_flow_on_fakes(
     """
     flow = build_flow(tmp_path, monkeypatch)
     assert "block" in tune(flow, "plan")
-    assert "baseline repeated 5 times" in tune(flow, "noise", "--yes")
-    assert "block 1 is done" in tune(flow, "run", "--yes")
+    noise = tune(flow, "noise", "--yes")
+    assert "baseline repeated 5 times" in noise
+    assert "power_w: unavailable" in noise
+    first = tune(flow, "run", "--yes")
+    assert "block 1 is done" in first
+    assert "power_w unavailable" in first
     assert "block 2 is done" in tune(flow, "run", "--yes")
     assert "gen_tps" in tune(flow, "report")
     chosen = tune(flow, "choose")

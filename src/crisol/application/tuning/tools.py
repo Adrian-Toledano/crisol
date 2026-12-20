@@ -93,11 +93,15 @@ class RunEstimate:
     :ivar int runs: How many runs will be executed, zero or more.
     :ivar float minutes: The estimated time in minutes, zero or more.
     :ivar int | None block: The block, or None when not block-based.
+    :ivar tuple[str, ...] responses: The responses the experiment asked
+        for, so a run line can say "unavailable" for one nobody measured.
+        Empty when not known.
     """
 
     runs: int
     minutes: float
     block: int | None
+    responses: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """
@@ -155,10 +159,14 @@ class NoiseReport:
     :ivar tuple[Repeatability, ...] repeatability: One entry per
         response.
     :ivar int runs: How many baseline runs were made.
+    :ivar tuple[str, ...] responses: The responses the experiment asked
+        for; one with no entry in `repeatability` is reported as
+        unavailable. Empty when not known.
     """
 
     repeatability: tuple[Repeatability, ...]
     runs: int
+    responses: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

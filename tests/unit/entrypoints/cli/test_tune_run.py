@@ -457,3 +457,42 @@ def test_the_worst_corner_check_is_named_before_the_summary() -> None:
     assert lines[-2] == "worst corner checked first: run 9 ok"
     plain = run_it(make_tools(Calls())).splitlines()
     assert not any("worst corner" in line for line in plain)
+
+
+def test_a_response_nobody_measured_is_called_unavailable() -> None:
+    """
+    Name every expected response on the line of a run, never as zero.
+
+    :returns: None; a pass means a missing response reads "unavailable",
+        the expected order is kept, a measured response that was not
+        expected still shows, and a failed run shows its error only.
+    :rtype: None
+    """
+    ok = make_record(3)
+    wanted = ("power_w", "gen_tps")
+    line = tune_run.record_line(ok, wanted)
+    assert line == "  run 3 ok: power_w unavailable, gen_tps 42.5"
+    extra = tune_run.record_line(ok, ("power_w",))
+    assert extra == "  run 3 ok: power_w unavailable, gen_tps 42.5"
+    failed = tune_run.record_line(make_record(4, RunStatus.FAILED), wanted)
+    assert failed == "  run 4 failed: server died"
+
+
+@pytest.mark.usefixtures("terminal")
+def test_the_progress_lines_use_the_expected_responses() -> None:
+    """
+    Show the unavailable response on each progress line of a block.
+
+    :returns: None; a pass means the estimate's names reach the lines.
+    :rtype: None
+    """
+    calls = Calls()
+    tools = make_tools(calls)
+    sensorless = replace(
+        tools,
+        estimate_run=lambda _path, _block: RunEstimate(
+            12, 20.0, 1, ("gen_tps", "power_w")
+        ),
+    )
+    text = run_it(sensorless)
+    assert "  run 1 ok: gen_tps 42.5, power_w unavailable" in text

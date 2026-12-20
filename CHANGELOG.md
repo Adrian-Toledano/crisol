@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checked first". A corner that cannot load now stops the command in one run
   instead of failing in the middle of a block.
 
+- `crisol tune run` and `crisol tune noise` say "unavailable" for a response
+  the experiment asked for and nobody measured (such as `power_w` on a GPU
+  that does not report power), never `0`.
+
 ### Fixed
 
 - `crisol tune confirm` keeps the numbering of its own runs once they are

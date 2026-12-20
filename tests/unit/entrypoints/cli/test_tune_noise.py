@@ -23,6 +23,7 @@ from crisol.application.tuning.tools import (
 )
 from crisol.domain.tuning_runs import Repeatability
 from crisol.entrypoints.cli import tune_noise, tune_run
+from tests.unit.entrypoints.cli.test_tune_run import make_record
 
 EXPERIMENT = Path("exp.yaml")
 REPORT = NoiseReport(
@@ -299,4 +300,40 @@ def test_percent_of_the_mean_uses_the_size_of_the_mean() -> None:
     assert zero == (
         "offset: mean 0, sd 1, cv 0.0% over 5 runs; "
         "smallest visible effect 2.8"
+    )
+
+
+def test_a_response_that_was_not_measured_is_called_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    List every expected response, saying so for one that has no spread.
+
+    :param pytest.MonkeyPatch monkeypatch: The patcher.
+    :returns: None; a pass means "power_w: unavailable" follows the
+        measured responses and the progress lines show it too.
+    :rtype: None
+    """
+    answer_with(monkeypatch, Calls(), True)
+    wanted = ("gen_tps", "power_w", "gpu_temp_c")
+    calls = Calls()
+    tools = make_tools(calls, RunEstimate(5, 12.0, None, wanted))
+    report = replace(REPORT, responses=wanted)
+
+    def run_noise(path: Path, on_progress: ProgressFn) -> NoiseReport:
+        del path
+        on_progress(make_record(1))
+        return report
+
+    text = run_it(replace(tools, run_noise=run_noise)).splitlines()
+    assert (
+        "  run 1 ok: gen_tps 42.5, power_w unavailable, gpu_temp_c unavailable"
+        in text
+    )
+    start = [n for n, line in enumerate(text) if line.startswith("gen_tps:")]
+    assert text[start[0] + 1].startswith("gpu_temp_c:")
+    assert text[start[0] + 2] == "power_w: unavailable"
+    assert text[-1] == (
+        "effects smaller than these cannot be told from noise; an "
+        "unavailable response was not measured twice."
     )

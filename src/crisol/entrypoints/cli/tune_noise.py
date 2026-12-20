@@ -72,7 +72,7 @@ def run_noise(
     ):
         return
     report = tools.run_noise(
-        path, lambda record: print_record(console, record)
+        path, lambda record: print_record(console, record, estimate.responses)
     )
     print_report(console, report)
 
@@ -105,10 +105,14 @@ def print_report(console: Console, report: NoiseReport) -> None:
     say(console, f"baseline repeated {report.runs} times")
     for item in report.repeatability:
         say(console, response_line(item))
+    measured = {item.response for item in report.repeatability}
+    for name in report.responses:
+        if name not in measured:
+            say(console, f"{name}: unavailable")
     say(
         console,
-        "effects smaller than these cannot be told from noise; a "
-        "response that is not listed was not measured twice.",
+        "effects smaller than these cannot be told from noise; an "
+        "unavailable response was not measured twice.",
     )
 
 
