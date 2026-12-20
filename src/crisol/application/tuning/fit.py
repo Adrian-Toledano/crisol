@@ -10,12 +10,19 @@ The file is ordered constants, classes, then functions.
 """
 
 from dataclasses import dataclass
+from math import sqrt
 
 from crisol.application.tuning.effects import (
+    TERM_JOIN,
     alias_map,
     distinct_terms,
     term_name,
     term_value,
+)
+from crisol.application.tuning.error import (
+    PureError,
+    pure_error,
+    t_critical,
 )
 from crisol.domain.tuning_runs import (
     Coefficient,
@@ -28,6 +35,9 @@ from crisol.domain.tuning_runs import (
 INTERCEPT = "intercept"
 BLOCK = "block"
 PIVOT_FLOOR = 1e-9
+ALWAYS_KEPT = (INTERCEPT, BLOCK)
+KEEP_T = 2.0
+ZERO_ESTIMATE = 1e-12
 FITTED_KINDS = (RunKind.CORNER, RunKind.CENTER)
 
 
@@ -78,27 +88,140 @@ def fit_model(
     :raises ValueError: If no usable run measured the response.
     """
     detail = fit_linear(plan, records, response)
-    aliases = alias_map(plan)
-    coefficients = tuple(
-        Coefficient(
-            term=term,
-            estimate=estimate,
-            std_error=None,
-            t_ratio=None,
-            kept=True,
-            aliases=aliases.get(term, ()),
-        )
-        for term, estimate in zip(detail.terms, detail.estimates, strict=True)
-    )
+    noise = pure_error(list(detail.used), response)
+    coefficients = coefficients_of(detail, alias_map(plan), noise)
     return FittedModel(
         response=response,
         coefficients=coefficients,
-        pure_error_sd=None,
-        pure_error_df=0,
+        pure_error_sd=noise.sd,
+        pure_error_df=noise.df,
         residual_df=detail.residual_df,
         run_count=len(detail.used),
-        effect_bar=None,
+        effect_bar=effect_bar(detail, noise),
     )
+
+
+def coefficients_of(
+    detail: LinearFit,
+    aliases: dict[str, tuple[str, ...]],
+    noise: PureError,
+) -> tuple[Coefficient, ...]:
+    """
+    Judge each term by its t ratio and apply the keep rule.
+
+    :param LinearFit detail: The raw fit.
+    :param dict[str, tuple[str, ...]] aliases: Aliases by term name.
+    :param PureError noise: The pure error.
+    :returns: One coefficient per term.
+    :rtype: tuple[Coefficient, ...]
+    """
+    judged = []
+    for term, estimate, inverse in zip(
+        detail.terms, detail.estimates, detail.inverse_diag, strict=True
+    ):
+        error = None if noise.sd is None else noise.sd * sqrt(inverse)
+        ratio = t_ratio_of(estimate, error)
+        judged.append((term, estimate, error, ratio))
+    kept = kept_terms(judged, noise)
+    return tuple(
+        Coefficient(
+            term=term,
+            estimate=estimate,
+            std_error=error,
+            t_ratio=ratio,
+            kept=term in kept,
+            aliases=aliases.get(term, ()),
+        )
+        for term, estimate, error, ratio in judged
+    )
+
+
+def t_ratio_of(estimate: float, error: float | None) -> float | None:
+    """
+    Divide an estimate by its standard error.
+
+    :param float estimate: The coefficient.
+    :param float | None error: Its standard error.
+    :returns: The ratio, or None when there is no error or it is zero.
+    :rtype: float | None
+    """
+    if error is None or error == 0.0:
+        return None
+    return estimate / error
+
+
+def kept_terms(
+    judged: list[tuple[str, float, float | None, float | None]],
+    noise: PureError,
+) -> set[str]:
+    """
+    Choose the terms that stay: strong ones and the mains they need.
+
+    Without a noise estimate nothing can be judged, so every term stays.
+    With exactly zero noise a term stays when it is not zero.
+
+    :param list judged: (term, estimate, error, ratio) per term.
+    :param PureError noise: The pure error.
+    :returns: The kept term names.
+    :rtype: set[str]
+    """
+    strong = {
+        term
+        for term, estimate, _, ratio in judged
+        if term in ALWAYS_KEPT or is_strong(estimate, ratio, noise)
+    }
+    needed = {
+        part
+        for term in strong
+        if TERM_JOIN in term
+        for part in term.split(TERM_JOIN)
+    }
+    return strong | needed
+
+
+def is_strong(estimate: float, ratio: float | None, noise: PureError) -> bool:
+    """
+    Decide whether one term stands out from the noise.
+
+    :param float estimate: The coefficient.
+    :param float | None ratio: Its t ratio, or None.
+    :param PureError noise: The pure error.
+    :returns: True when |t| is at least 2, or the noise is zero and the
+        estimate is not, or there is no noise estimate.
+    :rtype: bool
+    """
+    if noise.sd is None:
+        return True
+    if ratio is None:
+        return abs(estimate) > ZERO_ESTIMATE
+    return abs(ratio) >= KEEP_T
+
+
+def effect_bar(detail: LinearFit, noise: PureError) -> float | None:
+    """
+    Find the smallest effect the design can tell from noise.
+
+    An effect is twice a coefficient, so its error is twice the
+    coefficient's; the bar is the table t value for the pure error times it,
+    for the least precise factor term.
+
+    :param LinearFit detail: The raw fit.
+    :param PureError noise: The pure error.
+    :returns: The bar in the response's units, or None without noise.
+    :rtype: float | None
+    """
+    if noise.sd is None:
+        return None
+    spreads = [
+        inverse
+        for term, inverse in zip(
+            detail.terms, detail.inverse_diag, strict=True
+        )
+        if term not in ALWAYS_KEPT
+    ]
+    if not spreads:
+        return None
+    return t_critical(noise.df) * 2 * noise.sd * sqrt(max(spreads))
 
 
 def fit_linear(

@@ -235,3 +235,123 @@ def test_fit_without_pure_error_has_no_t_ratios() -> None:
     assert all(c.t_ratio is None for c in model.coefficients)
     assert all(c.kept for c in model.coefficients)
     assert model.pure_error_sd is None
+
+
+def replicated_cells(cells: list[float], noise: float) -> list[float]:
+    """
+    Build two replicates of four cell means, one noise up, one down.
+
+    :param list[float] cells: The four cell means in standard order.
+    :param float noise: The offset added to the first replicate and taken
+        from the second.
+    :returns: Eight values.
+    :rtype: list[float]
+    """
+    return [c + noise for c in cells] + [c - noise for c in cells]
+
+
+def fit_cells(cells: list[float], noise: float) -> FittedModel:
+    """
+    Fit two replicates of the 2x2 corners.
+
+    :param list[float] cells: The four cell means.
+    :param float noise: The replicate offset.
+    :returns: The fitted model.
+    :rtype: FittedModel
+    """
+    points = corners(2) + corners(2)
+    records = make_records(points, replicated_cells(cells, noise))
+    return fit_model(make_plan(NAMES_AB, records), records, "tps")
+
+
+def test_t_ratios_come_from_the_pure_error() -> None:
+    """
+    Standard errors and t ratios follow from the replicates.
+
+    :returns: None. A pass means pure error sd sqrt(1.5) on 4 degrees,
+        a standard error of sd/sqrt(8) and t of 6.25/se for a.
+    :rtype: None
+    """
+    points = corners(2) + corners(2)
+    records = make_records(points, REPLICATED_VALUES)
+    model = fit_model(make_plan(NAMES_AB, records), records, "tps")
+    by_name = {c.term: c for c in model.coefficients}
+    se = 1.5**0.5 / 8**0.5
+    assert model.pure_error_df == 4
+    assert model.pure_error_sd == pytest.approx(1.5**0.5)
+    assert by_name["a"].std_error == pytest.approx(se)
+    assert by_name["a"].t_ratio == pytest.approx(6.25 / se)
+    assert by_name["a*b"].t_ratio == pytest.approx(1.25 / se)
+
+
+def test_effect_bar_is_the_table_value_times_the_effect_error() -> None:
+    """
+    The smallest visible effect is t(4 df) times twice the coefficient se.
+
+    :returns: None. A pass means 2.776 * 2 * sd / sqrt(8).
+    :rtype: None
+    """
+    single = make_records(corners(2), VALUES_AB)
+    alone = fit_model(make_plan(NAMES_AB, single), single, "tps")
+    assert alone.effect_bar is None
+    points = corners(2) + corners(2)
+    records = make_records(points, REPLICATED_VALUES)
+    model = fit_model(make_plan(NAMES_AB, records), records, "tps")
+    expected = 2.776 * 2 * 1.5**0.5 / 8**0.5
+    assert model.effect_bar == pytest.approx(expected)
+
+
+def test_terms_under_two_t_are_dropped() -> None:
+    """
+    A small interaction is not kept; the large mains are.
+
+    :returns: None. A pass means a*b has t 1.0 and is not kept.
+    :rtype: None
+    """
+    model = fit_cells([12.5, 21.5, 18.5, 28.5], 0.5)
+    by_name = {c.term: c for c in model.coefficients}
+    assert by_name["a*b"].t_ratio == pytest.approx(1.0)
+    assert not by_name["a*b"].kept
+    assert by_name["a"].kept
+    assert by_name["b"].kept
+
+
+def test_a_main_effect_stays_when_its_interaction_is_kept() -> None:
+    """
+    Hierarchy: b has no effect of its own but takes part in a*b.
+
+    :returns: None. A pass means b has t near 0 yet is kept.
+    :rtype: None
+    """
+    model = fit_cells([18.0, 22.0, 12.0, 28.0], 0.5)
+    by_name = {c.term: c for c in model.coefficients}
+    assert by_name["a*b"].kept
+    assert by_name["b"].t_ratio == pytest.approx(0.0, abs=1e-9)
+    assert by_name["b"].kept
+
+
+def test_intercept_is_always_kept() -> None:
+    """
+    The intercept is never judged by t.
+
+    :returns: None. A pass means it is kept.
+    :rtype: None
+    """
+    model = fit_cells([12.5, 21.5, 18.5, 28.5], 0.5)
+    by_name = {c.term: c for c in model.coefficients}
+    assert by_name["intercept"].kept
+
+
+def test_zero_noise_keeps_only_nonzero_terms_without_a_t_ratio() -> None:
+    """
+    A deterministic response has no t ratio; a zero term is dropped.
+
+    :returns: None. A pass means t is None, a is kept and b (zero) is not.
+    :rtype: None
+    """
+    model = fit_cells([10.0, 20.0, 10.0, 20.0], 0.0)
+    by_name = {c.term: c for c in model.coefficients}
+    assert model.pure_error_sd == 0.0
+    assert by_name["a"].t_ratio is None
+    assert by_name["a"].kept
+    assert not by_name["b"].kept
