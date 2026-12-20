@@ -7,6 +7,11 @@ published by OpenAI.
   https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/test.jsonl
 - License: MIT. The full text is in `LICENSE-MIT.txt`.
 - Downloaded: 2026-12-19.
+- Pinned commit: `3101c7d5072418e28b9008a6636bde82a006892c`, the head of the
+  default branch (`master`) on 2026-12-19, looked up with `gh api`
+  (committed 2021-11-19). The test file was last changed at
+  `b0bb162abedc65e1fdd8e93ed090fd7598ee68bc` (2021-10-28), so it is the same
+  at the pinned commit.
 - Citation: Cobbe et al., "Training Verifiers to Solve Math Word Problems",
   arXiv 2110.14168.
 
