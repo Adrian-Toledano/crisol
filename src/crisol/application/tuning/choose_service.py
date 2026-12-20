@@ -71,7 +71,7 @@ def choose_experiment(source: ExperimentSource, path: Path) -> ChooseReport:
         curvature=tuple(a.curvature for a in analyses if a.curvature),
         residuals=tuple(a.residuals for a in analyses if a.residuals),
     )
-    return report_of(experiment, records, baseline, choice)
+    return report_of(experiment, records, baseline, choice, plan)
 
 
 def report_of(
@@ -79,6 +79,7 @@ def report_of(
     records: list[RunRecord],
     baseline: tuple[tuple[str, float], ...],
     choice: Choice,
+    plan: DesignPlan,
 ) -> ChooseReport:
     """
     Add the measured view to the model's conclusion.
@@ -87,6 +88,7 @@ def report_of(
     :param list[RunRecord] records: The recorded runs.
     :param tuple[tuple[str, float], ...] baseline: The baseline means.
     :param Choice choice: The conclusion of `choose_best`.
+    :param DesignPlan plan: The design, for the factor names.
     :returns: The report.
     :rtype: ChooseReport
     """
@@ -99,6 +101,8 @@ def report_of(
         pareto=pareto_front(points, pareto_goals(experiment)),
         best_measured=best_measured(points, objective),
         setting=chosen_setting(experiment, choice),
+        factor_names=plan.factor_names,
+        responses=experiment.responses,
     )
 
 

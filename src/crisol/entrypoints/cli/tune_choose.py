@@ -67,11 +67,11 @@ def response_names(report: ChooseReport) -> tuple[str, ...]:
     List every response the report mentions, in first-seen order.
 
     :param ChooseReport report: The report.
-    :returns: The names from the baseline, the predictions and the
-        measured points.
+    :returns: The names the experiment asked for, then those from the
+        baseline, the predictions and the measured points.
     :rtype: tuple[str, ...]
     """
-    names = [name for name, _ in report.baseline]
+    names = [*report.responses, *(name for name, _ in report.baseline)]
     candidate = report.choice.candidate
     if candidate is not None:
         names += [p.response for p in candidate.predictions]
@@ -208,7 +208,10 @@ def print_pareto(console: Console, report: ChooseReport) -> None:
         table.add_column(name, justify="right")
     table.add_column("limits")
     for found in report.pareto:
-        table.add_row(*pareto_cells(found, names, report.best_measured))
+        cells = pareto_cells(
+            found, names, report.best_measured, report.factor_names
+        )
+        table.add_row(*cells)
     console.print(table)
 
 
@@ -216,6 +219,7 @@ def pareto_cells(
     found: MeasuredPoint,
     names: Sequence[str],
     best: MeasuredPoint | None,
+    factors: Sequence[str] = (),
 ) -> tuple[str, ...]:
     """
     Write the cells of one Pareto row.
@@ -223,17 +227,38 @@ def pareto_cells(
     :param MeasuredPoint found: The measured point.
     :param Sequence[str] names: The response columns.
     :param MeasuredPoint | None best: The best measured point.
-    :returns: The coded point, the run count, one value per response and
-        the limit status; the best measured point is marked.
+    :param Sequence[str] factors: The factor names of the coded levels;
+        empty prints the levels alone.
+    :returns: The coded point (named when `factors` fits it), the run
+        count, one value per response and the limit status; the best
+        measured point is marked.
     :rtype: tuple[str, ...]
     """
     means = dict(found.means)
-    coded = " ".join(f"{level:+g}" for level in found.coded)
+    coded = coded_text(found.coded, factors)
     status = "within limits" if found.within_limits else "outside limits"
     if found == best:
         status += ", best measured"
     values = tuple(value_text(means.get(name)) for name in names)
     return (coded, str(found.runs), *values, status)
+
+
+def coded_text(coded: Sequence[float], factors: Sequence[str]) -> str:
+    """
+    Write a coded point, with the factor names when they are known.
+
+    :param Sequence[float] coded: The coded levels.
+    :param Sequence[str] factors: The factor names; used only when there
+        is one per level.
+    :returns: Text such as `ctx +1 kv_type -1`, or `+1 -1` without names.
+    :rtype: str
+    """
+    if len(factors) != len(coded):
+        return " ".join(f"{level:+g}" for level in coded)
+    return " ".join(
+        f"{name} {level:+g}"
+        for name, level in zip(factors, coded, strict=True)
+    )
 
 
 def print_line(console: Console, text: str) -> None:
