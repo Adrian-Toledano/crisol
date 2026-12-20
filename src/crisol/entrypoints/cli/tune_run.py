@@ -123,13 +123,30 @@ def confirmed(
     :raises typer.Exit: With code 1 when a question is needed but standard
         input is not a terminal.
     """
-    if not options.yes and not stdin_is_tty():
+    return ask_to_go_on(
+        console, run_notice(estimate, options.max_minutes), options.yes
+    )
+
+
+def ask_to_go_on(console: Console, notice: str, yes: bool) -> bool:
+    """
+    Show a notice and ask, unless `--yes` was given.
+
+    :param Console console: Where output goes.
+    :param str notice: What will happen, shown before the question.
+    :param bool yes: Skip the question.
+    :returns: True to go on; False when the user declined.
+    :rtype: bool
+    :raises typer.Exit: With code 1 when a question is needed but standard
+        input is not a terminal.
+    """
+    if not yes and not stdin_is_tty():
         exit_with_error(
             "this run asks first, but there is no terminal; add --yes "
             "to run it anyway."
         )
-    say(console, run_notice(estimate, options.max_minutes))
-    if options.yes or typer.confirm("Run it?", default=False):
+    say(console, notice)
+    if yes or typer.confirm("Run it?", default=False):
         return True
     say(console, "nothing was run")
     return False
