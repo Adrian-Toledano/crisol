@@ -262,3 +262,46 @@ def test_select_run_keeps_every_function_of_the_latest_run() -> None:
     b = make_row(function="b", stamp=LATER)
     old = make_row(function="c", stamp=NOW)
     assert select_run((old, a, b), None) == (a, b)
+
+
+def test_select_run_finds_the_latest_run_when_rows_are_out_of_order() -> None:
+    """
+    The latest run wins by its timestamp, not by its place in the file.
+
+    :returns: None. A pass means the newer run written first is kept and
+        the older one written last is dropped.
+    :rtype: None
+    """
+    new = make_row(function="n", stamp=LATER)
+    old = make_row(function="o", stamp=NOW)
+    assert select_run((new, old), None) == (new,)
+    assert select_run((new, old), "abc") == (new,)
+
+
+def test_select_run_prefers_a_dated_row_to_one_without_a_date() -> None:
+    """
+    A row with no timestamp is older than any dated row.
+
+    :returns: None. A pass means the dated row is kept, wherever the
+        undated one is; undated rows alone are all kept.
+    :rtype: None
+    """
+    dated = make_row(function="d", stamp=NOW)
+    undated = make_row(function="u", stamp=None)
+    assert select_run((undated, dated), None) == (dated,)
+    assert select_run((dated, undated), None) == (dated,)
+    assert select_run((undated,), None) == (undated,)
+
+
+def test_select_run_by_sha_takes_the_whole_sha_or_its_start_only() -> None:
+    """
+    The given text must be the start of the stored sha, not the reverse.
+
+    :returns: None. A pass means the whole sha and its start match, and a
+        text longer than the stored sha does not.
+    :rtype: None
+    """
+    rows = (make_row(sha="abc1234"),)
+    assert select_run(rows, "abc1234") == rows
+    assert select_run(rows, "abc") == rows
+    assert select_run(rows, "abc1234ff") == ()
