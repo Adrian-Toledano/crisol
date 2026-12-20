@@ -4,6 +4,7 @@ The file is ordered functions, then tests.
 """
 
 from crisol.application.tuning.reload_check import (
+    context_matches,
     last_context,
     setting_in_force,
 )
@@ -208,3 +209,27 @@ def test_a_command_without_a_context_flag_has_no_last_context() -> None:
     assert last_context(["--ctx-size"]) is None
     assert last_context(["--port", "1"]) is None
     assert last_context(["-c", "4096", "--port", "1"]) == 4096
+
+
+def test_the_command_fallback_context_is_exact() -> None:
+    """
+    Compare the command context without rounding when `/props` is silent.
+
+    :returns: None. A pass means 4096 on the command line matches 4096
+        and does not match 4000, which would pad to the same size.
+    :rtype: None
+    """
+    tokens = ["--ctx-size", "4096"]
+    assert context_matches(None, tokens, 4096) is True
+    assert context_matches(None, tokens, 4000) is False
+
+
+def test_a_reported_context_of_zero_is_a_mismatch() -> None:
+    """
+    Treat a reported size of 0 as an answer, not as a missing one.
+
+    :returns: None. A pass means 0 does not fall back to the command
+        line, even when that line states the expected size.
+    :rtype: None
+    """
+    assert context_matches(0, ["-c", "4096"], 4096) is False
