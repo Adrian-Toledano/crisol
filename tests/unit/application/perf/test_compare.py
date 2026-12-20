@@ -12,7 +12,9 @@ from crisol.application.perf.compare import (
     OVERLAP,
     compare_commits,
     ranges_overlap,
+    ratio_text,
     render_comparison,
+    rows_of,
 )
 from crisol.application.perf.perf_csv import PerfRow
 from crisol.domain.perf import PerfSummary
@@ -331,3 +333,57 @@ def test_rendering_names_the_unit_of_the_speed_probe() -> None:
     )
     text = render_comparison(SHA_A, SHA_B, result)
     assert "stack.tokens_per_s (s per token)" in text
+
+
+def test_touching_ranges_are_an_overlap_verdict() -> None:
+    """
+    :returns: None. A pass means A 0.4 to 0.6 and B 0.6 to 0.8, sharing
+        the value 0.6, give the overlap verdict and not a change.
+    :rtype: None
+    """
+    got = verdict_of(
+        row(SHA_A, "cli.help", 0.4, 0.5, 0.6),
+        row(SHA_B, "cli.help", 0.6, 0.7, 0.8),
+    )
+    assert got == OVERLAP
+
+
+def test_the_ratio_is_a_dash_when_the_median_of_a_is_zero() -> None:
+    """
+    :returns: None. A pass means no division by zero: a dash for a zero
+        median in A, and the ratio for a normal one.
+    :rtype: None
+    """
+    zero = row(SHA_A, "cli.help", 0.0, 0.0, 0.0).summary
+    two = row(SHA_B, "cli.help", 1.0, 2.0, 3.0).summary
+    one = row(SHA_A, "cli.help", 1.0, 1.0, 1.0).summary
+    assert ratio_text(zero, two) == "-"
+    assert ratio_text(one, two) == "2.00x"
+
+
+def test_rows_follow_group_index_then_probe_name() -> None:
+    """
+    :returns: None. A pass means the groups come in `PROBE_GROUPS` order
+        (stack before memory) even where the names say the opposite, and
+        the names of one group are sorted.
+    :rtype: None
+    """
+    rows = (
+        row(SHA_A, "memory.a", 1, 1, 1, group="memory"),
+        row(SHA_A, "stack.z", 1, 1, 1, group="stack"),
+        row(SHA_A, "stack.m", 1, 1, 1, group="stack"),
+        row(SHA_A, "cli.y", 1, 1, 1),
+    )
+    names = [c.probe for c in compare_commits(rows, SHA_A, SHA_B)]
+    assert names == ["cli.y", "stack.m", "stack.z", "memory.a"]
+
+
+def test_an_empty_sha_selects_no_rows() -> None:
+    """
+    :returns: None. A pass means "" does not match every commit, as a
+        bare prefix test would.
+    :rtype: None
+    """
+    rows = [row(SHA_A, "cli.help", 1, 1, 1)]
+    assert rows_of(rows, "") == []
+    assert compare_commits(rows, "", "") == ()
