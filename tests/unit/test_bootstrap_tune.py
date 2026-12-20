@@ -7,6 +7,10 @@ The file is ordered constants, functions, then tests.
 """
 
 import shutil
+import time
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -14,11 +18,20 @@ import pytest
 import respx
 
 from crisol import bootstrap
+from crisol.application.tuning.run_one import RunDeps
+from crisol.application.tuning.scratch_preset import (
+    apply_setting,
+    clean_scratch,
+)
 from crisol.application.tuning.tools import TuneError, TuneTools
+from crisol.config.bench_cases import load_bench_cases
+from crisol.config.experiment_file import load_experiment
 from crisol.config.settings import Settings
+from crisol.domain.gguf import GgufHeader
 from crisol.domain.model_ids import ModelId
+from crisol.domain.models import ModelSpec
 from crisol.domain.tuning import RunSetting
-from crisol.domain.tuning_runs import RunRecord
+from crisol.domain.tuning_runs import GpuReading, RunRecord
 from crisol.infrastructure.fakes.gpu_sensor import FakeGpuSensor
 from crisol.infrastructure.sensors.nvidia_smi_sensor import NvidiaSmiSensor
 
@@ -27,6 +40,7 @@ EXPERIMENT = REPO / "config" / "tune" / "ctx-kv-batch.yaml"
 SCRATCH = ModelId("qwen3-1.7b-q8_0", "tune")
 ROOT = "http://stub.test:8080"
 CMD = "/app/llama-server\n--cache-type-k q8_0\n--ctx-size 4096\n"
+LOW_READING = GpuReading(100.0, 40.0, 1800, 7000, 90, 40, (), 100, 8192)
 
 
 def tune_settings(tmp_path: Path, **changes: object) -> Settings:
@@ -190,3 +204,252 @@ def test_the_check_expects_the_model_context_for_a_setting_without_one(
     expected = bootstrap.build_expected_context(settings)
     assert expected(SCRATCH, RunSetting(("--x 1",), 777)) == 777
     assert expected(SCRATCH, RunSetting(())) == 16384
+
+
+class ApplySpy:
+    """
+    Stands in for `run_apply` and notes what the models file held.
+
+    :ivar Path models: The models file to read at each call.
+    :ivar list[str] seen: The models file text at each call.
+    :ivar list[tuple[bool, bool]] answers: What each call was given: the
+        answer to a question, and the `assume_yes` flag.
+    """
+
+    def __init__(self, models: Path) -> None:
+        """
+        Build the spy.
+
+        :param Path models: The models file to read at each call.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.models = models
+        self.seen: list[str] = []
+        self.answers: list[tuple[bool, bool]] = []
+
+    def __call__(
+        self, tools: object, confirm: Callable[[str], bool], assume_yes: bool
+    ) -> None:
+        """
+        Note the call.
+
+        :param object tools: Ignored.
+        :param Callable[[str], bool] confirm: The question callback.
+        :param bool assume_yes: The `--yes` flag.
+        :returns: Nothing.
+        :rtype: None
+        """
+        del tools
+        self.seen.append(self.models.read_text(encoding="utf-8"))
+        self.answers.append((confirm("really?"), assume_yes))
+
+
+def llamaswap_settings(tmp_path: Path) -> Settings:
+    """
+    Build settings for the llama-swap runtime over `tmp_path`.
+
+    :param Path tmp_path: The scratch folder.
+    :returns: The settings.
+    :rtype: Settings
+    """
+    return tune_settings(tmp_path, runtime="llamaswap", base_url=f"{ROOT}/v1")
+
+
+def test_every_models_write_is_followed_by_an_apply_with_llamaswap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Sync llama-swap after the scratch preset is written and removed.
+
+    :param Path tmp_path: The scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means the apply ran once after the write, with
+        the scratch preset already in the file, and once after the
+        removal, with it gone; each time it was told to assume yes.
+    :rtype: None
+    """
+    settings = llamaswap_settings(tmp_path)
+    spy = ApplySpy(settings.models_file)
+    monkeypatch.setattr(bootstrap, "run_apply", spy)
+    tools = bootstrap.build_scratch_tools(settings)
+    apply_setting(tools, "qwen3-1.7b-q8_0", RunSetting(("--x 1",), 2048))
+    assert len(spy.seen) == 1
+    assert "tune" in spy.seen[0]
+    assert clean_scratch(tools, "qwen3-1.7b-q8_0") is True
+    assert len(spy.seen) == 2
+    assert "tune" not in spy.seen[1]
+    assert spy.answers == [(True, True), (True, True)]
+
+
+def test_the_fake_runtime_writes_models_without_an_apply(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Leave llama-swap alone when there is no llama-swap.
+
+    :param Path tmp_path: The scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means the models file got the preset and no
+        apply ran.
+    :rtype: None
+    """
+    settings = tune_settings(tmp_path)
+    spy = ApplySpy(settings.models_file)
+    monkeypatch.setattr(bootstrap, "run_apply", spy)
+    tools = bootstrap.build_scratch_tools(settings)
+    apply_setting(tools, "qwen3-1.7b-q8_0", RunSetting(("--x 1",), 2048))
+    assert "tune" in settings.models_file.read_text(encoding="utf-8")
+    assert spy.seen == []
+
+
+def test_the_named_preset_write_does_not_sync_llamaswap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Write the preset of `tune apply` to `models.yaml` only.
+
+    :param Path tmp_path: The scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means writing through the named edit tools ran
+        no apply, even with llama-swap.
+    :rtype: None
+    """
+    settings = llamaswap_settings(tmp_path)
+    spy = ApplySpy(settings.models_file)
+    monkeypatch.setattr(bootstrap, "run_apply", spy)
+    edit = bootstrap.build_tune_parts(settings).named_edit
+    edit.write_models(edit.read_text())
+    assert spy.seen == []
+
+
+def test_the_parts_read_guard_items_from_the_bench_folder(
+    tmp_path: Path,
+) -> None:
+    """
+    Load the guard items from the folder of the bench prompts.
+
+    :param Path tmp_path: The scratch folder.
+    :returns: None. A pass means three items of the asked suite.
+    :rtype: None
+    """
+    parts = bootstrap.build_tune_parts(tune_settings(tmp_path))
+    items = parts.guard_items("ifeval", 3)
+    assert len(items) == 3
+    assert {item.suite for item in items} == {"ifeval"}
+
+
+def test_the_parts_clock_is_the_current_utc_time(tmp_path: Path) -> None:
+    """
+    Stamp `applied.csv` with the wall clock in UTC.
+
+    :param Path tmp_path: The scratch folder.
+    :returns: None. A pass means an aware UTC time within a minute of now.
+    :rtype: None
+    """
+    parts = bootstrap.build_tune_parts(tune_settings(tmp_path))
+    stamp = parts.now()
+    assert stamp.utcoffset() == timedelta(0)
+    assert abs(datetime.now(UTC) - stamp) < timedelta(minutes=1)
+
+
+def fake_gpu(_settings: object) -> FakeGpuSensor:
+    """
+    Give a sensor that answers.
+
+    :param object _settings: Ignored.
+    :returns: A fake sensor with one reading.
+    :rtype: FakeGpuSensor
+    """
+    return FakeGpuSensor([LOW_READING])
+
+
+def make_deps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunDeps:
+    """
+    Build the run dependencies of the example experiment.
+
+    :param Path tmp_path: The scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: The dependencies, over a sensor that answers.
+    :rtype: RunDeps
+    """
+    monkeypatch.setattr(bootstrap, "build_gpu_sensor", fake_gpu)
+    settings = tune_settings(tmp_path)
+    make = bootstrap.build_run_deps(settings)
+    return make(load_experiment(EXPERIMENT), tmp_path / "runs.csv")
+
+
+def test_the_run_dependencies_carry_the_model_and_the_case(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Build a run's dependencies with a sensor that answers.
+
+    :param Path tmp_path: The scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means the context is the model's own, the
+        prompt is the case's text, the runs file is the one given and the
+        time sources are the real ones.
+    :rtype: None
+    """
+    deps = make_deps(tmp_path, monkeypatch)
+    cases = load_bench_cases(tune_settings(tmp_path).bench_prompts)
+    wanted = deps.experiment.measurement.case
+    prompt = next(case.prompt for case in cases if case.name == wanted)
+    assert deps.default_context == 16384
+    assert deps.prompt == prompt
+    assert deps.runs_path == tmp_path / "runs.csv"
+    assert deps.clock is time.monotonic
+    assert deps.sleep is time.sleep
+    assert deps.now().utcoffset() == timedelta(0)
+    assert abs(datetime.now(UTC) - deps.now()) < timedelta(minutes=1)
+
+
+def test_the_header_of_the_model_file_reaches_the_dependencies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Hand over the GGUF header that was read for the model.
+
+    :param Path tmp_path: The scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means the header read is the one the
+        dependencies carry.
+    :rtype: None
+    """
+    header = GgufHeader("qwen3", 2, 4, (2, 2), 64, 64, 4096, 1000)
+    monkeypatch.setattr(bootstrap, "read_header", lambda *_a: header)
+    assert make_deps(tmp_path, monkeypatch).header is header
+
+
+def test_a_model_without_a_context_gets_the_fallback_context(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Fall back to 4096 tokens when the model registers no context.
+
+    :param Path tmp_path: The scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means the default context is the fallback.
+    :rtype: None
+    """
+    real = bootstrap.find_model
+
+    def without_context(settings: Settings, model_id: str) -> ModelSpec:
+        return replace(real(settings, model_id), context_length=None)
+
+    monkeypatch.setattr(bootstrap, "find_model", without_context)
+    deps = make_deps(tmp_path, monkeypatch)
+    assert deps.default_context == bootstrap.FALLBACK_CONTEXT
+
+
+def test_an_unknown_base_model_expects_no_context(tmp_path: Path) -> None:
+    """
+    Skip the context comparison for a model the file does not list.
+
+    :param Path tmp_path: The scratch folder.
+    :returns: None. A pass means no expected context.
+    :rtype: None
+    """
+    expected = bootstrap.build_expected_context(tune_settings(tmp_path))
+    assert expected(ModelId("no-such-model"), RunSetting(())) is None
