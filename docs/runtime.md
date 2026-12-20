@@ -821,6 +821,22 @@ chat on `qwen3-1.7b-q8_0`; copy it and change it). Results go to
 `tune_dir` (setting `tune_dir`, default `~/.local/share/crisol/tune`), one
 folder per experiment.
 
+Environment of a real run. The defaults are fakes, so a plain
+`crisol tune noise` or `crisol tune run` fails with "no GPU sensor answered".
+Set these first (the same four as for `bench`):
+
+```bash
+export CRISOL_PROVIDER=openai_compat   # real requests, not the fake model
+export CRISOL_RUNTIME=llamaswap        # applies each scratch setting
+export CRISOL_REGISTRY=yaml
+export CRISOL_HARDWARE=nvidia-smi      # the GPU sensor (VRAM, power, heat)
+```
+
+`CRISOL_HARDWARE` is the one the error names. `tune` reads `models.yaml`
+whatever `registry` is, so `CRISOL_REGISTRY` is not needed by `tune` itself
+(it is needed by `bench` and `connect`); it does no harm. Each can also be
+set in the settings file (`provider`, `runtime`, `registry`, `hardware`).
+
 Rules of use:
 
 - Fast runs only. This is a personal machine, so nothing long runs unless
@@ -905,7 +921,10 @@ need about 2 tokens/s. The KV formula was checked against the load log
 (S5). The numbers above were taken with the limit
 `abort_if_foreign_gpu_mb_over` raised to 8000, before the foreign-memory
 check was fixed (see S6); the check now reads the memory in use before the
-scratch model loads, so the shipped limit of 300 should work. That limit is
+scratch model loads. The shipped example sets the limit to 1000 MiB because
+a desktop session holds 300 to 700 MiB of GPU memory with no model loaded
+(376 MiB was seen), which a limit of 300 marks as dirty on every run. The
+domain default stays 300 for a file that does not set it. The limit is
 covered by unit tests and was not re-run on the GPU after the fix. The spike
 data is in `docs/research/phase-7-spikes.md`.
 
