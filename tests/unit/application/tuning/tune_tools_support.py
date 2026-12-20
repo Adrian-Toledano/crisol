@@ -13,7 +13,7 @@ from crisol.application.tuning.tools import TuneTools
 from crisol.application.tuning.tune_parts import TuneParts
 from crisol.application.tuning.tune_tools import build_tools
 from crisol.domain.evals import EvalItem
-from crisol.domain.tuning import Experiment, Measurement
+from crisol.domain.tuning import Experiment, Guard, Measurement
 from tests.unit.application.tuning.runner_support import Rig, make_rig
 
 MEASUREMENT = Measurement(
@@ -40,21 +40,28 @@ def guard_items(suite: str, count: int) -> tuple[EvalItem, ...]:
     return GUARD_ITEMS[:count]
 
 
-def make_tools_over_rig(
-    tmp_path: Path, measurement: Measurement = MEASUREMENT
-) -> tuple[TuneTools, Rig, Path]:
+def make_parts_over_rig(
+    tmp_path: Path,
+    measurement: Measurement = MEASUREMENT,
+    guard: Guard | None = None,
+) -> tuple[TuneParts, Rig, Path]:
     """
-    Build the tune tools over a run rig.
+    Build the tune parts over a run rig.
 
     :param Path tmp_path: The results root.
     :param Measurement measurement: How the runs are measured; the
         default accepts the rig's sensor readings.
-    :returns: The tools, the rig and the experiment file path (not read:
-        the loader returns the rig's experiment).
-    :rtype: tuple[TuneTools, Rig, Path]
+    :param Guard | None guard: The quality guard to give the experiment.
+    :returns: The parts, the rig and the experiment file path (not read:
+        the loader returns the rig's experiment). The parts read
+        `rig.deps` when a run starts, so a test may replace it first.
+    :rtype: tuple[TuneParts, Rig, Path]
     """
     results = tmp_path / "tune"
     rig = make_rig(results / "run", measurement=measurement)
+    if guard is not None:
+        wanted = replace(rig.deps.experiment, guard=guard)
+        rig.deps = replace(rig.deps, experiment=wanted)
     experiment = rig.deps.experiment
 
     def load(path: Path) -> Experiment:
@@ -72,4 +79,21 @@ def make_tools_over_rig(
         guard_items=guard_items,
         now=lambda: datetime(2026, 12, 20, tzinfo=UTC),
     )
-    return build_tools(parts), rig, tmp_path / "experiment.yaml"
+    return parts, rig, tmp_path / "experiment.yaml"
+
+
+def make_tools_over_rig(
+    tmp_path: Path, measurement: Measurement = MEASUREMENT
+) -> tuple[TuneTools, Rig, Path]:
+    """
+    Build the tune tools over a run rig.
+
+    :param Path tmp_path: The results root.
+    :param Measurement measurement: How the runs are measured; the
+        default accepts the rig's sensor readings.
+    :returns: The tools, the rig and the experiment file path (not read:
+        the loader returns the rig's experiment).
+    :rtype: tuple[TuneTools, Rig, Path]
+    """
+    parts, rig, path = make_parts_over_rig(tmp_path, measurement)
+    return build_tools(parts), rig, path
