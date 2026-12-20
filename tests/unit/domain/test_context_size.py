@@ -8,6 +8,7 @@ import pytest
 from crisol.domain.context_size import padded_context
 
 ROUNDING = (
+    (0, 0),
     (1, 256),
     (255, 256),
     (256, 256),
