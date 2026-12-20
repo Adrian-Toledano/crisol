@@ -110,6 +110,46 @@ def row_for(rows: list[dict[str, str]], probe: str) -> dict[str, str]:
     return next(row for row in rows if row["probe"] == probe)
 
 
+def tooling_mutate_text() -> str:
+    """
+    Build the joined `make mutate` command the runner is keyed by.
+
+    :returns: The command as one string.
+    :rtype: str
+    """
+    return f"nice -n 19 make mutate FILES={tooling.MUTATE_FILE}"
+
+
+def run_main(
+    argv: list[str],
+    runner: FakeRunner,
+    answer: str,
+    present: Sequence[str] = ("make", "uv", "gh"),
+) -> int:
+    """
+    Run the script's `main` with every dependency injected.
+
+    :param list argv: Command-line arguments.
+    :param FakeRunner runner: The scripted runner.
+    :param str answer: What the user types at the question.
+    :param Sequence[str] present: The tools found on the path.
+    :returns: The exit code.
+    :rtype: int
+    """
+    environment = tooling.Environment(
+        runner=runner,
+        clock=scripted_clock([1] * 12),
+        ask=lambda _prompt: answer,
+        which=lambda name: name if name in present else None,
+        say=lambda _text: None,
+        now=lambda: "2026-12-20T10:00:00",
+        version="9.9.9",
+        machine="test-machine",
+    )
+    code: int = tooling.main(argv, environment)
+    return code
+
+
 def test_columns_hold_every_summary_field() -> None:
     """
     The CSV header holds each `PerfSummary` field and the plan's extras.
@@ -274,31 +314,69 @@ def test_main_reports_missing_tools(tmp_path: Path) -> None:
     assert runner.calls == []
 
 
-def run_main(
-    argv: list[str],
-    runner: FakeRunner,
-    answer: str,
-    present: Sequence[str] = ("make", "uv", "gh"),
-) -> int:
+def test_mutate_runs_the_fixed_module_niced_and_capped() -> None:
     """
-    Run the script's `main` with every dependency injected.
+    `make mutate` runs for the fixed module at lowest priority, with a cap.
 
-    :param list argv: Command-line arguments.
-    :param FakeRunner runner: The scripted runner.
-    :param str answer: What the user types at the question.
-    :param Sequence[str] present: The tools found on the path.
-    :returns: The exit code.
-    :rtype: int
+    :returns: Nothing; a pass means the command and the 600 s cap are right.
+    :rtype: None
     """
-    environment = tooling.Environment(
-        runner=runner,
-        clock=scripted_clock([1] * 12),
-        ask=lambda _prompt: answer,
-        which=lambda name: name if name in present else None,
-        say=lambda _text: None,
-        now=lambda: "2026-12-20T10:00:00",
-        version="9.9.9",
-        machine="test-machine",
+    runner = FakeRunner()
+    rows = tooling.time_mutate(runner, scripted_clock([42]))
+    expected = (
+        "nice",
+        "-n",
+        "19",
+        "make",
+        "mutate",
+        f"FILES={tooling.MUTATE_FILE}",
     )
-    code: int = tooling.main(argv, environment)
-    return code
+    assert runner.calls == [(expected, 600)]
+    row = row_for(rows, "tooling.mutate.perf")
+    assert (row["n"], row["median_s"], row["status"]) == ("1", "42.000", "ok")
+    assert row["group"] == "tooling"
+
+
+def test_mutate_timeout_is_partial_and_says_the_cap() -> None:
+    """
+    A run cut by the cap is `partial` and the note names the cap.
+
+    :returns: Nothing; a pass means the cut is not read as a full run.
+    :rtype: None
+    """
+    runner = FakeRunner({tooling_mutate_text(): tooling.RunResult(124, "")})
+    rows = tooling.time_mutate(runner, scripted_clock([600]))
+    row = row_for(rows, "tooling.mutate.perf")
+    assert row["status"] == "partial"
+    assert "600" in row["note"]
+
+
+def test_mutate_failure_is_failed() -> None:
+    """
+    A non-zero exit other than the cap is `failed`.
+
+    :returns: Nothing; a pass means the exit code is in the note.
+    :rtype: None
+    """
+    runner = FakeRunner({tooling_mutate_text(): tooling.RunResult(2, "")})
+    rows = tooling.time_mutate(runner, scripted_clock([5]))
+    row = row_for(rows, "tooling.mutate.perf")
+    assert (row["status"], row["note"]) == ("failed", "exit 2")
+
+
+def test_main_mutate_says_its_length_and_writes_one_row(
+    tmp_path: Path,
+) -> None:
+    """
+    The `mutate` target writes one row after the user agrees.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means one row with the mutate probe.
+    :rtype: None
+    """
+    csv_path = tmp_path / "perf.csv"
+    code = run_main(["mutate", "--csv", str(csv_path)], FakeRunner(), "y")
+    with csv_path.open(newline="") as handle:
+        read = list(csv.DictReader(handle))
+    assert code == 0
+    assert [r["probe"] for r in read] == ["tooling.mutate.perf"]

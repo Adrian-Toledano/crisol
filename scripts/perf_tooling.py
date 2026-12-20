@@ -45,9 +45,15 @@ COLUMNS = (
 CHECK_STEPS = ("lint", "typecheck", "imports", "test")
 CHECK_RUNS = 3
 REQUIRED_TOOLS = ("make", "uv")
-TARGETS = ("check",)
+MUTATE_FILE = "src/crisol/domain/perf.py"
+MUTATE_CAP_S = 600
+TIMEOUT_CODE = 124
+TARGETS = ("check", "mutate")
 DEFAULT_CSV = Path.home() / ".local/share/crisol/perf/perf.csv"
-LENGTHS = {"check": "about 3 x the time of one `make check` (3 to 10 minutes)"}
+LENGTHS = {
+    "check": "about 3 x the time of one `make check` (3 to 10 minutes)",
+    "mutate": f"one run of {MUTATE_FILE}, capped at {MUTATE_CAP_S // 60} min",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,6 +186,8 @@ def collect_rows(
     rows: list[dict[str, str]] = []
     if "check" in targets:
         rows.extend(time_check(env.runner, env.clock))
+    if "mutate" in targets:
+        rows.extend(time_mutate(env.runner, env.clock))
     return rows
 
 
@@ -204,6 +212,30 @@ def time_check(runner: Runner, clock: Clock) -> list[dict[str, str]]:
     totals = [sum(run) for run in zip(*seconds.values(), strict=True)]
     rows.append(summary_row("tooling.check.total", totals, bool(failures)))
     return rows
+
+
+def time_mutate(runner: Runner, clock: Clock) -> list[dict[str, str]]:
+    """
+    Time `make mutate` of the fixed module once, at the lowest priority.
+
+    One run only: the cap is ten minutes and a repeat would not fit a
+    sitting. A run cut by the cap is `partial`.
+
+    :param Runner runner: Runs a command.
+    :param Clock clock: Returns seconds.
+    :returns: One row.
+    :rtype: list[dict[str, str]]
+    """
+    command = ("nice", "-n", "19", "make", "mutate", f"FILES={MUTATE_FILE}")
+    elapsed, code = timed(runner, clock, command, MUTATE_CAP_S)
+    stem = Path(MUTATE_FILE).stem
+    row = summary_row(f"tooling.mutate.{stem}", [elapsed], code != 0)
+    if code == TIMEOUT_CODE:
+        row["status"] = "partial"
+        row["note"] = f"cut by the {MUTATE_CAP_S} s cap"
+    elif code != 0:
+        row["note"] = f"exit {code}"
+    return [row]
 
 
 def check_row(
@@ -346,7 +378,7 @@ def subprocess_runner(
             check=False,
         )
     except subprocess.TimeoutExpired:
-        return RunResult(124, "")
+        return RunResult(TIMEOUT_CODE, "")
     return RunResult(done.returncode, done.stdout)
 
 
