@@ -23,7 +23,7 @@ from crisol.application.perf.stack_probes import (
     probe_unload,
 )
 from crisol.domain.bench import BenchResult
-from crisol.domain.chat import ChatRequest, ChatResult, Timings
+from crisol.domain.chat import ChatRequest, ChatResult, Role, Timings
 from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.infrastructure.fakes.llm_provider import FakeLLMProvider
@@ -735,3 +735,78 @@ def test_the_tiny_chat_asks_for_eight_tokens_at_temperature_zero() -> None:
     options = provider.requests[0].options
     assert options.max_tokens == 8
     assert options.temperature == 0.0
+
+
+def test_the_speed_notes_name_the_figures_and_the_case() -> None:
+    """
+    :returns: None. A pass means the first token note says the repeats and
+        the case, and the speed note says the speed, spread, repeats and
+        case, each in its place.
+    :rtype: None
+    """
+    first, speed = probe_speeds(bench_result())
+    assert first.note == "median of 3 bench repeats, case short"
+    assert speed.note == (
+        "gen_tps 50, spread 4.0%, median of 3 bench repeats, case short"
+    )
+
+
+def test_a_result_without_speeds_says_exactly_what_is_missing() -> None:
+    """
+    :returns: None. A pass means each failed note is the one sentence
+        that names the missing field.
+    :rtype: None
+    """
+    first, speed = probe_speeds(bench_result(None, None))
+    assert first.note == "the bench result has no wall_ttft_s"
+    assert speed.note == "the bench result has no gen_tps"
+
+
+def test_a_bench_figure_keeps_no_warmup() -> None:
+    """
+    :returns: None. A pass means the summaries of one bench result say no
+        run was discarded.
+    :rtype: None
+    """
+    first, speed = probe_speeds(bench_result())
+    assert (first.warmup, speed.warmup) == (0, 0)
+
+
+def test_the_refusals_of_bad_counts_say_what_to_change() -> None:
+    """
+    :returns: None. A pass means each error is the whole sentence.
+    :rtype: None
+    """
+    tools, _, _ = build_tools(Clock())
+    with pytest.raises(ValueError, match=r"^runs must be at least 1$"):
+        probe_load(tools, MODEL, runs=StackRuns(runs=0, warmup=0))
+    with pytest.raises(ValueError, match=r"^warmup must be zero or greater$"):
+        probe_load(tools, MODEL, runs=StackRuns(runs=1, warmup=-1))
+
+
+def test_the_wait_counts_from_the_moment_it_began() -> None:
+    """
+    :returns: None. A pass means a clock that already reads 100 s waits
+        the same two polls as one that starts at zero, because only the
+        time since the start counts.
+    :rtype: None
+    """
+    clock = Clock()
+    clock.now = 100.0
+    tools, _, _ = build_tools(clock, used_mb=(2000,))
+    guard = GpuGuard(max_foreign_mb=300, settle_s=5.0, poll_s=2.0)
+    summary = probe_load(tools, MODEL, guard=guard, runs=ONE_RUN)
+    assert summary.status == "refused"
+    assert clock.sleeps == [2.0, 2.0]
+
+
+def test_the_tiny_chat_is_a_user_message_with_the_prompt() -> None:
+    """
+    :returns: None. A pass means the request that times a load has one
+        message, written by the user.
+    :rtype: None
+    """
+    tools, provider, _ = build_tools(Clock())
+    probe_load(tools, MODEL, runs=ONE_RUN)
+    (message,) = provider.requests[0].messages
+    assert message.role == Role.USER
