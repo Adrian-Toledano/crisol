@@ -103,3 +103,91 @@ def test_a_padded_props_context_matches_the_command_context() -> None:
     assert setting_in_force(3072, command, setting, 2896) is True
     assert setting_in_force(3072, command, setting, 2048) is False
     assert setting_in_force(4096, command, setting, 2896) is False
+
+
+def test_flags_are_not_compared_without_a_command() -> None:
+    """
+    Trust the reported context alone when the server gave no command.
+
+    :returns: None. A pass means a setting with flags is in force when
+        only `/props` answered and it matches.
+    :rtype: None
+    """
+    assert setting_in_force(4096, None, FLAGS, 4096) is True
+
+
+def test_every_flag_line_of_the_setting_must_be_present() -> None:
+    """
+    Reject a process that lacks any one flag line of the setting.
+
+    :returns: None. A pass means one missing line out of two is false and
+        both present is true.
+    :rtype: None
+    """
+    both = RunSetting(("--cache-type-k q8_0", "--cache-type-v q8_0"), 4096)
+    assert setting_in_force(None, CMD, both, 4096) is False
+    full = CMD + "--cache-type-v q8_0\n"
+    assert setting_in_force(None, full, both, 4096) is True
+
+
+def test_every_value_of_a_flag_line_must_match() -> None:
+    """
+    Compare all the values after a flag, not only the first.
+
+    :returns: None. A pass means a differing second value is false.
+    :rtype: None
+    """
+    setting = RunSetting(("--tensor-split 3 1",), None)
+    assert setting_in_force(None, "--tensor-split 3 1", setting, None)
+    assert not setting_in_force(None, "--tensor-split 3 2", setting, None)
+    assert not setting_in_force(None, "--tensor-split 3", setting, None)
+
+
+def test_a_larger_reported_context_is_not_in_force() -> None:
+    """
+    Accept only the asked size or its 256-padded size from `/props`.
+
+    :returns: None. A pass means 2896 matches 2896 and 3072 but not 3100,
+        3328 or 8192.
+    :rtype: None
+    """
+    setting = RunSetting((), 2896)
+    assert setting_in_force(2896, None, setting, 2896) is True
+    assert setting_in_force(3072, None, setting, 2896) is True
+    assert setting_in_force(3100, None, setting, 2896) is False
+    assert setting_in_force(3328, None, setting, 2896) is False
+    assert setting_in_force(8192, None, setting, 2896) is False
+    exact = RunSetting((), 4096)
+    assert setting_in_force(4352, None, exact, 4096) is False
+
+
+def test_the_last_context_flag_of_the_command_wins() -> None:
+    """
+    Read the context from the last `--ctx-size` or `-c` of the command.
+
+    :returns: None. A pass means the last value decides and `-c` counts.
+    :rtype: None
+    """
+    twice = "--ctx-size 4096 --ctx-size 8192"
+    assert setting_in_force(None, twice, RunSetting(()), 8192) is True
+    assert setting_in_force(None, twice, RunSetting(()), 4096) is False
+    short = "/app/llama-server -c 8192"
+    assert setting_in_force(None, short, RunSetting(()), 8192) is True
+    assert setting_in_force(None, short, RunSetting(()), 4096) is False
+    mixed = "-c 4096 --ctx-size 8192"
+    assert setting_in_force(None, mixed, RunSetting(()), 8192) is True
+
+
+def test_a_non_numeric_context_value_is_ignored() -> None:
+    """
+    Skip a context flag whose value is not a number.
+
+    :returns: None. A pass means a lone bad value finds no context, and
+        an earlier good value stays when a later one is bad.
+    :rtype: None
+    """
+    plain = RunSetting(())
+    assert setting_in_force(None, "--ctx-size abc", plain, 4096) is False
+    after = "--ctx-size 4096 --ctx-size abc"
+    assert setting_in_force(None, after, plain, 4096) is True
+    assert setting_in_force(None, "--ctx-size", plain, 4096) is False
