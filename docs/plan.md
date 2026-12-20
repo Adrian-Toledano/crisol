@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 (the reflection loop, commits 28-40) is dropped (ADR-0034, 2026-12-19); the server (commits 42-46) stays deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review, commits 176-206) and 10 (performance measurement, commits 207-239) now have draft plans; their build has not started and the user chooses the order (2026-12-19). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is prepared: version, CHANGELOG, ADR-0033 and the docs are done; the full real eval run is deferred by the user (too slow with thinking on) and only one full entry (`qwen3-1.7b-q8_0`) was measured (2026-12-19); a short 20-item run with thinking off covered the 1.7B, its `agent` preset and `qwen3-8b-q4_k_m` (2026-12-19/20), with no difference distinguishable from noise. Phase 7 (constrained tuning with designed experiments, commits 112-175, `v0.7.0`) is planned as a draft and its build has not started (2026-12-19; ADR-0035). Expected order, decided 2026-12-19: 6, then 7; after that the user chooses between Phase 9 and Phase 10, and a backlog review comes later. Phase 8 is relevant but low priority.
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 (the reflection loop, commits 28-40) is dropped (ADR-0034, 2026-12-19); the server (commits 42-46) stays deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review, commits 176-206, `v0.8.1`) and 10 (performance measurement, commits 207-239, `v0.8.0`) now have draft plans; their build has not started. Execution order decided 2026-12-20: Phase 10 first (its baseline is the "before"), then Phase 9 (its re-run is the "after"). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is prepared: version, CHANGELOG, ADR-0033 and the docs are done; the full real eval run is deferred by the user (too slow with thinking on) and only one full entry (`qwen3-1.7b-q8_0`) was measured (2026-12-19); a short 20-item run with thinking off covered the 1.7B, its `agent` preset and `qwen3-8b-q4_k_m` (2026-12-19/20), with no difference distinguishable from noise. Phase 7 (constrained tuning with designed experiments, commits 112-175, `v0.7.0`) is planned as a draft and its build has not started (2026-12-19; ADR-0035). Expected order, decided 2026-12-19/20: 6, then 7, then 10 (`v0.8.0`), then 9 (`v0.8.1`); a backlog review comes later. Phase 8 is relevant but low priority.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -382,8 +382,9 @@ class AuditLog(Protocol):
 > (constrained tuning, including parameter tuning) are deferred and
 > modular: either may run before Phase 5. Phase 8 (remote access, client-server)
 > is only a placeholder with no commits (ADR-0029). Phase 9 (consolidation review) and Phase 10
-> (performance measurement) have draft plans, nothing built. The expected order (user, 2026-12-19) is
-> 6, then 7; then the user picks between Phases 9 and 10, and a backlog review comes later.
+> (performance measurement) have draft plans, nothing built. The expected order (user, 2026-12-20) is
+> 6, then 7, then 10 (`v0.8.0`), then 9 (`v0.8.1`); a backlog review comes later. Phase numbers
+> are the order of ideation, not of execution.
 > Phase 2 is dropped (ADR-0034). Phase 8 stays relevant but is low priority. See
 > `docs/research/tuning-and-benchmarks.md`. Training model weights (fine-tuning) is an
 > undecided idea and out of scope: no phase owns it. This supersedes the `finetune` item in §9,
@@ -1697,7 +1698,8 @@ its flags (it is still reachable as raw flags), and any dependency.
 9. **First experiment.** Which three or four factors and which job to run first (the plan
    suggests context size, KV type and ubatch for chat on the 1.7B). Needs the user's
    choice and a free GPU.
-10. **Order after this phase** stays as decided: Phase 9, Phase 10 or a backlog review.
+10. **Order after this phase** (user, 2026-12-20): Phase 10 (`v0.8.0`), then Phase 9
+    (`v0.8.1`), then a backlog review.
 
 ### Phase 8: Remote access (client-server) — DEFERRED (relevant, low priority)
 Status: placeholder (2026-12-18). No commits, no version, no code. Anchored on
@@ -1716,11 +1718,14 @@ any code:
   bind without a key is a FAIL).
 It is not scheduled; see the backlog entry "Remote / client-server access".
 
-### Phase 9: Consolidation review → `v0.7.1` (provisional)
+### Phase 9: Consolidation review → `v0.8.1` (provisional)
 
-Status: **DRAFT for the user's review, nothing built (2026-12-19).** Build starts only
-after Phase 7 is merged, because the review reads the whole codebase, and only if the
-user picks Phase 9 before Phase 10. Commit numbers and titles are proposals; the refactor
+Status: **DRAFT for the user's review, nothing built (2026-12-20).** Execution order
+(user, 2026-12-20): Phase 10 runs first after Phase 7 and is tagged `v0.8.0`; this phase
+runs after it and is tagged `v0.8.1`. Build starts only after Phase 7 is merged AND the
+Phase 10 baseline `perf.csv` exists, because the review reads the whole codebase and the
+phase ends by timing the result against that baseline. Commit numbers (176-206) are
+stable slots and do not follow the execution order; titles are proposals; the refactor
 commits are SLOTS whose exact list comes out of the findings the user approves.
 
 #### Goal
@@ -1728,7 +1733,9 @@ commits are SLOTS whose exact list comes out of the findings the user approves.
 Make the code smaller and clearer without changing what it does. First a read-only review
 writes a findings list that the user reads; only the findings the user approves become
 behavior-preserving refactor commits, each through the usual tests, mutation and docs
-checks. No feature, no new port, no new dependency.
+checks. No feature, no new port, no new dependency. It ends by re-running `crisol perf`
+and `crisol perf compare` against the Phase 10 baseline, so the effect of the
+consolidation is a number, not a belief.
 
 #### Planning gate (docs/lessons-learned.md section 3)
 
@@ -1749,8 +1756,11 @@ checks. No feature, no new port, no new dependency.
 
 #### Decisions already made (user, 2026-12-19/20)
 
-1. After Phase 7 the user chooses between Phase 9 and Phase 10, then does a backlog review.
-2. The PC is the user's personal machine: only fast runs. This phase needs no GPU at all.
+1. Order (2026-12-20): after Phase 7 comes Phase 10 (`v0.8.0`), then this phase
+   (`v0.8.1`), then a backlog review.
+2. The PC is the user's personal machine: only fast runs. The review and refactors need no
+   GPU; only the closing perf re-run reuses Phase 10's sittings (GPU sitting at most 20
+   minutes, asked first).
 3. CLI only, sync code, no new dependency without an ADR.
 4. Findings first, fixes after; the user reads `docs/research/phase-9-findings.md` before
    any refactor commit.
@@ -1765,22 +1775,23 @@ checks. No feature, no new port, no new dependency.
   `evals` and `tuning/store.py`; the atomic write of `safe_write.py` and of the editor and
   tune writers.
 - **Unused code, ports, options, fakes, config keys and docs:**
-  - the `fastapi` and `uvicorn` dependencies and their import-linter names in
-    `pyproject.toml` (ADR-0034, backlog; the deferred server would use them);
   - the "[P2, deferred]" items in the plan's folder structure (prompt templates,
     `LoopStage`, `CodeSandbox`, `RunStore`) and any other reflection-loop leftover (ADR-0034
     says no code exists, so the check is for words and config as well);
   - fakes and fake options no test uses; port methods with one caller or none; settings and
     `models.yaml`/`config/` keys nothing reads; CLI options no test or doc mentions;
   - the `peak_vram_mb` legacy bench column and the older CSV schemas (`LEGACY_COLUMNS`,
-    `V2` to `V4`): kept for old files, so the finding says whether any file in the wild
-    still needs them (the user decides);
+    `V2` to `V4`): kept unless the review finds them unused. This is a CANDIDATE finding,
+    not a fixed commit; the owner's own `bench.csv` must be checked before dropping them
+    (the user decides at the gate);
   - docs that describe removed things.
 - **Layer and port boundaries against §2, §3 and §6:** imports that pass the linter but
   break the intent; entities that belong in `domain`; application code that knows the CLI.
-- **A bloated `bootstrap.py`** (630 lines before Phase 7, more after it): which builders
-  can move to smaller modules while `bootstrap` stays the only place that instantiates
-  adapters (see open question 3).
+- **A bloated `bootstrap.py`** (630 lines before Phase 7, more after it; Phase 10 adds the
+  perf builders): a CANDIDATE finding the reviewers may raise, not a fixed commit. If
+  raised, it names which builders can move to smaller modules while `bootstrap` stays the
+  only place that instantiates adapters; the owner approves it at the gate (see open
+  question 3).
 - **Duplicate tests and docs:** tests that check the same behavior twice, helpers repeated
   across test files that belong in a shared test module, and docs that say the same thing in
   two places (README, `runtime.md`, `architecture.md`, `editor.md`).
@@ -1793,6 +1804,11 @@ checks. No feature, no new port, no new dependency.
   must not fall unless the removed lines were the only ones left uncovered.
 - `make mutate FILES=<touched modules>` before and after: the number of survivors must
   not grow. Mutation tests are the check that the tests still guard the behavior.
+- Performance effect: after stage 2, re-run `crisol perf run` (sittings 1 and 2, and the
+  GPU sitting 3 if the user agrees) and `crisol perf compare <phase-10 sha> <new sha>`
+  against the Phase 10 baseline `perf.csv`; a change counts only when the ranges do not
+  overlap (Phase 10 rule). The result goes in the walkthrough and the CHANGELOG; a slower
+  probe is reported and investigated, not hidden.
 - Public surface check: `crisol --help` and every group's `--help` text, the settings keys
   and the CSV headers are compared as text before and after; a difference needs a changelog
   line and the user's say.
@@ -1812,7 +1828,7 @@ piece named for them, or to Z.
 
 | Piece | Commits | Files (owned) | Depends on | Can run with |
 |---|---|---|---|---|
-| F Foundation | 176 | `docs/research/phase-9-method.md`, `docs/research/phase-9-findings/README.md` (template), `Makefile` target `review-hints` (external `vulture`, coverage, duplicate hints; prints, writes nothing under `src/`) | Phase 7 merged | nothing (first) |
+| F Foundation | 176 | `docs/research/phase-9-method.md`, `docs/research/phase-9-findings/README.md` (template), `Makefile` target `review-hints` (external `vulture`, coverage, duplicate hints; prints, writes nothing under `src/`) | Phase 7 merged and the Phase 10 baseline `perf.csv` | nothing (first) |
 | R1 Domain and ports | 177 | `docs/research/phase-9-findings/domain.md` | F | R2-R7 |
 | R2 Application, models and runtime | 178 | `.../application-models.md` | F | R1, R3-R7 |
 | R3 Application, bench, evals, tuning | 179 | `.../application-measure.md` | F | R1, R2, R4-R7 |
@@ -1821,17 +1837,18 @@ piece named for them, or to Z.
 | R6 Tests | 182 | `.../tests.md` | F | R1-R5, R7 |
 | R7 Docs, config and dependencies | 183 | `.../docs-config-deps.md` | F | R1-R6 |
 | S Summary (gate) | 184 | `docs/research/phase-9-findings.md` (ranked list, one line per finding, cost, risk, proposed commit) | R1-R7 | nothing; THE USER READS HERE |
-| X1 Dependencies | 185-186 | `pyproject.toml`, `uv.lock`, the import-linter names | S (approved) | X2-X6 |
+| X1 Dependencies | 185-186 | `pyproject.toml`, `uv.lock`, the import-linter names (fixed slot, not dependent on findings) | F (can start at once) | X2-X6 |
 | X2 Shared helpers | 187-190 | new `application/shared/*.py` or `domain/` module chosen in S, and the callers `application/fit_check.py`, `application/tuning/kv_estimate.py`, `application/bench/results_csv.py` (only if S says so) | S | X1, X3-X6 |
 | X3 Unused code and fakes | 191-194 | the modules S lists, `infrastructure/fakes/*` | S | X1, X2, X4-X6 |
 | X4 Entrypoints | 195-197 | `entrypoints/cli/*` (shared prompt and table helpers) | S | X1-X3, X5, X6 |
 | X5 Tests | 198-200 | `tests/**` duplicates and shared test helpers (not `tests/contracts/harness.py`) | S, and X2-X4 merged first when the same test file is touched | X1, X6 |
 | X6 Docs | 201-202 | `README.md`, `docs/*.md` except `plan.md`, `CHANGELOG.md` excluded | S | X1-X5 |
-| B Bootstrap | 203-204 | `bootstrap.py` and the new `bootstrap_*` modules, `tests/unit/test_bootstrap.py`, `pyproject.toml` import-linter contracts | X1-X4 merged | nothing (touches every wiring) |
-| Z Release | 205-206 | `CHANGELOG.md`, `docs/plan.md`, `docs/backlog.md`, version | all | nothing |
+| B Bootstrap (candidate) | 203-204 | `bootstrap.py` and the new `bootstrap_*` modules, `tests/unit/test_bootstrap.py`, `pyproject.toml` import-linter contracts | X1-X4 merged | nothing (touches every wiring) |
+| Z Release | 205-206 | `CHANGELOG.md`, `docs/plan.md`, `docs/backlog.md`, version, the perf re-run note in the walkthrough | all, and the perf re-run | nothing |
 
 Dependency graph: `F`, then `R1-R7` in parallel (seven readers), then `S` and the user's
-reading, then `X1-X6` in parallel, then `B`, then `Z`. If two stage-2 pieces turn out to
+reading, then `X1-X6` in parallel (X1 does not wait for `S`), then `B` (only if approved),
+then the perf re-run, then `Z`. If two stage-2 pieces turn out to
 need the same file, the later one waits; the finding in `S` names the owner.
 
 #### Commits (numbering continues after 175; titles are proposals)
@@ -1854,9 +1871,10 @@ need the same file, the later one waits; the finding in `S` names the owner.
 *Stage 2 (slots; each approved finding is one commit; the first titles are the known
 candidates):*
 
-185. `chore(deps): drop fastapi and uvicorn` (only with the user's yes: the deferred server
-     in Phase 8 would add them back; ADR-0034 lists them as candidates)
-186. `chore(deps): drop the fastapi names from the import-linter contracts`
+185. `chore(deps): drop fastapi and uvicorn` (FIXED slot, owner decision 2026-12-20, not
+     dependent on findings: removes both from `pyproject.toml` and `uv.lock`; the deferred
+     server is not built, and Phase 8 adds its own server and ADR if it comes back)
+186. `chore(deps): drop the fastapi names from the import-linter contracts` (fixed slot)
 187. `refactor: one KV bytes-per-element table for fit_check and tuning/kv_estimate`
 188. `refactor: one atomic-write helper for the model, editor and tune writers`
 189. `refactor: one CSV header-as-schema helper for bench, evals and tune`
@@ -1864,8 +1882,8 @@ candidates):*
 191. `refactor: remove <item> (no caller, no test, no doc), one commit per approved item`
 192. `refactor: remove unused fake options and fakes nothing imports`
 193. `refactor: remove settings and config keys that nothing reads`
-194. `refactor: remove the legacy bench CSV schemas` (only if the user says no old file
-     is needed)
+194. `refactor: remove the legacy bench CSV schemas` (candidate: only if the review finds
+     them unused and the owner's `bench.csv` was checked first)
 195. `refactor(cli): one confirm prompt helper`
 196. `refactor(cli): one table printer helper`
 197. `refactor(cli): <approved finding>`
@@ -1874,13 +1892,14 @@ candidates):*
 200. `test: remove tests of removed code`
 201. `docs: remove the plan's "[P2, deferred]" folder-structure items`
 202. `docs: merge duplicated explanations, one home per fact`
-203. `refactor(bootstrap): move <group> builders to bootstrap_<group>.py` (one per group)
-204. `test: import-linter and bootstrap tests follow the split`
+203. `refactor(bootstrap): move <group> builders to bootstrap_<group>.py` (candidate: one
+     per group, only if a reviewer raises it and the owner approves it at the gate)
+204. `test: import-linter and bootstrap tests follow the split` (same condition)
 
 *Z Release:*
 
-205. `docs: plan, backlog and architecture after the review; ADR for any layer decision`
-206. `chore: CHANGELOG and version 0.7.1` (a patch: no behavior changed)
+205. `docs: plan, backlog and architecture after the review; perf re-run against the Phase 10 baseline; ADR for any layer decision`
+206. `chore: CHANGELOG and version 0.8.1` (a patch: no behavior changed)
 
 Unused slots are skipped, not filled.
 
@@ -1891,7 +1910,7 @@ Unused slots are skipped, not filled.
 - **B:** the approved refactors, 185-204, grouped by piece, each group with CI green,
   `crisol-reviewer`, `mutation-checker`, `make mutate FILES=<touched modules>`,
   `docs-auditor` and a walkthrough in `docs/walkthrough/`.
-- **C:** 205-206, release `v0.7.1`.
+- **C:** 205-206, release `v0.8.1`, after the perf re-run against the Phase 10 baseline.
 
 #### ADRs
 
@@ -1908,6 +1927,8 @@ The template in `docs/dod.md`, plus:
       before and after, or each difference is in the CHANGELOG
 - [ ] Mutation survivors per touched module did not grow; line coverage did not fall
 - [ ] No new dependency; the removed ones are gone from `pyproject.toml` and `uv.lock`
+- [ ] `crisol perf run` and `crisol perf compare` against the Phase 10 baseline are re-run
+      and the result is recorded (walkthrough and CHANGELOG)
 - [ ] `bootstrap.py` is still the only place that instantiates adapters (import-linter)
 - [ ] `make check` green, CI green on GitHub
 - [ ] Backlog updated with every deferred finding
@@ -1927,28 +1948,31 @@ The template in `docs/dod.md`, plus:
   §0) they apply, so taste is not a finding.
 - **Phase 7 is not merged:** the review would miss the newest code. Mitigation: do not
   start before the Phase 7 merge.
+- **No Phase 10 baseline:** the re-run would compare with nothing. Mitigation: do not start
+  before `perf.csv` has the Phase 10 baseline rows.
 
 #### Out of scope
 
-New features, new ports, new dependencies, performance work (Phase 10 finds the
-bottlenecks first), the server (Phase 8), renaming public commands or settings, rewriting
+New features, new ports, new dependencies, performance optimization (Phase 10 finds the
+bottlenecks; this phase only re-measures), the server (Phase 8), renaming public commands or settings, rewriting
 modules for taste, changing the model or the presets, and any run that needs the GPU.
 
 #### Open questions for the user
 
-1. **Which first, 9 or 10?** Recommendation: Phase 9 first, because Phase 10 then times a
-   smaller code base and no timing of code about to be removed is wasted. Phase 10 can run
-   first without harm if you want numbers sooner.
-2. **Drop `fastapi` and `uvicorn` now?** Phase 8 would add them back if it is built.
-   Recommendation: yes, drop them (an unused dependency costs install time and audit
-   work); Phase 8 has its own plan and ADR and can pick its own server.
-3. **Split `bootstrap.py` into modules or a package?** Recommendation: modules named
-   `bootstrap_<group>.py` beside it, with the import-linter contract naming them all, so
-   the rule stays "only bootstrap instantiates adapters". A package is the alternative.
-4. **Legacy CSV schemas:** drop `LEGACY_COLUMNS` and `V2` to `V4` readers? Recommendation:
-   keep them if you still have an old `bench.csv` you want; otherwise drop them. Tell us.
-5. **Version:** `v0.7.1` (patch, no behavior change) or no tag at all. Recommendation:
-   tag `v0.7.1` so the release matches the merge.
+Answered 2026-12-20:
+
+1. **Order:** Phase 10 first (`v0.8.0`), then this phase (`v0.8.1`), so there is a before
+   and after measurement.
+2. **`fastapi` and `uvicorn`:** dropped, as the fixed slots 185-186. Phase 8 adds its own
+   server if it comes back.
+3. **`bootstrap.py` split:** not a fixed commit; a candidate finding the owner approves at
+   the gate.
+4. **Legacy CSV schemas:** kept unless the review finds them unused; a candidate finding;
+   check the owner's `bench.csv` before dropping.
+5. **Version:** `v0.8.1` (patch, no behavior change).
+
+Still open (recommendations stand):
+
 6. **How many readers?** Seven read-only agents is the plan. Recommendation: accept; they
    write separate files, so the cost is low.
 7. **Test removal bar:** remove a test only when a named test checks the same behavior
@@ -1956,10 +1980,11 @@ modules for taste, changing the model or the presets, and any run that needs the
 
 ### Phase 10: Performance measurement of the whole project → `v0.8.0` (provisional)
 
-Status: **DRAFT for the user's review, nothing built (2026-12-19).** It can run before or
-after Phase 9; the user chooses after Phase 7. Numbering here (commits 207 and up) follows
-Phase 9's; if the order flips, the numbers are only slots and are reassigned at the start.
-Commit titles are proposals.
+Status: **DRAFT for the user's review, nothing built (2026-12-20).** Execution order
+(user, 2026-12-20): this phase runs FIRST after Phase 7 and is tagged `v0.8.0`, so the
+baseline is the "before" of the consolidation; Phase 9 runs after it and is tagged
+`v0.8.1`. Commit numbers (207-239) are stable slots that continue Phase 9's range; they
+do not follow the execution order. Commit titles are proposals.
 
 #### Goal
 
@@ -1994,7 +2019,9 @@ It optimizes nothing; it writes a baseline and a report.
 
 #### Decisions already made (user, 2026-12-19/20)
 
-1. After Phase 7 the user chooses between Phase 9 and Phase 10, then a backlog review.
+1. Order (2026-12-20): after Phase 7 comes this phase (`v0.8.0`), then Phase 9
+   (`v0.8.1`), then a backlog review. The first baseline is taken on the Phase 7 code,
+   before any consolidation, and Phase 9 re-runs it as its "after".
 2. The PC is the user's personal machine: FAST runs only. A sitting is at most about 20
    minutes, says how long it will take and asks first; the GPU sitting is separate from
    the sittings that need no GPU.
@@ -2035,7 +2062,9 @@ Decision: TWO entry points, split by who needs them.
 
 Alternative not chosen: everything as scripts. It is simpler, but the runtime probes then
 duplicate the wiring that `bootstrap.py` already builds and are untested like the rest of
-the code. Alternative not chosen: everything in the CLI; it would put `make` and `gh` calls
+the code. In one sentence: the script times the developer's tools (`make check`,
+`make mutate`, CI) and `crisol perf` times the product, and both write the same
+`perf.csv`. Alternative not chosen: everything in the CLI; it would put `make` and `gh` calls
 in the shipped package.
 
 #### The CSV (`~/.local/share/crisol/perf/perf.csv`, header is the schema)
@@ -2104,7 +2133,7 @@ Each sitting says its length and asks before it starts; a stopped run resumes by
 and the report ignores a partial probe (it shows N). Nothing long runs unless the user
 schedules it.
 
-#### Commits (numbering continues after Phase 9's; titles are proposals)
+#### Commits (numbering continues Phase 9's range, 207-239, although this phase runs first; titles are proposals)
 
 *F Foundation:*
 
@@ -2186,7 +2215,8 @@ run one probe of each group on the user's stack, only in sitting 3, never in CI.
 - **A:** 207-234 (foundation, pieces, CLI shells). CI green on GitHub, `crisol-reviewer`,
   `mutation-checker`, `make mutate FILES=<changed modules>`, `docs-auditor`, walkthrough.
 - **B:** 235-237 (integration), same checks. Then sittings 1 to 4 with the user.
-- **C:** 238-239 (baseline and release `v0.8.0`).
+- **C:** 238-239 (baseline and release `v0.8.0`). The baseline `perf.csv` rows (tagged
+  with the `git_sha`) are the input Phase 9 needs before it starts.
 
 #### ADRs
 
@@ -2233,20 +2263,23 @@ CSV harness, and any dependency.
 
 #### Open questions for the user
 
-1. **Which first, 9 or 10?** Recommendation: Phase 9 first (see its question 1); Phase 10
-   is safe either way because it reads, not changes, the code.
-2. **`crisol perf` plus a script, or one of them?** Recommendation: both, as decided
-   above (runtime in the CLI, `make`, `uv` and CI time in the script).
-3. **Which models for load and swap?** Recommendation: the 1.7B and the 8B (the swap needs
-   two); the 8B pull and the longer load are why sitting 3 can reach 20 minutes. Use only
-   the 1.7B and a second small preset if you prefer a shorter sitting.
+Answered 2026-12-20:
+
+1. **Order:** this phase first (`v0.8.0`), then Phase 9 (`v0.8.1`).
+2. **`crisol perf` plus a script:** both, same `perf.csv` (see "How: a command or a
+   script?").
+3. **Models for load and swap:** the 1.7B and the 8B for now (a swap needs two); lighter
+   models are the backlog item "Lighter models for measurement runs".
+
+Still open (recommendations stand):
+
 4. **N per probe.** Recommendation: 7 for CLI probes, 3 for load and swap (they are
    slow), 3 for `make check`; spike P3 may change it.
 5. **Where the baseline lives.** Recommendation: `docs/perf-baseline.md` in the repository
    (small, dated, with machine), CSV rows in `~/.local/share/crisol/perf/` only.
 6. **CI time:** read from `gh run list` (needs your login) or skip. Recommendation: read
    it; skip silently when `gh` is absent.
-7. **Version:** `v0.8.0` (a new command). Recommendation: accept.
+7. **Version:** `v0.8.0` (a new command), decided 2026-12-20.
 
 ---
 
