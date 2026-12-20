@@ -21,6 +21,7 @@ from crisol.domain.chat import (
     Message,
     Role,
     Timings,
+    ToolCall,
     Usage,
 )
 
@@ -510,3 +511,44 @@ def test_chunk_fingerprint_is_optional_and_last_chunk_only() -> None:
     assert final.server_fingerprint == "b1-abc"
     with pytest.raises(ValueError, match="done"):
         ChatChunk(delta="x", done=False, server_fingerprint="b1-abc")
+
+
+def test_tools_and_tool_calls_default_to_empty() -> None:
+    """
+    A request, a chunk and a result carry no tools or tool calls by default.
+
+    :returns: Nothing. Passes when every default is the empty tuple.
+    :rtype: None
+    """
+    request = ChatRequest(model="m", messages=(USER_HELLO,))
+    assert request.tools == ()
+    assert ChatChunk(delta="", done=True).tool_calls == ()
+    result = ChatResult(ASSISTANT_HI, "m", None, None, "stop")
+    assert result.tool_calls == ()
+
+
+def test_a_tool_call_keeps_its_name_and_raw_arguments() -> None:
+    """
+    A tool call holds the function name and the arguments as JSON text.
+
+    :returns: Nothing. Passes when both fields are kept unchanged.
+    :rtype: None
+    """
+    call = ToolCall(name="get_weather", arguments_json='{"city": "Paris"}')
+    assert call.name == "get_weather"
+    assert call.arguments_json == '{"city": "Paris"}'
+
+
+def test_chunk_tool_calls_belong_to_the_last_chunk_only() -> None:
+    """
+    Tool calls on a chunk that is not the last one are refused.
+
+    :returns: Nothing. Passes when the final chunk keeps them and an
+        intermediate chunk with them raises ValueError.
+    :rtype: None
+    """
+    call = ToolCall(name="f", arguments_json="{}")
+    final = ChatChunk(delta="", done=True, tool_calls=(call,))
+    assert final.tool_calls == (call,)
+    with pytest.raises(ValueError, match="done"):
+        ChatChunk(delta="x", done=False, tool_calls=(call,))

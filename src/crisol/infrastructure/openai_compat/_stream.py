@@ -13,14 +13,30 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from crisol.domain.chat import ChatChunk, Timings, Usage
+from crisol.domain.chat import ChatChunk, Timings, ToolCall, Usage
 from crisol.domain.errors import ProviderError
 from crisol.infrastructure.openai_compat._wire import (
+    is_count,
     parse_fingerprint,
     parse_timings,
     parse_usage,
     require_mapping,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class ToolFragment:
+    """
+    A piece of one tool call, as a stream event carries it.
+
+    :ivar int index: Which tool call the piece belongs to.
+    :ivar str name: The function name, empty when this piece has none.
+    :ivar str arguments: New argument text, empty when this piece has none.
+    """
+
+    index: int
+    name: str
+    arguments: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +50,7 @@ class StreamEvent:
     :ivar bool is_done: True for the `[DONE]` marker.
     :ivar str reasoning: New thinking text. Empty for events that carry none.
     :ivar str fingerprint: The `system_fingerprint`, or empty when absent.
+    :ivar tuple[ToolFragment, ...] tool_fragments: Tool call pieces, if any.
     """
 
     delta: str
@@ -42,6 +59,7 @@ class StreamEvent:
     is_done: bool
     reasoning: str = ""
     fingerprint: str = ""
+    tool_fragments: tuple[ToolFragment, ...] = ()
 
 
 def chunks_from_data(data: Iterable[str]) -> Iterator[ChatChunk]:
@@ -49,7 +67,8 @@ def chunks_from_data(data: Iterable[str]) -> Iterator[ChatChunk]:
     Turn the payloads of a stream into chunks, one of them final.
 
     Text chunks are produced as events arrive. The final chunk comes at
-    `[DONE]` and carries the last usage, timings and fingerprint seen.
+    `[DONE]` and carries the last usage, timings and fingerprint seen, and
+    the tool calls assembled from all fragments.
     Payloads after `[DONE]` are never read.
 
     :param Iterable[str] data: The `data` payloads of the SSE events, in
@@ -62,6 +81,7 @@ def chunks_from_data(data: Iterable[str]) -> Iterator[ChatChunk]:
     usage: Usage | None = None
     timings: Timings | None = None
     fingerprint = ""
+    fragments: list[ToolFragment] = []
     for payload in data:
         if not payload.strip():
             continue
@@ -73,11 +93,13 @@ def chunks_from_data(data: Iterable[str]) -> Iterator[ChatChunk]:
                 usage=usage,
                 timings=timings,
                 server_fingerprint=fingerprint,
+                tool_calls=join_tool_fragments(fragments),
             )
             return
         usage = event.usage or usage
         timings = event.timings or timings
         fingerprint = event.fingerprint or fingerprint
+        fragments.extend(event.tool_fragments)
         if event.delta or event.reasoning:
             yield ChatChunk(
                 delta=event.delta, done=False, reasoning=event.reasoning
@@ -108,6 +130,32 @@ def parse_stream_event(payload: str) -> StreamEvent:
         is_done=False,
         reasoning=read_reasoning(event),
         fingerprint=parse_fingerprint(event.get("system_fingerprint")),
+        tool_fragments=read_tool_fragments(event),
+    )
+
+
+def join_tool_fragments(
+    fragments: Iterable[ToolFragment],
+) -> tuple[ToolCall, ...]:
+    """
+    Merge the pieces of each tool call.
+
+    :param Iterable[ToolFragment] fragments: The pieces, in arrival order.
+    :returns: One call per index, in index order. The name is the first one
+        sent; the arguments are all the pieces joined.
+    :rtype: tuple[ToolCall, ...]
+    """
+    names: dict[int, str] = {}
+    arguments: dict[int, str] = {}
+    for fragment in fragments:
+        names.setdefault(fragment.index, "")
+        names[fragment.index] = names[fragment.index] or fragment.name
+        arguments[fragment.index] = (
+            arguments.get(fragment.index, "") + fragment.arguments
+        )
+    return tuple(
+        ToolCall(name=names[index], arguments_json=arguments[index])
+        for index in sorted(names)
     )
 
 
@@ -196,3 +244,52 @@ def read_delta_text(event: Mapping[str, Any], key: str, label: str) -> str:
     if not isinstance(text, str):
         raise ProviderError(f"stream delta {label} is not text")
     return text
+
+
+def read_tool_fragments(event: Mapping[str, Any]) -> tuple[ToolFragment, ...]:
+    """
+    Read the tool call pieces of an event.
+
+    :param Mapping[str, Any] event: The decoded event.
+    :returns: The pieces of `choices[0].delta.tool_calls`, empty when the
+        event has no choice or no tool calls.
+    :rtype: tuple[ToolFragment, ...]
+    :raises ProviderError: If `choices` is not a list, or the tool calls are
+        not a list of well-formed pieces.
+    """
+    choices = event.get("choices", [])
+    if not isinstance(choices, list):
+        raise ProviderError("stream event choices is not a list")
+    if not choices:
+        return ()
+    delta = require_mapping(choices[0], "stream choice").get("delta") or {}
+    pieces = require_mapping(delta, "stream delta").get("tool_calls")
+    if pieces is None:
+        return ()
+    if not isinstance(pieces, list):
+        raise ProviderError("stream delta tool_calls is not a list")
+    return tuple(parse_tool_fragment(piece) for piece in pieces)
+
+
+def parse_tool_fragment(piece: object) -> ToolFragment:
+    """
+    Read one element of a delta's `tool_calls`.
+
+    :param object piece: The decoded element.
+    :returns: Its index (0 when absent), name and argument text.
+    :rtype: ToolFragment
+    :raises ProviderError: If the element or its function is not an object,
+        the index is not a whole number, or the name or arguments are not
+        text.
+    """
+    fields = require_mapping(piece, "tool call piece")
+    index = fields.get("index", 0)
+    function = fields.get("function") or {}
+    function = require_mapping(function, "tool call function")
+    name = function.get("name") or ""
+    arguments = function.get("arguments") or ""
+    if not is_count(index):
+        raise ProviderError("stream tool call index is not a whole number")
+    if not isinstance(name, str) or not isinstance(arguments, str):
+        raise ProviderError("stream tool call name and arguments are text")
+    return ToolFragment(index=index, name=name, arguments=arguments)

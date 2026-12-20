@@ -14,6 +14,7 @@ from typing import Any
 
 import httpx
 
+from crisol.domain.chat import ToolCall
 from crisol.domain.ports import LLMProvider
 from crisol.infrastructure.fakes import FakeLLMProvider
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
@@ -30,6 +31,7 @@ STUB_MODEL = "stub-model"
 STUB_PIECES = ("Hello ", "from the ", "stub server.")
 STUB_THOUGHT = ("Let me ", "think.")
 STUB_FINGERPRINT = "b9999-stub"
+STUB_TOOL_CALLS = (ToolCall("get_weather", '{"city": "Paris"}'),)
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +47,9 @@ class ProviderHarness:
         the same kind whose server cannot be reached.
     :ivar str | None fingerprint: The server fingerprint `provider` is set
         to report, or None when the server decides it (a live server).
+    :ivar tuple[ToolCall, ...] | None tool_calls: The calls `provider` is
+        set to make when a request offers tools, or None when the server
+        decides it (a live server).
     """
 
     provider: LLMProvider
@@ -52,6 +57,7 @@ class ProviderHarness:
     unknown_model: str
     make_unreachable: Callable[[], LLMProvider]
     fingerprint: str | None = None
+    tool_calls: tuple[ToolCall, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,11 +89,13 @@ def build_fake_harness() -> ProviderHarness:
             known_models=("fake-model",),
             reasoning="Let me think.",
             fingerprint=STUB_FINGERPRINT,
+            tool_calls=STUB_TOOL_CALLS,
         ),
         model="fake-model",
         unknown_model="not-a-model",
         make_unreachable=lambda: FakeLLMProvider(unavailable=True),
         fingerprint=STUB_FINGERPRINT,
+        tool_calls=STUB_TOOL_CALLS,
     )
 
 
@@ -104,12 +112,18 @@ def stub_server(request: httpx.Request) -> httpx.Response:
     if body["model"] != STUB_MODEL:
         error = {"message": "model does not exist", "code": "model_not_found"}
         return httpx.Response(404, json={"error": error})
+    wire_calls = [
+        {"function": {"name": c.name, "arguments": c.arguments_json}}
+        for c in STUB_TOOL_CALLS
+    ]
     if not body["stream"]:
-        message = {
+        message: dict[str, Any] = {
             "role": "assistant",
             "content": "".join(STUB_PIECES),
             "reasoning_content": "".join(STUB_THOUGHT),
         }
+        if "tools" in body:
+            message["tool_calls"] = wire_calls
         choice = {"message": message, "finish_reason": "stop"}
         return httpx.Response(
             200, json={"model": STUB_MODEL, "choices": [choice]}
@@ -119,6 +133,11 @@ def stub_server(request: httpx.Request) -> httpx.Response:
         for t in STUB_THOUGHT
     ]
     events += [{"choices": [{"delta": {"content": p}}]} for p in STUB_PIECES]
+    if "tools" in body:
+        for number, call in enumerate(wire_calls):
+            fragment = {"index": number, **call}
+            delta = {"tool_calls": [fragment]}
+            events.append({"choices": [{"delta": delta}]})
     finish = {"delta": {}, "finish_reason": "stop"}
     events.append(
         {"choices": [finish], "system_fingerprint": STUB_FINGERPRINT}
@@ -162,6 +181,7 @@ def build_openai_compat_harness() -> ProviderHarness:
         unknown_model="not-a-model",
         make_unreachable=lambda: build(refuse_connection),
         fingerprint=STUB_FINGERPRINT,
+        tool_calls=STUB_TOOL_CALLS,
     )
 
 

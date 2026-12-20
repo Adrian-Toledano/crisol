@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A chat request can offer OpenAI tools (`ChatRequest.tools`, one JSON text
+  per tool) and the tool calls the model made come back as `ToolCall`s on the
+  final chunk and on the result.
+
 ## [0.6.0] - 2026-12-19
 
 Phase 6, step 1: `crisol bench` is repeatable and comparable, and the numbers

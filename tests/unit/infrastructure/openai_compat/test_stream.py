@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from crisol.domain.chat import ChatChunk, Timings, Usage
+from crisol.domain.chat import ChatChunk, Timings, ToolCall, Usage
 from crisol.domain.errors import ProviderError
 from crisol.infrastructure.openai_compat._sse import SseParser
 from crisol.infrastructure.openai_compat._stream import (
@@ -469,3 +469,71 @@ def test_a_missing_or_non_text_fingerprint_is_empty(value: object) -> None:
     event = parse_stream_event(payload(system_fingerprint=value))
     assert event.fingerprint == ""
     assert parse_stream_event(payload()).fingerprint == ""
+
+
+def tool_event(index: int, **function: str) -> str:
+    """
+    Make an event that carries a fragment of one tool call.
+
+    :param int index: Which tool call the fragment belongs to.
+    :param str function: The `name` and/or `arguments` fragment.
+    :returns: The event as JSON text.
+    :rtype: str
+    """
+    fragment = {"index": index, "function": function}
+    return payload(choices=[{"delta": {"tool_calls": [fragment]}}])
+
+
+def test_tool_call_fragments_are_joined_on_the_final_chunk() -> None:
+    """
+    Fragments with the same index are merged: the name once, the arguments
+    concatenated, and the result is on the final chunk only.
+
+    :returns: Nothing. Passes when two interleaved calls come out whole and
+        in index order on the last chunk, and no other chunk has any.
+    :rtype: None
+    """
+    events = [
+        tool_event(0, name="a", arguments=""),
+        tool_event(1, name="b", arguments='{"y"'),
+        tool_event(0, arguments='{"x":'),
+        tool_event(0, arguments=" 1}"),
+        tool_event(1, arguments=": 2}"),
+        DONE,
+    ]
+    chunks = list(chunks_from_data(events))
+    assert chunks[-1].tool_calls == (
+        ToolCall("a", '{"x": 1}'),
+        ToolCall("b", '{"y": 2}'),
+    )
+    assert all(chunk.tool_calls == () for chunk in chunks[:-1])
+
+
+def test_a_stream_without_tool_calls_has_none() -> None:
+    """
+    A plain text stream ends with no tool calls.
+
+    :returns: Nothing. Passes when the final chunk has an empty tuple.
+    :rtype: None
+    """
+    chunks = list(chunks_from_data([delta_event("a"), DONE]))
+    assert chunks[-1].tool_calls == ()
+
+
+@pytest.mark.parametrize(
+    "fragments",
+    ["x", [1], [{"index": "0"}], [{"index": 0, "function": "x"}]],
+)
+def test_malformed_tool_call_fragments_are_a_provider_error(
+    fragments: Any,
+) -> None:
+    """
+    A fragment list that is not well-formed is a provider error.
+
+    :param Any fragments: A bad `delta.tool_calls` value.
+    :returns: Nothing. Passes when ProviderError is raised.
+    :rtype: None
+    """
+    event = payload(choices=[{"delta": {"tool_calls": fragments}}])
+    with pytest.raises(ProviderError):
+        list(chunks_from_data([event, DONE]))
