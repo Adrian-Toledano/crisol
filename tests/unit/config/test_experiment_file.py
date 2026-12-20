@@ -3,6 +3,7 @@
 The file is ordered constants, functions, then tests.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -134,3 +135,108 @@ def test_a_malformed_limit_names_the_response(
     )
     with pytest.raises(ConfigError, match="vram_used_mb"):
         load_experiment(write(tmp_path, text))
+
+
+def load_text(tmp_path: Path, text: str) -> None:
+    """
+    Load `text` and discard the result.
+
+    :param Path tmp_path: An existing directory.
+    :param str text: The YAML content.
+    :returns: Nothing.
+    :rtype: None
+    """
+    load_experiment(write(tmp_path, text))
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "field"),
+    [
+        ("seed: 7\n", "seed: 7\nsede: 1\n", "sede"),
+        ("  case: long\n", "  case: long\n  requestz: 1\n", "requestz"),
+        ("  test: sign\n", "  test: sign\n  items_: 1\n", "items_"),
+        ("block: replicate}", "block: replicate, x: 1}", "x"),
+        ("timeout_s: 60}", "timeout_s: 60, y: 1}", "y"),
+        ("scale: log}", "scale: log, zed: 1}", "zed"),
+        (
+            "  maximize: gen_tps\n",
+            "  maximize: gen_tps\n  extra: 1\n",
+            "extra",
+        ),
+    ],
+)
+def test_an_unknown_key_is_refused_by_name(
+    tmp_path: Path, old: str, new: str, field: str
+) -> None:
+    """
+    Check an unknown key in any section is refused with its name.
+
+    :param Path tmp_path: A temporary directory.
+    :param str old: The text to replace in the example.
+    :param str new: The replacement that adds an unknown key.
+    :param str field: The key the message must name.
+    :returns: None; a pass means ConfigError names the key.
+    :rtype: None
+    """
+    with pytest.raises(ConfigError, match=field):
+        load_text(tmp_path, EXAMPLE.replace(old, new))
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "field"),
+    [
+        ("seed: 7\n", "", "seed"),
+        ("  case: long\n", "", "measurement"),
+        ("seed: 7\n", "seed: abc\n", "seed"),
+        ("replicates: 3", "replicates: 0", "design"),
+        ("type: full", "type: wide", "design.type"),
+        ("kind: numeric", "kind: weird", "factors[0].kind"),
+        ("responses: [gen_tps,", "responses: [nope,", "nope"),
+        (
+            "responses: [gen_tps, vram_used_mb]",
+            "responses: [vram_used_mb]",
+            "objective",
+        ),
+        (
+            "maximize: gen_tps",
+            "maximize: gen_tps\n  minimize: gen_tps",
+            "objective",
+        ),
+        ("  maximize: gen_tps\n", "  limits: {}\n", "objective"),
+        ("  eval: ifeval", "  eval: nope", "guard"),
+        ('      q8_0: ["--cache-type-k q8_0"]\n', "", "factors[1]"),
+    ],
+)
+def test_an_invalid_value_names_the_field(
+    tmp_path: Path, old: str, new: str, field: str
+) -> None:
+    """
+    Check a missing or invalid value is refused naming the field.
+
+    :param Path tmp_path: A temporary directory.
+    :param str old: The text to replace in the example.
+    :param str new: The replacement that breaks it.
+    :param str field: The field the message must name.
+    :returns: None; a pass means ConfigError names the field.
+    :rtype: None
+    """
+    with pytest.raises(ConfigError, match=re.escape(field)):
+        load_text(tmp_path, EXAMPLE.replace(old, new))
+
+
+def test_a_missing_file_and_bad_yaml_are_config_errors(
+    tmp_path: Path,
+) -> None:
+    """
+    Check an absent file and broken YAML raise ConfigError.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means both raise ConfigError.
+    :rtype: None
+    """
+    with pytest.raises(ConfigError, match="cannot read"):
+        load_experiment(tmp_path / "absent.yaml")
+    with pytest.raises(ConfigError, match="invalid YAML"):
+        load_text(tmp_path, "a: [1,")
+    with pytest.raises(ConfigError, match="mapping"):
+        load_text(tmp_path, "- 1\n")
