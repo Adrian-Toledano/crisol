@@ -11,7 +11,8 @@ expressions; a `letter` that is not a-z (the source would swap it
 for a random letter) is counted as the literal character; and the
 postscript marker, when it is neither `P.S.` nor `P.P.S`, is escaped with
 `re.escape(marker.lower())` (the source builds the pattern from the marker
-unescaped, so a marker with regex characters would act as a pattern).
+unescaped, so a marker with regex characters would act as a pattern); the
+section splitter and the forbidden words are escaped the same way.
 """
 
 import json
