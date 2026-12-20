@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The shipped example `config/tune/ctx-kv-batch.yaml` no longer marks runs
+  dirty on a desktop with GPU memory in use: its foreign-memory limit is
+  1000 MiB, not 300.
+
 ## [0.7.1] - 2026-12-20
 
 Measurements that Phase 7 left open, recorded in
