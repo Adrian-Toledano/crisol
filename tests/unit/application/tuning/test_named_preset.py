@@ -3,6 +3,8 @@
 The file is ordered constants, then tests.
 """
 
+from dataclasses import replace
+
 import pytest
 
 from crisol.application.tuning.named_preset import write_named_preset
@@ -102,3 +104,63 @@ def test_a_name_with_a_bad_character_is_a_readable_error() -> None:
     with pytest.raises(TuneError, match="name"):
         write_named_preset(make_tools(disk).edit, BASE_ID, "a b", CHOSEN)
     assert disk.writes == 0
+
+
+def raise_os_error() -> str:
+    """
+    Fail like a file that cannot be read.
+
+    :returns: Never.
+    :rtype: str
+    :raises OSError: Always.
+    """
+    raise OSError("disk gone")
+
+
+def raise_on_write(_text: str) -> None:
+    """
+    Fail like a file that cannot be written.
+
+    :param str _text: The text that would be written.
+    :returns: Never.
+    :rtype: None
+    :raises OSError: Always.
+    """
+    raise OSError("read-only file")
+
+
+def test_a_file_that_cannot_be_read_is_a_readable_error() -> None:
+    """
+    Turn an unreadable `models.yaml` into a `TuneError`.
+
+    :returns: None; a pass means a `TuneError` that says what failed.
+    :rtype: None
+    """
+    edit = replace(make_tools(make_disk()).edit, read_text=raise_os_error)
+    with pytest.raises(TuneError, match=r"cannot write the preset.*disk gone"):
+        write_named_preset(edit, BASE_ID, "fast", CHOSEN)
+
+
+def test_a_file_that_cannot_be_written_is_a_readable_error() -> None:
+    """
+    Turn a failed write into a `TuneError`.
+
+    :returns: None; a pass means a `TuneError` that says what failed.
+    :rtype: None
+    """
+    edit = replace(make_tools(make_disk()).edit, write_models=raise_on_write)
+    with pytest.raises(TuneError, match=r"cannot write the preset.*read-only"):
+        write_named_preset(edit, BASE_ID, "fast", CHOSEN)
+
+
+def test_an_unknown_model_is_called_not_registered() -> None:
+    """
+    The message says the model is not registered.
+
+    :returns: None; a pass means the words are in the message.
+    :rtype: None
+    """
+    with pytest.raises(TuneError, match="'nope' is not registered"):
+        write_named_preset(
+            make_tools(make_disk()).edit, "nope", "fast", CHOSEN
+        )
