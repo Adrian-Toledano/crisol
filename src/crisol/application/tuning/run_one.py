@@ -42,6 +42,7 @@ from crisol.application.tuning.start_state import Sleep, prepare_start
 from crisol.application.tuning.store import append_run
 from crisol.application.tuning.tools import TuneError
 from crisol.domain.chat import ChatRequest, GenerationOptions, Message, Role
+from crisol.domain.context_size import padded_context
 from crisol.domain.errors import ProviderError
 from crisol.domain.gguf import GgufHeader
 from crisol.domain.model_ids import ModelId
@@ -393,7 +394,7 @@ def kv_estimate_mb(deps: RunDeps, setting: RunSetting) -> float | None:
     if deps.header is None:
         return None
     k_type, v_type = cache_types(setting)
-    context = setting.context_length or deps.default_context
+    context = padded_context(setting.context_length or deps.default_context)
     try:
         return kv_bytes(deps.header, k_type, v_type, context) / MIB
     except ValueError:

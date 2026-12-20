@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
+from crisol.domain.context_size import padded_context
+
 MIB = 1024**2
 
 # Fixed headroom for the compute buffers and the CUDA context, in bytes.
@@ -171,13 +173,14 @@ def compute_kv_bytes(
     Compute the KV cache size with exact integer math.
 
     :param int kv_elements_per_token: K and V elements for one token.
-    :param int context_length: The context.
+    :param int context_length: The context asked for; the server
+        allocates it rounded up to 256.
     :param CacheType cache_type: The cache type.
-    :returns: elements * context * bytes per element.
+    :returns: elements * padded context * bytes per element.
     :rtype: int
     """
     numerator, denominator = BYTES_PER_ELEMENT[cache_type.value]
-    elements = kv_elements_per_token * context_length
+    elements = kv_elements_per_token * padded_context(context_length)
     return elements * numerator // denominator
 
 

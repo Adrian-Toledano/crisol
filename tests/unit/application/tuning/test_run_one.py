@@ -535,6 +535,26 @@ def test_the_kv_estimate_reads_the_v_type_from_the_v_flag(
     assert estimates == [1.53125, 1.53125, 2.0]
 
 
+def test_the_kv_estimate_uses_the_context_the_server_allocates(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that an unpadded context is rounded up to 256 first.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None when a pass means 2896 tokens of f16 cache is the
+        estimate of 3072 tokens, 3 MiB, not 2.8 MiB.
+    :rtype: None
+    """
+    rig = make_rig(
+        tmp_path,
+        header=HEADER,
+        baseline=RunSetting((), 2896),
+        responses=("gen_tps", "kv_cache_est_mb"),
+    )
+    assert run(rig, BASELINE).value("kv_cache_est_mb") == 3.0
+
+
 def test_no_room_left_gives_zero_extra_context(tmp_path: Path) -> None:
     """
     Specify the extra context when the free memory is under the reserve.
