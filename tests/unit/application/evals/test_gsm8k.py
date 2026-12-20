@@ -247,3 +247,51 @@ def test_loader_rejects_an_answer_without_a_marker(tmp_path: Path) -> None:
     path.write_text(json.dumps(row) + "\n")
     with pytest.raises(ValueError, match="gsm8k-9: final answer"):
         load_gsm8k_items(path)
+
+
+def test_a_single_trailing_dot_after_the_marker_number_is_dropped() -> None:
+    """
+    Check `#### 18.` (a full stop after the number) reads as 18.
+
+    :returns: None. A pass means 18 is read.
+    :rtype: None
+    """
+    assert extract_answer("so\n#### 18.") == 18
+
+
+def test_a_negative_reference_answer_loads_as_a_negative_number(
+    tmp_path: Path,
+) -> None:
+    """
+    Check the loader keeps the minus sign of a reference answer.
+
+    :param Path tmp_path: A fresh directory.
+    :returns: None. A pass means -5 loads as -5.
+    :rtype: None
+    """
+    path = tmp_path / "p.jsonl"
+    row = {"id": "a", "question": "q", "answer": "x\n#### -5"}
+    path.write_text(json.dumps(row) + "\n")
+    (item,) = load_gsm8k_items(path)
+    assert item.final_number == -5
+
+
+def test_the_reference_answer_is_read_from_the_last_line_only(
+    tmp_path: Path,
+) -> None:
+    """
+    Check a marker on an earlier line is ignored by the loader: the last
+    line decides, and with no marker there it is refused.
+
+    :param Path tmp_path: A fresh directory.
+    :returns: None. A pass means the earlier marker is not used.
+    :rtype: None
+    """
+    path = tmp_path / "p.jsonl"
+    row = {"id": "g-1", "question": "q", "answer": "#### 4\nso it is five"}
+    path.write_text(json.dumps(row) + "\n")
+    with pytest.raises(ValueError, match="g-1: final answer"):
+        load_gsm8k_items(path)
+    row["answer"] = "#### 4\nthen\n#### 9"
+    path.write_text(json.dumps(row) + "\n")
+    assert load_gsm8k_items(path)[0].final_number == 9

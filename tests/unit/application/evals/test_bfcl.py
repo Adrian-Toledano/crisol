@@ -591,3 +591,36 @@ def test_standardize_string_drops_marks_lowercases_and_swaps_quotes() -> None:
     """
     assert standardize_string("A b,C.d/E-f_G*h^I") == "abcdefghi"
     assert standardize_string("It's") == 'it"s'
+
+
+def _two_accepted_calls_item() -> EvalItem:
+    """
+    Build an item that accepts two calls of the same function.
+
+    :returns: The item, whose first call wants days 1 and second days 2.
+    :rtype: EvalItem
+    """
+    calls = tuple(
+        ExpectedCall("weather.get", (("city", ("a",)), ("days", (days,))))
+        for days in (1, 2)
+    )
+    return EvalItem(
+        "bfcl-10", "bfcl", "p", calls=calls, tools=(json.dumps(TOOL),)
+    )
+
+
+def test_a_call_matching_the_second_accepted_call_passes() -> None:
+    """
+    When two accepted calls share a name, matching the second is enough.
+
+    :returns: Nothing. Passes when days 2 passes and days 3 fails with the
+        reason of the first accepted call.
+    :rtype: None
+    """
+    item = _two_accepted_calls_item()
+    base = {"city": "a", "tags": DROP}
+    assert check_bfcl(item, call(**base, days=2)) == (True, "ok")
+    assert check_bfcl(item, call(**base, days=3)) == (
+        False,
+        "value not accepted for 'days': 3",
+    )
