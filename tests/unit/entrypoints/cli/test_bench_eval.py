@@ -391,7 +391,7 @@ def test_presets_and_aliases_resolve_like_bench(
     text = plain(result.stdout)
     assert "id-a (1 of 2)" in text
     assert "id-a:long (2 of 2)" in text
-    assert "4 rows appended to" in text
+    assert "\n4 rows appended to" in text
 
 
 def test_a_name_outside_the_registry_warns_and_a_bad_preset_stops(

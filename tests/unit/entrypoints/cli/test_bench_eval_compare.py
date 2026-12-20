@@ -384,6 +384,8 @@ def test_the_messages_name_the_file_and_the_remedy(tmp_path: Path) -> None:
     assert f"ids in {path}: alpha, beta" in unknown.stderr
     missing = run_compare(path, "alpha", "beta", "--suite", "gsm8k")
     assert f"no gsm8k run for beta in {path}" in missing.stderr
+    first = run_compare(path, "beta", "alpha", "--suite", "gsm8k")
+    assert f"no gsm8k run for beta in {path}" in first.stderr
     same = run_compare(path, "alpha", "alpha", "--suite", "gsm8k")
     assert (
         same.stderr
