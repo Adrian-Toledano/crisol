@@ -19,6 +19,15 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   use case first.
 - **`doctor` check for `#` in compose `cmd` blocks.** A comment inside a YAML
   block scalar leaks into the `llama-server` launch arguments.
+- **README rework: move details out, present the project better (asked 2026-12-19).**
+  The README is 553 lines and mixes the pitch, the install steps, the usage and
+  the whole architecture. Move the architecture section, the long command
+  details and the troubleshooting into `docs/` (they already have homes in
+  `docs/architecture.md` and `docs/runtime.md`), and keep the README as a short
+  front page: what Crisol is, a screenshot or terminal example, a quickstart,
+  the command list in one table, and links. Plan it with the user first (what
+  stays, what moves, the tone) and do it after Phase 7's release commit, since
+  that commit also edits the README.
 - **Choose a license.** Deferred by the owner; there is no LICENSE file yet.
 - **Multi-GPU support.** Crisol supports one GPU today (user decision).
   `HardwareProfile.gpus` is already a tuple; adding it means device selection
@@ -51,6 +60,10 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   registry; `docs/examples/models-moe.yaml` shows the entry. Pick a GGUF
   (needs a model and license choice), add it and tune it with `bench`.
   Deferred again in Phase 6 (2026-12-19).
+- **Lighter models for measurement runs (2026-12-20).** Phases 7 and 10 time
+  and tune with the 1.7B and the 8B on the owner's personal PC. Look for
+  smaller models (for example under 1B) so tuning and timing runs finish
+  faster and leave the PC free. Needs a model and license choice.
 - **Reasoning text in history.** The thinking is never sent back in later
   turns (ADR-0021); revisit if a model needs it for quality.
 - **Live check of `ttl: 0` and "/" in model ids.** Neither was verified

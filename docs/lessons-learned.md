@@ -308,6 +308,57 @@ Timeline (dates from the git log and the ADRs):
 - Next time: present each choice with its options, advantages and
   disadvantages, and a recommendation.
 
+### 2.20 Plan upfront, split into pieces, give them to different agents
+
+- Lesson: plan the whole phase first, then split it into pieces that
+  touch different files, give each piece to its own agent, and unify at
+  the end.
+- What happened: Phase 6 Step 2 ran as five pieces in separate worktrees.
+  Phase 7 wave 1 ran as eight pieces, about 3400 tests, and merged with no
+  conflicts in about an hour. Three things made it safe: a serial
+  foundation first (shared types and empty packages, no shared files), a
+  table of pieces with the files each one owns and its dependencies, and
+  one branch and one PR.
+- Costs we saw: tokens, and a rate limit was hit. Review debt builds up
+  (hundreds of surviving mutants to look at). There were some test-first
+  slips. Unifying at the end takes work. The serial foundation cannot be
+  skipped.
+- How we learned it: on 2026-12-19 the author saw that the project went
+  much faster when phases were split into small changes, given to
+  different agents, and unified afterwards. He said this reinforces that
+  planning upfront matters.
+- Next time: write the table of pieces (owned files, dependencies) in the
+  plan before any agent starts, and build the serial foundation first.
+
+### 2.21 The AI should parallelize its own work too
+
+- Lesson: while one agent runs, start the independent work instead of
+  waiting idle.
+- What happened: waiting for a coder agent while nothing else ran made the
+  run longer than needed.
+- How we learned it: on 2026-12-20 the author said to try to parallelize
+  what the AI does, because it speeds up the process.
+- Next time: while an agent runs, start the independent checks (`make
+  mutate`, the mutation checker, docs work, the next piece). Report
+  progress without being asked (see 2.14).
+
+### 2.22 The human must not be the bottleneck
+
+- Lesson: keep the human on the decisions only they can make: what to
+  build, what a term means, the user's hardware. Do not ask them to
+  approve routine, reversible steps one at a time, such as status
+  questions or docs-only merges.
+- What happened: the author had to ask for updates and to say "merge" for
+  steps that carried little risk. This repeats 2.12 and 2.14 for the
+  parallel setting, where many pieces wait on one person.
+- How we learned it: on 2026-12-20 the author said that as a human he has
+  to try to avoid being the bottleneck.
+- Next time: offer standing rules. A rule is not applied until the user says
+  so. The first one was approved on 2026-12-20: a PR that changes only
+  documentation is squash-merged by the AI when CI is green, without asking;
+  the AI tells the user afterwards. Code, releases and tags still need the
+  user's word. The AI reports progress by itself.
+
 ## 3. Planning gate checklist
 
 Answer at the start of a project and of each phase.
@@ -328,6 +379,11 @@ Answer at the start of a project and of each phase.
       done by default?
 - [ ] Options: have the tradeoffs been written in plain words before asking
       the author to choose?
+- [ ] Pieces: is the work split into pieces with owned files and
+      dependencies, with a serial foundation first, so agents can run in
+      parallel?
+- [ ] Human decisions: which steps need the author, and which can follow a
+      standing rule he has approved?
 - [ ] Definition of done: how will we know it is finished?
 - [ ] Cut criteria: what would make us cut or defer it?
 
