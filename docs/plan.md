@@ -2063,6 +2063,7 @@ It optimizes nothing; it writes a baseline and a report.
 | Memory | RSS peak of the `crisol` process per command | `resource.getrusage` of the child | no |
 | Memory | VRAM before, after load, after unload | `HardwareDetector` | yes |
 | Tooling | `make check` (lint, types, imports, tests), `make mutate` for one fixed module | wall time of a subprocess, 3 runs | no |
+| Tooling | the slowest 20 tests (`pytest --durations=20`) and the total of the fast and the slow suite, so test speed is measured as a first-class part of the project (user, 2026-12-20) | wall time of a subprocess, 3 runs | no |
 | Tooling | CI time per job | `gh run list --json` of the last 20 runs on `main`, read only | no |
 
 Every probe reports N, min, median and max. The median is the figure; the range says
@@ -2199,6 +2200,12 @@ schedules it.
 226. `feat(scripts): time make check three times, per step`
 227. `feat(scripts): time make mutate for one fixed module`
 228. `feat(scripts): CI time per job from gh run list, read only; make perf-tooling`
+
+Candidate additions (user, 2026-12-20; not numbered yet, the numbers 207-239 may shift when they are
+planned in detail): a probe of the slowest tests and the suite totals, and a progress line with a
+remaining-time estimate and a per-module timing log for `make mutate` and the mutation checker (a
+run took over an hour with no way to tell slow from stalled). Tests are part of the project, and a
+faster suite means faster iteration, so their speed belongs in the baseline that Phase 9 re-runs.
 
 *R Report and compare:*
 

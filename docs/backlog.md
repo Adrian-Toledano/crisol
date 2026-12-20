@@ -226,9 +226,12 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   of total, mutants tested of total, elapsed time, and the time left
   estimated from the rate so far), a per-module timing log, and a documented
   typical duration per module size (for example: a small module takes under
-  a minute, the 58-module first pass over an hour). Suggested as one small
-  tooling commit in Phase 9 (consolidation), or as a standalone docs and
-  tooling pull request before it. Not implemented yet.
+  a minute, the 58-module first pass over an hour). Decided (user,
+  2026-12-20): it goes in Phase 10 (performance measurement), together with a
+  probe of the slowest tests and the suite totals, because tests are a
+  first-class part of the project and their speed sets how fast we can
+  iterate (see the candidate additions in the plan, Phase 10). Not
+  implemented yet.
 - **Later tuning versions (unlocked by Phase 7).** Sampling settings (their
   own design; quality is too noisy at 20 items), response-surface and
   steepest-ascent designs, a weighted desirability score, more models than
