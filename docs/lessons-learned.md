@@ -353,9 +353,11 @@ Timeline (dates from the git log and the ADRs):
   parallel setting, where many pieces wait on one person.
 - How we learned it: on 2026-12-20 the author said that as a human he has
   to try to avoid being the bottleneck.
-- Next time: offer standing rules, for example "squash-merge docs-only PRs
-  when CI is green". A rule is not applied until the user says so. The AI
-  reports progress by itself.
+- Next time: offer standing rules. A rule is not applied until the user says
+  so. The first one was approved on 2026-12-20: a PR that changes only
+  documentation is squash-merged by the AI when CI is green, without asking;
+  the AI tells the user afterwards. Code, releases and tags still need the
+  user's word. The AI reports progress by itself.
 
 ## 3. Planning gate checklist
 
