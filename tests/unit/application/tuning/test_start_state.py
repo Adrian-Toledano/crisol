@@ -233,3 +233,17 @@ def test_an_unknown_foreign_baseline_is_not_dirty() -> None:
     state, _, _ = start([make_reading(temp=40.0, used=8000)], foreign=None)
     assert state.dirty is False
     assert state.foreign_gpu_mb is None
+
+
+def test_the_baseline_is_kept_when_the_cooldown_read_fails() -> None:
+    """
+    Specify that a valid baseline survives a sensor that stops answering.
+
+    :returns: None when a pass means a 5000 MiB baseline over the 300 MiB
+        limit with a second read of None is dirty and records 5000.
+    :rtype: None
+    """
+    state, _, _ = start([None], foreign=5000)
+    assert state.dirty is True
+    assert state.foreign_gpu_mb == 5000
+    assert (state.gpu_temp_c, state.throttled) == (None, None)

@@ -6,7 +6,8 @@ own memory, in use when the cooldown is read, is not counted. A start is
 DIRTY when that use is over the limit of the experiment or when the
 cooldown did not finish before its timeout; a dirty run is kept in the
 file and left out of the fit. When no sensor answers nothing can be
-judged: the state is all unknown and not dirty.
+judged: the temperature and throttle are unknown, and the start is dirty
+only if the foreign use read before the load is over the limit.
 
 The file is ordered constants, then functions.
 """
@@ -43,11 +44,11 @@ def prepare_start(
     :rtype: StartState
     """
     reading = cool_down(sensor, measurement, clock, sleep)
-    if reading is None:
-        return StartState(None, None, None, False)
-    cooled = reading.temp_c <= measurement.cooldown_gpu_temp_c
     limit = measurement.abort_if_foreign_gpu_mb_over
     over = foreign_mb is not None and foreign_mb > limit
+    if reading is None:
+        return StartState(None, None, foreign_mb, over)
+    cooled = reading.temp_c <= measurement.cooldown_gpu_temp_c
     return StartState(
         gpu_temp_c=reading.temp_c,
         throttled=throttle_active(reading),
