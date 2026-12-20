@@ -11,6 +11,7 @@ tests never start `make` or read real time.
 
 import argparse
 import csv
+import json
 import os
 import platform
 import shutil
@@ -23,6 +24,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 COLUMNS = (
     "timestamp",
@@ -48,11 +50,14 @@ REQUIRED_TOOLS = ("make", "uv")
 MUTATE_FILE = "src/crisol/domain/perf.py"
 MUTATE_CAP_S = 600
 TIMEOUT_CODE = 124
-TARGETS = ("check", "mutate")
+TARGETS = ("check", "mutate", "ci")
+SLOW_TARGETS = ("check", "mutate")
+CI_RUNS = 20
 DEFAULT_CSV = Path.home() / ".local/share/crisol/perf/perf.csv"
 LENGTHS = {
     "check": "about 3 x the time of one `make check` (3 to 10 minutes)",
     "mutate": f"one run of {MUTATE_FILE}, capped at {MUTATE_CAP_S // 60} min",
+    "ci": "a few seconds, read only",
 }
 
 
@@ -109,7 +114,7 @@ def main(argv: Sequence[str], env: Environment) -> int:
     """
     args = parse_args(argv)
     targets = TARGETS if args.target == "all" else (args.target,)
-    if missing_tools(env):
+    if missing_tools(targets, env):
         return 2
     if not confirmed(targets, args.yes, env):
         env.say("Nothing was run.")
@@ -138,10 +143,13 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     return parsed
 
 
-def missing_tools(env: Environment) -> list[str]:
+def missing_tools(targets: Sequence[str], env: Environment) -> list[str]:
     """
-    Check the tools the script needs and say which are missing.
+    Check `make`, `uv` and `gh` and say which are missing.
 
+    `make` and `uv` are required; without `gh` the CI times are skipped.
+
+    :param Sequence[str] targets: What will run.
     :param Environment env: The injected outside world.
     :returns: The names of the required tools that were not found.
     :rtype: list[str]
@@ -149,6 +157,8 @@ def missing_tools(env: Environment) -> list[str]:
     missing = [t for t in REQUIRED_TOOLS if env.which(t) is None]
     if missing:
         env.say("Missing tools: " + ", ".join(missing))
+    if "ci" in targets and env.which("gh") is None:
+        env.say("gh not found: the CI times are skipped.")
     return missing
 
 
@@ -159,14 +169,15 @@ def confirmed(
     Say how long the run takes and ask before it starts.
 
     :param Sequence[str] targets: What will run.
-    :param bool assume_yes: True to skip the question.
+    :param bool assume_yes: True to skip the question. The read-only `ci`
+        target never asks.
     :param Environment env: The injected outside world.
     :returns: True when the run may start.
     :rtype: bool
     """
     for target in targets:
         env.say(f"{target}: {LENGTHS[target]}")
-    if assume_yes:
+    if assume_yes or not set(targets) & set(SLOW_TARGETS):
         return True
     answer = env.ask("Start? [y/N] ")
     return answer.strip().lower() in ("y", "yes")
@@ -188,6 +199,8 @@ def collect_rows(
         rows.extend(time_check(env.runner, env.clock))
     if "mutate" in targets:
         rows.extend(time_mutate(env.runner, env.clock))
+    if "ci" in targets and env.which("gh") is not None:
+        rows.extend(time_ci(env.runner))
     return rows
 
 
@@ -236,6 +249,77 @@ def time_mutate(runner: Runner, clock: Clock) -> list[dict[str, str]]:
     elif code != 0:
         row["note"] = f"exit {code}"
     return [row]
+
+
+def time_ci(runner: Runner) -> list[dict[str, str]]:
+    """
+    Read the job times of the last 20 runs on `main`, read only.
+
+    `gh run list` has no job data, so the successful runs are opened with
+    `gh run view --json jobs`. Failed, unfinished or unreadable data give
+    fewer rows, never an error.
+
+    :param Runner runner: Runs a command.
+    :returns: One row per job name, over the successful runs.
+    :rtype: list[dict[str, str]]
+    """
+    listing = gh_json(
+        runner,
+        (
+            "gh run list --branch main"
+            f" --limit {CI_RUNS} --json databaseId,conclusion"
+        ).split(),
+    )
+    seconds: dict[str, list[float]] = {}
+    for run in listing if isinstance(listing, list) else []:
+        if run.get("conclusion") == "success":
+            add_job_times(runner, run["databaseId"], seconds)
+    return [
+        summary_row(f"tooling.ci.{name}", values, False)
+        for name, values in seconds.items()
+    ]
+
+
+def add_job_times(
+    runner: Runner, run_id: int, seconds: dict[str, list[float]]
+) -> None:
+    """
+    Add the duration of each finished, successful job of one run.
+
+    :param Runner runner: Runs a command.
+    :param int run_id: The run id.
+    :param dict seconds: Job name to durations, updated in place.
+    :returns: Nothing.
+    :rtype: None
+    """
+    command = ["gh", "run", "view", str(run_id), "--json", "jobs"]
+    data = gh_json(runner, command)
+    jobs = data.get("jobs", []) if isinstance(data, dict) else []
+    for job in jobs:
+        if job.get("conclusion") == "success" and job.get("completedAt"):
+            start = datetime.fromisoformat(job["startedAt"])
+            end = datetime.fromisoformat(job["completedAt"])
+            seconds.setdefault(job["name"], []).append(
+                (end - start).total_seconds()
+            )
+
+
+def gh_json(runner: Runner, command: Sequence[str]) -> Any:
+    """
+    Run a `gh` command and parse its JSON output.
+
+    :param Runner runner: Runs a command.
+    :param Sequence[str] command: The `gh` command line.
+    :returns: The parsed JSON, or None when the call or the parse failed.
+    :rtype: Any
+    """
+    result = runner(command, None)
+    if result.returncode != 0:
+        return None
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return None
 
 
 def check_row(

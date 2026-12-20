@@ -10,6 +10,7 @@ The file is ordered constants, functions, then tests.
 import csv
 import dataclasses
 import importlib.util
+import json
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -148,6 +149,59 @@ def run_main(
     )
     code: int = tooling.main(argv, environment)
     return code
+
+
+LIST_COMMAND = (
+    "gh run list --branch main --limit 20 --json databaseId,conclusion"
+)
+
+
+def job(
+    name: str, start: str, end: str | None, ok: bool = True
+) -> dict[str, object]:
+    """
+    Build one job as `gh run view --json jobs` prints it.
+
+    :param str name: The job name.
+    :param str start: The start time, ISO with a Z.
+    :param str | None end: The end time, or None when unfinished.
+    :param bool ok: True for a successful job.
+    :returns: The job record.
+    :rtype: dict[str, object]
+    """
+    return {
+        "name": name,
+        "conclusion": "success" if ok else "failure",
+        "startedAt": start,
+        "completedAt": end,
+    }
+
+
+def gh_replies() -> dict[str, object]:
+    """
+    Script `gh` for three runs: two good, one failed.
+
+    Job `check` lasts 60 s and 100 s; `docs` lasts 10 s in run 1 only.
+
+    :returns: Joined command to reply, for `FakeRunner`.
+    :rtype: dict[str, object]
+    """
+    listing = [
+        {"databaseId": 1, "conclusion": "success"},
+        {"databaseId": 2, "conclusion": "failure"},
+        {"databaseId": 3, "conclusion": "success"},
+    ]
+    run1 = [
+        job("check", "2026-12-01T10:00:00Z", "2026-12-01T10:01:00Z"),
+        job("docs", "2026-12-01T10:00:00Z", "2026-12-01T10:00:10Z"),
+    ]
+    run3 = [job("check", "2026-12-03T10:00:00Z", "2026-12-03T10:01:40Z")]
+    result = tooling.RunResult
+    return {
+        LIST_COMMAND: result(0, json.dumps(listing)),
+        "gh run view 1 --json jobs": result(0, json.dumps({"jobs": run1})),
+        "gh run view 3 --json jobs": result(0, json.dumps({"jobs": run3})),
+    }
 
 
 def test_columns_hold_every_summary_field() -> None:
@@ -380,3 +434,100 @@ def test_main_mutate_says_its_length_and_writes_one_row(
         read = list(csv.DictReader(handle))
     assert code == 0
     assert [r["probe"] for r in read] == ["tooling.mutate.perf"]
+
+
+def test_ci_gives_one_row_per_job_over_the_successful_runs() -> None:
+    """
+    Each job gets min, median and max over the runs that succeeded.
+
+    :returns: Nothing; a pass means 60 and 100 s give median 80, and the
+        failed run 2 was never opened.
+    :rtype: None
+    """
+    runner = FakeRunner(gh_replies())
+    rows = tooling.time_ci(runner)
+    check = row_for(rows, "tooling.ci.check")
+    assert (check["n"], check["min_s"], check["median_s"]) == (
+        "2",
+        "60.000",
+        "80.000",
+    )
+    assert check["max_s"] == "100.000"
+    assert row_for(rows, "tooling.ci.docs")["n"] == "1"
+    opened = [" ".join(call[0]) for call in runner.calls]
+    assert "gh run view 2 --json jobs" not in opened
+
+
+def test_ci_ignores_unfinished_and_failed_jobs() -> None:
+    """
+    A job with no end time or a failed conclusion is not counted.
+
+    :returns: Nothing; a pass means only the good job is in the row.
+    :rtype: None
+    """
+    listing = [{"databaseId": 1, "conclusion": "success"}]
+    jobs = [
+        job("check", "2026-12-01T10:00:00Z", "2026-12-01T10:00:30Z"),
+        job("check", "2026-12-01T10:00:00Z", None),
+        job("check", "2026-12-01T10:00:00Z", "2026-12-01T10:09:00Z", False),
+    ]
+    result = tooling.RunResult
+    runner = FakeRunner(
+        {
+            LIST_COMMAND: result(0, json.dumps(listing)),
+            "gh run view 1 --json jobs": result(0, json.dumps({"jobs": jobs})),
+        }
+    )
+    row = row_for(tooling.time_ci(runner), "tooling.ci.check")
+    assert (row["n"], row["median_s"]) == ("1", "30.000")
+
+
+def test_ci_bad_output_gives_no_rows() -> None:
+    """
+    A failing or unreadable `gh` gives no rows and no error.
+
+    :returns: Nothing; a pass means the script does not crash.
+    :rtype: None
+    """
+    failing = FakeRunner({LIST_COMMAND: tooling.RunResult(1, "")})
+    garbage = FakeRunner({LIST_COMMAND: tooling.RunResult(0, "not json")})
+    assert tooling.time_ci(failing) == []
+    assert tooling.time_ci(garbage) == []
+
+
+def test_main_skips_ci_silently_without_gh(tmp_path: Path) -> None:
+    """
+    Without `gh` the `ci` target calls nothing and exits 0.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means no `gh` call was made.
+    :rtype: None
+    """
+    runner = FakeRunner()
+    csv_path = tmp_path / "perf.csv"
+    code = run_main(
+        ["ci", "--csv", str(csv_path)], runner, "y", present=("make", "uv")
+    )
+    assert code == 0
+    assert all(call[0][0] != "gh" for call in runner.calls)
+
+
+def test_main_ci_writes_rows_with_gh(tmp_path: Path) -> None:
+    """
+    With `gh` the `ci` target writes one row per job, with no question.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means two job rows are in the file.
+    :rtype: None
+    """
+    csv_path = tmp_path / "perf.csv"
+    code = run_main(
+        ["ci", "--csv", str(csv_path)], FakeRunner(gh_replies()), "n"
+    )
+    with csv_path.open(newline="") as handle:
+        read = list(csv.DictReader(handle))
+    assert code == 0
+    assert sorted(r["probe"] for r in read) == [
+        "tooling.ci.check",
+        "tooling.ci.docs",
+    ]
