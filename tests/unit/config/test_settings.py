@@ -598,3 +598,23 @@ def test_tune_dir_defaults_under_the_home_directory(
     monkeypatch.setenv("HOME", str(tmp_path))
     assert Settings().tune_dir == tmp_path / ".local/share/crisol/tune"
     assert Settings(tune_dir=Path("~/t")).tune_dir == tmp_path / "t"
+
+
+def test_perf_dir_defaults_under_the_home_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The perf results folder defaults to ~/.local/share/crisol/perf, a
+    leading `~` is expanded and the environment overrides it.
+
+    :param Path tmp_path: A scratch folder used as the home.
+    :param pytest.MonkeyPatch monkeypatch: Sets the home and the variable.
+    :returns: Nothing. Passes when the default, a `~` value and the
+        `CRISOL_PERF_DIR` variable give the expected folders.
+    :rtype: None
+    """
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert Settings().perf_dir == tmp_path / ".local/share/crisol/perf"
+    assert Settings(perf_dir=Path("~/p")).perf_dir == tmp_path / "p"
+    monkeypatch.setenv("CRISOL_PERF_DIR", str(tmp_path / "elsewhere"))
+    assert Settings().perf_dir == tmp_path / "elsewhere"
