@@ -726,6 +726,17 @@ apart from `bench.csv`. `--limit N` runs the first N items of each suite.
 `--think/--no-think` is recorded in each row. The server's prompt cache is
 off for every request.
 
+While an entry runs, one line per finished item is printed, for example
+`  ifeval 12/97 ifeval-136 passed` (`failed`, and `(truncated)` when the reply
+was cut at the token limit); the counter is per suite. A run with more than
+60 items per model (no `--limit`, or a limit that leaves more) first prints
+how many entries and items it will score, says it can take hours with
+thinking on and what `--limit N` and `--no-think` do, and asks `Run it?`
+(default No). Answering no ends the command with exit 0 and "nothing was
+run"; no request is sent. `--yes` skips the question. When standard input is
+not a terminal and `--yes` is absent, the command stops with exit 1 instead
+of waiting.
+
 Columns of `eval.csv`: `at`, `model`, `preset`, `think`, `suite`, `item_id`,
 `passed`, `detail`, `completion_tokens`, `server_build` and `run_id`. The
 `run_id` is the same for every row of one `bench eval` entry (one model or
@@ -758,10 +769,10 @@ because it is too slow (thinking on, hours: one entry takes 30 to 60 minutes
 or more). Deferred. To run it later, with the GPU free:
 
 ```bash
-uv run crisol bench eval -m qwen3-1.7b-q8_0 --presets --limit 30
-uv run crisol bench eval -m qwen3-8b-q4_k_m --limit 30
+uv run crisol bench eval -m qwen3-1.7b-q8_0 --presets --limit 20
+uv run crisol bench eval -m qwen3-8b-q4_k_m --limit 20
 # a faster pass; its scores are not comparable with the thinking-on ones:
-uv run crisol bench eval -m qwen3-1.7b-q8_0 -m qwen3-8b-q4_k_m --presets --no-think
+uv run crisol bench eval -m qwen3-1.7b-q8_0 -m qwen3-8b-q4_k_m --presets --no-think --yes
 uv run crisol bench eval report
 ```
 

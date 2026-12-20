@@ -23,6 +23,13 @@ deferred (see `docs/runtime.md`, "Real numbers").
   (setting `eval_csv`, environment `CRISOL_EVAL_CSV`), one row per item. A
   `run_id` column tells one `bench eval` entry from the next, and a truncated
   reply (cut at the token limit) is marked.
+- `crisol bench eval` prints one line per finished item while an entry runs
+  (`  ifeval 12/97 ifeval-136 passed`, with `(truncated)` for a cut reply).
+- `crisol bench eval` asks before a run of more than 60 items per model (no
+  `--limit`, or a limit that leaves more): it prints the entries and items,
+  warns it can take hours with thinking on, and asks `Run it?` (default No).
+  `--yes` skips the question; without a terminal and without `--yes` the
+  command stops with exit 1 instead of waiting.
 - `crisol bench eval report` prints pass counts with their ranges by model,
   preset and suite, with the change against the base model.
 - `crisol bench eval compare A B --suite S` compares two ids item by item
