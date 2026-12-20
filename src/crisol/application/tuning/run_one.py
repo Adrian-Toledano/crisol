@@ -62,6 +62,9 @@ CACHE_V_FLAGS = ("--cache-type-v", "-ctv")
 DEFAULT_CACHE_TYPE = "f16"
 RESERVE_MB = 512
 UNKNOWN_BUILD = "unknown"
+SETTLE_POLL_S = 0.5
+SETTLE_TIMEOUT_S = 5.0
+SETTLE_TOLERANCE_MB = 16
 ReloadCheck = Callable[[ModelId, RunSetting], bool]
 
 
@@ -228,12 +231,29 @@ def foreign_baseline(deps: RunDeps) -> int | None:
     """
     Read the GPU memory in use while none of our models is loaded.
 
-    :param RunDeps deps: Holds the sensor.
-    :returns: MiB in use, all of it foreign; None without a reading.
+    The driver can take a moment to free the memory of the model that was
+    just unloaded, so the sensor is read again until the value stops
+    falling (a fall of no more than 16 MiB) or 5 s pass.
+
+    :param RunDeps deps: Holds the sensor, the clock and the sleep.
+    :returns: MiB in use, all of it foreign; None without a first reading.
     :rtype: int | None
     """
-    reading = deps.sensor.read()
-    return None if reading is None else reading.mem_used_mb
+    first = deps.sensor.read()
+    if first is None:
+        return None
+    used = first.mem_used_mb
+    started = deps.clock()
+    while deps.clock() - started < SETTLE_TIMEOUT_S:
+        deps.sleep(SETTLE_POLL_S)
+        latest = deps.sensor.read()
+        if latest is None:
+            break
+        fall = used - latest.mem_used_mb
+        used = min(used, latest.mem_used_mb)
+        if fall <= SETTLE_TOLERANCE_MB:
+            break
+    return used
 
 
 def wait_for_reload(

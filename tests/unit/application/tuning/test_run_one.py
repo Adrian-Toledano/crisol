@@ -6,7 +6,7 @@ The file is ordered constants, classes, then tests.
 from dataclasses import replace
 from pathlib import Path
 
-from crisol.application.tuning.run_one import run_one
+from crisol.application.tuning.run_one import foreign_baseline, run_one
 from crisol.application.tuning.samples import read_samples, samples_path
 from crisol.application.tuning.store import read_runs
 from crisol.domain.chat import Role
@@ -14,12 +14,14 @@ from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.model_ids import ModelId
 from crisol.domain.tuning import RunSetting
 from crisol.domain.tuning_runs import (
+    GpuReading,
     PlannedRun,
     RunKind,
     RunRecord,
     RunStatus,
     StartState,
 )
+from crisol.infrastructure.fakes.gpu_sensor import FakeGpuSensor
 from tests.unit.application.tuning.preset_fakes import (
     BASE_ID,
 )
@@ -36,6 +38,38 @@ from tests.unit.application.tuning.store_support import make_experiment
 
 CORNER = PlannedRun(1, 1, 1, RunKind.CORNER, 1, (-1.0, -1.0))
 BASELINE = PlannedRun(2, 1, 0, RunKind.BASELINE, 1, (0.0, 0.0))
+
+
+class FallingSensor:
+    """
+    A sensor whose memory in use falls on every read, without end.
+
+    :ivar int used: The memory the next read reports, in MiB.
+    :ivar int reads: How many reads were made.
+    """
+
+    def __init__(self, used: int) -> None:
+        """
+        Build the sensor.
+
+        :param int used: The memory the first read reports, in MiB.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.used = used
+        self.reads = 0
+
+    def read(self) -> GpuReading | None:
+        """
+        Report the memory and lower it by 100 MiB.
+
+        :returns: A reading.
+        :rtype: GpuReading | None
+        """
+        reading = make_reading(temp=40.0, used=self.used)
+        self.used -= 100
+        self.reads += 1
+        return reading
 
 
 def run(rig: Rig, planned: PlannedRun = CORNER) -> RunRecord:
@@ -199,7 +233,7 @@ def test_the_scratch_models_own_memory_does_not_make_a_run_dirty(
     :rtype: None
     """
     loaded = make_reading(temp=40.0, used=3600)
-    rig = make_rig(tmp_path, readings=[LOW, loaded])
+    rig = make_rig(tmp_path, readings=[LOW, LOW, loaded])
     record = run(rig)
     assert record.status is RunStatus.OK
     assert record.start.foreign_gpu_mb == 100
@@ -257,7 +291,7 @@ def test_unavailable_power_is_left_out_not_recorded_as_zero(
     zero = make_reading(power=None, used=2000)
     rig = make_rig(
         tmp_path,
-        readings=[LOW, LOW, zero],
+        readings=[LOW, LOW, LOW, zero],
         responses=("gen_tps", "power_w", "energy_j_per_token", "gpu_temp_c"),
     )
     record = run(rig)
@@ -374,7 +408,8 @@ def test_the_reload_wait_gives_up_after_exactly_the_timeout(
 
     :param Path tmp_path: A scratch folder.
     :returns: None when a pass means a 60 s timeout polled every 0.5 s
-        checks 121 times, sleeps 60 s in all and names the 60 s.
+        checks 121 times, sleeps 60 s in all (after the 0.5 s the baseline
+        waited) and names the 60 s.
     :rtype: None
     """
     rig = make_rig(tmp_path, reload_after=10**6)
@@ -383,7 +418,7 @@ def test_the_reload_wait_gives_up_after_exactly_the_timeout(
     assert record.status is RunStatus.FAILED
     assert record.error.endswith("within 60 s")
     assert len(rig.checks) == 121
-    assert rig.clock.now == 60.0
+    assert rig.clock.now == 60.5
 
 
 def test_a_setting_that_takes_effect_on_the_last_poll_is_accepted(
@@ -568,7 +603,7 @@ def test_no_room_left_gives_zero_extra_context(tmp_path: Path) -> None:
     rig = make_rig(
         tmp_path,
         header=HEADER,
-        readings=[LOW, LOW, full],
+        readings=[LOW, LOW, LOW, full],
         responses=("gen_tps", "extra_ctx_tokens"),
     )
     assert run(rig).value("extra_ctx_tokens") == 0.0
@@ -588,9 +623,82 @@ def test_extra_context_is_left_out_without_a_free_memory_reading(
     rig = make_rig(
         tmp_path,
         header=HEADER,
-        readings=[LOW, LOW, None],
+        readings=[LOW, LOW, LOW, None],
         responses=("gen_tps", "extra_ctx_tokens"),
     )
     record = run(rig)
     assert record.status is RunStatus.OK
     assert record.value("extra_ctx_tokens") is None
+
+
+def test_the_baseline_waits_until_the_memory_stops_falling(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify the baseline read after the previous model is unloaded.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None when a pass means readings of 3000, 1500, 120 and 118
+        MiB give 118 (the settled value), after four reads and three
+        sleeps of the injected clock.
+    :rtype: None
+    """
+    falling = [make_reading(temp=40.0, used=n) for n in (3000, 1500, 120, 118)]
+    rig = make_rig(tmp_path)
+    sensor = FakeGpuSensor(falling)
+    rig.deps = replace(rig.deps, sensor=sensor)
+    assert foreign_baseline(rig.deps) == 118
+    assert sensor.reads == 4
+    assert rig.clock.now == 1.5
+
+
+def test_a_baseline_that_never_settles_gives_up_at_the_timeout(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that the wait for the memory to settle is bounded.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None when a pass means a memory that falls on every read is
+        read 11 times over 5 s and the lowest value is returned.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    sensor = FallingSensor(5000)
+    rig.deps = replace(rig.deps, sensor=sensor)
+    assert foreign_baseline(rig.deps) == 4000
+    assert sensor.reads == 11
+    assert rig.clock.now == 5.0
+
+
+def test_a_baseline_read_that_fails_while_settling_keeps_the_last(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that a lost reading ends the wait with what was seen.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None when a pass means 900 MiB then no reading gives 900.
+    :rtype: None
+    """
+    rig = make_rig(
+        tmp_path, readings=[make_reading(temp=40.0, used=900), None]
+    )
+    assert foreign_baseline(rig.deps) == 900
+
+
+def test_a_run_without_a_baseline_reading_is_not_dirty(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify the run when the sensor gives nothing before the load.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None when a pass means a failed baseline read gives an OK
+        run with an unknown foreign use.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path, readings=[None, LOW])
+    record = run(rig)
+    assert record.status is RunStatus.OK
+    assert record.start.foreign_gpu_mb is None
