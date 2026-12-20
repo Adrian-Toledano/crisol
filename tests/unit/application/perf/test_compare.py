@@ -251,3 +251,22 @@ def test_rendering_nothing_gives_a_plain_message() -> None:
     """
     text = render_comparison(SHA_A, SHA_B, ())
     assert "No measurements" in text
+
+
+def test_rendering_names_the_unit_of_the_speed_probe() -> None:
+    """
+    :returns: None. A pass means the speed probe line says its figures
+        are seconds per token, since a ratio above 1 then means fewer
+        tokens per second.
+    :rtype: None
+    """
+    result = compare_commits(
+        (
+            row(SHA_A, "stack.tokens_per_s", 0.02, 0.025, 0.03, "stack"),
+            row(SHA_B, "stack.tokens_per_s", 0.04, 0.05, 0.06, "stack"),
+        ),
+        SHA_A,
+        SHA_B,
+    )
+    text = render_comparison(SHA_A, SHA_B, result)
+    assert "stack.tokens_per_s (s per token)" in text

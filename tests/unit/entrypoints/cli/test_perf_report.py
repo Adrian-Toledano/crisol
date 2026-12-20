@@ -294,3 +294,14 @@ def test_a_tool_error_is_a_short_message() -> None:
     with pytest.raises(typer.Exit) as raised:
         report_it(PerfReportTools(broken, lambda: DOC))
     assert raised.value.exit_code == 1
+
+
+def test_the_speed_row_shows_tokens_per_second() -> None:
+    """
+    :returns: None. A pass means a speed row stored as seconds per token
+        also shows the tokens per second.
+    :rtype: None
+    """
+    rows = (make_summary("stack.tokens_per_s", "stack", 0.025),)
+    lines = report_it(make_tools(Calls(), rows=rows))
+    assert any("40.0 tokens/s" in line for line in lines)

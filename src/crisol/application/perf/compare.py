@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from crisol.application.perf.perf_csv import PerfRow
-from crisol.application.perf.report import latest_rows
+from crisol.application.perf.report import latest_rows, probe_label
 from crisol.domain.perf import PROBE_GROUPS, PerfSummary
 
 ABOVE = "B above A"
@@ -174,7 +174,7 @@ def render_line(item: Comparison) -> str:
     :rtype: str
     """
     return (
-        f"| {item.group} | {item.probe} | {side_text(item.a)} "
+        f"| {item.group} | {probe_label(item.probe)} | {side_text(item.a)} "
         f"| {side_text(item.b)} | {ratio_text(item.a, item.b)} "
         f"| {item.verdict} |"
     )

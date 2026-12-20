@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from rich.console import Console
 from rich.table import Table
 
+from crisol.application.perf.report import probe_label
 from crisol.domain.perf import PROBE_GROUPS, PerfSummary
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.perf_run import PerfToolError
@@ -143,7 +144,7 @@ def change_cells(
     """
     before, after = change.before, change.after
     return (
-        change.probe,
+        probe_label(change.probe),
         figure_text(before),
         figure_text(after),
         ratio_text(before, after),

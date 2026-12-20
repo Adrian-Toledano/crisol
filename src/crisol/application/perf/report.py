@@ -14,6 +14,7 @@ The file is ordered constants, then functions.
 from collections.abc import Iterable, Sequence
 
 from crisol.application.perf.perf_csv import PerfRow
+from crisol.application.perf.stack_probes import SPEED_PROBE
 from crisol.domain.perf import PROBE_GROUPS
 
 NO_ROWS = "No measurements.\n"
@@ -27,6 +28,8 @@ HEADER = (
 )
 
 ProbeKey = tuple[str, str]
+
+SECONDS_PER_TOKEN = "s per token"
 
 
 def render_report(
@@ -214,10 +217,34 @@ def render_line(item: PerfRow, reference: dict[ProbeKey, PerfRow]) -> str:
     s = item.summary
     span = f"{s.min_s:.3f} to {s.max_s:.3f}"
     ratio = ratio_text(item, reference)
+    label = probe_label(s.probe, s.median_s)
     return (
-        f"| {s.probe} | {s.n} | {s.median_s:.3f} | {span} "
+        f"| {label} | {s.n} | {s.median_s:.3f} | {span} "
         f"| {ratio} | {s.status} |"
     )
+
+
+def probe_label(probe: str, median_s: float | None = None) -> str:
+    """
+    Name a probe with the unit of its figure when it is not plain seconds.
+
+    The speed probe stores seconds per generated token, so a smaller
+    figure is a faster model and ratios and ranges read like every other
+    probe. The label says so and, given the median, adds the tokens per
+    second that people expect.
+
+    :param str probe: The probe name.
+    :param float | None median_s: The median of the probe, or None.
+    :returns: The name, followed for the speed probe by its unit, such as
+        `stack.tokens_per_s (s per token, 40.0 tokens/s)`.
+    :rtype: str
+    """
+    if probe != SPEED_PROBE.name:
+        return probe
+    if not median_s:
+        return f"{probe} ({SECONDS_PER_TOKEN})"
+    speed = f"{1 / median_s:.1f} tokens/s"
+    return f"{probe} ({SECONDS_PER_TOKEN}, {speed})"
 
 
 def ratio_text(item: PerfRow, reference: dict[ProbeKey, PerfRow]) -> str:

@@ -7,7 +7,11 @@ from dataclasses import replace
 from datetime import datetime
 
 from crisol.application.perf.perf_csv import PerfRow
-from crisol.application.perf.report import render_baseline_doc, render_report
+from crisol.application.perf.report import (
+    probe_label,
+    render_baseline_doc,
+    render_report,
+)
 from crisol.domain.perf import PerfSummary
 
 
@@ -282,3 +286,24 @@ def test_baseline_doc_for_a_commit_without_rows_says_so() -> None:
     """
     text = render_baseline_doc((), "abc1234")
     assert "No measurements" in text
+
+
+def test_the_speed_probe_shows_tokens_per_second() -> None:
+    """
+    :returns: None. A pass means a speed row stored as 0.025 s per token
+        is labelled with its seconds per token and 40.0 tokens/s, and
+        another probe keeps its plain name.
+    :rtype: None
+    """
+    text = render_report((row("stack.tokens_per_s", "stack", 0.025),))
+    assert "s per token, 40.0 tokens/s" in text
+    assert probe_label("cli.help", 0.5) == "cli.help"
+
+
+def test_a_speed_label_without_a_median_names_only_the_unit() -> None:
+    """
+    :returns: None. A pass means no median gives the unit alone.
+    :rtype: None
+    """
+    label = probe_label("stack.tokens_per_s")
+    assert label == "stack.tokens_per_s (s per token)"

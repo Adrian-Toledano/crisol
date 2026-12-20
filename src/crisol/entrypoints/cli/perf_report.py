@@ -16,6 +16,7 @@ from pathlib import Path
 from rich.console import Console
 from rich.table import Table
 
+from crisol.application.perf.report import probe_label
 from crisol.domain.perf import PROBE_GROUPS, PerfSummary
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.perf_run import PerfToolError
@@ -178,7 +179,7 @@ def row_cells(row: PerfSummary, base: dict[str, float]) -> tuple[str, ...]:
     :rtype: tuple[str, ...]
     """
     return (
-        row.probe,
+        probe_label(row.probe, row.median_s),
         str(row.n),
         f"{row.min_s:g}",
         f"{row.median_s:g}",

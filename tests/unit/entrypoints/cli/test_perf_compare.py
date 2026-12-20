@@ -241,3 +241,15 @@ def test_a_tool_error_is_a_short_message() -> None:
     with pytest.raises(typer.Exit) as raised:
         compare_it(PerfCompareTools(broken))
     assert raised.value.exit_code == 1
+
+
+def test_the_speed_probe_names_its_unit() -> None:
+    """
+    :returns: None. A pass means the speed row says its figures are
+        seconds per token.
+    :rtype: None
+    """
+    speed = make_summary("stack.tokens_per_s", "stack", 0.02, 0.025, 0.03)
+    change = ProbeChange("stack.tokens_per_s", "stack", speed, speed, False)
+    lines = compare_it(make_tools([], (change,)))
+    assert "(s per token)" in row_of(lines, "stack.tokens_per_s")
