@@ -119,13 +119,15 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   existing agent or browser-automation tool (Open WebUI tools, an open-source
   browser agent) already works with Crisol as the model server (UNVERIFIED).
   Reference: `docs/research/phase-5b-tool-loop.md`.
-- **Tool-call support in `LLMProvider` (only when a Crisol feature needs
-  it).** Not built (P4, ADR-0031); the endpoint already passes tool calls
-  through to clients.
-- **Tool-selection eval (Phase 6, Step 2).** Measure how reliably local models
-  pick the right tool and arguments, default `qwen3-1.7b-q8_0` with its agent
-  preset, the 8B optional, talking to the endpoint directly. Planned as copied
-  BFCL items, not authored ones (UNVERIFIED license and format).
+- **Tool-call support in `LLMProvider`.** Built in Phase 6 Step 2
+  (`ChatRequest.tools`, `ToolCall`, the reply's `tool_calls`), because the BFCL
+  items needed it. A Crisol tool loop is still not built (P4, ADR-0031).
+- **Tool-selection eval (Phase 6, Step 2).** Partly done: `crisol bench eval
+  --suite bfcl` scores 40 copied BFCL items (Apache-2.0, `config/bench/bfcl/`)
+  for the right function and arguments, through the endpoint and `tools`.
+  Still open: running it on the default model with its agent preset and the 8B
+  on the user's GPU, the BFCL rules not yet ported (see `bfcl.py`), and more
+  categories than `simple_python` and `multiple`.
 - **Quality evals (cut from Phase 6, 2026-12-19).** lm-evaluation-harness
   (`api` extra, separate environment; optional external cross-check),
   perplexity and KL divergence (they do not rank different models). Pointers:

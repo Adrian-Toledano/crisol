@@ -2,12 +2,13 @@
 
 Checked on 2026-12-19 by reading the primary sources (links below). Items
 marked UNVERIFIED were not confirmed. This is a quotation of licenses, not
-legal advice. Nothing is copied into the repository by this page.
+legal advice. This page only quotes the sources; the subsets copied from them
+are in `config/bench/<set>/`, each with its own `ATTRIBUTION.md`.
 
 **Summary:** nothing found stops copying a small subset of any of the three;
 no file names an explicit exclusion.
 
-| Set | Code license | Data license | Items used | Format |
+| Set | Code license | Data license | Items in source | Format |
 |---|---|---|---|---|
 | IFEval | Apache-2.0 | Apache-2.0 (HF card) | 541 prompts | JSON lines |
 | GSM8K | MIT | MIT | 1319 test problems | JSON lines |

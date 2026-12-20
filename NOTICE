@@ -1,0 +1,48 @@
+Crisol
+Third-party material included in this repository
+
+The following data and code come from other projects. Each data folder under
+config/bench/ has an ATTRIBUTION.md with the full details (source, pinned
+commit, modifications and selection rule) and the license text.
+
+1. IFEval (Instruction-Following Evaluation for Large Language Models)
+
+   - Data: config/bench/ifeval/prompts.jsonl, a subset of 97 of the 541
+     prompts, copied unchanged.
+   - Code: src/crisol/application/evals/ifeval_checks.py ports the checks of
+     instructions.py, rewritten with the standard library.
+   - Source: https://github.com/google-research/google-research/tree/master/instruction_following_eval
+     (pinned commit 49a903f099d140bc4793760b115ded6cc2845e2b).
+   - Copyright The Google Research Authors.
+   - License: Apache License, Version 2.0
+     (config/bench/ifeval/LICENSE-Apache-2.0.txt). The data is a modified
+     subset; the code is a modified port.
+   - Paper: Zhou et al., "Instruction-Following Evaluation for Large
+     Language Models", arXiv:2311.07911.
+
+2. GSM8K (Grade School Math 8K)
+
+   - Data: config/bench/gsm8k/problems.jsonl, 50 of the 1319 test problems,
+     unaltered except for an added `id` field.
+   - Source: https://github.com/openai/grade-school-math
+     (pinned commit 3101c7d5072418e28b9008a6636bde82a006892c).
+   - Copyright (c) 2021 OpenAI.
+   - License: MIT (config/bench/gsm8k/LICENSE-MIT.txt).
+   - Paper: Cobbe et al., "Training Verifiers to Solve Math Word Problems",
+     arXiv:2110.14168.
+
+3. BFCL (Berkeley Function Calling Leaderboard)
+
+   - Data: config/bench/bfcl/items.jsonl, 40 items derived from
+     BFCL_v4_simple_python and BFCL_v4_multiple and their possible answers,
+     converted to OpenAI-format tools. This is a modified subset.
+   - Code: src/crisol/application/evals/bfcl.py ports the rules of
+     simple_function_checker in ast_checker.py.
+   - Source: https://github.com/ShishirPatil/gorilla
+     (pinned commit 6ea57973c7a6097fd7c5915698c54c17c5b1b6c8).
+   - Authors: the Berkeley Function Calling Leaderboard authors, UC Berkeley.
+   - License: Apache License, Version 2.0
+     (config/bench/bfcl/LICENSE-Apache-2.0.txt).
+
+The data and code above are provided "AS IS", without warranties or
+conditions of any kind, as stated in their licenses.
