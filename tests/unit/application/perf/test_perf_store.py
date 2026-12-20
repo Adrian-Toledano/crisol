@@ -12,15 +12,19 @@ import pytest
 from crisol.application.perf.perf_csv import PerfRow, read_rows
 from crisol.application.perf.perf_parts import PerfError, PerfParts
 from crisol.application.perf.perf_store import (
+    DIRTY_NOTE,
+    NO_SHA,
     compare_summaries,
     describe_machine,
     read_summaries,
     save_summary,
+    with_dirty_note,
     write_baseline_doc,
 )
 from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.perf import PerfSummary
 from crisol.infrastructure.fakes import FakeHardware
+from crisol.infrastructure.files.atomic_write import write_if_changed
 from tests.unit.application.perf.perf_support import NOW, make_rig
 
 
@@ -282,3 +286,93 @@ def test_rows_of_the_file_are_perf_rows(tmp_path: Path) -> None:
     parts = make_rig(tmp_path).parts
     save_summary(parts, summary("cli.help", 0.5))
     assert isinstance(read_rows(parts.files.perf_csv)[0], PerfRow)
+
+
+def test_the_baseline_doc_creates_a_nested_folder(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means a document whose folder and its parent
+        do not exist yet is written, so every missing level is made.
+    :rtype: None
+    """
+    parts = make_rig(tmp_path).parts
+    save_summary(parts, summary("cli.help", 0.5))
+    nested = tmp_path / "one" / "two" / "perf-baseline.md"
+    moved = replace(parts, files=replace(parts.files, baseline_doc=nested))
+    assert write_baseline_doc(moved) == nested
+    assert nested.is_file()
+
+
+def test_the_baseline_doc_is_written_over_an_existing_folder(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means a folder that already exists is no
+        error, and a second write replaces the first.
+    :rtype: None
+    """
+    parts = make_rig(tmp_path).parts
+    save_summary(parts, summary("cli.help", 0.5))
+    (tmp_path / "docs").mkdir()
+    write_baseline_doc(parts)
+    assert write_baseline_doc(parts).is_file()
+
+
+def test_a_latest_row_without_a_sha_names_the_reason(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means a latest row with no commit refuses with
+        a message about the git sha, as text.
+    :rtype: None
+    """
+    parts = make_rig(tmp_path).parts
+    save_summary(with_sha(parts, ""), summary("cli.help", 0.5))
+    with pytest.raises(PerfError) as caught:
+        write_baseline_doc(parts)
+    assert str(caught.value) == NO_SHA
+
+
+def test_the_dirty_note_follows_an_existing_note() -> None:
+    """
+    :returns: None. A pass means a note is kept and the warning is added
+        after `; `, and with no note the warning stands alone.
+    :rtype: None
+    """
+    noted = replace(summary("cli.help", 1.0), note="slow disk")
+    assert with_dirty_note(noted, True).note == f"slow disk; {DIRTY_NOTE}"
+    assert with_dirty_note(summary("cli.help", 1.0), True).note == DIRTY_NOTE
+    assert with_dirty_note(noted, False) is noted
+
+
+def test_saving_upgrades_an_older_header_with_the_parts_writer(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means the atomic writer of the parts, not a
+        default one, rewrites a file that has an older header.
+    :rtype: None
+    """
+    parts = make_rig(tmp_path).parts
+    written: list[Path] = []
+
+    def record(target: Path, text: str) -> bool:
+        written.append(target)
+        return write_if_changed(target, text)
+
+    recording = replace(parts, files=replace(parts.files, write_file=record))
+    parts.files.perf_csv.parent.mkdir(parents=True)
+    parts.files.perf_csv.write_text("timestamp,git_sha\r\n")
+    save_summary(recording, summary("cli.help", 0.5))
+    assert written == [parts.files.perf_csv]
+
+
+def test_the_machine_text_has_the_cpu_only_when_it_is_known() -> None:
+    """
+    :returns: None. A pass means the text without a cpu name starts with
+        the RAM, with no empty fact before it.
+    :rtype: None
+    """
+    hardware = FakeHardware(HardwareProfile((), 16000))
+    assert describe_machine("", hardware) == "16000 MiB RAM; no GPU"
