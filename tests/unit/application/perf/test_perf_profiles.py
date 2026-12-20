@@ -19,7 +19,12 @@ from crisol.application.perf.perf_profiles import (
     save_profile,
 )
 from crisol.domain.perf import FunctionProfile
-from tests.unit.application.perf.perf_support import Rig, make_rig
+from tests.unit.application.perf.perf_support import (
+    Rig,
+    ScriptedCommands,
+    TickClock,
+    make_rig,
+)
 
 PLAN = "config/tune/ctx-kv-batch.yaml"
 
@@ -55,6 +60,38 @@ class NoDumpRunner:
         """
         del args
         return CommandResult(0)
+
+
+class SlowPlainCommands(ScriptedCommands):
+    """
+    A command runner whose plain commands take five more seconds than the
+    profiled ones, on the given clock.
+
+    :ivar TickClock clock: The clock to move.
+    """
+
+    def __init__(self, clock: TickClock) -> None:
+        """
+        Build the runner.
+
+        :param TickClock clock: The clock the timed runs read.
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__()
+        self.clock = clock
+
+    def run(self, args: Sequence[str]) -> CommandResult:
+        """
+        Run the command, making a plain one slow.
+
+        :param Sequence[str] args: The command line.
+        :returns: The scripted result.
+        :rtype: CommandResult
+        """
+        if "cProfile" not in args:
+            self.clock.now += 5.0
+        return super().run(args)
 
 
 def profile(rig: Rig, name: str, arguments: tuple[str, ...]) -> None:
@@ -249,3 +286,20 @@ def test_reading_profiles_by_sha(tmp_path: Path) -> None:
     save_profile(rig.parts, "help", functions, None)
     assert read_profile_rows_of(rig.parts, "zzz") == ()
     assert read_profile_rows_of(rig.parts, "abc1234")
+
+
+def test_noise_that_makes_the_profiled_run_faster_gives_a_factor_of_one(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means a profiled child that happened to run
+        faster than the plain one (the profiler cannot speed a command
+        up, so it is noise) is a factor of 1, never below.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    clock = rig.parts.stack.clock
+    assert isinstance(clock, TickClock)
+    object.__setattr__(rig.parts, "commands", SlowPlainCommands(clock))
+    assert profile_overhead(rig.parts, "help", ("--help",), True) == 1.0

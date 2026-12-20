@@ -153,8 +153,9 @@ def profile_overhead(
     :param str name: The command name.
     :param Sequence[str] arguments: The arguments after `crisol`.
     :param bool in_process: False for the test suite.
-    :returns: The factor, or None for the suite or when the plain run
-        took no time.
+    :returns: The factor, never below 1 (a profiler cannot speed a command
+        up, so a ratio under 1 is run-to-run noise), or None for the suite
+        or when the plain run took no time.
     :rtype: float | None
     :raises PerfError: If a recorded input is missing.
     """
@@ -169,7 +170,7 @@ def profile_overhead(
     profiled_s = median_seconds(parts, profiled)
     if plain_s <= 0:
         return None
-    return round(profiled_s / plain_s, 2)
+    return max(1.0, round(profiled_s / plain_s, 2))
 
 
 def env_prefix(env: Mapping[str, str]) -> tuple[str, ...]:
