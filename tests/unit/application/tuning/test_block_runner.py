@@ -12,7 +12,7 @@ from crisol.application.tuning.tools import StopReason
 from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.tuning import Design, DesignType
 from crisol.domain.tuning_runs import DesignPlan, RunRecord
-from tests.unit.application.tuning.runner_support import Rig, make_rig
+from tests.unit.application.tuning.runner_support import LOW, Rig, make_rig
 
 DESIGN = Design(DesignType.FULL, center_points=0, replicates=2)
 
@@ -150,3 +150,44 @@ def test_failed_runs_do_not_stop_the_block(tmp_path: Path) -> None:
     assert len(result.done) == 4
     assert result.stopped_by is StopReason.FINISHED
     assert all(not r.usable for r in result.done)
+
+
+def test_the_budget_is_in_minutes_not_seconds(tmp_path: Path) -> None:
+    """
+    Specify the unit of the time budget.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None when a pass means that with about 63 s per run and a
+        budget of 2.5 minutes, three runs start (the third at about 126 s)
+        and the fourth does not.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path, readings=[LOW], design=DESIGN)
+    plan = build_design(rig.deps.experiment)
+
+    def spend(record: RunRecord) -> None:
+        del record
+        rig.clock.sleep(60.0)
+
+    result = run_block(rig.deps, plan, 1, 2.5, spend)
+    assert len(result.done) == 3
+    assert result.remaining == 1
+    assert result.stopped_by is StopReason.TIME_BUDGET
+
+
+def test_the_budget_counts_from_the_start_of_the_block(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that only the time spent in the block counts.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None when a pass means a clock that already reads 1000 s
+        does not use up a 10-minute budget, so all four runs are done.
+    :rtype: None
+    """
+    rig, plan = setup(tmp_path)
+    rig.clock.now = 1000.0
+    result = run_block(rig.deps, plan, 1, 10.0, lambda _: None)
+    assert len(result.done) == 4
+    assert result.stopped_by is StopReason.FINISHED
