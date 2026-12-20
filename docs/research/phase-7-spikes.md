@@ -1,4 +1,4 @@
-# Phase 7 spikes (S1, S2, S3, S4)
+# Phase 7 spikes (S1, S2, S2b, S3, S4)
 
 Run on 2026-12-20 on the owner's GPU, with a throwaway llama-swap
 container (same image as the stack, `v280-cuda-b13119`) on port 18081, a
@@ -113,3 +113,40 @@ tested here.
 **Not verified:** which pairs fail to load (the invalid-pair table needs
 runs); `--help` lists only the main section, so rarely used flags were not
 checked.
+
+## S2b Where to read the real GPU power
+
+**Done.** `power.draw`, `power.draw.instant` and `power.draw.average` are
+`[N/A]` on the RTX 4060 laptop GPU (driver 595.112.07, limit 115 W). Each
+candidate was read at idle and during about 10 s of generation (1.7B Q8_0,
+throwaway llama-swap on port 18082, removed afterwards; GPU 96 % busy,
+SM clock 2745 MHz under load). No root was used.
+
+| Candidate | Moves with load? | Idle / load (W) | Cost per read | Verdict |
+|---|---|---|---|---|
+| `nvidia-smi -q -d POWER`, "Power Samples" block (Avg) | Yes | 53.7 / 89 to 98 (Max up to 100.9) | about 20 ms | Real. Use it. |
+| `nvidia-smi -q -x -d POWER` | no samples in the XML | n/a | n/a | No data. |
+| `--query-gpu=power.draw*` | n/a | `[N/A]` | about 20 ms | Not available here. |
+| `nvidia-smi dmon -s p` | n/a | `-` | n/a | Not available here. |
+| NVML `nvmlDeviceGetSamples(TOTAL_POWER)` | Yes | 53.9 / 89.3 mean (Max 100.0) | 0.4 to 1.5 ms | Same numbers as the block; needs a new dependency, so not used. |
+| NVML `nvmlDeviceGetPowerUsage` | n/a | Not Supported | n/a | No. |
+| NVML `nvmlDeviceGetTotalEnergyConsumption` | n/a | Not Supported | n/a | No. |
+| hwmon / `/proc/driver/nvidia` | n/a | no GPU power entry (hwmon: acpitz, nvme, iwlwifi, coretemp) | n/a | No. |
+
+The "Power Samples" block is what NVML reports as the total power
+samples: about 119 samples over a 2.4 s window, so `Avg` is a moving mean
+with a lag of about 1.2 s. In a few seconds it went from 54 W to 89 W
+(first read after the load began) and settled at 91 to 98 W; after the load
+it fell back to 56 to 64 W within 3 s. The magnitude is plausible (idle
+about half of the 115 W limit, load near it). The block needs no root and
+the call takes 0.02 s. Reading it at the 0.25 s sample period costs one more
+call per sample.
+
+**Conclusion:** the sensor uses the `Avg` of "Power Samples" when
+`power.draw` is `[N/A]`. Short peaks are smoothed out, and the early part of
+a run reads lower than the true draw, so the energy per token of a very
+short request is biased low; the runner's warm-up samples reduce this.
+
+**Not verified:** other GPUs or drivers; whether the lag matters for 0.5 s
+requests (it does: a request shorter than the 2.4 s window never shows its
+own full power).
