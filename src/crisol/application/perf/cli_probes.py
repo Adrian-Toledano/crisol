@@ -137,6 +137,95 @@ def probe_imports(
     return ImportProbeResult(summarize(probe, [sample], 0), modules)
 
 
+def probe_doctor(
+    runner: CommandRunner,
+    clock: Callable[[], float],
+    runs: int,
+    warmup: int,
+) -> PerfSummary:
+    """
+    Time `crisol doctor` against the running stack.
+
+    :param CommandRunner runner: Runs the child process.
+    :param Callable[[], float] clock: Returns the time in seconds.
+    :param int runs: Measured runs.
+    :param int warmup: Runs discarded first.
+    :returns: The summary of the probe `cli.doctor`.
+    :rtype: PerfSummary
+    """
+    return time_command("cli.doctor", ("doctor",), runner, clock, runs, warmup)
+
+
+def probe_doctor_deep(
+    runner: CommandRunner,
+    clock: Callable[[], float],
+    runs: int,
+    warmup: int,
+) -> PerfSummary:
+    """
+    Time `crisol doctor --deep` against the running stack.
+
+    :param CommandRunner runner: Runs the child process.
+    :param Callable[[], float] clock: Returns the time in seconds.
+    :param int runs: Measured runs.
+    :param int warmup: Runs discarded first.
+    :returns: The summary of the probe `cli.doctor_deep`.
+    :rtype: PerfSummary
+    """
+    return time_command(
+        "cli.doctor_deep", ("doctor", "--deep"), runner, clock, runs, warmup
+    )
+
+
+def probe_connect(
+    runner: CommandRunner,
+    clock: Callable[[], float],
+    runs: int,
+    warmup: int,
+) -> PerfSummary:
+    """
+    Time `crisol connect continue` against the running stack.
+
+    Without `--write` the command only prints, so nothing is changed.
+
+    :param CommandRunner runner: Runs the child process.
+    :param Callable[[], float] clock: Returns the time in seconds.
+    :param int runs: Measured runs.
+    :param int warmup: Runs discarded first.
+    :returns: The summary of the probe `cli.connect_continue`.
+    :rtype: PerfSummary
+    """
+    return time_command(
+        "cli.connect_continue",
+        ("connect", "continue"),
+        runner,
+        clock,
+        runs,
+        warmup,
+    )
+
+
+def probe_model_list(
+    runner: CommandRunner,
+    clock: Callable[[], float],
+    runs: int,
+    warmup: int,
+) -> PerfSummary:
+    """
+    Time `crisol model list` against the running stack.
+
+    :param CommandRunner runner: Runs the child process.
+    :param Callable[[], float] clock: Returns the time in seconds.
+    :param int runs: Measured runs.
+    :param int warmup: Runs discarded first.
+    :returns: The summary of the probe `cli.model_list`.
+    :rtype: PerfSummary
+    """
+    return time_command(
+        "cli.model_list", ("model", "list"), runner, clock, runs, warmup
+    )
+
+
 def time_command(
     name: str,
     arguments: Sequence[str],

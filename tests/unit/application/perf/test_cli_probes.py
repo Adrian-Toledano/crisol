@@ -7,8 +7,12 @@ from collections.abc import Sequence
 
 from crisol.application.perf.cli_probes import (
     CommandResult,
+    probe_connect,
+    probe_doctor,
+    probe_doctor_deep,
     probe_help,
     probe_imports,
+    probe_model_list,
     probe_version,
 )
 
@@ -164,3 +168,47 @@ def test_import_probe_failed_exit_is_a_failed_summary() -> None:
     result = probe_imports(runner, TickClock(), top=15)
     assert result.summary.status == "failed"
     assert result.modules == ()
+
+
+def test_stack_probes_run_the_expected_commands() -> None:
+    """
+    Check the command line of each probe against the running stack.
+
+    :returns: None. A pass means every probe ran its own arguments, once
+        for the warmup and once measured, one probe after the other.
+    :rtype: None
+    """
+    runner = FakeRunner()
+    probe_doctor(runner, TickClock(), 1, 1)
+    probe_doctor_deep(runner, TickClock(), 1, 1)
+    probe_connect(runner, TickClock(), 1, 1)
+    probe_model_list(runner, TickClock(), 1, 1)
+    assert [call[1:] for call in runner.calls[::2]] == [
+        ("doctor",),
+        ("doctor", "--deep"),
+        ("connect", "continue"),
+        ("model", "list"),
+    ]
+
+
+def test_stack_probe_names_are_in_the_cli_group() -> None:
+    """
+    Check the names the report and the baseline key on.
+
+    :returns: None. A pass means dotted names in group cli.
+    :rtype: None
+    """
+    runner = FakeRunner()
+    summaries = [
+        probe_doctor(runner, TickClock(), 1, 0),
+        probe_doctor_deep(runner, TickClock(), 1, 0),
+        probe_connect(runner, TickClock(), 1, 0),
+        probe_model_list(runner, TickClock(), 1, 0),
+    ]
+    assert [s.probe for s in summaries] == [
+        "cli.doctor",
+        "cli.doctor_deep",
+        "cli.connect_continue",
+        "cli.model_list",
+    ]
+    assert {s.group for s in summaries} == {"cli"}
