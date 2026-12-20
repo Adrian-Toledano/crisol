@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `crisol perf`: times Crisol's own commands, the stack and the memory it
   uses (`run`, `report`, `compare`, `profile`), keeps the rows in
   `perf.csv` and the slowest functions in `profile.csv`. See
-  `docs/runtime.md`, "Measuring performance".
+  `docs/runtime.md`, "Measuring performance". With no `--group`, `perf run`
+  times only the probes that need neither the stack nor the GPU.
 - `perf_dir` setting and `CRISOL_PERF_DIR`: the folder of `perf.csv` and
   `profile.csv` (default `~/.local/share/crisol/perf`).
 - `make perf-tooling ARGS=...`: times `make check`, one `make mutate`, the

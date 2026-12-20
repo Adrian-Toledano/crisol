@@ -965,8 +965,10 @@ never a verdict.
 Run them in this order. Every `run` says how long it takes and asks first;
 `--yes` skips the question.
 
-1. Sitting 1, no stack needed: `crisol perf run --yes`. The default groups
-   (`cli` and `memory`) need no stack.
+1. Sitting 1, no stack needed: `crisol perf run --yes`. With no `--group`
+   it runs only the probes that need neither the stack nor the GPU:
+   `cli.help`, `cli.version`, `cli.imports`, `memory.rss_help` and
+   `memory.rss_tune_plan`.
 2. Sitting 2: `crisol perf run --group cli --yes` with the stack up and the
    UI stopped. It runs `doctor --deep`, which loads a model, and it rewrites
    the generated llama-swap config and then restores it.
