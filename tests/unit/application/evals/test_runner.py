@@ -18,6 +18,7 @@ from crisol.application.evals.runner import (
     TEMPERATURE,
     THINK_MAX_TOKENS,
     EvalRunner,
+    ItemProgress,
     utc_now,
 )
 from crisol.domain.chat import (
@@ -134,6 +135,46 @@ def item_requests(provider: FakeLLMProvider) -> list[ChatRequest]:
     :rtype: list[ChatRequest]
     """
     return [r for r in provider.requests if r.options.max_tokens != 1]
+
+
+def test_a_progress_callback_hears_each_item_counted_in_its_suite() -> None:
+    """
+    The callback gets one report per finished item, in order, numbered
+    inside its suite, with the item's result.
+
+    :returns: Nothing. Passes when the positions and totals count per
+        suite and each report holds the matching result.
+    :rtype: None
+    """
+    heard: list[ItemProgress] = []
+    second = replace(GSM8K, item_id="gs-2")
+    items = (IFEVAL, GSM8K, second, BFCL)
+    provider = FakeLLMProvider(known_models=[MODEL])
+    runner = EvalRunner(
+        provider,
+        LoggedRuntime(),
+        clock=fixed_clock,
+        on_item=heard.append,
+    )
+    results = runner.run(MODEL, items)
+    assert [(p.suite, p.position, p.total) for p in heard] == [
+        ("ifeval", 1, 1),
+        ("gsm8k", 1, 2),
+        ("gsm8k", 2, 2),
+        ("bfcl", 1, 1),
+    ]
+    assert [p.result for p in heard] == results
+
+
+def test_no_progress_callback_is_needed() -> None:
+    """
+    A runner built without a callback still scores every item.
+
+    :returns: Nothing. Passes when the run returns one result per item.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(known_models=[MODEL])
+    assert len(make_runner(provider).run(MODEL, ALL_ITEMS)) == 3
 
 
 def test_one_result_per_item_in_order_with_the_run_facts() -> None:

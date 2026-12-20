@@ -12,7 +12,9 @@ The file is ordered constants, classes, then functions.
 """
 
 import json
+from collections import Counter
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from crisol.application.evals.bfcl import ReturnedCall, check_bfcl
@@ -53,6 +55,24 @@ SUITE_GSM8K = "gsm8k"
 SUITE_BFCL = "bfcl"
 
 
+@dataclass(frozen=True, slots=True)
+class ItemProgress:
+    """
+    One finished item, as the runner reports it while the entry runs.
+
+    :ivar str suite: The suite of the item.
+    :ivar int position: Items of that suite finished so far, this one
+        included, starting at 1.
+    :ivar int total: Items of that suite in this run.
+    :ivar EvalResult result: The scored result of the item.
+    """
+
+    suite: str
+    position: int
+    total: int
+    result: EvalResult
+
+
 class EvalRunner:
     """
     Runs `EvalItem`s through a model and collects `EvalResult`s.
@@ -64,6 +84,7 @@ class EvalRunner:
         runtime: ModelRuntime,
         clock: Callable[[], datetime] | None = None,
         think: bool | None = None,
+        on_item: Callable[[ItemProgress], None] | None = None,
     ) -> None:
         """
         Build the runner.
@@ -74,6 +95,9 @@ class EvalRunner:
             tests. None means the current UTC time.
         :param bool | None think: The thinking switch sent with every
             prompt. None leaves the server default.
+        :param Callable[[ItemProgress], None] | None on_item: Called once
+            after each item is scored, so a caller can show progress. None
+            means no report.
         :returns: Nothing.
         :rtype: None
         """
@@ -81,6 +105,7 @@ class EvalRunner:
         self._runtime = runtime
         self._clock = clock or utc_now
         self._think = think
+        self._on_item = on_item
 
     def run(
         self, model_id: str, items: Sequence[EvalItem]
@@ -138,9 +163,30 @@ class EvalRunner:
         :raises ProviderError: If the provider fails.
         """
         build = self._read_build(model_id)
-        return [
-            self._run_item(model_id, item, build, run_id) for item in items
-        ]
+        totals = Counter(item.suite for item in items)
+        done: Counter[str] = Counter()
+        results: list[EvalResult] = []
+        for item in items:
+            result = self._run_item(model_id, item, build, run_id)
+            done[item.suite] += 1
+            results.append(result)
+            self._report(
+                ItemProgress(
+                    item.suite, done[item.suite], totals[item.suite], result
+                )
+            )
+        return results
+
+    def _report(self, progress: ItemProgress) -> None:
+        """
+        Tell the callback about a finished item, when there is one.
+
+        :param ItemProgress progress: The finished item.
+        :returns: Nothing.
+        :rtype: None
+        """
+        if self._on_item is not None:
+            self._on_item(progress)
 
     def _read_build(self, model_id: str) -> str:
         """

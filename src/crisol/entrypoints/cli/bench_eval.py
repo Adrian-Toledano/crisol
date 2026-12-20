@@ -26,7 +26,11 @@ from crisol.application.evals.results_csv import (
     append_eval_results,
     check_header,
 )
-from crisol.application.evals.runner import EvalRunner
+from crisol.application.evals.runner import (
+    TRUNCATED_PREFIX,
+    EvalRunner,
+    ItemProgress,
+)
 from crisol.bootstrap import Container, build_container
 from crisol.config.settings import ConfigError, Settings, load_settings
 from crisol.domain.errors import ModelConfigError, ProviderError
@@ -242,7 +246,12 @@ def run_eval(console: Console, options: EvalOptions) -> None:
     think = options.think
     if think is None:
         think = think_option(settings.think)
-    runner = EvalRunner(container.provider, container.runtime, think=think)
+    runner = EvalRunner(
+        container.provider,
+        container.runtime,
+        think=think,
+        on_item=lambda progress: print_progress(console, progress),
+    )
     note_jinja(console, options.suites)
     saved = 0
     for position, model_id in enumerate(model_ids, start=1):
@@ -252,6 +261,38 @@ def run_eval(console: Console, options: EvalOptions) -> None:
         saved += len(results)
     message = f"{saved} rows appended to {path}"
     console.print(message, markup=False, highlight=False, soft_wrap=True)
+
+
+def print_progress(console: Console, progress: ItemProgress) -> None:
+    """
+    Print the line of one finished item as the entry runs.
+
+    :param Console console: Where output goes.
+    :param ItemProgress progress: The finished item.
+    :returns: Nothing. Prints one line.
+    :rtype: None
+    """
+    console.print(
+        progress_line(progress), markup=False, highlight=False, soft_wrap=True
+    )
+
+
+def progress_line(progress: ItemProgress) -> str:
+    """
+    Describe a finished item on one line.
+
+    :param ItemProgress progress: The finished item.
+    :returns: Text such as "  ifeval 12/97 ifeval-136 passed", with
+        " (truncated)" added when the reply was cut at the token limit.
+    :rtype: str
+    """
+    result = progress.result
+    verdict = "passed" if result.passed else "failed"
+    cut = " (truncated)" if result.detail.startswith(TRUNCATED_PREFIX) else ""
+    return (
+        f"  {progress.suite} {progress.position}/{progress.total} "
+        f"{result.item_id} {verdict}{cut}"
+    )
 
 
 def note_jinja(console: Console, suites: Sequence[SuiteChoice]) -> None:

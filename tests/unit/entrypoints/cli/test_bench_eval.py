@@ -12,17 +12,19 @@ The file is ordered constants, classes, functions, then tests.
 import csv
 import re
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner, Result
 
 from crisol.application.evals.results_csv import COLUMNS
+from crisol.application.evals.runner import TRUNCATED_PREFIX, ItemProgress
 from crisol.bootstrap import Container
 from crisol.config.settings import Settings
 from crisol.domain.chat import ChatChunk, ChatRequest
 from crisol.domain.errors import ProviderUnavailable
+from crisol.domain.evals import EvalResult
 from crisol.domain.hardware import HardwareProfile
 from crisol.domain.models import (
     ConfiguredModel,
@@ -167,6 +169,26 @@ def run_eval(*args: str) -> Result:
     return RUNNER.invoke(
         app, ["bench", "eval", "--limit", str(ITEMS_PER_SUITE), *args]
     )
+
+
+def make_progress(passed: bool, detail: str) -> ItemProgress:
+    """
+    Build the report of one finished gsm8k item.
+
+    :param bool passed: Whether the item passed.
+    :param str detail: The reason of the result.
+    :returns: The report, item 12 of 97.
+    :rtype: ItemProgress
+    """
+    result = EvalResult(
+        "gsm8k-7",
+        "gsm8k",
+        passed,
+        detail,
+        "m",
+        datetime(2026, 12, 19, tzinfo=UTC),
+    )
+    return ItemProgress("gsm8k", 12, 97, result)
 
 
 @pytest.fixture(autouse=True)
@@ -659,3 +681,38 @@ def test_a_real_provider_on_the_fake_runtime_prints_the_warning(
     install(monkeypatch, make_container(FailsOn(), FakeRuntime(IDS)))
     result = run_eval("-m", "alpha", "--suite", "gsm8k")
     assert "the provider is real but the runtime is fake" in result.stderr
+
+
+def test_a_progress_line_follows_each_finished_item() -> None:
+    """
+    While an entry runs, one line per item names its suite, its place in
+    the suite, its id and the verdict, before the suite summaries.
+
+    :returns: Nothing. Passes when every item has its numbered line and
+        the lines come before the summary of their suite.
+    :rtype: None
+    """
+    text = plain(run_eval("--suite", "gsm8k").stdout)
+    lines = text.splitlines()
+    pattern = r"^  gsm8k (\d)/2 gsm8k-\S+ (passed|failed)$"
+    found = [m.group(1) for line in lines if (m := re.match(pattern, line))]
+    assert found == ["1", "2"]
+    first = next(
+        i for i, line in enumerate(lines) if line.startswith("  gsm8k")
+    )
+    summary = next(i for i, line in enumerate(lines) if "95% range" in line)
+    assert first < summary
+
+
+def test_the_progress_line_wording_for_passed_failed_and_truncated() -> None:
+    """
+    The line says passed or failed, and marks a reply cut by the limit.
+
+    :returns: Nothing. Passes when the three lines are exact.
+    :rtype: None
+    """
+    line = eval_module.progress_line
+    assert line(make_progress(True, "ok")) == "  gsm8k 12/97 gsm8k-7 passed"
+    assert line(make_progress(False, "no")) == "  gsm8k 12/97 gsm8k-7 failed"
+    cut = make_progress(False, f"{TRUNCATED_PREFIX}no")
+    assert line(cut) == "  gsm8k 12/97 gsm8k-7 failed (truncated)"
