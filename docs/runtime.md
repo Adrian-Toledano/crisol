@@ -873,8 +873,11 @@ What the numbers mean:
   `nvidia-smi -q -d POWER` (spike S2b). That value is smoothed over about
   2.4 s: short peaks are lost, and the energy per token of a short request
   reads low. Compare settings with each other, not with a power meter.
-- The KV cache size and the extra context that still fits are estimated from
-  the model header, not measured, and are labeled so.
+- The KV cache size and the extra context that still fits are computed from
+  the model header and labeled as estimates. Against the load log of the
+  1.7B the formula matched exactly (0 % error, f16, q8_0 and q4_0, spike
+  S5), except that the server pads the context to 256: a size that is not a
+  multiple of 256 allocates up to 255 tokens more than the estimate.
 - Flags in the experiment file must exist in the pinned build (b13119, spike
   S4). There is no `--mlock` or `--no-mmap` in it: use `--load-mode`
   (`auto`, `none`, `mmap`, `mlock`, `mmap+mlock`, `dio`). When a flag is
@@ -888,9 +891,8 @@ llama-swap passed on the real GPU in 16 s, after the reload fix 50c3283
 server does round to 256 with flash attention on and off, recorded in
 spike S7).
 
-Not measured yet: the run-to-run noise of this machine (spike S6) and the KV
-formula against the load log (S5). Until they run, the example numbers are
-unverified. The spike data is in `docs/research/phase-7-spikes.md`.
+Not measured yet: the run-to-run noise of this machine (spike S6). The KV
+formula was checked against the load log (S5). The spike data is in `docs/research/phase-7-spikes.md`.
 
 Known limits: `tune run` and `tune noise` do not call the fit check first,
 they print only the measured responses, and a failed run is not retried

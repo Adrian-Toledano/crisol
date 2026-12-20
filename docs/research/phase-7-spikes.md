@@ -182,3 +182,51 @@ cells for 2896.)
 **Not verified:** the rounding with `--parallel` above 1 (the server may
 split the context per slot and report a different `n_ctx`); the 8B model
 (the padding comes from the llama.cpp context, not the model).
+
+## S5 KV cache size, formula against the server log
+
+**Done (recorded 2026-12-20, 12:21 to 12:22).** Same throwaway server as S7
+(1.7B Q8_0, flash attention on, `--ctx-size` a multiple of 256). The
+"measured" value is the `CUDA0 KV buffer size` line of the load log
+(`--log-verbosity 4` is needed: the default log does not print it). The
+"formula" value is `kv_bytes` of `kv_estimate.py` fed with the GGUF header
+of the same file (224 KV heads over 28 layers, key and value length 128).
+Both in MiB.
+
+| K / V type | ctx | Formula | Measured | Error |
+|---|---|---|---|---|
+| f16 / f16 | 2048 | 224.0 | 224.00 | 0.00 % |
+| f16 / f16 | 4096 | 448.0 | 448.00 | 0.00 % |
+| f16 / f16 | 16384 | 1792.0 | 1792.00 | 0.00 % |
+| q8_0 / q8_0 | 2048 | 119.0 | 119.00 | 0.00 % |
+| q8_0 / q8_0 | 4096 | 238.0 | 238.00 | 0.00 % |
+| q8_0 / q8_0 | 16384 | 952.0 | 952.00 | 0.00 % |
+| q4_0 / q4_0 | 2048 | 63.0 | 63.00 | 0.00 % |
+| q4_0 / q4_0 | 4096 | 126.0 | 126.00 | 0.00 % |
+| q4_0 / q4_0 | 16384 | 504.0 | 504.00 | 0.00 % |
+| q8_0 / f16 (mixed) | 4096 | 343.0 | 343.00 | 0.00 % |
+
+The same size appeared with flash attention off (f16, 4096: 448 MiB).
+Whole-process VRAM (`nvidia-smi memory.used`, includes the 705 MiB the
+rest of the desktop holds) went from 2837 to 4417 MiB between 2048 and
+16384 with f16, a rise of 1580 MiB against 1568 MiB of KV; with flash
+attention off the same 4096 run used 100 MiB more than with it on (compute
+buffer), so the KV formula is not the whole VRAM bill.
+
+**Conclusion:** the formula is exact (0 % error) for the K and V types
+tried, mixed types included, as long as the context is the one the server
+allocates. The server allocates the context rounded up to 256 (S7): asked
+2896 it logged 3072 cells and a 336 MiB buffer, while the formula with 2896
+gives 316.75 MiB (-5.7 %). The error is at most 255 tokens of cache (at
+most 255 / ctx of the total: 12 % at 2048, 1.6 % at 16384).
+
+**Finding for a fix commit (not done here):** `kv_estimate` and the
+fit check should round the context up to 256 before the formula, with the
+same rule as `padded_context` in `reload_check.py` (move it to a shared
+place), or label the estimate as a lower bound for sizes that are not
+multiples of 256.
+
+**Not verified:** the 8B model (a different geometry, same formula), models
+with sliding-window layers or a different K/V length (the log lists the
+buffer per cache), other cache types (`q5_0`, `q5_1`, `q4_1`, `iq4_nl`,
+`bf16`, `f32`).
