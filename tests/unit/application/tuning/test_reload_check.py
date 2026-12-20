@@ -85,3 +85,21 @@ def test_the_command_context_is_used_without_props() -> None:
     """
     assert setting_in_force(None, CMD, FLAGS, 4096) is True
     assert setting_in_force(None, CMD, FLAGS, 2048) is False
+
+
+def test_a_padded_props_context_matches_the_command_context() -> None:
+    """
+    Accept `/props` rounded up to 256 when the command states the size.
+
+    llama-server pads the context it allocates to a multiple of 256, so a
+    center-point context such as 2896 is reported as 3072.
+
+    :returns: None. A pass means 3072 with `--ctx-size 2896` is in force,
+        while a stale command or a far size is not.
+    :rtype: None
+    """
+    command = "/app/llama-server --port 1\n--ctx-size 2896\n"
+    setting = RunSetting((), 2896)
+    assert setting_in_force(3072, command, setting, 2896) is True
+    assert setting_in_force(3072, command, setting, 2048) is False
+    assert setting_in_force(4096, command, setting, 2896) is False
