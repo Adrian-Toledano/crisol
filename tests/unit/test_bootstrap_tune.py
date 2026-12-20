@@ -18,6 +18,7 @@ import pytest
 import respx
 
 from crisol import bootstrap
+from crisol.application.model_apply import ApplyTools
 from crisol.application.tuning.run_one import RunDeps
 from crisol.application.tuning.scratch_preset import (
     apply_setting,
@@ -214,6 +215,7 @@ class ApplySpy:
     :ivar list[str] seen: The models file text at each call.
     :ivar list[tuple[bool, bool]] answers: What each call was given: the
         answer to a question, and the `assume_yes` flag.
+    :ivar list[object] tools: The tools each call was given.
     """
 
     def __init__(self, models: Path) -> None:
@@ -227,6 +229,7 @@ class ApplySpy:
         self.models = models
         self.seen: list[str] = []
         self.answers: list[tuple[bool, bool]] = []
+        self.tools: list[object] = []
 
     def __call__(
         self, tools: object, confirm: Callable[[str], bool], assume_yes: bool
@@ -240,7 +243,7 @@ class ApplySpy:
         :returns: Nothing.
         :rtype: None
         """
-        del tools
+        self.tools.append(tools)
         self.seen.append(self.models.read_text(encoding="utf-8"))
         self.answers.append((confirm("really?"), assume_yes))
 
@@ -280,6 +283,7 @@ def test_every_models_write_is_followed_by_an_apply_with_llamaswap(
     assert len(spy.seen) == 2
     assert "tune" not in spy.seen[1]
     assert spy.answers == [(True, True), (True, True)]
+    assert all(isinstance(t, ApplyTools) for t in spy.tools)
 
 
 def test_the_fake_runtime_writes_models_without_an_apply(
@@ -453,3 +457,121 @@ def test_an_unknown_base_model_expects_no_context(tmp_path: Path) -> None:
     """
     expected = bootstrap.build_expected_context(tune_settings(tmp_path))
     assert expected(ModelId("no-such-model"), RunSetting(())) is None
+
+
+def test_the_no_gpu_message_is_exact(tmp_path: Path) -> None:
+    """
+    Say how to get a GPU sensor when none answers.
+
+    :param Path tmp_path: The scratch folder.
+    :returns: None. A pass means the message is word for word.
+    :rtype: None
+    """
+    make = bootstrap.build_run_deps(tune_settings(tmp_path))
+    with pytest.raises(TuneError) as caught:
+        make(load_experiment(EXPERIMENT), tmp_path / "runs.csv")
+    assert str(caught.value) == (
+        "no GPU sensor answered: set `hardware: nvidia-smi` in the "
+        "settings and check that `nvidia-smi` works"
+    )
+
+
+@respx.mock
+def test_the_check_expects_the_model_context_and_the_command(
+    tmp_path: Path,
+) -> None:
+    """
+    Compare the real server with the registered context when the setting
+    has none, and with the flags on the command line.
+
+    :param Path tmp_path: The scratch folder.
+    :returns: None. A pass means the models file's 16384 is expected, and
+        a command without the setting's flag is not in force.
+    :rtype: None
+    """
+    settings = llamaswap_settings(tmp_path)
+    props = respx.get(f"{ROOT}/upstream/{SCRATCH}/props")
+    running = respx.get(f"{ROOT}/running")
+    plain = RunSetting(())
+    flagged = RunSetting(("--cache-type-k q8_0",), None)
+    check = bootstrap.build_reload_check(settings)
+    running.respond(json={"running": [running_entry()]})
+    props.respond(json={"n_ctx": 16384})
+    assert check(SCRATCH, plain) is True
+    props.respond(json={"n_ctx": 4096})
+    assert check(SCRATCH, plain) is False
+    props.respond(json={"n_ctx": 16384})
+    stale = {"model": str(SCRATCH), "state": "ready", "cmd": "/app/x\n"}
+    running.respond(json={"running": [stale]})
+    assert check(SCRATCH, flagged) is False
+
+
+def test_a_model_that_is_not_registered_is_named(tmp_path: Path) -> None:
+    """
+    Name the model that the models file does not list.
+
+    :param Path tmp_path: The scratch folder.
+    :returns: None. A pass means the message is word for word.
+    :rtype: None
+    """
+    with pytest.raises(TuneError) as caught:
+        bootstrap.find_model(tune_settings(tmp_path), "no-such-model")
+    assert str(caught.value) == "model 'no-such-model' is not registered"
+
+
+def test_an_unreadable_models_file_is_explained(tmp_path: Path) -> None:
+    """
+    Say that the models file could not be read, with the cause.
+
+    :param Path tmp_path: The scratch folder.
+    :returns: None. A pass means the message starts with the plain words.
+    :rtype: None
+    """
+    settings = tune_settings(tmp_path)
+    settings.models_file.write_text("models: [", encoding="utf-8")
+    with pytest.raises(TuneError) as caught:
+        bootstrap.find_model(settings, "qwen3-1.7b-q8_0")
+    assert str(caught.value).startswith("cannot read the models file: ")
+    assert len(str(caught.value)) > len("cannot read the models file: ")
+
+
+def test_a_model_without_a_file_has_no_header(tmp_path: Path) -> None:
+    """
+    Skip the GGUF header of a model that names no file.
+
+    :param Path tmp_path: The scratch folder.
+    :returns: None. A pass means None, and None also for a file that is
+        not a GGUF.
+    :rtype: None
+    """
+    settings = tune_settings(tmp_path, models_dir=tmp_path)
+    spec = bootstrap.find_model(settings, "qwen3-1.7b-q8_0")
+    assert bootstrap.read_header(settings, replace(spec, file=None)) is None
+    (tmp_path / "junk.gguf").write_bytes(b"not a gguf")
+    junk = replace(spec, file="junk.gguf")
+    assert bootstrap.read_header(settings, junk) is None
+
+
+def test_a_bad_bench_file_and_a_missing_case_are_explained(
+    tmp_path: Path,
+) -> None:
+    """
+    Say which bench file is bad, or which case it lacks.
+
+    :param Path tmp_path: The scratch folder.
+    :returns: None. A pass means the case message is word for word and
+        the file error is not empty.
+    :rtype: None
+    """
+    settings = tune_settings(tmp_path)
+    with pytest.raises(TuneError) as missing:
+        bootstrap.read_prompt(settings, "no-such-case")
+    assert str(missing.value) == (
+        f"bench case 'no-such-case' not found in {settings.bench_prompts}"
+    )
+    broken = tmp_path / "prompts.yaml"
+    broken.write_text("cases: [", encoding="utf-8")
+    bad = tune_settings(tmp_path, bench_prompts=broken)
+    with pytest.raises(TuneError) as caught:
+        bootstrap.read_prompt(bad, "long")
+    assert "prompts.yaml" in str(caught.value)
