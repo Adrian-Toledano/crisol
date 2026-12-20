@@ -149,6 +149,9 @@ def read_log(path: Path) -> list[dict[str, str]]:
         ("no numbers here", None),
         ("11/5", None),
         ("3/0", None),
+        ("0/0", None),
+        ("0/1", (0, 1)),
+        ("5/5", (5, 5)),
         ("see src/a/1.py", None),
         ("2026-12-20", None),
         ("1.5/3", None),
@@ -371,3 +374,55 @@ def test_main_reads_files_and_the_log_option(tmp_path: Path) -> None:
     assert code == 0
     assert log.exists()
     assert len(world.commands) == 2
+
+
+@pytest.mark.parametrize(
+    ("seconds", "expected"),
+    [
+        (0, "0s"),
+        (59, "59s"),
+        (60, "1m00s"),
+        (125, "2m05s"),
+        (3599, "59m59s"),
+        (3600, "1h00m"),
+        (3725, "1h02m"),
+    ],
+)
+def test_format_duration_at_the_unit_boundaries(
+    seconds: float, expected: str
+) -> None:
+    """
+    Check the switch from seconds to minutes and to hours.
+
+    :param float seconds: The duration.
+    :param str expected: The text.
+    :returns: None. A pass means the text equals the expected one.
+    :rtype: None
+    """
+    assert script.format_duration(seconds) == expected
+
+
+def test_the_progress_line_says_about_zero_when_nothing_is_left() -> None:
+    """
+    Check the whole line for a run that has just finished.
+
+    :returns: None. A pass means "left about 0s", not "unknown", when
+        every module is done, and the exact line text.
+    :rtype: None
+    """
+    state = script.State(modules_total=2, started=0.0, modules_done=2)
+    state.mutants_done = 7
+    line = script.progress_line(state, 45.0)
+    assert line == "modules 2/2, mutants 7/7, elapsed 45s, left about 0s"
+
+
+def test_the_progress_line_is_unknown_before_any_work_is_done() -> None:
+    """
+    Check the whole line at the start of a run.
+
+    :returns: None. A pass means "left unknown" and the exact text.
+    :rtype: None
+    """
+    state = script.State(modules_total=3, started=0.0)
+    line = script.progress_line(state, 5.0)
+    assert line == "modules 0/3, mutants 0/0, elapsed 5s, left unknown"

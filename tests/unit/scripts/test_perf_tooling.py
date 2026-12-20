@@ -855,3 +855,18 @@ def test_main_tests_target_writes_rows(tmp_path: Path) -> None:
         read = list(csv.DictReader(handle))
     assert code == 0
     assert len(read) == 4
+
+
+def test_the_runner_stops_a_slow_command_with_code_124() -> None:
+    """
+    A real command that outlives its cap is cut and answers 124.
+
+    :returns: Nothing; a pass means code 124 (the code of `timeout(1)`),
+        no output, and the call returned long before the command's 5 s.
+    :rtype: None
+    """
+    started = time.monotonic()
+    result = tooling.subprocess_runner(("sleep", "5"), 0.1)
+    assert result.returncode == 124
+    assert result.stdout == ""
+    assert time.monotonic() - started < 4
