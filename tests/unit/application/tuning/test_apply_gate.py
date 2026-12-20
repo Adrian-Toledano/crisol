@@ -265,3 +265,193 @@ def test_a_passed_verdict_with_a_guard_loss_is_still_refused() -> None:
         apply_preview(
             EXPERIMENT, "fast", CHOSEN, replace(report(), guard=None)
         )
+
+
+def test_every_failure_is_listed_in_the_refusal() -> None:
+    """
+    Show all the reasons, separated, when the verdict did not pass.
+
+    :returns: None; a pass means the message is the exact line with both
+        failures joined by a semicolon.
+    :rtype: None
+    """
+    failed = replace(
+        report(), verdict=ConfirmVerdict(False, ("too slow", "too noisy"))
+    )
+    with pytest.raises(TuneError) as caught:
+        apply_preview(EXPERIMENT, "fast", CHOSEN, failed)
+    assert str(caught.value) == (
+        "the confirmation did not pass: too slow; too noisy"
+    )
+
+
+def test_the_guard_refusal_has_its_exact_message() -> None:
+    """
+    Say plainly that the guard did not pass.
+
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    with pytest.raises(TuneError) as caught:
+        apply_preview(
+            EXPERIMENT, "fast", CHOSEN, replace(report(), guard=None)
+        )
+    assert str(caught.value) == "the quality guard did not pass"
+
+
+def test_the_objective_line_names_both_means_and_counts() -> None:
+    """
+    Spell out the numbers of the objective line.
+
+    :returns: None; a pass means the exact line for two best runs and one
+        baseline run.
+    :rtype: None
+    """
+    preview = apply_preview(EXPERIMENT, "fast", CHOSEN, report())
+    assert preview.evidence[1] == (
+        "confirmation gen_tps: best 31 over 2 runs, baseline 20 over 1 runs"
+    )
+
+
+@pytest.mark.parametrize(
+    "kind", [RunKind.BEST, RunKind.BASELINE], ids=["only-best", "only-base"]
+)
+def test_a_report_with_only_one_kind_is_refused(kind: RunKind) -> None:
+    """
+    Refuse the evidence when one of the two kinds has no runs.
+
+    :param RunKind kind: The only kind that has a record.
+    :returns: None; a pass means a `TuneError` with the exact message.
+    :rtype: None
+    """
+    records = tuple(r for r in report().records if r.planned.kind is kind)
+    with pytest.raises(TuneError) as caught:
+        apply_preview(
+            EXPERIMENT, "fast", CHOSEN, replace(report(), records=records)
+        )
+    assert str(caught.value) == (
+        "the report has no confirmation runs to record"
+    )
+
+
+def test_the_guard_line_gives_the_counts_and_the_p_value() -> None:
+    """
+    Spell out the guard line with better and worse the right way round.
+
+    :returns: None; a pass means 7 better, 2 worse and p to 3 decimals for
+        a p-value, and `n/a` when there is none.
+    :rtype: None
+    """
+    with_p = replace(GUARD, better=7, worse=2, p_value=0.0312)
+    without_p = replace(GUARD, p_value=None)
+    first = apply_preview(
+        EXPERIMENT, "fast", CHOSEN, replace(report(), guard=with_p)
+    )
+    second = apply_preview(
+        EXPERIMENT, "fast", CHOSEN, replace(report(), guard=without_p)
+    )
+    assert first.evidence[2] == (
+        "guard ifeval: 20 items, 7 better, 2 worse, p 0.031"
+    )
+    assert second.evidence[2].endswith("p n/a")
+
+
+def test_the_results_folder_is_created_with_its_parents(
+    tmp_path: Path,
+) -> None:
+    """
+    Write the evidence even when the results folder does not exist yet.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the nested folder and one row exist.
+    :rtype: None
+    """
+    folder = tmp_path / "one" / "two"
+    result = apply_preset(
+        make_tools(make_disk()).edit,
+        folder,
+        EXPERIMENT,
+        "fast",
+        CHOSEN,
+        report(),
+        NOW,
+    )
+    assert result.applied_csv == folder / "applied.csv"
+    assert result.applied_csv.exists()
+
+
+def test_an_empty_applied_file_gets_the_header(tmp_path: Path) -> None:
+    """
+    Treat a file with no bytes as new.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the first line is the header.
+    :rtype: None
+    """
+    (tmp_path / "applied.csv").write_text("", encoding="utf-8")
+    apply_preset(
+        make_tools(make_disk()).edit,
+        tmp_path,
+        EXPERIMENT,
+        "fast",
+        CHOSEN,
+        report(),
+        NOW,
+    )
+    lines = (tmp_path / "applied.csv").read_text("utf-8").splitlines()
+    assert lines[0] == ",".join(APPLIED_COLUMNS)
+    assert len(lines) > 1
+
+
+def test_a_setting_without_a_context_leaves_the_cell_empty(
+    tmp_path: Path,
+) -> None:
+    """
+    Record no number when the preset keeps the default context.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the `context_length` cell is empty.
+    :rtype: None
+    """
+    bare = RunSetting(("--flash-attn on",), None)
+    result = apply_preset(
+        make_tools(make_disk()).edit,
+        tmp_path,
+        EXPERIMENT,
+        "fast",
+        bare,
+        report(),
+        NOW,
+    )
+    with result.applied_csv.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert rows[0]["context_length"] == ""
+
+
+def test_an_unwritable_evidence_file_says_the_preset_was_written(
+    tmp_path: Path,
+) -> None:
+    """
+    Tell the user that only the evidence failed, not the preset.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means a `TuneError` saying the preset was
+        written while the evidence could not be saved.
+    :rtype: None
+    """
+    (tmp_path / "applied.csv").mkdir()
+    disk = make_disk()
+    with pytest.raises(TuneError) as caught:
+        apply_preset(
+            make_tools(disk).edit,
+            tmp_path,
+            EXPERIMENT,
+            "fast",
+            CHOSEN,
+            report(),
+            NOW,
+        )
+    message = str(caught.value)
+    assert message.startswith(f"the preset {BASE_ID}:fast was written but")
+    assert "the evidence could not be saved" in message
+    assert disk.writes == 1
