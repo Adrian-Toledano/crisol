@@ -5,13 +5,24 @@ The file is ordered constants, helpers, then tests.
 
 import pytest
 
-from crisol.application.tuning.choose import choose_best
+from crisol.application.tuning.choose import (
+    allowed,
+    best_candidate,
+    choose_best,
+    conclude,
+    crosses,
+    edge_notes,
+    mark_tight,
+    warning_notes,
+)
 from crisol.domain.tuning import Comparator, Goal, Limit, Objective
 from crisol.domain.tuning_runs import (
+    Candidate,
     ChoiceOutcome,
     Coefficient,
     CurvatureTest,
     FittedModel,
+    Prediction,
     Residuals,
 )
 
@@ -286,3 +297,263 @@ def test_no_curvature_or_drift_gives_only_edge_notes() -> None:
     text = " ".join(result.warnings)
     assert "curvature" not in text
     assert "drift" not in text
+
+
+def prediction(
+    response: str,
+    value: float,
+    low: float | None = None,
+    high: float | None = None,
+) -> Prediction:
+    """
+    Build a prediction, with a point interval by default.
+
+    :param str response: The response name.
+    :param float value: The value.
+    :param float | None low: The low end, `value` when omitted.
+    :param float | None high: The high end, `value` when omitted.
+    :returns: The prediction.
+    :rtype: Prediction
+    """
+    return Prediction(
+        response,
+        value,
+        value if low is None else low,
+        value if high is None else high,
+    )
+
+
+def candidate(
+    coded: tuple[float, ...],
+    predictions: tuple[Prediction, ...],
+    changes: int = 0,
+) -> Candidate:
+    """
+    Build a candidate that is not tight.
+
+    :param tuple[float, ...] coded: The coded point.
+    :param tuple[Prediction, ...] predictions: Its predictions.
+    :param int changes: The number of changes from the baseline.
+    :returns: The candidate.
+    :rtype: Candidate
+    """
+    return Candidate(coded, predictions, False, changes)
+
+
+@pytest.mark.parametrize(
+    ("comparator", "value", "expected"),
+    [
+        (Comparator.LE, 7000.0, True),
+        (Comparator.LE, 7000.1, False),
+        (Comparator.LE, 6999.9, True),
+        (Comparator.GE, 7000.0, True),
+        (Comparator.GE, 6999.9, False),
+        (Comparator.GE, 7000.1, True),
+    ],
+)
+def test_a_value_on_the_bound_is_allowed(
+    comparator: Comparator, value: float, expected: bool
+) -> None:
+    """
+    The bound itself is on the allowed side for both comparators.
+
+    :param Comparator comparator: The comparator.
+    :param float value: The value.
+    :param bool expected: Whether it is allowed.
+    :returns: None. A pass means each side of the bound is judged right.
+    :rtype: None
+    """
+    limit = Limit("vram", comparator, 7000.0)
+    assert allowed(value, limit) is expected
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "expected"),
+    [
+        (6900.0, 7100.0, True),
+        (7100.0, 7200.0, True),
+        (7000.0, 7000.0, False),
+        (6000.0, 7000.0, False),
+    ],
+)
+def test_an_interval_crosses_when_one_end_breaks_the_limit(
+    low: float, high: float, expected: bool
+) -> None:
+    """
+    Either end past the bound counts; the bound itself does not.
+
+    :param float low: The low end.
+    :param float high: The high end.
+    :param bool expected: Whether the interval crosses.
+    :returns: None. A pass means only the high side crossing is caught.
+    :rtype: None
+    """
+    limit = Limit("vram", Comparator.LE, 7000.0)
+    middle = (low + high) / 2
+    assert crosses(prediction("vram", middle, low, high), limit) is expected
+
+
+def test_a_value_on_the_bound_makes_the_corner_feasible() -> None:
+    """
+    A predicted value equal to the limit passes the limit check.
+
+    :returns: None. A pass means a=+1 (memory exactly 6800) is chosen at a
+        bound of 6800 and is cut at 6799.
+    :rtype: None
+    """
+    on_bound = choose_best(
+        models(), FACTORS, objective(6800.0), CORNERS, BASELINE, 16.0
+    )
+    below = choose_best(
+        models(), FACTORS, objective(6799.0), CORNERS, BASELINE, 16.0
+    )
+    assert on_bound.candidate is not None
+    assert on_bound.candidate.coded == (1.0, 1.0)
+    assert below.candidate is not None
+    assert below.candidate.coded == (-1.0, 1.0)
+
+
+def test_one_crossing_limit_among_several_makes_the_choice_tight() -> None:
+    """
+    Only one of two limits has an interval across its bound.
+
+    :returns: None. A pass means tight is True, and False when neither
+        crosses.
+    :rtype: None
+    """
+    limits = (
+        Limit("tps", Comparator.GE, 10.0),
+        Limit("vram", Comparator.LE, 7000.0),
+    )
+    safe = candidate(
+        (1.0,),
+        (prediction("tps", 20.0, 19.0, 21.0), prediction("vram", 6000.0)),
+    )
+    risky = candidate(
+        (1.0,),
+        (
+            prediction("tps", 20.0, 19.0, 21.0),
+            prediction("vram", 6900.0, 6800.0, 7100.0),
+        ),
+    )
+    assert not mark_tight(safe, limits).tight
+    assert mark_tight(risky, limits).tight
+    swapped = (limits[1], limits[0])
+    assert mark_tight(risky, swapped).tight
+
+
+def test_a_low_side_only_crossing_is_tight() -> None:
+    """
+    A GE limit crossed only by the low end of the interval is tight.
+
+    :returns: None. A pass means tight is True.
+    :rtype: None
+    """
+    limit = Limit("tps", Comparator.GE, 10.0)
+    low_only = candidate((1.0,), (prediction("tps", 12.0, 9.0, 15.0),))
+    assert mark_tight(low_only, (limit,)).tight
+
+
+def test_a_near_tie_goes_to_the_fewest_changes() -> None:
+    """
+    Values within 1e-9 relative are tied; a bigger gap is not.
+
+    :returns: None. A pass means the near tie picks the fewer changes and
+        a 1e-6 gap picks the higher value.
+    :rtype: None
+    """
+    goal = Objective("tps", Goal.MAXIMIZE)
+    many = candidate((1.0, 1.0), (prediction("tps", 20.0 + 1e-9),), 2)
+    few = candidate((-1.0, 1.0), (prediction("tps", 20.0),), 1)
+    assert best_candidate((many, few), goal).coded == (-1.0, 1.0)
+    far = candidate((1.0, 1.0), (prediction("tps", 20.0 + 1e-5),), 2)
+    assert best_candidate((far, few), goal).coded == (1.0, 1.0)
+
+
+def test_the_gain_must_be_above_the_bar_not_equal() -> None:
+    """
+    A gain equal to the bar is no gain; a hair above it is a gain.
+
+    :returns: None. A pass means NO_GAIN at equality and BEST above it.
+    :rtype: None
+    """
+    goal = Objective("tps", Goal.MAXIMIZE)
+    model = fitted("tps", (coef("intercept", 20),), bar=2.0)
+    best = candidate((1.0,), (prediction("tps", 18.0),))
+    equal = conclude(best, model, goal, 16.0, ())
+    above = conclude(best, model, goal, 15.99, ())
+    assert equal.outcome is ChoiceOutcome.NO_GAIN
+    assert equal.gain == pytest.approx(2.0)
+    assert above.outcome is ChoiceOutcome.BEST
+
+
+def test_a_zero_gain_without_a_bar_is_no_gain() -> None:
+    """
+    With no bar, a gain of exactly zero still does not count.
+
+    :returns: None. A pass means NO_GAIN at 0 and BEST at a hair above.
+    :rtype: None
+    """
+    goal = Objective("tps", Goal.MAXIMIZE)
+    model = fitted("tps", (coef("intercept", 20),), bar=None)
+    best = candidate((1.0,), (prediction("tps", 16.0),))
+    assert conclude(best, model, goal, 16.0, ()).outcome is (
+        ChoiceOutcome.NO_GAIN
+    )
+    assert conclude(best, model, goal, 15.5, ()).outcome is (
+        ChoiceOutcome.BEST
+    )
+
+
+def test_warnings_are_given_only_for_significant_curvature_and_drift() -> None:
+    """
+    Quiet tests add no note; each loud one adds one line naming it.
+
+    :returns: None. A pass means no note for quiet tests and one each for
+        loud ones, with the response named.
+    :rtype: None
+    """
+    quiet_curve = CurvatureTest("tps", 1.0, 1.0, 0.0, 0.1, False, False)
+    loud_curve = CurvatureTest("vram", 1.0, 2.0, -1.0, 9.0, True, False)
+    quiet_drift = Residuals("tps", (), 0.0, False)
+    loud_drift = Residuals("vram", (), 1.0, True)
+    assert warning_notes((quiet_curve,), (quiet_drift,)) == ()
+    notes = warning_notes((quiet_curve, loud_curve), (quiet_drift, loud_drift))
+    assert len(notes) == 2
+    assert "curvature" in notes[0]
+    assert "vram" in notes[0]
+    assert "drift" in notes[1]
+    assert "vram" in notes[1]
+
+
+def test_edge_notes_need_a_kept_push_at_an_edge() -> None:
+    """
+    A factor is flagged only at +-1, with a kept effect that pushes out.
+
+    :returns: None. A pass means a flagged a at the edge, nothing for a
+        dropped term, a zero push, an interior value or a push inward.
+    :rtype: None
+    """
+    model = fitted("tps", (coef("a", 3.0), coef("b", 2.0, kept=False)))
+    names = ("a", "b")
+    flagged = edge_notes(
+        candidate((1.0, 1.0), ()), names, model, Goal.MAXIMIZE
+    )
+    assert len(flagged) == 1
+    assert "a" in flagged[0]
+    inward = edge_notes(
+        candidate((-1.0, 1.0), ()), names, model, Goal.MAXIMIZE
+    )
+    assert inward == ()
+    interior = edge_notes(
+        candidate((0.5, 0.0), ()), names, model, Goal.MAXIMIZE
+    )
+    assert interior == ()
+    minimize = edge_notes(
+        candidate((-1.0, 1.0), ()), names, model, Goal.MINIMIZE
+    )
+    assert len(minimize) == 1
+    zero = fitted("tps", (coef("a", 0.0),))
+    assert (
+        edge_notes(candidate((1.0, 1.0), ()), names, zero, Goal.MAXIMIZE) == ()
+    )
