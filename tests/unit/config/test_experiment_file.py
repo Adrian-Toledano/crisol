@@ -13,9 +13,12 @@ from crisol.config.experiment_file import load_experiment
 from crisol.config.settings import ConfigError
 from crisol.domain.tuning import (
     Comparator,
+    Design,
     DesignType,
     FactorKind,
     Goal,
+    Guard,
+    Measurement,
     Scale,
 )
 
@@ -274,3 +277,368 @@ def test_the_shipped_example_file_loads() -> None:
     assert len(experiment.responses) == 5
     assert len(experiment.objective.limits) == 2
     assert experiment.model == "qwen3-1.7b-q8_0"
+
+
+MINIMAL = """\
+name: tiny
+model: qwen3-1.7b-q8_0
+task: chat
+seed: 1
+factors:
+  - {name: a, kind: numeric, flag: --x, low: 1, high: 3}
+  - {name: b, kind: numeric, flag: --y, low: 1, high: 3}
+  - {name: c, kind: numeric, flag: --z, low: 1, high: 3}
+responses: [gen_tps]
+objective: {maximize: gen_tps}
+design: {type: full}
+measurement: {case: long}
+guard: {eval: ifeval}
+"""
+
+
+def test_every_optional_key_reaches_its_field(tmp_path: Path) -> None:
+    """
+    Check each optional key of the example sets its own field.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means design, measurement and guard hold the
+        written values, and none holds a default.
+    :rtype: None
+    """
+    experiment = load_experiment(write(tmp_path, EXAMPLE))
+    design = experiment.design
+    assert (design.center_points, design.replicates) == (1, 3)
+    assert design.block == "replicate"
+    measurement = experiment.measurement
+    assert measurement.case == "long"
+    assert measurement.max_tokens == 256
+    assert measurement.requests == 2
+    assert measurement.warmup_requests == 0
+    assert measurement.sample_every_s == 0.5
+    assert measurement.cooldown_gpu_temp_c == 50.0
+    assert measurement.cooldown_timeout_s == 60.0
+    assert measurement.abort_if_foreign_gpu_mb_over == 100
+    assert measurement.block_minutes == 10
+    assert experiment.guard.test == "sign"
+
+
+def test_a_minimal_file_takes_the_domain_defaults(tmp_path: Path) -> None:
+    """
+    Check absent optional keys give the defaults of the domain types.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means each section equals its default value.
+    :rtype: None
+    """
+    experiment = load_experiment(write(tmp_path, MINIMAL))
+    assert experiment.design == Design(DesignType.FULL)
+    assert experiment.measurement == Measurement(case="long")
+    assert experiment.guard == Guard(suite="ifeval")
+    assert experiment.objective.limits == ()
+
+
+def test_guard_items_think_and_generators_are_read(tmp_path: Path) -> None:
+    """
+    Check the keys that the example leaves out reach their fields.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means items, think and the generators are the
+        written ones.
+    :rtype: None
+    """
+    text = MINIMAL.replace(
+        "design: {type: full}",
+        "design: {type: fraction, generators: [C=AB]}",
+    ).replace(
+        "guard: {eval: ifeval}",
+        "guard: {eval: ifeval, items: 5, think: true}",
+    )
+    experiment = load_experiment(write(tmp_path, text))
+    assert experiment.design.type is DesignType.FRACTION
+    assert experiment.design.generators == ("C=AB",)
+    assert experiment.guard.items == 5
+    assert experiment.guard.think is True
+
+
+def test_partial_measurement_keys_leave_the_rest_default(
+    tmp_path: Path,
+) -> None:
+    """
+    Check one key set does not move the others.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means only the named fields changed.
+    :rtype: None
+    """
+    text = MINIMAL.replace(
+        "measurement: {case: long}",
+        "measurement: {case: long, sample_every_s: 2, block_minutes: 7,"
+        " abort_if_foreign_gpu_mb_over: 9, cooldown: {gpu_temp_c: 44}}",
+    )
+    got = load_experiment(write(tmp_path, text)).measurement
+    expected = Measurement(
+        case="long",
+        sample_every_s=2.0,
+        block_minutes=7,
+        abort_if_foreign_gpu_mb_over=9,
+        cooldown_gpu_temp_c=44.0,
+    )
+    assert got == expected
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("seed: 1\n", "seed: true\n", "file.seed: must be a whole number"),
+        ("seed: 1\n", "seed: 1.5\n", "file.seed: must be a whole number"),
+        ("seed: 1\n", 'seed: "1"\n', "file.seed: must be a whole number"),
+        ("name: tiny\n", "name: 5\n", "file.name: must be text"),
+        (
+            "low: 1, high: 3}\n  - {name: b",
+            "low: true, high: 3}\n  - {name: b",
+            "factors[0].low: must be a number",
+        ),
+        (
+            "{case: long}",
+            "{case: long, sample_every_s: true}",
+            "sample_every_s",
+        ),
+        (
+            "{case: long}",
+            '{case: long, sample_every_s: "1"}',
+            "must be a number",
+        ),
+        ("{case: long}", "{case: long, max_tokens: true}", "max_tokens"),
+        (
+            "{case: long}",
+            "{case: long, cooldown: 3}",
+            "measurement.cooldown: must be a mapping",
+        ),
+        ("design: {type: full}", "design: 3", "design: must be a mapping"),
+        (
+            "design: {type: full}",
+            "design: {type: full, generators: x}",
+            "design.generators: must be a list",
+        ),
+        (
+            "responses: [gen_tps]",
+            "responses: gen_tps",
+            "responses: must be a list of names",
+        ),
+        (
+            "responses: [gen_tps]",
+            "responses: [1, 2]",
+            "responses: must be a list of names",
+        ),
+        (
+            "responses: [gen_tps]",
+            "responses: [gen_tps, 2]",
+            "responses: must be a list of names",
+        ),
+        (
+            "objective: {maximize: gen_tps}",
+            "objective: {}",
+            "set exactly one of maximize and minimize",
+        ),
+    ],
+)
+def test_a_wrong_type_is_refused_with_its_place(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    """
+    Check each wrong shape of a value is refused and says where.
+
+    :param Path tmp_path: A temporary directory.
+    :param str old: The text to replace in the minimal file.
+    :param str new: The replacement that breaks it.
+    :param str message: A part of the message.
+    :returns: None; a pass means ConfigError holds the message.
+    :rtype: None
+    """
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        load_text(tmp_path, MINIMAL.replace(old, new))
+
+
+@pytest.mark.parametrize(
+    "bound", ["inf", "-inf", "nan", "Infinity", "1e999", "", "  "]
+)
+def test_a_limit_must_hold_a_finite_number(tmp_path: Path, bound: str) -> None:
+    """
+    Check infinite, not-a-number and empty bounds are refused.
+
+    :param Path tmp_path: A temporary directory.
+    :param str bound: The text after the comparator.
+    :returns: None; a pass means ConfigError names the response and the
+        expected form.
+    :rtype: None
+    """
+    text = MINIMAL.replace(
+        "{maximize: gen_tps}",
+        f'{{maximize: gen_tps, limits: {{vram_used_mb: "<= {bound}"}}}}',
+    ).replace("[gen_tps]", "[gen_tps, vram_used_mb]")
+    with pytest.raises(ConfigError, match=r"vram_used_mb: expected '<="):
+        load_text(tmp_path, text)
+
+
+@pytest.mark.parametrize(
+    ("text", "comparator", "bound"),
+    [
+        ("<= 7000", Comparator.LE, 7000.0),
+        ("  <= 7000", Comparator.LE, 7000.0),
+        ("<=  7000", Comparator.LE, 7000.0),
+        ("<=7000 ", Comparator.LE, 7000.0),
+        (">= -3.5", Comparator.GE, -3.5),
+        (">=1e3", Comparator.GE, 1000.0),
+    ],
+)
+def test_a_limit_allows_spaces_around_its_parts(
+    tmp_path: Path, text: str, comparator: Comparator, bound: float
+) -> None:
+    """
+    Check blanks around the comparator and the number are accepted.
+
+    :param Path tmp_path: A temporary directory.
+    :param str text: The limit text.
+    :param Comparator comparator: The expected comparator.
+    :param float bound: The expected bound.
+    :returns: None; a pass means the limit holds both parts.
+    :rtype: None
+    """
+    source = MINIMAL.replace(
+        "{maximize: gen_tps}",
+        f'{{maximize: gen_tps, limits: {{vram_used_mb: "{text}"}}}}',
+    ).replace("[gen_tps]", "[gen_tps, vram_used_mb]")
+    (limit,) = load_experiment(write(tmp_path, source)).objective.limits
+    assert (limit.comparator, limit.bound) == (comparator, bound)
+
+
+def test_a_limit_that_is_not_text_is_refused(tmp_path: Path) -> None:
+    """
+    Check a number where the limit text belongs is refused.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means ConfigError names the response.
+    :rtype: None
+    """
+    source = MINIMAL.replace(
+        "{maximize: gen_tps}",
+        "{maximize: gen_tps, limits: {vram_used_mb: 7000}}",
+    ).replace("[gen_tps]", "[gen_tps, vram_used_mb]")
+    with pytest.raises(ConfigError, match=r"objective.limits.vram_used_mb"):
+        load_text(tmp_path, source)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        (
+            "design: {type: full}",
+            "design: {type: full, replicates: 0}",
+            "exp.yaml: file.design: replicates must be at least 1",
+        ),
+        (
+            "{case: long}",
+            "{case: long, requests: 0}",
+            "exp.yaml: file.measurement: requests must be at least 1",
+        ),
+        (
+            "{eval: ifeval}",
+            "{eval: ifeval, items: 0}",
+            "exp.yaml: file.guard: items must be at least 1",
+        ),
+        (
+            "low: 1, high: 3}\n  - {name: b",
+            "low: 3, high: 3}\n  - {name: b",
+            "exp.yaml: factors[0]: high must be above low",
+        ),
+    ],
+)
+def test_a_domain_error_is_prefixed_once_with_its_place(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    """
+    Check a domain rule says which section broke it, once.
+
+    :param Path tmp_path: A temporary directory.
+    :param str old: The text to replace in the minimal file.
+    :param str new: The replacement that breaks the rule.
+    :param str message: The whole message after the path prefix.
+    :returns: None; a pass means the message holds the place and rule
+        and the place is not repeated.
+    :rtype: None
+    """
+    with pytest.raises(ConfigError) as raised:
+        load_text(tmp_path, MINIMAL.replace(old, new))
+    text = str(raised.value)
+    assert text.endswith(message)
+    assert text.count(message.split(": ")[1] + ":") == 1
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        (
+            "{name: a, kind: numeric, ",
+            "{name: a, ",
+            "factors[0]: 'kind' is required",
+        ),
+        ("{type: full}", "{}", "design: 'type' is required"),
+        ("{eval: ifeval}", "{}", "guard: 'eval' is required"),
+        ("{case: long}", "{}", "measurement: 'case' is required"),
+    ],
+)
+def test_a_missing_required_key_is_named(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    """
+    Check each required key of a section is reported by name.
+
+    :param Path tmp_path: A temporary directory.
+    :param str old: The text to replace in the minimal file.
+    :param str new: The replacement that drops the key.
+    :param str message: The expected message part.
+    :returns: None; a pass means ConfigError holds it.
+    :rtype: None
+    """
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        load_text(tmp_path, MINIMAL.replace(old, new))
+
+
+def test_a_directory_and_a_binary_file_are_config_errors(
+    tmp_path: Path,
+) -> None:
+    """
+    Check a path that is a directory and a file that is not text fail.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means "cannot read" for the directory and
+        "invalid YAML" for bytes that are not UTF-8.
+    :rtype: None
+    """
+    with pytest.raises(ConfigError, match="cannot read"):
+        load_experiment(tmp_path)
+    binary = tmp_path / "bin.yaml"
+    binary.write_bytes(b"\xff\xfe\x00\x01")
+    with pytest.raises(ConfigError, match="invalid YAML"):
+        load_experiment(binary)
+
+
+def test_factors_and_levels_must_have_their_shape(tmp_path: Path) -> None:
+    """
+    Check `factors` must be a list and `levels` a mapping.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means ConfigError names each place.
+    :rtype: None
+    """
+    head, _, tail = MINIMAL.partition("factors:\n")
+    rest = tail.split("responses:", 1)[1]
+    flat = f"{head}factors: 3\nresponses:{rest}"
+    with pytest.raises(ConfigError, match=r"factors: must be a list"):
+        load_text(tmp_path, flat)
+    bent = MINIMAL.replace(
+        "  - {name: c, kind: numeric, flag: --z, low: 1, high: 3}",
+        "  - {name: c, kind: categorical, levels: [x]}",
+    )
+    with pytest.raises(ConfigError, match=r"factors\[2\].levels: must be a"):
+        load_text(tmp_path, bent)
