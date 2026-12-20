@@ -1,0 +1,136 @@
+"""Tests for the confirmation plan.
+
+The file is ordered constants, then tests.
+"""
+
+from dataclasses import replace
+
+from crisol.application.tuning.confirm import (
+    BEST_REPLICATES,
+    confirmation_plan,
+)
+from crisol.application.tuning.design import build_design
+from crisol.application.tuning.resume import remaining_runs
+from crisol.domain.tuning import Design, DesignType
+from crisol.domain.tuning_runs import PlannedRun, RunKind
+from tests.unit.application.tuning.test_design_helpers import make_experiment
+
+EXPERIMENT = make_experiment(design=Design(DesignType.FULL, 2, 2))
+DESIGN = build_design(EXPERIMENT)
+BEST = (1.0, -1.0, 1.0)
+
+
+def kinds(plan_runs: tuple[PlannedRun, ...]) -> list[RunKind]:
+    """
+    List the kinds of some planned runs.
+
+    :param tuple[PlannedRun, ...] plan_runs: Planned runs.
+    :returns: Their kinds.
+    :rtype: list[RunKind]
+    """
+    return [run.kind for run in plan_runs]
+
+
+def test_the_best_point_runs_three_times_beside_one_baseline() -> None:
+    """
+    Plan three best runs and one baseline run.
+
+    :returns: None; a pass means the counts are 3 and 1.
+    :rtype: None
+    """
+    plan = confirmation_plan(EXPERIMENT, DESIGN, BEST)
+    found = kinds(plan.runs)
+    assert BEST_REPLICATES == 3
+    assert found.count(RunKind.BEST) == 3
+    assert found.count(RunKind.BASELINE) == 1
+    assert len(found) == 4
+
+
+def test_best_runs_carry_the_point_and_baseline_the_zero_point() -> None:
+    """
+    Code the best runs at the chosen point and the baseline at zero.
+
+    :returns: None; a pass means each run has the right coded tuple.
+    :rtype: None
+    """
+    plan = confirmation_plan(EXPERIMENT, DESIGN, BEST)
+    for run in plan.runs:
+        expected = BEST if run.kind is RunKind.BEST else (0.0, 0.0, 0.0)
+        assert run.coded == expected
+        assert run.std_order == 0
+
+
+def test_all_runs_share_one_new_block_after_the_design() -> None:
+    """
+    Put the confirmation in a block of its own.
+
+    :returns: None; a pass means every run is in the block after the
+        design's last one.
+    :rtype: None
+    """
+    plan = confirmation_plan(EXPERIMENT, DESIGN, BEST)
+    assert {run.block for run in plan.runs} == {DESIGN.blocks + 1}
+    assert plan.blocks == DESIGN.blocks + 1
+
+
+def test_orders_continue_after_the_last_design_run() -> None:
+    """
+    Number the runs without clashing with the design's records.
+
+    :returns: None; a pass means the orders follow on, without gaps.
+    :rtype: None
+    """
+    last = max(run.order for run in DESIGN.runs)
+    plan = confirmation_plan(EXPERIMENT, DESIGN, BEST)
+    assert [run.order for run in plan.runs] == list(range(last + 1, last + 5))
+
+
+def test_the_order_is_shuffled_by_the_seed_and_repeatable() -> None:
+    """
+    Randomize the order inside the block from the experiment seed.
+
+    :returns: None; a pass means the same seed gives the same order and
+        some seed gives another one.
+    :rtype: None
+    """
+    first = confirmation_plan(EXPERIMENT, DESIGN, BEST)
+    again = confirmation_plan(EXPERIMENT, DESIGN, BEST)
+    assert kinds(first.runs) == kinds(again.runs)
+    orders = {
+        tuple(
+            kinds(
+                confirmation_plan(
+                    replace(EXPERIMENT, seed=seed), DESIGN, BEST
+                ).runs
+            )
+        )
+        for seed in range(20)
+    }
+    assert len(orders) > 1
+
+
+def test_replicates_count_each_kind_from_one() -> None:
+    """
+    Number the replicates of the best point 1 to 3 and the baseline 1.
+
+    :returns: None; a pass means the replicate numbers are those.
+    :rtype: None
+    """
+    plan = confirmation_plan(EXPERIMENT, DESIGN, BEST)
+    best = sorted(r.replicate for r in plan.runs if r.kind is RunKind.BEST)
+    base = [r.replicate for r in plan.runs if r.kind is RunKind.BASELINE]
+    assert best == [1, 2, 3]
+    assert base == [1]
+
+
+def test_a_stopped_confirmation_resumes_with_the_runs_left() -> None:
+    """
+    Offer only the runs that have no record.
+
+    :returns: None; a pass means remaining runs, restricted to the
+        block, are the whole plan when nothing is done.
+    :rtype: None
+    """
+    plan = confirmation_plan(EXPERIMENT, DESIGN, BEST)
+    left = remaining_runs(plan, (), DESIGN.blocks + 1)
+    assert left == plan.runs
