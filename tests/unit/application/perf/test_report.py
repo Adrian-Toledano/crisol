@@ -3,8 +3,11 @@
 The file is ordered constants, functions, then tests.
 """
 
+from dataclasses import replace
+from datetime import datetime
+
 from crisol.application.perf.perf_csv import PerfRow
-from crisol.application.perf.report import render_report
+from crisol.application.perf.report import render_baseline_doc, render_report
 from crisol.domain.perf import PerfSummary
 
 
@@ -183,3 +186,99 @@ def test_empty_rows_give_a_plain_message() -> None:
     :rtype: None
     """
     assert render_report(()) == "No measurements.\n"
+
+
+def stamped(
+    item: PerfRow,
+    sha: str = "abc1234",
+    machine: str = "i7-8700, RTX 4060",
+    build: str = "llama-swap 200",
+    when: datetime | None = datetime(2026, 12, 20, 14, 3),
+) -> PerfRow:
+    """
+    Add the commit, machine, build and time to a row.
+
+    :param PerfRow item: The row.
+    :param str sha: The commit.
+    :param str machine: The machine text.
+    :param str build: The llama-swap build.
+    :param datetime | None when: The time of the run.
+    :returns: The row with those fields.
+    :rtype: PerfRow
+    """
+    return replace(
+        item,
+        git_sha=sha,
+        machine=machine,
+        llama_swap_build=build,
+        timestamp=when,
+    )
+
+
+def test_baseline_doc_records_machine_build_commit_and_date() -> None:
+    """
+    :returns: None. A pass means the document names the machine, the
+        build, the commit and the date of the latest run.
+    :rtype: None
+    """
+    rows = (
+        stamped(row("cli.help", "cli", 0.5)),
+        stamped(row("cli.doctor", "cli", 1.0), when=datetime(2026, 12, 21)),
+    )
+    text = render_baseline_doc(rows, "abc1234")
+    assert "i7-8700, RTX 4060" in text
+    assert "llama-swap 200" in text
+    assert "abc1234" in text
+    assert "2026-12-21" in text
+
+
+def test_baseline_doc_records_the_range_of_n() -> None:
+    """
+    :returns: None. A pass means the smallest and largest n are listed.
+    :rtype: None
+    """
+    rows = (
+        stamped(row("cli.help", "cli", 0.5, n=3)),
+        stamped(row("cli.doctor", "cli", 1.0, n=7)),
+    )
+    assert "N: 3 to 7" in render_baseline_doc(rows, "abc1234")
+
+
+def test_baseline_doc_has_the_group_tables() -> None:
+    """
+    :returns: None. A pass means the report tables are in the document.
+    :rtype: None
+    """
+    rows = (stamped(row("cli.help", "cli", 0.5)),)
+    assert "## cli" in render_baseline_doc(rows, "abc1234")
+
+
+def test_baseline_doc_ignores_other_commits() -> None:
+    """
+    :returns: None. A pass means rows of another commit are left out.
+    :rtype: None
+    """
+    rows = (
+        stamped(row("cli.help", "cli", 0.5)),
+        stamped(row("cli.other", "cli", 9.0), sha="zzzz"),
+    )
+    assert "cli.other" not in render_baseline_doc(rows, "abc1234")
+
+
+def test_baseline_doc_without_a_date_says_unknown() -> None:
+    """
+    :returns: None. A pass means no timestamps print "unknown", not an
+        error.
+    :rtype: None
+    """
+    rows = (stamped(row("cli.help", "cli", 0.5), when=None),)
+    assert "Date: unknown" in render_baseline_doc(rows, "abc1234")
+
+
+def test_baseline_doc_for_a_commit_without_rows_says_so() -> None:
+    """
+    :returns: None. A pass means no rows give the plain message.
+    :rtype: None
+    """
+    text = render_baseline_doc((), "abc1234")
+    assert "No measurements" in text

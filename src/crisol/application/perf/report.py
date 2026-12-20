@@ -11,12 +11,13 @@ spike P1), and the report shows them in their own table, never pooled.
 The file is ordered constants, then functions.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 from crisol.application.perf.perf_csv import PerfRow
 from crisol.domain.perf import PROBE_GROUPS
 
 NO_ROWS = "No measurements.\n"
+UNKNOWN = "unknown"
 SWAP_MARK = ".swap."
 SWAP_SUFFIXES = (".first", ".second")
 SWAP_TITLE = "stack, swap first and second call"
@@ -52,6 +53,63 @@ def render_report(
         for title, section in sections(latest)
     ]
     return "\n".join(tables)
+
+
+def render_baseline_doc(rows: Sequence[PerfRow], git_sha: str) -> str:
+    """
+    Print the content of `docs/perf-baseline.md` for one commit.
+
+    The text records the commit, the machine, the llama-swap build, the
+    date of the latest run and the range of n, then the report tables.
+    It only builds the text; the command writes it, and only on request.
+
+    :param Sequence[PerfRow] rows: Rows of any commits.
+    :param str git_sha: The commit, the whole sha or its leading part.
+    :returns: Markdown text; the plain message when the commit has no
+        rows.
+    :rtype: str
+    """
+    chosen = [r for r in rows if git_sha and r.git_sha.startswith(git_sha)]
+    body = render_report(chosen)
+    if not chosen:
+        return body
+    facts = baseline_facts(chosen, git_sha)
+    return f"# Performance baseline\n\n{facts}\n{body}"
+
+
+def baseline_facts(rows: Sequence[PerfRow], git_sha: str) -> str:
+    """
+    List where and when the rows were measured.
+
+    :param Sequence[PerfRow] rows: The rows of the commit, not empty.
+    :param str git_sha: The commit as the user named it.
+    :returns: Markdown bullet lines.
+    :rtype: str
+    """
+    counts = [r.summary.n for r in rows]
+    stamps = [r.timestamp for r in rows if r.timestamp is not None]
+    date = max(stamps).date().isoformat() if stamps else UNKNOWN
+    facts = (
+        ("Commit", git_sha),
+        ("Machine", distinct(r.machine for r in rows)),
+        ("llama-swap build", distinct(r.llama_swap_build for r in rows)),
+        ("Version", distinct(r.crisol_version for r in rows)),
+        ("Date", date),
+        ("N", f"{min(counts)} to {max(counts)}"),
+    )
+    return "".join(f"- {name}: {value}\n" for name, value in facts)
+
+
+def distinct(values: Iterable[str]) -> str:
+    """
+    Join the different non-empty values, in order of first appearance.
+
+    :param Iterable[str] values: The values.
+    :returns: The values joined by `; `, or `unknown` when none.
+    :rtype: str
+    """
+    found = list(dict.fromkeys(v for v in values if v))
+    return "; ".join(found) if found else UNKNOWN
 
 
 def latest_rows(rows: Sequence[PerfRow]) -> dict[ProbeKey, PerfRow]:
