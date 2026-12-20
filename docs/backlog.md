@@ -82,8 +82,9 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **Reflection loop (dropped) and `crisol server` (deferred).** Plan Phase 2
   (commits 28-40) is dropped (ADR-0034, 2026-12-19): it offers no benefit for
   us. The server (42-46) stays deferred (ADR-0022, Phase 8, relevant but low
-  priority). Candidates for the Phase 9 review: the `fastapi` and `uvicorn`
-  dependencies and the "[P2, deferred]" items in the plan's folder structure.
+  priority). `fastapi` and `uvicorn` are dropped by a fixed Phase 9 commit
+  (185); the "[P2, deferred]" items in the plan's folder structure remain a
+  Phase 9 candidate.
 - **`bench` with an unknown preset (resolved in v0.6.0).** `crisol bench
   --model <base>:<typo>` now checks the id against the registry before any
   request, so the failure is a short message and not llama-swap's.
@@ -187,10 +188,12 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   reliable for Continue edits and try the 8B.
 - **Phase 9: consolidation review.** Read the whole codebase and remove
   repeated or unused code, ports, options and docs, in behavior-preserving
-  commits. Placeholder in `docs/plan.md` (Phase 9); 5b moved out of Crisol (ADR-0031).
+  commits. Draft plan in `docs/plan.md` (Phase 9, commits 176-206, `v0.9.0`);
+  runs after Phase 10 so its effect is measured against the Phase 10 baseline.
 - **Phase 10: performance measurement of the project.** Find the bottlenecks
   (CLI timings, model load and swap, tokens/s, VRAM, test and CI time) before
-  optimizing. Placeholder in `docs/plan.md` (Phase 10); reuse Phase 6's harness.
+  optimizing. Draft plan in `docs/plan.md` (Phase 10, commits 207-239, `v0.8.0`);
+  runs first after Phase 7, reuses Phase 6's harness.
 
 ## Done
 
