@@ -172,5 +172,6 @@ llama.cpp build, so runs stay comparable. Summaries are written by hand in
 3. Whether the wire mapping already exposes completion tokens (answer length) in
    `Timings` or needs a field.
 4. The license text and item formats of IFEval, GSM8K and BFCL, and the BFCL item
-   counts.
+   counts. Answered in
+   `phase-6-eval-sources.md`.
 5. The cause of the one 108.9 tok/s outlier in S3.

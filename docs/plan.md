@@ -1071,7 +1071,8 @@ must keep working (tested with an old-format fixture).
 
 **Step 2 (checkpoint B, provisional, only after the user confirms).** Copied public
 subsets with counts and confidence ranges. Cut if Step 1 shows that variance or run time
-makes it impractical.
+makes it impractical. Licenses and formats of the three sets:
+`docs/research/phase-6-eval-sources.md`.
 
 #### Commits (numbering continues after 90; 91 and up are free again)
 
