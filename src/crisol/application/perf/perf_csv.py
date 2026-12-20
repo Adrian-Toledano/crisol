@@ -8,15 +8,21 @@ Readers look cells up by name, so a missing column reads as unknown. Only
 the columns a summary cannot exist without (`REQUIRED_COLUMNS`) are
 errors when missing.
 
-The generic helpers (`append_cells`, `read_dicts`) take the columns or
-return cells by name, so another file with the same convention (the
-profile CSV) reuses them.
+The schema version is the header itself: an older header is a leading
+part of `COLUMNS` (versions only append columns). Appending to such a
+file first rewrites it with the current header and padded rows, in one
+atomic step; a header that is not one of those is refused.
+
+The generic helpers (`append_cells`, `migrate_header`, `read_dicts`)
+take the columns or return cells by name, so another file with the same
+convention (the profile CSV) reuses them.
 
 The file is ordered constants, classes, then functions.
 """
 
 import csv
-from collections.abc import Sequence
+import io
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -51,11 +57,14 @@ REQUIRED_COLUMNS = (
     "max_s",
 )
 
+Rewrite = Callable[[Path, str], object]
+"""Replace a file with the text, atomically; raises OSError on failure."""
+
 
 class PerfCsvError(Exception):
     """
-    The perf CSV exists but a row cannot be read. The message names the
-    file, the row and the problem.
+    The perf CSV exists but a row cannot be read, or its header is not
+    one this program knows. The message names the file and the problem.
     """
 
 
@@ -82,42 +91,92 @@ class PerfRow:
     llama_swap_build: str = ""
 
 
-def append_rows(path: Path, rows: Sequence[PerfRow]) -> None:
+def append_rows(
+    path: Path,
+    rows: Sequence[PerfRow],
+    rewrite: Rewrite,
+) -> None:
     """
     Add the rows to the file, creating it and its folder if needed.
 
+    A file with an older header is upgraded first (see `migrate_header`).
+
     :param Path path: The CSV file.
     :param Sequence[PerfRow] rows: The rows to add.
+    :param Rewrite rewrite: The atomic replace used for the upgrade (the
+        container's `write_file`, so the temp-file logic lives in one
+        place).
     :returns: Nothing.
     :rtype: None
+    :raises PerfCsvError: If the header is not a known one.
     :raises OSError: If the file cannot be written.
     """
-    append_cells(path, COLUMNS, [to_cells(row) for row in rows])
+    cells = [to_cells(row) for row in rows]
+    append_cells(path, COLUMNS, cells, rewrite)
 
 
 def append_cells(
     path: Path,
     columns: Sequence[str],
     lines: Sequence[Sequence[str]],
+    rewrite: Rewrite,
 ) -> None:
     """
-    Append lines of cells, writing the header when the file is new.
+    Append lines of cells, writing the header when the file is new and
+    upgrading an older header first.
 
     :param Path path: The CSV file.
     :param Sequence[str] columns: The header, written for a new file.
     :param Sequence[Sequence[str]] lines: The cells of each line, in the
         order of `columns`.
+    :param Rewrite rewrite: The atomic replace used for the upgrade.
     :returns: Nothing.
     :rtype: None
+    :raises PerfCsvError: If the header is not a known one.
     :raises OSError: If the file cannot be written.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     is_new = not path.exists() or path.stat().st_size == 0
+    if not is_new:
+        migrate_header(path, columns, rewrite)
     with path.open("a", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         if is_new:
             writer.writerow(columns)
         writer.writerows(lines)
+
+
+def migrate_header(
+    path: Path,
+    columns: Sequence[str],
+    rewrite: Rewrite,
+) -> None:
+    """
+    Bring an older file to the current header, and refuse unknown ones.
+
+    :param Path path: The existing, non-empty CSV file.
+    :param Sequence[str] columns: The current header.
+    :param Rewrite rewrite: The atomic replace.
+    :returns: Nothing.
+    :rtype: None
+    :raises PerfCsvError: If the header is neither current nor a leading
+        part of it.
+    :raises OSError: If the file cannot be read or replaced.
+    """
+    with path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.reader(handle))
+    header = tuple(rows[0]) if rows else ()
+    if header == tuple(columns):
+        return
+    if header != tuple(columns[: len(header)]):
+        raise PerfCsvError(f"{path}: unknown header {list(header)}")
+    padding = [""] * (len(columns) - len(header))
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\r\n")
+    writer.writerow(columns)
+    for row in rows[1:]:
+        writer.writerow([*row, *padding])
+    rewrite(path, out.getvalue())
 
 
 def to_cells(row: PerfRow) -> list[str]:

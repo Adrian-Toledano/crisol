@@ -13,10 +13,12 @@ from crisol.application.perf.perf_csv import (
     COLUMNS,
     PerfCsvError,
     PerfRow,
-    append_rows,
+    Rewrite,
     read_rows,
 )
+from crisol.application.perf.perf_csv import append_rows as append_with
 from crisol.domain.perf import PerfSummary
+from crisol.infrastructure.files.atomic_write import write_if_changed
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 
@@ -51,6 +53,23 @@ def make_row(probe: str = "cli.help", sha: str = "abc1234") -> PerfRow:
         machine="cpu; 32 GiB; gpu; 570",
         llama_swap_build="v1",
     )
+
+
+def append_rows(
+    path: Path,
+    rows: list[PerfRow],
+    rewrite: Rewrite = write_if_changed,
+) -> None:
+    """
+    Append rows with the shared atomic writer, as the container wires it.
+
+    :param Path path: The CSV file.
+    :param list[PerfRow] rows: The rows.
+    :param Rewrite rewrite: The migration writer.
+    :returns: Nothing.
+    :rtype: None
+    """
+    append_with(path, rows, rewrite)
 
 
 def read_cells(path: Path) -> list[list[str]]:
@@ -136,7 +155,7 @@ def write_text(path: Path, text: str) -> None:
     :returns: Nothing.
     :rtype: None
     """
-    path.write_text(text, encoding="utf-8")
+    path.write_bytes(text.encode("utf-8"))
 
 
 def test_rows_read_back_equal_to_what_was_written(tmp_path: Path) -> None:
@@ -254,3 +273,118 @@ def test_an_unreadable_value_is_an_error(tmp_path: Path) -> None:
 
     with pytest.raises(PerfCsvError, match="row 3"):
         read_rows(path)
+
+
+def older_text() -> str:
+    """
+    Build a file with an older header: the first 12 current columns.
+
+    :returns: The text, with one data line.
+    :rtype: str
+    """
+    older = COLUMNS[:12]
+    line = [
+        "2026-12-01T00:00:00+00:00",
+        "old1234",
+        "0.7.1",
+        "m",
+        "v0",
+        "cli",
+        "cli.help",
+        "3",
+        "1",
+        "0.5",
+        "0.6",
+        "0.7",
+    ]
+    return ",".join(older) + "\r\n" + ",".join(line) + "\r\n"
+
+
+def test_an_older_header_is_upgraded_and_rows_padded(
+    tmp_path: Path,
+) -> None:
+    """
+    Appending to an older file keeps its rows under the current header.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means the header is current, the old row
+        reads back with unknowns and the new row follows it.
+    :rtype: None
+    """
+    path = tmp_path / "perf.csv"
+    write_text(path, older_text())
+
+    append_rows(path, [make_row("new")])
+
+    cells = read_cells(path)
+    assert tuple(cells[0]) == COLUMNS
+    assert {len(line) for line in cells} == {len(COLUMNS)}
+    old, new = read_rows(path)
+    assert (old.git_sha, old.summary.median_s) == ("old1234", 0.6)
+    assert old.summary.rss_peak_mb is None
+    assert new.summary.probe == "new"
+
+
+def test_a_current_file_is_not_rewritten(tmp_path: Path) -> None:
+    """
+    A file that already has the current header is only appended to.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means the rewrite function is never called.
+    :rtype: None
+    """
+    path = tmp_path / "perf.csv"
+    append_rows(path, [make_row("a")])
+    calls: list[Path] = []
+
+    def spy(target: Path, _text: str) -> None:
+        calls.append(target)
+
+    append_rows(path, [make_row("b")], spy)
+
+    assert calls == []
+    assert len(read_rows(path)) == 2
+
+
+def test_an_unknown_header_is_refused_and_left_alone(
+    tmp_path: Path,
+) -> None:
+    """
+    A header that is not an older version of ours is never rewritten.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means PerfCsvError names the file and the
+        file content is unchanged.
+    :rtype: None
+    """
+    path = tmp_path / "perf.csv"
+    text = "something,else\r\n1,2\r\n"
+    write_text(path, text)
+
+    with pytest.raises(PerfCsvError, match=r"perf\.csv.*unknown header"):
+        append_rows(path, [make_row()])
+
+    assert path.read_bytes().decode("utf-8") == text
+
+
+def test_a_failed_upgrade_leaves_the_old_file_and_appends_nothing(
+    tmp_path: Path,
+) -> None:
+    """
+    If the atomic replace fails, the old file stays as it was.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means OSError propagates and the file is
+        byte for byte the old one.
+    :rtype: None
+    """
+    path = tmp_path / "perf.csv"
+    write_text(path, older_text())
+
+    def fail(_target: Path, _text: str) -> None:
+        raise OSError("disk full")
+
+    with pytest.raises(OSError, match="disk full"):
+        append_rows(path, [make_row()], fail)
+
+    assert path.read_bytes().decode("utf-8") == older_text()
