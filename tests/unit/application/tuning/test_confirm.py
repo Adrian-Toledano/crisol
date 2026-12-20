@@ -8,6 +8,7 @@ from dataclasses import replace
 from crisol.application.tuning.confirm import (
     BEST_REPLICATES,
     confirmation_plan,
+    shuffled_kinds,
 )
 from crisol.application.tuning.design import build_design
 from crisol.application.tuning.resume import remaining_runs
@@ -134,3 +135,51 @@ def test_a_stopped_confirmation_resumes_with_the_runs_left() -> None:
     plan = confirmation_plan(EXPERIMENT, DESIGN, BEST)
     left = remaining_runs(plan, (), DESIGN.blocks + 1)
     assert left == plan.runs
+
+
+def test_the_plan_keeps_the_design_factors_and_has_no_aliases() -> None:
+    """
+    Specify the fields of the confirmation plan besides its runs.
+
+    :returns: None; a pass means the plan has the factor names of the
+        design, one block after it, and no resolution or aliases.
+    :rtype: None
+    """
+    plan = confirmation_plan(EXPERIMENT, DESIGN, BEST)
+    assert plan.factor_names == DESIGN.factor_names
+    assert plan.blocks == DESIGN.blocks + 1
+    assert plan.resolution is None
+    assert plan.aliases == ()
+
+
+def test_different_blocks_with_one_seed_give_different_orders() -> None:
+    """
+    Specify that the block number is part of the shuffle seed.
+
+    :returns: None; a pass means some block numbers under one seed shuffle
+        the members differently.
+    :rtype: None
+    """
+    orders = {tuple(shuffled_kinds(1, block)) for block in range(1, 30)}
+    assert len(orders) > 1
+
+
+def test_the_plan_shuffle_depends_on_the_block_number() -> None:
+    """
+    Specify that the plan feeds its own block number to the shuffle.
+
+    :returns: None; a pass means designs of different block counts under
+        one seed give confirmation plans with different run orders.
+    :rtype: None
+    """
+    orders = {
+        tuple(
+            kinds(
+                confirmation_plan(
+                    EXPERIMENT, replace(DESIGN, blocks=blocks), BEST
+                ).runs
+            )
+        )
+        for blocks in range(DESIGN.blocks, DESIGN.blocks + 30)
+    }
+    assert len(orders) > 1

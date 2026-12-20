@@ -105,8 +105,9 @@ def test_no_shared_items_is_an_error() -> None:
     :returns: None; a pass means a `TuneError`.
     :rtype: None
     """
-    with pytest.raises(TuneError, match="share no items"):
+    with pytest.raises(TuneError) as caught:
         quality_guard(SUITE, results([]), results([True]))
+    assert str(caught.value) == "the eval runs share no items to compare"
 
 
 def test_a_repeated_item_id_is_an_error() -> None:
@@ -119,3 +120,19 @@ def test_a_repeated_item_id_is_an_error() -> None:
     twice = results([True]) + results([True])
     with pytest.raises(TuneError, match="i0"):
         quality_guard(SUITE, twice, results([True]))
+
+
+def test_a_tie_of_differences_is_no_loss_and_keeps_its_p_value() -> None:
+    """
+    Specify a candidate that wins and loses the same number of items.
+
+    :returns: None; a pass means 3 better and 3 worse give a p-value of 1,
+        which is reported, and no loss.
+    :rtype: None
+    """
+    base = results([True] * 3 + [False] * 3)
+    cand = results([False] * 3 + [True] * 3)
+    outcome = quality_guard(SUITE, base, cand)
+    assert (outcome.better, outcome.worse) == (3, 3)
+    assert outcome.p_value == 1.0
+    assert outcome.loss is False
