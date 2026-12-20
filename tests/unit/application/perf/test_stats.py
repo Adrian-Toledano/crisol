@@ -1,0 +1,104 @@
+"""Tests for min, median and max of repeated timings and importtime parse.
+
+The file is ordered constants, functions, then tests.
+"""
+
+import pytest
+
+from crisol.application.perf.stats import summarize
+from crisol.domain.perf import PerfProbe, PerfSample
+
+PROBE = PerfProbe(name="cli.help", group="cli", needs_gpu=False)
+
+
+def samples_of(*seconds: float) -> tuple[PerfSample, ...]:
+    """
+    Build samples from plain seconds.
+
+    :param float seconds: The wall times.
+    :returns: One sample each.
+    :rtype: tuple[PerfSample, ...]
+    """
+    return tuple(PerfSample(seconds=s) for s in seconds)
+
+
+def test_odd_count_median_is_the_middle_value() -> None:
+    """
+    Check min, median and max of an unordered odd set.
+
+    :returns: None. A pass means 1.0, 2.0, 9.0 and n of 3.
+    :rtype: None
+    """
+    summary = summarize(PROBE, samples_of(9.0, 1.0, 2.0), warmup=1)
+    figures = (summary.min_s, summary.median_s, summary.max_s, summary.n)
+    assert figures == (1.0, 2.0, 9.0, 3)
+    assert summary.warmup == 1
+
+
+def test_even_count_median_is_the_mean_of_the_two_middle_values() -> None:
+    """
+    Check the median of four values is the mean of the middle two.
+
+    :returns: None. A pass means 2.5.
+    :rtype: None
+    """
+    summary = summarize(PROBE, samples_of(4.0, 1.0, 3.0, 2.0), warmup=0)
+    assert summary.median_s == 2.5
+
+
+def test_one_sample_has_equal_figures() -> None:
+    """
+    Check a single run gives min, median and max the same.
+
+    :returns: None. A pass means all three are 0.75.
+    :rtype: None
+    """
+    summary = summarize(PROBE, samples_of(0.75), warmup=0)
+    assert (summary.min_s, summary.median_s, summary.max_s) == (
+        0.75,
+        0.75,
+        0.75,
+    )
+
+
+def test_probe_name_group_status_and_note_are_carried() -> None:
+    """
+    Check the summary names the probe and keeps status and note.
+
+    :returns: None. A pass means the fields match what was passed.
+    :rtype: None
+    """
+    summary = summarize(
+        PROBE, samples_of(1.0), warmup=0, status="partial", note="n"
+    )
+    assert (summary.probe, summary.group) == ("cli.help", "cli")
+    assert (summary.status, summary.note) == ("partial", "n")
+
+
+def test_memory_is_the_peak_over_the_samples_that_have_it() -> None:
+    """
+    Check rss and vram take the largest measured value, None when none.
+
+    :returns: None. A pass means 60.0 and 300 with memory, None without.
+    :rtype: None
+    """
+    with_memory = (
+        PerfSample(seconds=1.0, rss_peak_mb=50.0, vram_mb=300),
+        PerfSample(seconds=2.0),
+        PerfSample(seconds=3.0, rss_peak_mb=60.0, vram_mb=200),
+    )
+    summary = summarize(PROBE, with_memory, warmup=0)
+    assert (summary.rss_peak_mb, summary.vram_mb) == (60.0, 300)
+    bare = summarize(PROBE, samples_of(1.0), warmup=0)
+    assert (bare.rss_peak_mb, bare.vram_mb) == (None, None)
+
+
+def test_no_samples_are_refused() -> None:
+    """
+    Check an empty run cannot be summarized.
+
+    :returns: None. A pass means ValueError naming the samples.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="samples"):
+        summarize(PROBE, (), warmup=0)
