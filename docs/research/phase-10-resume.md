@@ -11,6 +11,11 @@ Branch `phase-10`, draft PR #42. Written because the session ran out of tokens.
   perf_tooling `subprocess_runner` timeout (exit 124), and the stray
   `docs/perf-baseline.md` written by `tests/integration/test_perf_flow.py` under mutmut.
 
+## Update
+The survivor tests all landed (head `3a35d8e`, pushed, `make check` 4892 passed). Skip the
+survivor step in item 1 below; start at `make mutate` and CI. One equivalent mutant is known
+(`append_cells` zero-byte check). Use `PYTHONDONTWRITEBYTECODE=1` for hand mutations.
+
 ## To do, in order
 1. `git status`; finish any missing survivor tests; `make check` (no pipe); push `phase-10`.
 2. `nice -n 19 make mutate FILES=<changed src modules>` (list: `git diff --name-only main -- src`);
