@@ -123,7 +123,8 @@ def run_cli_probe(
         return probe_model_apply(run, clock, guard, runs, warmup)
     if name == "cli.ui_start":
         taken = parts.port_taken
-        return probe_ui_start(run, clock, taken, runs, warmup)
+        up = parts.stack.runtime.is_reachable
+        return probe_ui_start(run, clock, taken, runs, warmup, up)
     simple = {
         "cli.help": probe_help,
         "cli.version": probe_version,

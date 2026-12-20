@@ -22,5 +22,5 @@ def test_the_runner_gives_the_exit_code_and_the_standard_error() -> None:
         return (3, "out", "err")
 
     result = ExecCommands(execute).run(["crisol", "--help"])
-    assert result == CommandResult(3, "err")
+    assert result == CommandResult(3, "err", "out")
     assert seen == [["crisol", "--help"]]

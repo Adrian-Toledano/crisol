@@ -129,6 +129,29 @@ def test_state_guard_puts_changed_files_back(tmp_path: Path) -> None:
     assert target.read_bytes() == b"one\n"
 
 
+def test_state_guard_does_not_write_a_file_that_did_not_change(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means an unchanged file keeps its inode and
+        its modification time, so a program watching the file (the
+        llama-swap config reload) sees nothing.
+    :rtype: None
+    """
+    target = tmp_path / "config.yaml"
+    target.write_bytes(b"same\n")
+    before = target.stat()
+    guard = FileStateGuard((target,))
+    guard.save()
+    guard.restore()
+    after = target.stat()
+    assert (after.st_ino, after.st_mtime_ns) == (
+        before.st_ino,
+        before.st_mtime_ns,
+    )
+
+
 def test_state_guard_removes_a_file_that_did_not_exist(
     tmp_path: Path,
 ) -> None:

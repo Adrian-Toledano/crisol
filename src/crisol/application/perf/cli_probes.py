@@ -19,6 +19,27 @@ from crisol.domain.perf import PerfProbe, PerfSample, PerfSummary
 CRISOL = ("crisol",)
 CLI_GROUP = "cli"
 IMPORT_TARGET = "import crisol.entrypoints.cli.main"
+UI_SERVICE = "open-webui"
+COMPOSE_FILE = "deploy/runtime/compose.yaml"
+CONTAINER_LISTING = (
+    "docker",
+    "compose",
+    "-f",
+    COMPOSE_FILE,
+    "ps",
+    "-a",
+    "-q",
+    UI_SERVICE,
+)
+PORT_NOTE = "the Open WebUI port is in use, nothing started"
+CONTAINER_NOTE = (
+    "an open-webui container of this project exists (the probe's stop "
+    "would remove it), nothing started"
+)
+STACK_DOWN_NOTE = (
+    "llama-swap is not running, so the probe would leave it running; "
+    "start the stack yourself first, nothing started"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,10 +49,12 @@ class CommandResult:
 
     :ivar int returncode: The exit code.
     :ivar str stderr: Captured standard error, empty when not captured.
+    :ivar str stdout: Captured standard output, empty when not captured.
     """
 
     returncode: int
     stderr: str = ""
+    stdout: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -290,12 +313,18 @@ def probe_ui_start(
     port_taken: Callable[[], bool],
     runs: int,
     warmup: int,
+    stack_up: Callable[[], bool] | None = None,
 ) -> PerfSummary:
     """
     Time `crisol ui start` to ready; stop it after every run, untimed.
 
-    Refused (nothing is run) when the Open WebUI port is already in use,
-    so the user's own `open-webui` container is never touched.
+    Before every run (not only the first) it checks that nothing of the
+    user's is in the way, and stops there when something is: the Open
+    WebUI port in use, a container of the project that the probe did not
+    start (the stop removes it) or, when `stack_up` is given, llama-swap
+    not running (the start would leave it running). With nothing measured
+    yet it is refused; after some runs it is partial, with the reason in
+    the note.
 
     :param CommandRunner runner: Runs the child process.
     :param Callable[[], float] clock: Returns the time in seconds.
@@ -303,23 +332,69 @@ def probe_ui_start(
         of the Compose file is in use.
     :param int runs: Measured runs.
     :param int warmup: Runs discarded first.
+    :param Callable[[], bool] | None stack_up: True when llama-swap
+        answers; None skips the check.
     :returns: The summary of the probe `cli.ui_start`.
     :rtype: PerfSummary
     """
-    probe = PerfProbe("cli.ui_start", CLI_GROUP, needs_gpu=False)
-    if port_taken():
-        return refused_summary(
-            probe, "the Open WebUI port is in use, nothing started"
-        )
+    probe = PerfProbe("cli.ui_start", CLI_GROUP, False, needs_stack=True)
     start = (*CRISOL, "ui", "start")
     stop = (*CRISOL, "ui", "stop")
     codes: list[int] = []
     samples: list[PerfSample] = []
     for index in range(warmup + runs):
+        reason = ui_blocker(runner, port_taken, stack_up)
+        if reason is not None:
+            return stopped_summary(probe, samples, warmup, reason)
         sample = time_start_then_stop(runner, clock, start, stop, codes)
         if index >= warmup:
             samples.append(sample)
     return summarize_command(probe.name, samples, warmup, codes)
+
+
+def ui_blocker(
+    runner: CommandRunner,
+    port_taken: Callable[[], bool],
+    stack_up: Callable[[], bool] | None,
+) -> str | None:
+    """
+    Say why `ui start` and `ui stop` must not run now, or None.
+
+    :param CommandRunner runner: Lists the containers of the project.
+    :param Callable[[], bool] port_taken: True when the port is in use.
+    :param Callable[[], bool] | None stack_up: True when llama-swap
+        answers, or None to skip the check.
+    :returns: The note, or None when the probe may go on.
+    :rtype: str | None
+    """
+    if stack_up is not None and not stack_up():
+        return STACK_DOWN_NOTE
+    if port_taken():
+        return PORT_NOTE
+    if runner.run(CONTAINER_LISTING).stdout.strip():
+        return CONTAINER_NOTE
+    return None
+
+
+def stopped_summary(
+    probe: PerfProbe,
+    samples: Sequence[PerfSample],
+    warmup: int,
+    reason: str,
+) -> PerfSummary:
+    """
+    Summarize a probe that stopped before its last run.
+
+    :param PerfProbe probe: The probe.
+    :param Sequence[PerfSample] samples: The runs measured so far.
+    :param int warmup: Runs discarded first.
+    :param str reason: Why it stopped.
+    :returns: A refused summary with no run, else a partial one.
+    :rtype: PerfSummary
+    """
+    if not samples:
+        return refused_summary(probe, reason)
+    return summarize(probe, samples, warmup, status="partial", note=reason)
 
 
 def time_start_then_stop(

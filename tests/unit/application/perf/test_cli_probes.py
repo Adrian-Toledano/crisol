@@ -32,15 +32,20 @@ class FakeRunner:
     :ivar list[tuple[str, ...]] calls: The commands run, in order.
     """
 
-    def __init__(self, result: CommandResult | None = None) -> None:
+    def __init__(
+        self, result: CommandResult | None = None, container: str = ""
+    ) -> None:
         """
         Store the result to return.
 
         :param CommandResult | None result: The result, success by default.
+        :param str container: What `docker compose ps` prints: the id of
+            an existing open-webui container, empty for none.
         :returns: Nothing.
         :rtype: None
         """
         self.result = result or CommandResult(returncode=0, stderr="")
+        self.container = container
         self.calls: list[tuple[str, ...]] = []
 
     def run(self, args: Sequence[str]) -> CommandResult:
@@ -52,7 +57,18 @@ class FakeRunner:
         :rtype: CommandResult
         """
         self.calls.append(tuple(args))
+        if "ps" in args:
+            return CommandResult(0, "", self.container)
         return self.result
+
+    def crisol_calls(self) -> list[tuple[str, ...]]:
+        """
+        List the `crisol` commands run, without the docker checks.
+
+        :returns: The calls that start with `crisol`.
+        :rtype: list[tuple[str, ...]]
+        """
+        return [call for call in self.calls if call[0] == "crisol"]
 
 
 class TickClock:
@@ -311,7 +327,7 @@ def test_ui_start_stops_after_every_run_and_times_only_the_start() -> None:
     summary = probe_ui_start(
         runner, TickClock(), lambda: False, runs=2, warmup=1
     )
-    names = [call[1:] for call in runner.calls]
+    names = [call[1:] for call in runner.crisol_calls()]
     assert names == [("ui", "start"), ("ui", "stop")] * 3
     assert summary.median_s == 1.0
     assert summary.probe == "cli.ui_start"
@@ -330,7 +346,7 @@ def test_ui_start_refuses_when_the_port_is_taken() -> None:
         runner, TickClock(), lambda: True, runs=2, warmup=1
     )
     assert summary.status == "refused"
-    assert runner.calls == []
+    assert runner.crisol_calls() == []
     assert "Open WebUI port" in summary.note
     assert "3000" not in summary.note
 
@@ -347,4 +363,69 @@ def test_ui_start_stops_even_when_the_start_fails() -> None:
         runner, TickClock(), lambda: False, runs=1, warmup=0
     )
     assert summary.status == "partial"
-    assert [c[1:] for c in runner.calls] == [("ui", "start"), ("ui", "stop")]
+    crisol = runner.crisol_calls()
+    assert [c[1:] for c in crisol] == [("ui", "start"), ("ui", "stop")]
+
+
+def test_ui_start_refuses_when_a_stopped_container_exists() -> None:
+    """
+    Check that a container of the project that the probe did not start is
+    never removed by the stop.
+
+    :returns: None. A pass means status refused, no `crisol` command ran
+        and the note names the container.
+    :rtype: None
+    """
+    runner = FakeRunner(container="abc123")
+    summary = probe_ui_start(
+        runner, TickClock(), lambda: False, runs=2, warmup=1
+    )
+    assert summary.status == "refused"
+    assert runner.crisol_calls() == []
+    assert "container" in summary.note
+
+
+def test_ui_start_refuses_when_the_stack_is_down() -> None:
+    """
+    Check that the probe does not leave llama-swap in another state than
+    it found it: with the stack down it starts nothing.
+
+    :returns: None. A pass means status refused and no `crisol` command.
+    :rtype: None
+    """
+    runner = FakeRunner()
+    summary = probe_ui_start(
+        runner,
+        TickClock(),
+        lambda: False,
+        runs=1,
+        warmup=0,
+        stack_up=lambda: False,
+    )
+    assert summary.status == "refused"
+    assert runner.crisol_calls() == []
+    assert "llama-swap" in summary.note
+
+
+def test_ui_start_checks_the_port_before_every_run() -> None:
+    """
+    Check that the port is read again before each run, so a program that
+    takes it in the middle of the probe stops the probe.
+
+    :returns: None. A pass means the first run happened, the port was
+        taken before the second, and the summary is partial with a note
+        and one measured run.
+    :rtype: None
+    """
+    answers = iter([False, True])
+    runner = FakeRunner()
+    summary = probe_ui_start(
+        runner, TickClock(), lambda: next(answers), runs=3, warmup=0
+    )
+    assert [c[1:] for c in runner.crisol_calls()] == [
+        ("ui", "start"),
+        ("ui", "stop"),
+    ]
+    assert summary.status == "partial"
+    assert summary.n == 1
+    assert "port" in summary.note

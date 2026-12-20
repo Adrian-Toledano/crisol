@@ -57,6 +57,9 @@ class FileStateGuard:
         """
         Put the saved files back; do nothing before `save`.
 
+        A file whose bytes did not change is not written, so a program
+        that watches it (the llama-swap config reload) sees nothing.
+
         :returns: Nothing.
         :rtype: None
         :raises OSError: If a file cannot be written or removed.
@@ -64,7 +67,7 @@ class FileStateGuard:
         for path, data in self._saved.items():
             if data is None:
                 path.unlink(missing_ok=True)
-            else:
+            elif read_or_none(path) != data:
                 replace_bytes(path, data)
 
 

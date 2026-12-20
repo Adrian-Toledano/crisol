@@ -36,8 +36,8 @@ class ExecCommands:
         Run the command.
 
         :param Sequence[str] args: The full command line.
-        :returns: The exit code and the standard error.
+        :returns: The exit code, the standard error and the standard output.
         :rtype: CommandResult
         """
-        code, _, error = self._execute(args)
-        return CommandResult(code, error)
+        code, output, error = self._execute(args)
+        return CommandResult(code, error, output)

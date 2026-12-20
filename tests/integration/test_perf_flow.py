@@ -333,11 +333,12 @@ def check_nothing_real_happened(rig: Rig) -> None:
     Check no real tool was started and the user's folders stayed alone.
 
     :param Rig rig: The rig.
-    :returns: Nothing; fails otherwise.
+    :returns: Nothing; fails otherwise. Docker may only be asked to list
+        containers.
     :rtype: None
     """
-    programs = {call[0] for call in rig.children.calls}
-    assert "docker" not in programs
+    docker = [c for c in rig.children.calls if c[0] == "docker"]
+    assert all("ps" in call and "-q" in call for call in docker)
     assert rig.ports == [(UI_HOST, UI_PORT)] * len(rig.ports)
     assert rig.ports
     assert (rig.folder / "perf" / "profile.csv").is_file()
