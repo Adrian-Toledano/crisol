@@ -26,7 +26,7 @@ from crisol.domain.chat import (
     Role,
     ToolCall,
 )
-from crisol.domain.evals import MAX_DETAIL_CHARS, EvalItem, EvalResult
+from crisol.domain.evals import EvalItem, EvalResult, one_line
 from crisol.domain.models import PRESET_SEPARATOR
 from crisol.domain.ports import LLMProvider, ModelRuntime
 
@@ -43,6 +43,9 @@ THINK_MAX_TOKENS = 4096
 # The build probe only needs the final chunk, which carries the fingerprint.
 PROBE_TOKENS = 1
 PROBE_PROMPT = "Hi."
+NO_CALL_HINT = (
+    "no tool call returned, only text; does the server run with --jinja?"
+)
 LENGTH_FINISH = "length"
 TRUNCATED_PREFIX = "truncated: "
 SUITE_IFEVAL = "ifeval"
@@ -251,7 +254,7 @@ def score(item: EvalItem, reply: ChatResult) -> tuple[bool, str]:
             return score_ifeval(item, reply.message.content)
         if item.suite == SUITE_GSM8K:
             return check_gsm8k(item, reply.message.content)
-        return score_bfcl(item, reply.tool_calls)
+        return score_bfcl(item, reply)
     except ValueError as error:
         return False, one_line(f"could not score the answer: {error}")
 
@@ -290,20 +293,21 @@ def score_ifeval(item: EvalItem, answer: str) -> tuple[bool, str]:
     return False, one_line(f"{failed.instruction_id}: {failed.detail}")
 
 
-def score_bfcl(
-    item: EvalItem, tool_calls: tuple[ToolCall, ...]
-) -> tuple[bool, str]:
+def score_bfcl(item: EvalItem, reply: ChatResult) -> tuple[bool, str]:
     """
     Score the tool calls of a reply.
 
     :param EvalItem item: A bfcl item.
-    :param tuple[ToolCall, ...] tool_calls: The calls the model made.
+    :param ChatResult reply: The reply, with the calls the model made.
     :returns: Whether the answer passed and a one-line reason. A call whose
-        arguments are not a JSON object fails with that reason.
+        arguments are not a JSON object fails with that reason; a text
+        reply with no call says the server may lack `--jinja`.
     :rtype: tuple[bool, str]
     """
+    if not reply.tool_calls and reply.message.content.strip():
+        return False, NO_CALL_HINT
     try:
-        returned = tuple(returned_call(call) for call in tool_calls)
+        returned = tuple(returned_call(call) for call in reply.tool_calls)
     except ValueError as error:
         return False, one_line(f"unreadable tool call: {error}")
     return check_bfcl(item, returned)
@@ -325,14 +329,3 @@ def returned_call(call: ToolCall) -> ReturnedCall:
     if not isinstance(arguments, dict):
         raise ValueError("arguments are not a JSON object")
     return ReturnedCall(call.name, tuple(arguments.items()))
-
-
-def one_line(text: str) -> str:
-    """
-    Make a detail text fit one line of at most 200 characters.
-
-    :param str text: The text.
-    :returns: The text without line breaks, cut to the limit.
-    :rtype: str
-    """
-    return " ".join(text.split())[:MAX_DETAIL_CHARS]

@@ -14,6 +14,7 @@ from crisol.domain.evals import (
     EvalResult,
     ExpectedCall,
     ExpectedInstruction,
+    one_line,
 )
 
 NOW = datetime(2026, 12, 19, tzinfo=UTC)
@@ -315,3 +316,16 @@ def test_result_rejects_a_long_or_multiline_detail() -> None:
     with pytest.raises(ValueError, match="detail"):
         result(detail="x" * 201)
     assert len(result(detail="x" * 200).detail) == 200
+
+
+def test_one_line_joins_lines_and_cuts_at_the_limit() -> None:
+    """
+    A detail text is folded onto one line and cut to 200 characters.
+
+    :returns: Nothing. Passes when blanks collapse and the cut is exact.
+    :rtype: None
+    """
+    assert one_line("a\n  b\t c") == "a b c"
+    assert len(one_line("x" * 500)) == 200
+    assert one_line("y" * 200) == "y" * 200
+    EvalResult("i", "gsm8k", True, one_line("z\n" * 300), "m", NOW)

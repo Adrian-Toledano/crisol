@@ -300,6 +300,24 @@ def test_bfcl_is_scored_on_the_returned_tool_call() -> None:
         assert result.passed is expected
 
 
+def test_a_text_reply_to_a_tool_item_hints_at_the_jinja_flag() -> None:
+    """
+    When the model answers a tool item with plain text and no call, the
+    detail suggests the server may not run with `--jinja`. With no text
+    either, the plain reason stays.
+
+    :returns: Nothing. Passes when only the text reply gets the hint.
+    :rtype: None
+    """
+    for reply, hinted in (("Sure, it is sunny.", True), ("", False)):
+        provider = FakeLLMProvider(
+            known_models=["m1"], replies={BFCL.prompt: reply}
+        )
+        result = make_runner(provider).run("m1", (BFCL,))[0]
+        assert result.passed is False
+        assert ("--jinja" in result.detail) is hinted
+
+
 @pytest.mark.parametrize("arguments", ["{not json", "[1, 2]", ""])
 def test_unreadable_tool_arguments_fail_the_item_without_crashing(
     arguments: str,

@@ -31,7 +31,9 @@ def load_gsm8k_items(path: Path) -> tuple[EvalItem, ...]:
         `question` and `answer` (the worked solution ending in `#### N`).
     :returns: The items in file order.
     :rtype: tuple[EvalItem, ...]
-    :raises ValueError: If a final answer is missing or not an integer.
+    :raises ValueError: If a final answer is missing or not an integer, or a
+        line is not valid JSON (`json.JSONDecodeError`).
+    :raises KeyError: If a row lacks `id`, `question` or `answer`.
     """
     lines = path.read_text(encoding="utf-8").splitlines()
     rows = [json.loads(line) for line in lines if line.strip()]
@@ -87,6 +89,7 @@ def _item_from_row(row: dict[str, str]) -> EvalItem:
     :returns: The item.
     :rtype: EvalItem
     :raises ValueError: If the reference answer is not an integer.
+    :raises KeyError: If the row lacks `id`, `question` or `answer`.
     """
     match = MARKER_PATTERN.search(row["answer"].splitlines()[-1])
     number = _to_int(match.group(1)) if match else None

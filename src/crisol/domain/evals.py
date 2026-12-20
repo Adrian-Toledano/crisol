@@ -44,8 +44,8 @@ class ExpectedCall:
         not blank.
     :ivar tuple[tuple[str, tuple[AnswerValue, ...]], ...] arguments: For
         each parameter, its name and the values accepted for it, as in the
-        BFCL ground truth. An empty value tuple means the parameter is
-        optional and may be left out.
+        BFCL ground truth. A parameter may be left out only when `""` is
+        among its values; an empty value tuple accepts nothing.
     """
 
     name: str
@@ -191,3 +191,14 @@ def _check_suite(suite: str) -> None:
     """
     if suite not in EVAL_SUITES:
         raise ValueError(f"suite must be one of {EVAL_SUITES}")
+
+
+def one_line(text: str) -> str:
+    """
+    Make a detail text fit one line of at most `MAX_DETAIL_CHARS`.
+
+    :param str text: The text.
+    :returns: The text without line breaks, cut to the limit.
+    :rtype: str
+    """
+    return " ".join(text.split())[:MAX_DETAIL_CHARS]

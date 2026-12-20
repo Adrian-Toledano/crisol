@@ -305,6 +305,32 @@ def test_omitted_optional_is_ok_only_when_empty_is_accepted() -> None:
     assert not check_bfcl(ITEM, call(tags=DROP))[0]
 
 
+def test_an_empty_accepted_tuple_is_not_optional() -> None:
+    """
+    As in the original, a parameter with no accepted values at all is not
+    optional: only `""` among the values allows leaving it out.
+
+    :returns: Nothing. Passes when omitting it fails and giving it fails
+        too, since nothing is accepted.
+    :rtype: None
+    """
+    item = EvalItem(
+        "bfcl-4",
+        "bfcl",
+        "p",
+        calls=(
+            ExpectedCall(
+                "weather.get",
+                (("city", ("a",)), ("days", (1,)), ("ratio", ())),
+            ),
+        ),
+        tools=(json.dumps(TOOL),),
+    )
+    omitted = check_bfcl(item, call(city="a", days=1, tags=DROP))
+    assert omitted[0] is False
+    assert "omitted but not optional" in omitted[1]
+
+
 def test_an_unconstrained_parameter_takes_any_type() -> None:
     """
     A parameter with no type in the schema is not type-checked.

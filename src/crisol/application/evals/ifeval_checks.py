@@ -7,8 +7,11 @@ instruction_following_eval (Copyright The Google Research Authors,
 Apache License 2.0). Only the strict check is kept, written with the
 standard library (no absl, langdetect, nltk). Differences from the
 source: keywords are matched as literal text, not as regular
-expressions; and a `letter` that is not a-z (the source would swap it
-for a random letter) is counted as the literal character.
+expressions; a `letter` that is not a-z (the source would swap it
+for a random letter) is counted as the literal character; and the
+postscript marker, when it is neither `P.S.` nor `P.P.S`, is escaped with
+`re.escape(marker.lower())` (the source builds the pattern from the marker
+unescaped, so a marker with regex characters would act as a pattern).
 """
 
 import json
@@ -17,7 +20,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from crisol.domain.evals import AnswerValue, EvalItem
+from crisol.domain.evals import AnswerValue, EvalItem, one_line
 
 AT_LEAST = "at least"
 LESS_THAN = "less than"
@@ -29,7 +32,6 @@ CONSTRAINED_OPTIONS = (
 )
 BULLET_PATTERNS = (r"^\s*\*[^\*].*$", r"^\s*-.*$")
 FIRST_WORD_PUNCTUATION = frozenset({".", ",", "?", "!", "'", '"'})
-MAX_DETAIL = 200
 
 type Args = dict[str, AnswerValue]
 type Outcome = tuple[bool, str]
@@ -102,18 +104,7 @@ def _check_one(name: str, args: Args, answer: str) -> InstructionCheck:
     if not answer.strip():
         return InstructionCheck(name, False, "empty answer")
     passed, detail = checker(answer, args)
-    return InstructionCheck(name, passed, _one_line(detail))
-
-
-def _one_line(text: str) -> str:
-    """
-    Make a detail text fit one line of at most 200 characters.
-
-    :param str text: The text.
-    :returns: The text without line breaks, cut to the limit.
-    :rtype: str
-    """
-    return " ".join(text.split())[:MAX_DETAIL]
+    return InstructionCheck(name, passed, one_line(detail))
 
 
 def _int(args: Args, name: str) -> int:
@@ -558,6 +549,8 @@ def _plain(check: Callable[[str], Outcome]) -> Checker:
     return run
 
 
+# At the end of the file because the table names every checker above, and a
+# module-level dict needs them defined first.
 CHECKERS: dict[str, Checker] = {
     "punctuation:no_comma": _plain(_check_no_comma),
     "detectable_format:number_highlighted_sections": _check_highlights,

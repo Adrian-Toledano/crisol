@@ -30,11 +30,15 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from crisol.domain.evals import AnswerValue, EvalItem, ExpectedCall
+from crisol.domain.evals import (
+    AnswerValue,
+    EvalItem,
+    ExpectedCall,
+    one_line,
+)
 
 SUITE = "bfcl"
 ESCAPED_DOT = "__dot__"
-MAX_DETAIL = 200
 OPTIONAL_MARK = ""
 IGNORED_CHARS = re.compile(r"[ ,./\-_*^]")
 
@@ -172,23 +176,12 @@ def check_bfcl(item: EvalItem, calls: tuple[ReturnedCall, ...]) -> Verdict:
     name = unescape_name(returned.name)
     matching = [c for c in item.calls if c.name == name]
     if not matching:
-        return False, _short(f"wrong function name {name!r}")
+        return False, one_line(f"wrong function name {name!r}")
     schema = _function_schema(item, name)
     errors = [_call_error(c, returned, schema) for c in matching]
     if "" in errors:
         return True, "ok"
-    return False, _short(errors[0])
-
-
-def _short(text: str) -> str:
-    """
-    Fit a reason on one line within the length limit.
-
-    :param str text: The reason.
-    :returns: The text without line breaks, cut to 200 characters.
-    :rtype: str
-    """
-    return " ".join(text.split())[:MAX_DETAIL]
+    return False, one_line(errors[0])
 
 
 def _function_schema(item: EvalItem, name: str) -> dict[str, object]:
@@ -252,7 +245,7 @@ def _missing_optional(
     :rtype: str
     """
     for param, values in accepted.items():
-        optional = not values or OPTIONAL_MARK in values
+        optional = OPTIONAL_MARK in values
         if param not in given and not optional:
             return f"parameter {param!r} omitted but not optional"
     return ""
