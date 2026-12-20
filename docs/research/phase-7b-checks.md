@@ -141,7 +141,7 @@ Options considered:
 3. Add a response that reports the decode time or a flag.
 4. Correct the number by the formula above.
 
-Not implemented. Option 2 is small (one constant and one condition in
+Not implemented (option 2). Option 2 is small (one constant and one condition in
 `request_energy`) but it is not clearly right: a run whose requests are
 all short would lose its energy value, although it still ranks settings
 against each other as well as a long one (the bias is shared), and it
@@ -154,12 +154,11 @@ Smallest honest step, for the user to decide: keep the value, and make the
 limit visible where the user chooses a setting. Concretely, a warning line
 in `tune plan` when `max_tokens / assumed tokens per second` is under 10 s
 (about 12 percent of the rise missed), next to the existing time estimate
-in `checks.py`. That is not implemented here because it touches the plan
-output and its tests, and the threshold is a choice.
-
-`docs/runtime.md` (lines about "Energy for short requests reads low") is
-accurate and was not changed; if option 2 or the warning is adopted, the
-text there should name the threshold.
+in `checks.py`. Done in 0.7.1: the warning is in `tune plan`
+(`energy_warnings` in `checks.py`), shown only when `energy_j_per_token` is
+a response, since the default 512 tokens at the assumed 100 tokens/s is
+5.1 s and would warn on every plan otherwise. `docs/runtime.md` names the
+threshold. The energy value itself is unchanged.
 
 ## What could not be verified
 

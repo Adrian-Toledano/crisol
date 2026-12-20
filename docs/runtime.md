@@ -876,8 +876,8 @@ What the numbers mean:
 - The KV cache size and the extra context that still fits are computed from
   the model header and labeled as estimates. Against the load log of the
   1.7B the formula matched exactly (0 % error, f16, q8_0 and q4_0, spike
-  S5), except that the server pads the context to 256: a size that is not a
-  multiple of 256 allocates up to 255 tokens more than the estimate.
+  S5). The estimate and the fit check round the context up to 256, as the
+  server allocates it.
 - Flags in the experiment file must exist in the pinned build (b13119, spike
   S4). There is no `--mlock` or `--no-mmap` in it: use `--load-mode`
   (`auto`, `none`, `mmap`, `mlock`, `mmap+mlock`, `dio`). When a flag is
@@ -900,10 +900,10 @@ the new setting: mean 2.90 s, sd 0.27 s over 8 changes. An effect must be
 larger than about 1.4 tokens/s (1.3 %), 8 MiB of VRAM, 0.6 W or 0.015
 J/token to be told from noise with a 5-run baseline; two means of 3 runs
 need about 2 tokens/s. The KV formula was checked against the load log
-(S5). Known problem: with the shipped example
-(`abort_if_foreign_gpu_mb_over: 300`) every run is marked dirty, because the
-check counts the scratch model's own memory as foreign; the numbers above
-were taken with the limit raised to 8000 (see S6). The spike data is in `docs/research/phase-7-spikes.md`.
+(S5). The numbers above were taken with the limit
+`abort_if_foreign_gpu_mb_over` raised to 8000, before the foreign-memory
+check was fixed (see S6); the check now reads the memory in use before the
+scratch model loads, so the shipped limit of 300 works. The spike data is in `docs/research/phase-7-spikes.md`.
 
 Known limits: `tune run` and `tune noise` do not call the fit check first,
 they print only the measured responses, and a failed run is not retried
@@ -923,7 +923,8 @@ a result than it holds):
 - The verdict compares the mean of 3 confirmation runs with an interval built
   from a single observation, so it is not a like-for-like comparison.
 - Energy for short requests reads low: the Power Samples are smoothed over
-  about 2.4 s.
+  about 2.4 s. `tune plan` warns when `max_tokens` divided by the assumed
+  speed is under 10 s and energy is a response.
 - The block is coded as a numeric column in the model, not as a category.
 - `Experiment.baseline` cannot be loaded from the experiment file yet.
 

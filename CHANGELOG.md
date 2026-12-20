@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.7.1] - unreleased
 
 Measurements that Phase 7 left open, recorded in
-`docs/research/phase-7-spikes.md`. Documentation only.
+`docs/research/phase-7-spikes.md`, and the two fixes they showed.
 
 ### Added
 
@@ -26,13 +26,20 @@ Measurements that Phase 7 left open, recorded in
   multiple of 256 with flash attention on and off, and the reload check
   accepts every value tried.
 
-### Known problems (fix pending)
+- `tune plan` warns when `max_tokens` divided by the assumed speed is under
+  10 s and energy per token is a response: the power reading is smoothed over
+  about 2.4 s, so the energy of short requests reads low.
 
-- The shipped `config/tune/ctx-kv-batch.yaml` makes every run dirty
-  (`abort_if_foreign_gpu_mb_over: 300` counts the scratch model's own
-  memory), so `tune noise` and `tune run` fail on it as shipped.
-- The KV estimate does not pad the context to 256, so it is low by up to 255
-  tokens of cache for sizes that are not multiples of 256.
+### Fixed
+
+- The foreign-GPU-memory check no longer counts the scratch model's own
+  memory. The memory in use is read right after the models are unloaded and
+  before the scratch preset loads; that value is the foreign use. The shipped
+  `config/tune/ctx-kv-batch.yaml` (limit 300) now runs, and a program that
+  really holds more than the limit still marks the run dirty.
+- The KV estimate and the model fit check round the context up to a multiple
+  of 256 before the formula, as the server allocates it (one shared rule,
+  `padded_context`, also used by the reload check).
 
 ## [0.7.0] - 2026-12-20
 

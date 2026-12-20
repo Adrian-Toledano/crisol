@@ -220,7 +220,7 @@ allocates. The server allocates the context rounded up to 256 (S7): asked
 gives 316.75 MiB (-5.7 %). The error is at most 255 tokens of cache (at
 most 255 / ctx of the total: 12 % at 2048, 1.6 % at 16384).
 
-**Finding for a fix commit (not done here):** `kv_estimate` and the
+**Finding (fixed in 0.7.1: `padded_context` is shared):** `kv_estimate` and the
 fit check should round the context up to 256 before the formula, with the
 same rule as `padded_context` in `reload_check.py` (move it to a shared
 place), or label the estimate as a lower bound for sizes that are not
@@ -280,7 +280,8 @@ temperature is a poor response: it climbed from 56 to 69 C inside each
 repeat (the next run starts at the cooldown limit), so its sd is mostly
 drift.
 
-**Finding for a fix commit (not done here):** with the shipped example
+**Finding (fixed in 0.7.1: the baseline is read before the scratch model
+loads):** with the shipped example
 (`abort_if_foreign_gpu_mb_over: 300`) **every run is marked dirty** and
 `tune noise` fails with "fewer than two baseline runs measured a response".
 `start_state.py` reads the total used VRAM (`reading.mem_used_mb`) after

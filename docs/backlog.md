@@ -232,6 +232,16 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   first-class part of the project and their speed sets how fast we can
   iterate (see the candidate additions in the plan, Phase 10). Not
   implemented yet.
+- **BFCL scoring limits (phase-7b-checks.md, section 2).** A nested object
+  cannot be an accepted answer (`AnswerValue` has no dict; the 40 shipped
+  items have none), and a function with no parameters is untested because no
+  shipped item has one. Both need a dict case or a new item before such items
+  are added. Open limits; no code change planned.
+- **Energy of short requests reads low (phase-7b-checks.md, section 3).** The
+  power reading is smoothed over about 2.4 s, so a decode under 10 s misses
+  part of the power rise. `tune plan` warns about it; the value is not
+  corrected, and leaving short requests out of the median (option 2) is open
+  for a decision. Open limit.
 - **Later tuning versions (unlocked by Phase 7).** Sampling settings (their
   own design; quality is too noisy at 20 items), response-surface and
   steepest-ascent designs, a weighted desirability score, more models than
