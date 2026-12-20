@@ -34,8 +34,8 @@ UNLOAD_PROBE = PerfProbe("stack.unload", "stack", needs_gpu=True)
 FIRST_TOKEN_PROBE = PerfProbe("stack.first_token", "stack", needs_gpu=True)
 SPEED_PROBE = PerfProbe("stack.tokens_per_s", "stack", needs_gpu=True)
 SWAP_PROBES = (
-    PerfProbe("stack.swap_first", "stack", needs_gpu=True),
-    PerfProbe("stack.swap_second", "stack", needs_gpu=True),
+    PerfProbe("stack.swap.first", "stack", needs_gpu=True),
+    PerfProbe("stack.swap.second", "stack", needs_gpu=True),
 )
 TINY_PROMPT = "Reply with one word."
 TINY_TOKENS = 8
@@ -167,7 +167,7 @@ def probe_swap(
     :param str model_to: The model swapped in.
     :param GpuGuard guard: When to refuse.
     :param StackRuns runs: How often to repeat.
-    :returns: The summaries of `stack.swap_first` and `stack.swap_second`.
+    :returns: The summaries of `stack.swap.first` and `stack.swap.second`.
     :rtype: tuple[PerfSummary, PerfSummary]
     """
 

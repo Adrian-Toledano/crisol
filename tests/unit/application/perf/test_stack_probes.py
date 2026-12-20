@@ -7,7 +7,9 @@ constants, classes, functions, then tests.
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
+from crisol.application.perf.report import SWAP_MARK, SWAP_SUFFIXES
 from crisol.application.perf.stack_probes import (
+    SWAP_PROBES,
     GpuGuard,
     StackRuns,
     StackTools,
@@ -407,8 +409,8 @@ def test_swap_records_the_first_and_the_second_call_apart() -> None:
     tools, provider, _ = build_tools(clock, delays=delays)
     first, second = probe_swap(tools, "model-a", "model-b", runs=ONE_RUN)
     assert (first.probe, second.probe) == (
-        "stack.swap_first",
-        "stack.swap_second",
+        "stack.swap.first",
+        "stack.swap.second",
     )
     assert (first.median_s, second.median_s) == (4.0, 0.5)
     assert provider.models == ["model-a", "model-b", "model-b"]
@@ -534,3 +536,18 @@ def test_a_zero_speed_is_not_divided() -> None:
     """
     _, speed = probe_speeds(bench_result(gen_tps=0.0))
     assert speed.status == "failed"
+
+
+def test_swap_probe_names_are_the_ones_the_report_groups() -> None:
+    """
+    Check that the report would put the swap rows in the swap table.
+
+    :returns: None. A pass means both names contain the report's swap
+        mark and end with one of its suffixes, first then second.
+    :rtype: None
+    """
+    names = [probe.name for probe in SWAP_PROBES]
+    assert all(SWAP_MARK in name for name in names)
+    first, second = names
+    assert first.endswith(SWAP_SUFFIXES[0])
+    assert second.endswith(SWAP_SUFFIXES[1])
