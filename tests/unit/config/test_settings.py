@@ -581,3 +581,20 @@ def test_hf_token_is_read_from_the_environment_and_never_shown(
     assert settings.hf_token.get_secret_value() == "hf_secret_value"
     assert "hf_secret_value" not in repr(settings)
     assert "hf_secret_value" not in str(settings)
+
+
+def test_tune_dir_defaults_under_the_home_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The tune results folder defaults to ~/.local/share/crisol/tune and a
+    leading `~` is expanded.
+
+    :param Path tmp_path: A scratch folder used as the home.
+    :param pytest.MonkeyPatch monkeypatch: Sets the home.
+    :returns: Nothing. Passes when the default and a `~` value expand.
+    :rtype: None
+    """
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert Settings().tune_dir == tmp_path / ".local/share/crisol/tune"
+    assert Settings(tune_dir=Path("~/t")).tune_dir == tmp_path / "t"
