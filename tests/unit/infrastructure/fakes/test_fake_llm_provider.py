@@ -12,7 +12,7 @@ from dataclasses import replace
 import pytest
 
 import crisol.infrastructure.fakes
-from crisol.domain.chat import ChatRequest, Message, Role
+from crisol.domain.chat import ChatRequest, Message, Role, ToolCall
 from crisol.domain.errors import ModelNotFound
 from crisol.infrastructure.fakes.llm_provider import FakeLLMProvider
 
@@ -224,3 +224,24 @@ def test_fake_can_think_before_it_answers() -> None:
     assert "".join(c.delta for c in chunks) == "answer"
     first_text = next(i for i, c in enumerate(chunks) if c.delta)
     assert all(c.reasoning for c in chunks[:first_text])
+
+
+def test_fake_returns_its_tool_calls_only_when_tools_are_sent() -> None:
+    """
+    The scripted tool calls come back for a request with tools, on the
+    result and on the final chunk only.
+
+    :returns: Nothing. Passes when a request without tools gets none and a
+        request with tools gets the scripted calls.
+    :rtype: None
+    """
+    call = ToolCall("f", "{}")
+    fake = FakeLLMProvider(tool_calls=(call,))
+    plain = ask("hi")
+    tooled = replace(plain, tools=("{}",))
+    assert fake.chat(plain).tool_calls == ()
+    assert fake.chat(tooled).tool_calls == (call,)
+    chunks = list(fake.stream_chat(tooled))
+    assert chunks[-1].tool_calls == (call,)
+    assert all(chunk.tool_calls == () for chunk in chunks[:-1])
+    assert fake.requests[-1].tools == ("{}",)
