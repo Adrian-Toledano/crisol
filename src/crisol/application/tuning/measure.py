@@ -7,10 +7,9 @@ is tagged PREFILL until the first text arrives and DECODE after it.
 experiment asked for. A value that cannot be known is left out, never
 filled with a zero.
 
-Power: the real sensor reads an unavailable `power.draw` as 0 (spike S1
-to S4: `[N/A]` on the owner's GPU). A running GPU never draws 0 W, so when
-every sample says 0 the power is "unavailable": `power_w` and
-`energy_j_per_token` are left out of the run.
+Power: a reading has `power_w` None when the GPU does not report it. When
+no decode reading has a power, `power_w` and `energy_j_per_token` are left
+out of the run.
 
 The file is ordered constants, classes, then functions.
 """
@@ -164,17 +163,6 @@ def finish(tracker: Tracker, now: float) -> RequestMeasure:
     )
 
 
-def power_available(samples: Sequence[SensorSample]) -> bool:
-    """
-    Tell whether the sensor reported a power draw.
-
-    :param Sequence[SensorSample] samples: Readings of the run.
-    :returns: True when at least one reading has a power above 0.
-    :rtype: bool
-    """
-    return any(sample.reading.power_w > 0 for sample in samples)
-
-
 def summarize(
     measures: Sequence[RequestMeasure], names: Sequence[str]
 ) -> tuple[tuple[str, float], ...]:
@@ -211,7 +199,7 @@ def response_values(
     decode = [s.reading for s in samples if s.phase is Phase.DECODE]
     values = request_values(measures)
     values.update(sensor_values(decode))
-    values.update(power_values(measures, samples, decode))
+    values.update(power_values(measures, decode))
     return values
 
 
@@ -270,23 +258,23 @@ def throttle_active(reading: GpuReading) -> bool:
 
 def power_values(
     measures: Sequence[RequestMeasure],
-    samples: Sequence[SensorSample],
     decode: Sequence[GpuReading],
 ) -> dict[str, float | None]:
     """
     Compute power and energy, or nothing when power is unavailable.
 
     :param Sequence[RequestMeasure] measures: The measured requests.
-    :param Sequence[SensorSample] samples: Every sample of the run.
     :param Sequence[GpuReading] decode: The decode readings.
-    :returns: Mean decode power and the median energy per token; an empty
-        dict when the sensor reported no power.
+    :returns: Mean decode power (over the readings that have one) and the
+        median energy per token; an empty dict when no decode reading has
+        a power.
     :rtype: dict[str, float | None]
     """
-    if not decode or not power_available(samples):
+    powers = [r.power_w for r in decode if r.power_w is not None]
+    if not powers:
         return {}
     return {
-        "power_w": fmean(r.power_w for r in decode),
+        "power_w": fmean(powers),
         "energy_j_per_token": median_of([request_energy(m) for m in measures]),
     }
 

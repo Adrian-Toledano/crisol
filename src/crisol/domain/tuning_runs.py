@@ -75,7 +75,8 @@ class GpuReading:
     """
     One read of the GPU's live state (the `GpuSensor` result).
 
-    :ivar float power_w: Power draw in watts, zero or more.
+    :ivar float | None power_w: Power draw in watts, zero or more; None
+        when the GPU or driver does not report it.
     :ivar float temp_c: GPU temperature in degrees C, zero or more.
     :ivar int sm_clock_mhz: Graphics clock in MHz, zero or more.
     :ivar int mem_clock_mhz: Memory clock in MHz, zero or more.
@@ -88,7 +89,7 @@ class GpuReading:
     :ivar int mem_total_mb: Total memory in MiB, zero or more.
     """
 
-    power_w: float
+    power_w: float | None
     temp_c: float
     sm_clock_mhz: int
     mem_clock_mhz: int
@@ -108,7 +109,6 @@ class GpuReading:
             above the total. The message names the field.
         """
         numbers = (
-            ("power_w", self.power_w),
             ("temp_c", self.temp_c),
             ("sm_clock_mhz", self.sm_clock_mhz),
             ("mem_clock_mhz", self.mem_clock_mhz),
@@ -120,6 +120,8 @@ class GpuReading:
         for name, value in numbers:
             if value < 0:
                 raise ValueError(f"{name} must be zero or more")
+        if self.power_w is not None and self.power_w < 0:
+            raise ValueError("power_w must be zero or more")
         if self.mem_used_mb > self.mem_total_mb:
             raise ValueError("mem_used_mb must not exceed mem_total_mb")
 

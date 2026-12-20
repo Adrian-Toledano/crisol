@@ -301,7 +301,7 @@ def test_the_run_and_its_readings_are_stored(tmp_path: Path) -> None:
     assert {order for order, _ in stored} == {1}
 
 
-def test_power_that_reads_zero_is_left_out_not_recorded_as_zero(
+def test_unavailable_power_is_left_out_not_recorded_as_zero(
     tmp_path: Path,
 ) -> None:
     """
@@ -312,7 +312,7 @@ def test_power_that_reads_zero_is_left_out_not_recorded_as_zero(
         there and power and energy are absent.
     :rtype: None
     """
-    zero = make_reading(power=0.0, used=2000)
+    zero = make_reading(power=None, used=2000)
     rig = make_rig(
         tmp_path,
         readings=[LOW, zero],

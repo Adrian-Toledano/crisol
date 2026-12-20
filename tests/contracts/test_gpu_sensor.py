@@ -79,8 +79,8 @@ def test_numbers_are_zero_or_more_and_memory_fits(
     reading = sensor_harness.sensor.read()
     if reading is None:
         return
+    assert reading.power_w is None or reading.power_w >= 0
     numbers = (
-        reading.power_w,
         reading.temp_c,
         reading.sm_clock_mhz,
         reading.mem_clock_mhz,

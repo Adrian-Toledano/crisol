@@ -102,7 +102,7 @@ def to_row(
         str(order),
         str(sample.at_s),
         sample.phase.value,
-        str(reading.power_w),
+        "" if reading.power_w is None else str(reading.power_w),
         str(reading.temp_c),
         str(reading.sm_clock_mhz),
         str(reading.mem_clock_mhz),
@@ -158,7 +158,7 @@ def parse_row(
     try:
         reasons = row["throttle_reasons"]
         reading = GpuReading(
-            power_w=float(row["power_w"]),
+            power_w=float(row["power_w"]) if row["power_w"] else None,
             temp_c=float(row["temp_c"]),
             sm_clock_mhz=int(row["sm_clock_mhz"]),
             mem_clock_mhz=int(row["mem_clock_mhz"]),

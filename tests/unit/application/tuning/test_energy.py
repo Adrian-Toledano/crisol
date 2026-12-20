@@ -14,14 +14,14 @@ from crisol.domain.tuning_runs import GpuReading, Phase, SensorSample
 
 
 def sample(
-    at_s: float, phase: Phase, power: float, temp: float
+    at_s: float, phase: Phase, power: float | None, temp: float
 ) -> SensorSample:
     """
     Build a sample with the given power and temperature.
 
     :param float at_s: Seconds since the request started.
     :param Phase phase: The phase.
-    :param float power: Power in watts.
+    :param float | None power: Power in watts, None when unknown.
     :param float temp: Temperature in degrees C.
     :returns: The sample.
     :rtype: SensorSample
@@ -50,6 +50,25 @@ def test_phase_stats_mean_and_max_per_phase() -> None:
     prefill = phase_stats(SAMPLES, Phase.PREFILL)
     assert decode == PhaseStats(Phase.DECODE, 3, 80.0, 100.0, 64.0, 70.0)
     assert prefill == PhaseStats(Phase.PREFILL, 2, 120.0, 140.0, 52.0, 54.0)
+
+
+def test_phase_stats_skip_unavailable_power() -> None:
+    """
+    Check None powers are left out of the mean and the max.
+
+    :returns: None; a pass means the mean uses only the known powers and
+        all-None powers give a None mean and max.
+    :rtype: None
+    """
+    mixed = (
+        sample(0.0, Phase.DECODE, 60.0, 60.0),
+        sample(0.5, Phase.DECODE, None, 62.0),
+    )
+    stats = phase_stats(mixed, Phase.DECODE)
+    assert stats == PhaseStats(Phase.DECODE, 2, 60.0, 60.0, 61.0, 62.0)
+    unknown = phase_stats(mixed[1:], Phase.DECODE)
+    assert unknown == PhaseStats(Phase.DECODE, 1, None, None, 62.0, 62.0)
+    assert energy_per_token(mixed[1:], 1.0, 1) is None
 
 
 def test_phase_stats_none_without_samples() -> None:

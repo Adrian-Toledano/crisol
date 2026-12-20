@@ -43,13 +43,15 @@ def measure(
     return result, sensor
 
 
-def sample(at: float, phase: Phase, power: float = 100.0) -> SensorSample:
+def sample(
+    at: float, phase: Phase, power: float | None = 100.0
+) -> SensorSample:
     """
     Build a sample.
 
     :param float at: Seconds into the request.
     :param Phase phase: Its phase.
-    :param float power: Watts.
+    :param float | None power: Watts, None when unavailable.
     :returns: The sample.
     :rtype: SensorSample
     """
@@ -191,15 +193,15 @@ def test_throttle_share_ignores_an_idle_gpu() -> None:
     assert values["throttle_share"] == 0.5
 
 
-def test_power_and_energy_are_left_out_when_power_reads_zero() -> None:
+def test_power_and_energy_are_left_out_when_power_is_none() -> None:
     """
-    Specify the `[N/A]` power case: no value, not a zero.
+    Specify the unavailable power case: no value, not a zero.
 
     :returns: None when a pass means power_w and energy_j_per_token are
         absent while the temperature is still there.
     :rtype: None
     """
-    zero = sample(0.5, Phase.DECODE, power=0.0)
+    zero = sample(0.5, Phase.DECODE, power=None)
     names = ("power_w", "energy_j_per_token", "gpu_temp_c")
     values = dict(summarize([fake_measure((zero,))], names))
     assert set(values) == {"gpu_temp_c"}

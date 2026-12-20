@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Tuning: the GPU sensor reads power from the "Power Samples" block of
+  `nvidia-smi -q -d POWER` when `power.draw` is `[N/A]` (spike S2b), and
+  `GpuReading.power_w` is `None` when no power is known instead of 0.
 - Docs: Phase 2 (the reflection loop) is dropped from the plan, not deferred
   (ADR-0034); the text stays in the plan as history. The server stays
   deferred (ADR-0022, Phase 8, relevant but low priority). The expected

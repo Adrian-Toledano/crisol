@@ -10,7 +10,7 @@ were not run.
 work: `clocks.sm`, `clocks.mem`, `temperature.gpu`, `memory.used`,
 `utilization.gpu`. This matters for the `power_w` and
 `energy_j_per_token` responses of the example experiment: they cannot be
-measured here.
+measured from `power.draw` here; spike S2b found a working source.
 
 ## S1 Cost of one setting change
 
