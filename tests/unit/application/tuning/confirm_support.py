@@ -230,8 +230,9 @@ def make_harness(
     parts, rig, path = make_parts_over_rig(tmp_path, guard=wanted)
 
     def reloaded(model_id: ModelId, setting: RunSetting) -> bool:
-        del model_id
-        trace.events.append(("reload", (setting, preset_of(rig.disk))))
+        trace.events.append(
+            ("reload", (setting, preset_of(rig.disk), str(model_id)))
+        )
         return True
 
     runtime = LoggingRuntime()

@@ -189,8 +189,12 @@ def test_best_runs_at_two_settings_are_refused(tmp_path: Path) -> None:
     write_run(folder, experiment, 1, 3, RunKind.BEST, BEST)
     write_run(folder, experiment, 2, 3, RunKind.BEST, OTHER_BEST)
     for call in (preview_apply, apply_confirmed):
-        with pytest.raises(TuneError, match="do not share one setting"):
+        with pytest.raises(TuneError) as caught:
             call(parts, tmp_path / "e.yaml", "fast")
+        assert str(caught.value) == (
+            "the confirmation runs do not share one setting: run "
+            "`crisol tune confirm` again"
+        )
     assert disk.writes == 0
 
 

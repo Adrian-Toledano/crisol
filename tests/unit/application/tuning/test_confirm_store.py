@@ -199,8 +199,10 @@ def test_the_message_names_the_field_with_the_wrong_type(
     :rtype: None
     """
     path = tmp_path / CONFIRM_FILE
-    cases = (("failures", "failures must be a list"), ("guard", "guard"))
-    for field, words in cases:
+    for field, words in (
+        ("failures", "failures must be a list"),
+        ("guard", "guard must be an object"),
+    ):
         document = {**good_document(), field: "oops"}
         path.write_text(json.dumps(document), encoding="utf-8")
         with pytest.raises(TuneError, match=words):
@@ -209,3 +211,24 @@ def test_the_message_names_the_field_with_the_wrong_type(
     path.write_text(json.dumps(document), encoding="utf-8")
     with pytest.raises(TuneError, match="guard must be an object"):
         load_confirmation(tmp_path)
+
+
+def test_the_file_is_indented_and_the_missing_file_message_is_exact(
+    tmp_path: Path,
+) -> None:
+    """
+    Write a readable file and explain a missing one in plain words.
+
+    :param Path tmp_path: The results folder.
+    :returns: None. A pass means two-space indentation and the exact
+        message.
+    :rtype: None
+    """
+    save_confirmation(tmp_path, 3, ConfirmVerdict(True, ()), None)
+    text = (tmp_path / CONFIRM_FILE).read_text(encoding="utf-8")
+    assert text.startswith('{\n  "block": 3,\n  "passed": true')
+    with pytest.raises(TuneError) as caught:
+        load_confirmation(tmp_path / "other")
+    assert str(caught.value) == (
+        "no confirmation yet: run `crisol tune confirm` first"
+    )

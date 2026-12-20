@@ -46,9 +46,10 @@ from tests.unit.application.tuning.confirm_support import (
     best_choice,
     make_harness,
 )
-from tests.unit.application.tuning.preset_fakes import BASE_CONTEXT
+from tests.unit.application.tuning.preset_fakes import BASE_CONTEXT, BASE_ID
 from tests.unit.application.tuning.store_support import make_record
 
+SCRATCH_ID = f"{BASE_ID}:tune"
 BASELINE = RunSetting(())
 BASELINE_ON_DISK = RunSetting((), BASE_CONTEXT)
 BEST = RunSetting(
@@ -162,7 +163,10 @@ def test_the_guard_unloads_applies_then_waits_for_each_setting(
         "unload",
     ]
     waited = [detail for kind, detail in steps if kind == "reload"]
-    assert waited == [(BASELINE, BASELINE_ON_DISK), (BEST, BEST)]
+    assert waited == [
+        (BASELINE, BASELINE_ON_DISK, SCRATCH_ID),
+        (BEST, BEST, SCRATCH_ID),
+    ]
 
 
 def test_the_guard_passes_the_think_switch_through(

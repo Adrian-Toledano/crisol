@@ -45,8 +45,11 @@ def test_an_unknown_suite_is_a_tune_error() -> None:
     :returns: None. A pass means the message names the suites.
     :rtype: None
     """
-    with pytest.raises(TuneError, match="ifeval"):
+    with pytest.raises(TuneError) as caught:
         load_guard_items(BENCH, "nope", 5)
+    assert str(caught.value) == (
+        "unknown eval suite 'nope': use one of ifeval, gsm8k, bfcl"
+    )
 
 
 def test_a_missing_folder_is_a_tune_error(tmp_path: Path) -> None:

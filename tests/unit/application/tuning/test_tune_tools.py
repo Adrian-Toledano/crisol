@@ -19,6 +19,7 @@ from crisol.application.tuning.noise_run import worst_corner
 from crisol.application.tuning.scratch_preset import find_leftovers
 from crisol.application.tuning.store import RunStoreError
 from crisol.application.tuning.tools import (
+    BlockResult,
     RunEstimate,
     StopReason,
     TuneError,
@@ -469,3 +470,78 @@ def test_estimates_and_the_noise_report_carry_the_expected_responses(
     assert tools.estimate_run(path, None).responses == wanted
     assert tools.estimate_noise(path).responses == wanted
     assert tools.run_noise(path, sink).responses == wanted
+
+
+def test_the_tools_hand_their_arguments_to_the_services(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Pass the block, the budget, the path and the preset name on.
+
+    :param Path tmp_path: The results root.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means the block run saw block 2 and 12.5
+        minutes, and the apply preview and the apply saw the path and the
+        name.
+    :rtype: None
+    """
+    tools, _rig, path = make_tools_over_rig(tmp_path)
+    blocks: list[tuple[int, float | None]] = []
+    named: list[tuple[str, Path, str]] = []
+
+    def run_block(
+        deps: object,
+        plan: object,
+        block: int,
+        max_minutes: float | None,
+        on_progress: object,
+    ) -> BlockResult:
+        del deps, plan, on_progress
+        blocks.append((block, max_minutes))
+        return BlockResult(block, (), 0, StopReason.FINISHED)
+
+    def previewing(parts: object, given: Path, name: str) -> object:
+        del parts
+        named.append(("preview", given, name))
+        return None
+
+    def applying(parts: object, given: Path, name: str) -> object:
+        del parts
+        named.append(("apply", given, name))
+        return None
+
+    monkeypatch.setattr(tune_tools, "run_block", run_block)
+    monkeypatch.setattr(tune_tools, "preview_apply", previewing)
+    monkeypatch.setattr(tune_tools, "apply_confirmed", applying)
+    tools.run_block(path, 2, 12.5, sink)
+    tools.apply_preview(path, "fast")
+    tools.apply(path, "quick")
+    assert blocks == [(2, 12.5)]
+    assert named == [("preview", path, "fast"), ("apply", path, "quick")]
+
+
+def test_the_messages_of_the_run_tool_are_exact(tmp_path: Path) -> None:
+    """
+    Say which command to run next when nothing is left, or the corner
+    failed.
+
+    :param Path tmp_path: The results root.
+    :returns: None. A pass means both messages are word for word.
+    :rtype: None
+    """
+    tools, rig, path = make_tools_over_rig(tmp_path)
+    rig.provider.error = ProviderUnavailable("out of memory")
+    with pytest.raises(TuneError) as failed:
+        tools.run_block(path, None, None, sink)
+    assert str(failed.value).endswith(
+        "It is recorded; run the same command to go on without it, or "
+        "change the design."
+    )
+    rig.provider.error = None
+    for _ in range(tools.plan(path).plan.blocks):
+        tools.run_block(path, None, None, sink)
+    with pytest.raises(TuneError) as done:
+        tools.run_block(path, None, None, sink)
+    assert str(done.value) == (
+        "every block is done: run `crisol tune report` for the analysis"
+    )
