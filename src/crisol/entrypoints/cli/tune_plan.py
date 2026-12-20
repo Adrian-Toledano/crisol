@@ -12,8 +12,9 @@ from pathlib import Path
 
 import typer
 
-from crisol.application.tuning.tools import PlanReport, TuneTools
+from crisol.application.tuning.tools import PlanReport, TuneError, TuneTools
 from crisol.domain.tuning_runs import DesignPlan, PlannedRun, RunKind
+from crisol.entrypoints.cli.common import exit_with_error
 
 ROMAN = {3: "III", 4: "IV", 5: "V"}
 MINUTES_PER_HOUR = 60
@@ -25,10 +26,15 @@ def show_plan(tools: TuneTools, file: Path) -> None:
 
     :param TuneTools tools: The tools; only `plan` is called.
     :param Path file: The experiment file.
-    :returns: Nothing. Prints the design.
+    :returns: Nothing. Prints the design; when the tool raises `TuneError`
+        writes `error: <message>` to standard error and exits with code 1.
     :rtype: None
+    :raises typer.Exit: With code 1 on a `TuneError`.
     """
-    report = tools.plan(file)
+    try:
+        report = tools.plan(file)
+    except TuneError as error:
+        exit_with_error(str(error))
     for line in plan_lines(report):
         typer.echo(line)
 

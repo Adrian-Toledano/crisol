@@ -16,6 +16,7 @@ from typer.testing import CliRunner
 
 from crisol.application.tuning.tools import (
     PlanReport,
+    TuneError,
     TuneTools,
     unavailable_tools,
 )
@@ -96,6 +97,29 @@ def tools_for(report: PlanReport) -> TuneTools:
     :rtype: TuneTools
     """
     return replace(unavailable_tools(), plan=lambda _path: report)
+
+
+def refusing_tools(message: str) -> TuneTools:
+    """
+    Build tools whose `plan` raises `TuneError`.
+
+    :param str message: The error message.
+    :returns: The tools.
+    :rtype: TuneTools
+    """
+
+    def fail(_path: Path) -> PlanReport:
+        """
+        Raise the error.
+
+        :param Path _path: Ignored.
+        :returns: Never.
+        :rtype: PlanReport
+        :raises TuneError: Always.
+        """
+        raise TuneError(message)
+
+    return replace(unavailable_tools(), plan=fail)
 
 
 def run_plan(tools: TuneTools) -> tuple[int, str, str]:
@@ -228,6 +252,21 @@ def test_plan_stays_quiet_about_what_is_absent() -> None:
     assert "invalid" not in out
     assert "warning" not in out
     assert "leftover" not in out
+
+
+def test_plan_refuses_an_invalid_file_and_names_the_field() -> None:
+    """
+    A TuneError becomes `error: <message>` on standard error, code 1.
+
+    :returns: None. A pass means exit code 1, the message on stderr and
+        nothing on stdout.
+    :rtype: None
+    """
+    message = "experiment.yaml: factors[1].low: must be below high"
+    code, out, err = run_plan(refusing_tools(message))
+    assert code == 1
+    assert f"error: {message}" in err
+    assert out == ""
 
 
 def test_plan_passes_the_file_path_to_the_tool() -> None:
