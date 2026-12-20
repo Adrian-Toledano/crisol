@@ -349,3 +349,78 @@ def test_report_refuses_an_unknown_command() -> None:
     with pytest.raises(typer.Exit) as stop:
         report_it(make_rows(), ("nope",))
     assert stop.value.exit_code == 1
+
+
+def test_the_printed_tables_are_laid_out_exactly() -> None:
+    """
+    :returns: None. A pass means the whole output is the blank line, the
+        heading, the two titles and the two tables with their columns
+        aligned, the first column to the left and the rest to the right,
+        and the share column named for what it divides.
+    :rtype: None
+    """
+    lines = profile_it(make_tools(Calls()), ("doctor",))
+    assert lines == [
+        "",
+        "doctor (1.45x overhead; ranks functions, not seconds)",
+        "by own time (total 4.000 profiler s)",
+        "function        ncalls   tottime s   cumtime s   share of time",
+        "m/a.py:slow:3        2      3.0000      3.5000           75.0%",
+        "m/b.py:busy:9       90      1.0000      1.0000           25.0%",
+        "by call count",
+        "function        ncalls   tottime s   cumtime s   share of calls",
+        "m/b.py:busy:9       90      1.0000      1.0000            97.8%",
+        "m/a.py:slow:3        2      3.0000      3.5000             2.2%",
+    ]
+
+
+def test_the_unknown_overhead_heading_is_whole() -> None:
+    """
+    :returns: None. A pass means the heading says the overhead is unknown
+        in the same form as the known one.
+    :rtype: None
+    """
+    lines = profile_it(make_tools(Calls(), overhead=None), ("doctor",))
+    assert lines[1] == (
+        "doctor (overhead unknown; ranks functions, not seconds)"
+    )
+
+
+def test_the_error_texts_of_profile_and_report(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    :param pytest.CaptureFixture[str] capsys: Captures standard error.
+    :returns: None. A pass means an unknown name lists the choices, a
+        tool failure prints its own message, for both commands.
+    :rtype: None
+    """
+    with pytest.raises(typer.Exit):
+        profile_it(make_tools(Calls()), ("nope",))
+    assert capsys.readouterr().err == (
+        f"error: unknown command nope; use {perf_profile.COMMAND_NAMES}\n"
+    )
+    with pytest.raises(typer.Exit):
+        profile_it(make_tools(Calls(), fail=True), ("doctor",))
+    assert capsys.readouterr().err == "error: could not profile\n"
+
+    def broken(wanted: str | None) -> tuple[ProfileCsvRow, ...]:
+        del wanted
+        raise PerfToolError("profile.csv is not readable")
+
+    console = Console(file=StringIO())
+    with pytest.raises(typer.Exit):
+        perf_profile.report_profile_command(
+            console, PerfProfileReportTools(broken), ()
+        )
+    assert capsys.readouterr().err == "error: profile.csv is not readable\n"
+
+
+def test_the_report_with_no_rows_says_the_whole_hint() -> None:
+    """
+    :returns: None. A pass means the hint is the one sentence, alone.
+    :rtype: None
+    """
+    assert report_it(()) == [
+        "no profile rows; run `crisol perf profile` first"
+    ]
