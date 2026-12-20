@@ -4,13 +4,18 @@
 setting, in one block of its own after the design's blocks (plan,
 "Choose-the-best rule", 6). The runs continue the numbering of the design,
 so they share `runs.csv` with it and a stopped confirmation resumes with
-`remaining_runs` like any block.
+`remaining_runs` like any block. The quality guard (plan, Decisions 4)
+turns the paired sign test of `bench eval compare` into a veto.
 
 The file is ordered constants, functions.
 """
 
+from collections.abc import Sequence
 from random import Random
 
+from crisol.application.evals.compare import compare_paired
+from crisol.application.tuning.tools import GuardOutcome, TuneError
+from crisol.domain.evals import EvalResult
 from crisol.domain.tuning import Experiment
 from crisol.domain.tuning_runs import DesignPlan, PlannedRun, RunKind
 
@@ -81,3 +86,40 @@ def confirmation_run(
     """
     coded = best if kind is RunKind.BEST else tuple(0.0 for _ in best)
     return PlannedRun(order, block, 0, kind, replicate, coded)
+
+
+def quality_guard(
+    suite: str,
+    baseline: Sequence[EvalResult],
+    candidate: Sequence[EvalResult],
+) -> GuardOutcome:
+    """
+    Judge the candidate's eval results against the baseline's.
+
+    The candidate is a loss only when the exact two-sided sign test is
+    below 0.05 and the baseline got more items right than the candidate.
+    A distinguishable gain is not a veto.
+
+    :param str suite: The eval suite both runs used.
+    :param Sequence[EvalResult] baseline: The unchanged setting's results.
+    :param Sequence[EvalResult] candidate: The chosen point's results.
+    :returns: The counts, the p-value and whether it is a loss.
+    :rtype: GuardOutcome
+    :raises TuneError: If no item is shared or an id repeats.
+    """
+    try:
+        paired = compare_paired(baseline, candidate)
+    except ValueError as error:
+        raise TuneError(f"cannot compare the eval runs: {error}") from error
+    if paired.n == 0:
+        raise TuneError("the eval runs share no items to compare")
+    differing = paired.only_a + paired.only_b
+    loss = paired.distinguishable and paired.only_a > paired.only_b
+    return GuardOutcome(
+        suite=suite,
+        items=paired.n,
+        better=paired.only_b,
+        worse=paired.only_a,
+        p_value=paired.p_value if differing else None,
+        loss=loss,
+    )
