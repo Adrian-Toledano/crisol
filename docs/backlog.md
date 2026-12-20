@@ -10,7 +10,9 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **Windows/macOS deploy artifacts.** The single target machine is Linux.
 - **llama-server router mode instead of llama-swap.** Revisit when idle
   processes fully release the GPU.
-- **Automatic flag sweeps / auto-tune.** Needs `bench` data first (capability 8).
+- **Automatic flag sweeps / auto-tune.** Done as designed experiments in
+  Phase 7 (`crisol tune`, ADR-0035); a search that needs no person (random or
+  Bayesian) stays out.
 - **LocalDeploy as a reference.** Hardware-aware model recommendation UX.
   Phase 4 (v0.4.0) shipped only the fit check of `model pull`; recommending
   models for the detected GPU is still open.
@@ -178,9 +180,31 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **Phase 10: performance measurement of the project.** Find the bottlenecks
   (CLI timings, model load and swap, tokens/s, VRAM, test and CI time) before
   optimizing. Placeholder in `docs/plan.md` (Phase 10); reuse Phase 6's harness.
+- **Phase 7 open points (2026-12-20).** Built and tested on fakes; not yet
+  run for real.
+  - `run_feasibility` (the fit estimate of the worst corner) is built but
+    `tune run` does not call it.
+  - `tune run` and `tune noise` print only the measured responses, not the
+    estimates.
+  - The table of KV bytes per element is written twice (the fit check and the
+    tuning estimate); merge them.
+  - `Experiment.baseline` cannot be loaded from the file yet.
+  - A failed run is not retried automatically; run the block again to resume.
+  - The slow live test (one block on a throwaway llama-swap on another port)
+    has not been run, and neither have spikes S5 (KV formula against the load
+    log) and S6 (run-to-run noise); the noise of this machine is not in
+    `docs/runtime.md` yet.
+  - The real flags of the 1.7B and the `/upstream/<id>/props` route of the
+    reload check are unverified until the slow test runs.
+- **Later tuning versions (unlocked by Phase 7).** Sampling settings (their
+  own design; quality is too noisy at 20 items), response-surface and
+  steepest-ascent designs, a weighted desirability score, more models than
+  `qwen3-1.7b-q8_0`, and the power limit by hand (needs root, out of scope).
 
 ## Done
 
+- Phase 7, `crisol tune` (v0.7.0): designed experiments for server settings,
+  the `GpuSensor` port and power reading (ADR-0035).
 - `connect continue --write` and `connect copilot --write` (plan commit 79 and
   an addition to the plan, Phase 5a checkpoint A): merge into the editor's
   file with a backup, a checked temp file and an atomic swap; named VS Code

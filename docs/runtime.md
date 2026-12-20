@@ -5,7 +5,8 @@ your card, and how `crisol doctor` checks both. The decisions behind it are
 ADR-0003 (llama.cpp + llama-swap) and ADR-0005 (finite ttl, one resident
 model).
 
-Status: the commands below (`doctor`, `bench`, `model`, `runtime`, `ui`)
+Status: the commands below (`doctor`, `bench`, `model`, `runtime`, `ui`;
+`tune` has its own section and was not run on a real server yet)
 are tested against fakes and recorded responses. They were run end to end
 on 2026-12-18 on a throwaway llama-swap with Qwen3-0.6B Q8_0: `model add`,
 `pull`, `apply`, `chat` (including a preset id), `runtime`, `doctor` and
@@ -806,6 +807,90 @@ uv run crisol bench eval report
 ```
 
 Run the full sets (no `--limit`) for numbers that can go in this table.
+
+## Tuning server settings with `crisol tune`
+
+`crisol tune` finds good server settings (context size, KV cache type,
+batch sizes and so on) by measurement, with a small designed experiment
+instead of guessing. The decision is ADR-0035 and the example experiment is
+`config/tune/ctx-kv-batch.yaml` (context size, KV cache type and ubatch for
+chat on `qwen3-1.7b-q8_0`; copy it and change it). Results go to
+`tune_dir` (setting `tune_dir`, default `~/.local/share/crisol/tune`), one
+folder per experiment.
+
+Rules of use:
+
+- Fast runs only. This is a personal machine, so nothing long runs unless
+  you start it, and every command that uses the GPU says how long it takes
+  and asks first (`--yes` skips the question; it is required without a
+  terminal).
+- A block is one sitting of about 20 minutes. A stopped block resumes where
+  it stopped and does not repeat a finished run.
+- The GPU must be free. Close other programs that use it: the VRAM and the
+  temperature are read before each run, and a run that starts dirty is
+  marked and left out of the analysis.
+- A short run is a hint, not proof. Every table shows its range, and the
+  report never calls an effect real when it is smaller than the noise.
+
+The commands, in order:
+
+1. `crisol tune plan FILE` shows the design (runs, blocks, aliasing,
+   estimated time) and runs nothing. It also reports a leftover scratch
+   preset from a crashed run.
+2. `crisol tune noise FILE` runs the baseline several times and shows how
+   much each response varies. It states the smallest effect the experiment
+   can see.
+3. `crisol tune run FILE` runs one block, in random order, resuming where it
+   stopped. `--block N` picks a block and `--max-minutes M` starts no new run
+   after M minutes. Run it once per block, in separate sittings.
+4. `crisol tune report FILE` shows the effects, interactions, a curvature
+   check and the residuals of each response. It is read only.
+5. `crisol tune choose FILE` shows the best point inside the tested box that
+   meets every limit, and a Pareto listing of the measured means. It keeps
+   the current setting when the gain is below the noise. It writes nothing.
+6. `crisol tune confirm FILE` runs the best point and the baseline in one
+   block, checks the measured values against the prediction and the limits,
+   then runs the quality guard (the sign test of `bench eval compare`, 20
+   items, thinking off). It exits with code 1 when the check fails. The guard
+   is a veto, not proof: 20 items catch only big drops.
+7. `crisol tune apply FILE --name NAME` writes the preset `<model>:NAME` to
+   `models.yaml`. It refuses without a passing confirmation and never
+   overwrites a preset. The evidence goes to `applied.csv` in the experiment
+   folder. Then run `crisol model apply` as usual.
+
+How a setting reaches the server: `tune run` edits one scratch preset,
+`<model>:tune` (the name is reserved), in `models.yaml` and removes it at the
+end. llama-swap reloads its config by polling, so a change costs about 2 to
+3 s (spike S1), and the runner waits until the server reports the new
+setting before it sends a request. If a crash leaves the scratch preset,
+`tune plan` reports it and the next run removes it.
+
+What the numbers mean:
+
+- Power comes from the `nvidia-smi` power samples. On this GPU
+  `power.draw` is `[N/A]`, so the sensor reads the "Power Samples" block of
+  `nvidia-smi -q -d POWER` (spike S2b). That value is smoothed over about
+  2.4 s: short peaks are lost, and the energy per token of a short request
+  reads low. Compare settings with each other, not with a power meter.
+- The KV cache size and the extra context that still fits are estimated from
+  the model header, not measured, and are labeled so.
+- Flags in the experiment file must exist in the pinned build (b13119, spike
+  S4). There is no `--mlock` or `--no-mmap` in it: use `--load-mode`
+  (`auto`, `none`, `mmap`, `mlock`, `mmap+mlock`, `dio`). When a flag is
+  repeated the last one wins with no warning (spike S3), so do not repeat
+  one.
+- Quantized V cache needs flash attention on (the stack sets it).
+
+Not measured yet: the run-to-run noise of this machine (spike S6), the KV
+formula against the load log (S5), and the slow test that runs one block
+against a throwaway llama-swap. Until they run, the example numbers and the
+real flags of the 1.7B are unverified, and so is the `/upstream/<id>/props`
+route the reload check reads. The spike data is in
+`docs/research/phase-7-spikes.md`.
+
+Known limits: `tune run` and `tune noise` do not call the fit check first,
+they print only the measured responses, and a failed run is not retried
+automatically (run the block again to resume).
 
 ## Open WebUI
 

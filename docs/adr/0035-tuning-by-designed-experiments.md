@@ -1,7 +1,7 @@
 # ADR-0035: Tuning by designed experiments
 
-- Status: Proposed
-- Date: 2026-12-19
+- Status: Accepted
+- Date: 2026-12-19 (accepted 2026-12-20)
 
 ## Context
 
@@ -68,8 +68,8 @@ Alternatives considered:
    out of scope; power and temperature are outputs.
 7. **Settings reach the server through one scratch preset**
    (`<model>:tune`, edited with the existing model edit code and reloaded by
-   llama-swap), removed at the end. This is the plan's proposal and is open to
-   the user's answer (plan, Phase 7, open question 1).
+   llama-swap), removed at the end. The user accepted this on 2026-12-19
+   (plan, Phase 7, open question 1). Spike S1 showed a reload costs 2 to 3 s.
 
 ## Consequences
 
