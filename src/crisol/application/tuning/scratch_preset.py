@@ -9,14 +9,25 @@ them and removes them. All edits go through `model_edit` and
 The file is ordered constants, then functions.
 """
 
-from crisol.application.model_edit import EditTools
+from crisol.application.model_edit import (
+    EditOptions,
+    EditRequest,
+    EditTools,
+    ModelEditError,
+    find_base,
+    run_edit,
+)
 from crisol.application.model_remove import (
     RemoveRequest,
     RemoveScope,
     RemoveTools,
     run_remove,
 )
+from crisol.application.tuning.tools import TuneError
+from crisol.config.settings import ConfigError
 from crisol.domain.model_ids import ModelId
+from crisol.domain.models import ModelSpec, Preset
+from crisol.domain.tuning import RunSetting
 
 SCRATCH_NAME = "tune"
 
@@ -85,3 +96,99 @@ def clean_scratch(tools: RemoveTools, model: str) -> bool:
         return False
     run_remove(tools, RemoveRequest(scratch_id(model), RemoveScope()))
     return True
+
+
+def apply_setting(
+    tools: RemoveTools, model: str, setting: RunSetting
+) -> ModelId:
+    """
+    Make the scratch preset of a model hold exactly this setting.
+
+    The preset is created when it is missing. `model_edit` cannot clear
+    flags, so a preset that holds flags is removed and created again when
+    the new setting has none.
+
+    :param RemoveTools tools: The model file work.
+    :param str model: The base model id.
+    :param RunSetting setting: The flags and context of the run.
+    :returns: The scratch id to run the model under.
+    :rtype: ModelId
+    :raises TuneError: If the model is not registered or `models.yaml`
+        cannot be read, edited or written.
+    """
+    try:
+        return write_scratch(tools, model, setting)
+    except (ModelEditError, ConfigError, OSError) as error:
+        raise TuneError(f"cannot set the scratch preset: {error}") from error
+
+
+def write_scratch(
+    tools: RemoveTools, model: str, setting: RunSetting
+) -> ModelId:
+    """
+    Create, change or recreate the scratch preset.
+
+    :param RemoveTools tools: The model file work.
+    :param str model: The base model id.
+    :param RunSetting setting: The flags and context of the run.
+    :returns: The scratch id.
+    :rtype: ModelId
+    :raises TuneError: If the model is not registered.
+    :raises ModelEditError: If an edit fails.
+    :raises ConfigError: If `models.yaml` is invalid.
+    :raises OSError: If the file cannot be read or written.
+    """
+    specs, _ = tools.edit.parse(tools.edit.read_text())
+    base = find_base(specs, model)
+    if base is None:
+        raise TuneError(f"model '{model}' is not registered")
+    options = setting_options(setting, base)
+    current = scratch_of(base)
+    if current is not None and cannot_clear(current, options):
+        run_remove(tools, RemoveRequest(scratch_id(model), RemoveScope()))
+        current = None
+    request = EditRequest(scratch_id(model), options, current is None)
+    run_edit(tools.edit, request)
+    return request.model_id
+
+
+def setting_options(setting: RunSetting, base: ModelSpec) -> EditOptions:
+    """
+    Turn a run setting into edit options.
+
+    A setting with no context takes the model's own, so a baseline run
+    with no flags still has something to write.
+
+    :param RunSetting setting: The flags and context of the run.
+    :param ModelSpec base: The registered base model.
+    :returns: The options for a preset.
+    :rtype: EditOptions
+    """
+    context = setting.context_length or base.context_length
+    return EditOptions(ctx_size=context, flags=setting.flags)
+
+
+def scratch_of(base: ModelSpec) -> Preset | None:
+    """
+    Find the scratch preset of a base model.
+
+    :param ModelSpec base: The registered base model.
+    :returns: The preset, or None.
+    :rtype: Preset | None
+    """
+    for preset in base.presets:
+        if preset.name == SCRATCH_NAME:
+            return preset
+    return None
+
+
+def cannot_clear(current: Preset, options: EditOptions) -> bool:
+    """
+    Tell whether a `set` would leave old flags in the preset.
+
+    :param Preset current: The scratch preset now.
+    :param EditOptions options: The options to write.
+    :returns: True when the preset holds flags and the options have none.
+    :rtype: bool
+    """
+    return bool(current.flags) and not options.flags
