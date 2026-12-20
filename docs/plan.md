@@ -2004,7 +2004,7 @@ Still open (recommendations stand):
 
 ### Phase 10: Performance measurement of the whole project → `v0.8.0`
 
-Status: **PLAN APPROVED by the user (2026-12-20, all open questions answered); built on branch `phase-10`, checkpoint B in progress; the baseline sittings and the release are not done.** Execution order
+Status: **PLAN APPROVED by the user (2026-12-20, all open questions answered); built and released as `v0.8.0` (2026-12-20); the first baseline is in `docs/perf-baseline.md`. Two gaps stay open: `cli.ui_start` has no row (refused) and the tooling `check`, `mutate` and CI timings are not taken.** Execution order
 (user, 2026-12-20): this phase runs FIRST after Phase 7 and is tagged `v0.8.0`, so the
 baseline is the "before" of the consolidation; Phase 9 runs after it and is tagged
 `v0.9.0`. Commit numbers (207-239) are stable slots that continue Phase 9's range; they
@@ -2296,18 +2296,20 @@ script for the tooling, one CSV" (the decision above). No other.
 #### Phase 10 DoD
 
 The template in `docs/dod.md`, plus:
-- [ ] Spikes P1-P4 recorded in `docs/research/phase-10-spikes.md`
-- [ ] No new port and no new dependency (`uv.lock` unchanged apart from the version)
-- [ ] No unit test depends on real time; the clock and the runner are injected
-- [ ] `perf.csv` header is the schema, an older header is upgraded (tested)
-- [ ] `perf run` asks first and refuses a GPU probe with foreign GPU use (tested)
+- [x] Spikes P1-P4 recorded in `docs/research/phase-10-spikes.md`
+- [x] No new port and no new dependency (`uv.lock` unchanged apart from the version)
+- [x] No unit test depends on real time; the clock and the runner are injected
+- [x] `perf.csv` header is the schema, an older header is upgraded (tested)
+- [x] `perf run` asks first and refuses a GPU probe with foreign GPU use (tested)
 - [ ] A baseline for every probe group exists in `docs/perf-baseline.md` with machine,
-      build, date, N and range
+      build, date, N and range. PARTLY: cli, stack, swap, memory and the fast-suite
+      tests have rows (N 1 to 7); `cli.ui_start` has no row (refused) and the
+      tooling `check`, `mutate` and CI timings are not taken.
 - [ ] `perf profile` ranks functions by own time and by call count (stdlib `cProfile`),
-      with the overhead factor from spike P4; the fast test suite is profiled once
-- [ ] Slowest tests and the mutation progress line exist and are documented
-- [ ] `docs/runtime.md` says how to run each sitting and how long it takes
-- [ ] The backlog items "Execution-time measurement" and "Per-call timeouts" are updated
+      with the overhead factor from spike P4; the fast test suite is profiled once PARTLY: the command exists and is tested; no profile of the fast suite is recorded in the baseline.
+- [x] Slowest tests and the mutation progress line exist and are documented
+- [x] `docs/runtime.md` says how to run each sitting and how long it takes
+- [x] The backlog items "Execution-time measurement" and "Per-call timeouts" are updated
       with the numbers
 - [ ] `make check` green, CI green on GitHub, mutation and docs checks at each checkpoint
 
