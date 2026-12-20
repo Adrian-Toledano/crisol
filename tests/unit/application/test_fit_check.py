@@ -148,6 +148,10 @@ def test_cpu_moe_is_not_estimated() -> None:
     assert result.estimate_kind is EstimateKind.NOT_ESTIMATED
     assert result.fits
     assert "n-cpu-moe" in result.message
+    assert result.available_bytes == 1 * MIB
+    assert result.message.startswith(
+        "not estimated: the model uses --n-cpu-moe"
+    )
 
 
 def test_full_estimate_kind_by_default() -> None:
@@ -324,15 +328,15 @@ def test_fits_message_rounds_down_to_whole_mib() -> None:
     )
 
 
-def test_q8_0_kv_bytes_round_down() -> None:
+def test_q8_0_kv_bytes_of_a_small_context_are_padded_and_exact() -> None:
     """
-    Check a non-divisible q8_0 size is the floor, not rounded.
+    Check a context of 31 is padded to 256 before the q8_0 formula.
 
-    :returns: None; a pass means 31 * 34 / 32 = 32.9 gives 32.
+    :returns: None; a pass means 256 * 34 / 32 = 272 exactly.
     :rtype: None
     """
     result = check_fit(1, 1, 31, CacheType.Q8_0, MIB)
-    assert result.kv_bytes == 32
+    assert result.kv_bytes == 272
 
 
 @pytest.mark.parametrize(
@@ -400,3 +404,19 @@ def test_any_whitespace_may_separate_a_flag_from_its_value() -> None:
     text = "--cache-type-k\tq8_0 --cache-type-v   q8_0"
     assert cache_type_from_flags(text) is CacheType.Q8_0
     assert cache_type_from_flags("-ctk  q4_0 -ctv\tq4_0") is CacheType.Q4_0
+
+
+def test_kv_bytes_use_the_context_the_server_allocates() -> None:
+    """
+    Check that a context off a multiple of 256 is rounded up first.
+
+    :returns: None; a pass means 2896 gives the bytes of 3072 tokens.
+    :rtype: None
+    """
+    odd = check_fit(
+        WEIGHTS_8B_Q4, ELEMENTS_8B, 2896, CacheType.Q8_0, RTX_4060_BYTES
+    )
+    padded = check_fit(
+        WEIGHTS_8B_Q4, ELEMENTS_8B, 3072, CacheType.Q8_0, RTX_4060_BYTES
+    )
+    assert odd.kv_bytes == padded.kv_bytes

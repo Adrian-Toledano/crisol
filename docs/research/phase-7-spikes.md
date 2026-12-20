@@ -1,10 +1,10 @@
-# Phase 7 spikes (S1, S2, S2b, S3, S4, S7)
+# Phase 7 spikes (S1 to S7)
 
 Run on 2026-12-20 on the owner's GPU, with a throwaway llama-swap
 container (same image as the stack, `v280-cuda-b13119`) on port 18081, a
 copy of the config in a scratch folder, the models directory read-only and
-only the 1.7B Q8_0 model. The container was removed afterwards. S5 and S6
-were not run. S7 is inferred, not recorded (see its section). After the
+only the 1.7B Q8_0 model. The container was removed afterwards. S5, S6
+and S7 were run later the same day (see their sections). After the
 reload fix (50c3283) the slow live test passed on the real GPU in 16 s.
 
 `nvidia-smi` shows `power.draw` as `[N/A]` on this machine. Fields that
@@ -152,29 +152,150 @@ short request is biased low; the runner's warm-up samples reduce this.
 requests (it does: a request shorter than the 2.4 s window never shows its
 own full power).
 
-## S7 Context size that `/props` reports (inferred, not recorded)
+## S7 Context size that `/props` reports
 
-The reload check (`reload_check.py`) accepts a `/props` `n_ctx` equal to
-the asked `--ctx-size` or to that size rounded up to a multiple of 256.
-This is **inferred, not recorded**:
+**Done (recorded 2026-12-20, 12:20 to 12:22).** A throwaway container
+(image of the stack, `--entrypoint /app/llama-server`, port 18090, models
+read-only, 1.7B Q8_0, `--n-gpu-layers 99 --parallel 1 --jinja`, K and V
+f16) was started once per row, `n_ctx` read from
+`default_generation_settings.n_ctx` of `/props`, then the container was
+removed. The log line `llama_context: flash_attn = disabled` confirmed
+that `--flash-attn off` took effect.
 
-- What was recorded: S1 and S3 read `n_ctx` 2048, 4096 and 8192, all
-  multiples of 256, so they cannot tell a padded value from an exact one.
-  No `/props` body for a size that is not a multiple of 256 is saved in
-  `tests/fixtures`. The 2896 to 3072 case that led to the rounding is
-  stated in the commit that added it (50c3283); no capture of it is in
-  the repository.
-- What is inferred, from llama.cpp's source as remembered (the source was
-  not available here and the GPU was not used): the context is created
-  with `n_ctx` rounded up by `GGML_PAD` to the padding of the KV cache,
-  which is 256 when flash attention is on and 32 otherwise, and `/props`
-  reports the value of the created context, not the flag.
-- Consequence: the stack runs with `--flash-attn on`, so 256 holds there.
-  A preset that turns flash attention off would report sizes rounded to
-  32, and a size such as 2896 (2912 when padded to 32) would fail the
-  check and time out the run instead of being accepted.
+| `--ctx-size` asked | `/props` n_ctx, fa on | `/props` n_ctx, fa off |
+|---|---|---|
+| 2048 | 2048 | 2048 |
+| 2896 | 3072 | 3072 |
+| 3000 | 3072 | 3072 |
+| 4096 | 4096 | 4096 |
+| 4100 | 4352 | 4352 |
+| 8000 | 8192 | 8192 |
 
-To turn this into a record, with the GPU: start a scratch preset with
-`--ctx-size 2896`, save the `/props` body and the `/running` entry to
-`tests/fixtures`, and repeat with `--flash-attn off`. Until then the check
-is a guess that matches one observation.
+**Conclusion:** the server rounds up to a multiple of **256** with flash
+attention on **and** off. The earlier inference (32 with flash attention
+off) was wrong: 2896 gives 3072, not 2912. `context_matches` in
+`reload_check.py` accepts the asked size or the size rounded up to 256, so
+it accepts every value in the table. No change to `src/` is needed for
+this. (The KV cache is allocated for the rounded size: the log said 3072
+cells for 2896.)
+
+**Not verified:** the rounding with `--parallel` above 1 (the server may
+split the context per slot and report a different `n_ctx`); the 8B model
+(the padding comes from the llama.cpp context, not the model).
+
+## S5 KV cache size, formula against the server log
+
+**Done (recorded 2026-12-20, 12:21 to 12:22).** Same throwaway server as S7
+(1.7B Q8_0, flash attention on, `--ctx-size` a multiple of 256). The
+"measured" value is the `CUDA0 KV buffer size` line of the load log
+(`--log-verbosity 4` is needed: the default log does not print it). The
+"formula" value is `kv_bytes` of `kv_estimate.py` fed with the GGUF header
+of the same file (224 KV heads over 28 layers, key and value length 128).
+Both in MiB.
+
+| K / V type | ctx | Formula | Measured | Error |
+|---|---|---|---|---|
+| f16 / f16 | 2048 | 224.0 | 224.00 | 0.00 % |
+| f16 / f16 | 4096 | 448.0 | 448.00 | 0.00 % |
+| f16 / f16 | 16384 | 1792.0 | 1792.00 | 0.00 % |
+| q8_0 / q8_0 | 2048 | 119.0 | 119.00 | 0.00 % |
+| q8_0 / q8_0 | 4096 | 238.0 | 238.00 | 0.00 % |
+| q8_0 / q8_0 | 16384 | 952.0 | 952.00 | 0.00 % |
+| q4_0 / q4_0 | 2048 | 63.0 | 63.00 | 0.00 % |
+| q4_0 / q4_0 | 4096 | 126.0 | 126.00 | 0.00 % |
+| q4_0 / q4_0 | 16384 | 504.0 | 504.00 | 0.00 % |
+| q8_0 / f16 (mixed) | 4096 | 343.0 | 343.00 | 0.00 % |
+
+The same size appeared with flash attention off (f16, 4096: 448 MiB).
+Whole-process VRAM (`nvidia-smi memory.used`, includes the 705 MiB the
+rest of the desktop holds) went from 2837 to 4417 MiB between 2048 and
+16384 with f16, a rise of 1580 MiB against 1568 MiB of KV; with flash
+attention off the same 4096 run used 100 MiB more than with it on (compute
+buffer), so the KV formula is not the whole VRAM bill.
+
+**Conclusion:** the formula is exact (0 % error) for the K and V types
+tried, mixed types included, as long as the context is the one the server
+allocates. The server allocates the context rounded up to 256 (S7): asked
+2896 it logged 3072 cells and a 336 MiB buffer, while the formula with 2896
+gives 316.75 MiB (-5.7 %). The error is at most 255 tokens of cache (at
+most 255 / ctx of the total: 12 % at 2048, 1.6 % at 16384).
+
+**Finding (fixed in 0.7.1: `padded_context` is shared):** `kv_estimate` and the
+fit check should round the context up to 256 before the formula, with the
+same rule as `padded_context` in `reload_check.py` (move it to a shared
+place), or label the estimate as a lower bound for sizes that are not
+multiples of 256.
+
+**Not verified:** the 8B model (a different geometry, same formula), models
+with sliding-window layers or a different K/V length (the log lists the
+buffer per cache), other cache types (`q5_0`, `q5_1`, `q4_1`, `iq4_nl`,
+`bf16`, `f32`).
+
+## S6 Noise of this machine
+
+**Done (recorded 2026-12-20, 12:24 to 12:33).** `crisol tune noise` as
+shipped, four times in a row with the shipped example
+`config/tune/ctx-kv-batch.yaml` (the name changed per repeat so each
+repeat started its own folder; the model is the 1.7B Q8_0), against a
+throwaway llama-swap on port 18091 (`-watch-config`, flash attention on,
+K and V q8_0, scratch `models.yaml`, nothing of the user's stack touched).
+Each repeat is 5 baseline runs (the setting of the model, 16384 context),
+each restarting the server, with 512 tokens, 3 requests and 1 warm-up
+request. 20 runs in all, 16 degrees of freedom for the pooled
+pure-error estimate. The desktop held 640 to 700 MiB of VRAM.
+
+| Response | Mean | Pooled sd | CV | Range of the 4 repeat means |
+|---|---|---|---|---|
+| gen_tps (tokens/s) | 109.0 | 1.06 | 1.0 % | 108.8 to 109.3 |
+| vram_used_mb | 3596 | 8.0 | 0.2 % | 3590 to 3603 |
+| power_w | 102.4 | 0.40 | 0.4 % | 101.9 to 102.7 |
+| gpu_temp_c | 65.8 | 2.8 | 4.3 % | 62.4 to 67.8 |
+| energy_j_per_token | 0.937 | 0.0089 | 0.9 % | 0.932 to 0.942 |
+
+The smallest effect the design can see, as `tune noise` printed it for each
+repeat of 5 runs: tokens/s 0.82 to 1.83 (0.8 to 1.7 % of the mean), VRAM 3
+to 18 MiB, power 0.35 to 0.70 W, energy 0.007 to 0.016 J/token (0.7 to
+1.7 %), temperature 2 to 6 C.
+
+First-token time, warm (model already loaded, short prompt, 8 tokens):
+three sets of 8 requests gave means of 26.6, 26.7 and 26.8 ms with an sd of
+1.0 to 1.4 ms. The tune runner does not record first-token time as a
+response, so this was measured by a separate script, not by `tune`.
+
+Cost of a setting change, repeated (a script of this spike, not `tune`):
+the config file was replaced by rename with a new `--ctx-size` eight times
+(2048, 4096, 8192, 3072, 6144, 2560, 5120, 3584) and the clock stopped when
+`/props` reported the new size and a streamed request returned its first
+chunk. Mean 2.90 s, sd 0.27 s, range 2.24 to 3.11 s. The "reload seen"
+part was 2.84 to 3.04 s (the first change 2.2 s) and the first token after
+it took 20 to 80 ms more. This matches S1 (2 to 3 s).
+
+**Conclusion:** on this machine an effect must exceed about **1.4 tokens/s
+(1.3 %)** to be told from noise with one 5-run baseline (use 2 sd of the
+pooled 1.06 as a rule: about 2 tokens/s for a single comparison of two
+means of 3 runs), about 8 MiB of VRAM, 0.6 W of power, 0.015 J/token of
+energy and 6 C of temperature. Within a repeat the means agreed to 0.5
+tokens/s, so the drift between repeats was no larger than the noise. The
+temperature is a poor response: it climbed from 56 to 69 C inside each
+repeat (the next run starts at the cooldown limit), so its sd is mostly
+drift.
+
+**Finding (fixed in 0.7.1: the baseline is read before the scratch model
+loads):** with the shipped example
+(`abort_if_foreign_gpu_mb_over: 300`) **every run is marked dirty** and
+`tune noise` fails with "fewer than two baseline runs measured a response".
+`start_state.py` reads the total used VRAM (`reading.mem_used_mb`) after
+`wait_for_reload` has already loaded the scratch model, so the run's own
+3.5 GB counts as foreign use (the dirty record showed `foreign_gpu_mb`
+3594). A limit of 1000 was dirty too; only a limit above the model's size
+(8000 here, as the slow live test uses) lets runs through. The shipped
+example needs a limit that works, or the check must subtract the model's
+own use (read the memory before the load, or ask the server's process).
+The numbers above are from runs with the limit at 8000, the one change to
+the shipped file. The desktop held 640 to 700 MiB, so the limit did not
+hide a foreign program.
+
+**Not verified:** the 8B model; first-token time under a long prompt;
+the noise of settings far from the baseline (noise may grow with ctx or
+with quantized cache); runs started from a cold machine (the GPU was 39 C
+at the start); `power.draw` sources other than the S2b block.

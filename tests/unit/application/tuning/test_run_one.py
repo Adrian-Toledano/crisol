@@ -6,7 +6,7 @@ The file is ordered constants, classes, then tests.
 from dataclasses import replace
 from pathlib import Path
 
-from crisol.application.tuning.run_one import run_one
+from crisol.application.tuning.run_one import foreign_baseline, run_one
 from crisol.application.tuning.samples import read_samples, samples_path
 from crisol.application.tuning.store import read_runs
 from crisol.domain.chat import Role
@@ -14,12 +14,14 @@ from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.model_ids import ModelId
 from crisol.domain.tuning import RunSetting
 from crisol.domain.tuning_runs import (
+    GpuReading,
     PlannedRun,
     RunKind,
     RunRecord,
     RunStatus,
     StartState,
 )
+from crisol.infrastructure.fakes.gpu_sensor import FakeGpuSensor
 from tests.unit.application.tuning.preset_fakes import (
     BASE_ID,
 )
@@ -27,6 +29,7 @@ from tests.unit.application.tuning.runner_support import (
     HEADER,
     LOW,
     BuildsProvider,
+    CountingRuntime,
     Rig,
     make_chunks,
     make_reading,
@@ -36,6 +39,66 @@ from tests.unit.application.tuning.store_support import make_experiment
 
 CORNER = PlannedRun(1, 1, 1, RunKind.CORNER, 1, (-1.0, -1.0))
 BASELINE = PlannedRun(2, 1, 0, RunKind.BASELINE, 1, (0.0, 0.0))
+
+
+class FallingSensor:
+    """
+    A sensor whose memory in use falls on every read, without end.
+
+    :ivar int used: The memory the next read reports, in MiB.
+    :ivar int reads: How many reads were made.
+    """
+
+    def __init__(self, used: int) -> None:
+        """
+        Build the sensor.
+
+        :param int used: The memory the first read reports, in MiB.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.used = used
+        self.reads = 0
+
+    def read(self) -> GpuReading | None:
+        """
+        Report the memory and lower it by 100 MiB.
+
+        :returns: A reading.
+        :rtype: GpuReading | None
+        """
+        reading = make_reading(temp=40.0, used=self.used)
+        self.used -= 100
+        self.reads += 1
+        return reading
+
+
+class UnloadAwareSensor:
+    """
+    A sensor that reports a low use only once everything was unloaded.
+
+    :ivar CountingRuntime runtime: The runtime whose unloads are counted.
+    """
+
+    def __init__(self, runtime: CountingRuntime) -> None:
+        """
+        Build the sensor.
+
+        :param CountingRuntime runtime: The runtime to watch.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.runtime = runtime
+
+    def read(self) -> GpuReading | None:
+        """
+        Report 8000 MiB before the unload and 500 MiB after it.
+
+        :returns: A reading.
+        :rtype: GpuReading | None
+        """
+        used = 500 if self.runtime.unloads else 8000
+        return make_reading(temp=40.0, used=used)
 
 
 def run(rig: Rig, planned: PlannedRun = CORNER) -> RunRecord:
@@ -55,7 +118,7 @@ def test_an_ok_run_records_responses_build_and_start(tmp_path: Path) -> None:
     Specify the normal run.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means status OK, the medians of the
+    :returns: None; a pass means status OK, the medians of the
         measured requests, the server build and a clean start state.
     :rtype: None
     """
@@ -75,7 +138,7 @@ def test_sends_warmups_then_measured_requests_to_the_scratch_id(
     Specify the request count and target.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means one warmup plus three measured
+    :returns: None; a pass means one warmup plus three measured
         requests, all to `<model>:tune` with the prompt cache off.
     :rtype: None
     """
@@ -95,7 +158,7 @@ def test_writes_the_decoded_setting_into_the_scratch_preset(
     Specify that the corner's flags and context reach the preset.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means the preset holds context 2048 and the
+    :returns: None; a pass means the preset holds context 2048 and the
         f16 cache flags of the all-low corner.
     :rtype: None
     """
@@ -113,7 +176,7 @@ def test_a_baseline_run_uses_no_extra_flags(tmp_path: Path) -> None:
     Specify that the baseline is the model's own settings.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means the record has no flags and no
+    :returns: None; a pass means the record has no flags and no
         context of its own.
     :rtype: None
     """
@@ -126,7 +189,7 @@ def test_unloads_everything_before_the_run(tmp_path: Path) -> None:
     Specify the clean slate.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means the runtime was told to unload once.
+    :returns: None; a pass means the runtime was told to unload once.
     :rtype: None
     """
     rig = make_rig(tmp_path)
@@ -134,12 +197,30 @@ def test_unloads_everything_before_the_run(tmp_path: Path) -> None:
     assert rig.runtime.unloads == 1
 
 
+def test_the_foreign_baseline_is_read_after_the_unload(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that the baseline is taken once nothing of ours is loaded.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means a sensor that says 8000 MiB before the
+        unload and 500 MiB after it gives a recorded foreign use of 500.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    sensor = UnloadAwareSensor(rig.runtime)
+    rig.deps = replace(rig.deps, sensor=sensor)
+    record = run(rig)
+    assert record.start.foreign_gpu_mb == 500
+
+
 def test_waits_for_the_server_to_pick_up_the_setting(tmp_path: Path) -> None:
     """
     Specify the reload wait of spike S1.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means the check was asked three times with
+    :returns: None; a pass means the check was asked three times with
         the scratch id before the first request, and the wait used the
         injected sleep.
     :rtype: None
@@ -159,7 +240,7 @@ def test_a_setting_that_never_takes_effect_fails_the_run(
     Specify the reload timeout.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means the run is FAILED with a reason that
+    :returns: None; a pass means the run is FAILED with a reason that
         names the scratch id, and no request was sent.
     :rtype: None
     """
@@ -175,7 +256,7 @@ def test_a_dirty_start_is_recorded_and_not_measured(tmp_path: Path) -> None:
     Specify the foreign-use rule at run level.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means the run is DIRTY, has no responses
+    :returns: None; a pass means the run is DIRTY, has no responses
         and sent no request.
     :rtype: None
     """
@@ -187,12 +268,30 @@ def test_a_dirty_start_is_recorded_and_not_measured(tmp_path: Path) -> None:
     assert rig.provider.requests == []
 
 
+def test_the_scratch_models_own_memory_does_not_make_a_run_dirty(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that the baseline is read before the scratch model loads.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means 100 MiB in use before the load and
+        3600 MiB after it gives an OK run with 100 as the foreign use.
+    :rtype: None
+    """
+    loaded = make_reading(temp=40.0, used=3600)
+    rig = make_rig(tmp_path, readings=[LOW, LOW, loaded])
+    record = run(rig)
+    assert record.status is RunStatus.OK
+    assert record.start.foreign_gpu_mb == 100
+
+
 def test_a_provider_failure_is_recorded_not_raised(tmp_path: Path) -> None:
     """
     Specify that a failed request does not stop the program.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means the record is FAILED with the reason
+    :returns: None; a pass means the record is FAILED with the reason
         and is in the file.
     :rtype: None
     """
@@ -210,7 +309,7 @@ def test_the_run_and_its_readings_are_stored(tmp_path: Path) -> None:
     Specify the two result files.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means `runs.csv` has the run and
+    :returns: None; a pass means `runs.csv` has the run and
         `samples.csv` has readings tagged with its order.
     :rtype: None
     """
@@ -232,14 +331,14 @@ def test_unavailable_power_is_left_out_not_recorded_as_zero(
     Specify the `[N/A]` power case end to end.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means the run is OK, the temperature is
+    :returns: None; a pass means the run is OK, the temperature is
         there and power and energy are absent.
     :rtype: None
     """
     zero = make_reading(power=None, used=2000)
     rig = make_rig(
         tmp_path,
-        readings=[LOW, zero],
+        readings=[LOW, LOW, LOW, zero],
         responses=("gen_tps", "power_w", "energy_j_per_token", "gpu_temp_c"),
     )
     record = run(rig)
@@ -256,7 +355,7 @@ def test_computed_responses_come_from_the_header_and_the_setting(
     Specify the KV estimate and the extra context.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means 2048 tokens of f16 cache is 2 MiB and
+    :returns: None; a pass means 2048 tokens of f16 cache is 2 MiB and
         the free memory at the peak gives the extra tokens after a
         512 MiB reserve.
     :rtype: None
@@ -278,7 +377,7 @@ def test_computed_responses_are_left_out_without_a_header(
     Specify that nothing is imputed without the GGUF header.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means neither computed response is set.
+    :returns: None; a pass means neither computed response is set.
     :rtype: None
     """
     rig = make_rig(
@@ -294,7 +393,7 @@ def test_load_time_is_the_first_warmup_first_text(tmp_path: Path) -> None:
     Specify `load_s`.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means it equals the first text time of the
+    :returns: None; a pass means it equals the first text time of the
         warmup (0.2 s with 0.1 s chunks) and is absent with no warmup.
     :rtype: None
     """
@@ -316,7 +415,7 @@ def test_a_baseline_with_its_own_setting_uses_it(tmp_path: Path) -> None:
     Specify that a given baseline replaces the model's own settings.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means the record carries the baseline of
+    :returns: None; a pass means the record carries the baseline of
         the experiment.
     :rtype: None
     """
@@ -330,7 +429,7 @@ def test_the_request_is_greedy_seeded_and_bounded(tmp_path: Path) -> None:
     Specify the sampling of the measurement request.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means temperature 0, the experiment seed,
+    :returns: None; a pass means temperature 0, the experiment seed,
         the token limit of the measurement, the user role and the prompt
         cache off.
     :rtype: None
@@ -355,8 +454,9 @@ def test_the_reload_wait_gives_up_after_exactly_the_timeout(
     Specify the length of the reload wait.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means a 60 s timeout polled every 0.5 s
-        checks 121 times, sleeps 60 s in all and names the 60 s.
+    :returns: None; a pass means a 60 s timeout polled every 0.5 s
+        checks 121 times, sleeps 60 s in all (after the 0.5 s the baseline
+        waited) and names the 60 s.
     :rtype: None
     """
     rig = make_rig(tmp_path, reload_after=10**6)
@@ -365,7 +465,7 @@ def test_the_reload_wait_gives_up_after_exactly_the_timeout(
     assert record.status is RunStatus.FAILED
     assert record.error.endswith("within 60 s")
     assert len(rig.checks) == 121
-    assert rig.clock.now == 60.0
+    assert rig.clock.now == 60.5
 
 
 def test_a_setting_that_takes_effect_on_the_last_poll_is_accepted(
@@ -375,7 +475,7 @@ def test_a_setting_that_takes_effect_on_the_last_poll_is_accepted(
     Specify the edge of the reload timeout.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means a check that turns true at the 121st
+    :returns: None; a pass means a check that turns true at the 121st
         call (at 60 s) succeeds and one that turns true at the 122nd
         fails.
     :rtype: None
@@ -397,7 +497,7 @@ def test_every_reload_check_gets_the_setting_in_force(
     Specify what the reload check is asked about.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means each check names the scratch id and
+    :returns: None; a pass means each check names the scratch id and
         the setting of the record.
     :rtype: None
     """
@@ -413,7 +513,7 @@ def test_an_error_without_a_message_records_its_class_name(
     Specify the reason of a failure that has no text.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means the record error is the class name,
+    :returns: None; a pass means the record error is the class name,
         and a failed run has an unknown start that is not dirty.
     :rtype: None
     """
@@ -431,7 +531,7 @@ def test_the_duration_is_measured_from_the_start_of_the_run(
     Specify the duration on a clock that does not start at zero.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means a run of under a second on a clock
+    :returns: None; a pass means a run of under a second on a clock
         at 1000 s lasts exactly the time the clock moved.
     :rtype: None
     """
@@ -448,7 +548,7 @@ def test_the_first_server_build_is_recorded(tmp_path: Path) -> None:
     Specify the build of a run whose requests report different builds.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means the first request's build is kept,
+    :returns: None; a pass means the first request's build is kept,
         and `unknown` when no request reports one.
     :rtype: None
     """
@@ -474,7 +574,7 @@ def test_a_response_that_cannot_be_computed_is_absent(
     Specify that an unknown value is left out, not stored as None.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means an unknown cache type leaves
+    :returns: None; a pass means an unknown cache type leaves
         `kv_cache_est_mb` out of the responses.
     :rtype: None
     """
@@ -496,7 +596,7 @@ def test_the_kv_estimate_reads_the_v_type_from_the_v_flag(
     Specify the cache types read from the flags.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means 2048 tokens with only a V type of
+    :returns: None; a pass means 2048 tokens with only a V type of
         q8_0 is 1.53125 MiB, with only a K type of q8_0 is the same, and
         with neither is 2 MiB.
     :rtype: None
@@ -517,12 +617,53 @@ def test_the_kv_estimate_reads_the_v_type_from_the_v_flag(
     assert estimates == [1.53125, 1.53125, 2.0]
 
 
+def test_the_kv_estimate_uses_the_context_the_server_allocates(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that an unpadded context is rounded up to 256 first.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means 2896 tokens of f16 cache is the
+        estimate of 3072 tokens, 3 MiB, not 2.8 MiB.
+    :rtype: None
+    """
+    rig = make_rig(
+        tmp_path,
+        header=HEADER,
+        baseline=RunSetting((), 2896),
+        responses=("gen_tps", "kv_cache_est_mb"),
+    )
+    assert run(rig, BASELINE).value("kv_cache_est_mb") == 3.0
+
+
+def test_a_missing_context_uses_the_padded_model_default(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that the model default context is rounded up like any other.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means a default of 4000 tokens and no context
+        in the setting give the estimate of 4096 tokens, 4 MiB of f16.
+    :rtype: None
+    """
+    rig = make_rig(
+        tmp_path,
+        header=HEADER,
+        baseline=RunSetting(()),
+        responses=("gen_tps", "kv_cache_est_mb"),
+    )
+    rig.deps = replace(rig.deps, default_context=4000)
+    assert run(rig, BASELINE).value("kv_cache_est_mb") == 4.0
+
+
 def test_no_room_left_gives_zero_extra_context(tmp_path: Path) -> None:
     """
     Specify the extra context when the free memory is under the reserve.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means 292 MiB free, below the 512 MiB
+    :returns: None; a pass means 292 MiB free, below the 512 MiB
         reserve, gives 0 extra tokens and not a negative or a floor.
     :rtype: None
     """
@@ -530,7 +671,7 @@ def test_no_room_left_gives_zero_extra_context(tmp_path: Path) -> None:
     rig = make_rig(
         tmp_path,
         header=HEADER,
-        readings=[LOW, full],
+        readings=[LOW, LOW, LOW, full],
         responses=("gen_tps", "extra_ctx_tokens"),
     )
     assert run(rig).value("extra_ctx_tokens") == 0.0
@@ -543,16 +684,135 @@ def test_extra_context_is_left_out_without_a_free_memory_reading(
     Specify that no memory reading means no extra-context value.
 
     :param Path tmp_path: A scratch folder.
-    :returns: None when a pass means the run is OK and the response is
+    :returns: None; a pass means the run is OK and the response is
         absent when the sensor stops answering after the start state.
     :rtype: None
     """
     rig = make_rig(
         tmp_path,
         header=HEADER,
-        readings=[LOW, None],
+        readings=[LOW, LOW, LOW, None],
         responses=("gen_tps", "extra_ctx_tokens"),
     )
     record = run(rig)
     assert record.status is RunStatus.OK
     assert record.value("extra_ctx_tokens") is None
+
+
+def test_the_baseline_waits_until_the_memory_stops_falling(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify the baseline read after the previous model is unloaded.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means readings of 3000, 1500, 120 and 118
+        MiB give 118 (the settled value), after four reads and three
+        sleeps of the injected clock.
+    :rtype: None
+    """
+    falling = [make_reading(temp=40.0, used=n) for n in (3000, 1500, 120, 118)]
+    rig = make_rig(tmp_path)
+    sensor = FakeGpuSensor(falling)
+    rig.deps = replace(rig.deps, sensor=sensor)
+    assert foreign_baseline(rig.deps) == 118
+    assert sensor.reads == 4
+    assert rig.clock.now == 1.5
+
+
+def test_a_baseline_that_never_settles_gives_up_at_the_timeout(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that the wait for the memory to settle is bounded.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means a memory that falls on every read is
+        read 11 times over 5 s and the lowest value is returned.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    sensor = FallingSensor(5000)
+    rig.deps = replace(rig.deps, sensor=sensor)
+    assert foreign_baseline(rig.deps) == 4000
+    assert sensor.reads == 11
+    assert rig.clock.now == 5.0
+
+
+def test_a_baseline_read_that_fails_while_settling_keeps_the_last(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that a lost reading ends the wait with what was seen.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means 900 MiB then no reading gives 900.
+    :rtype: None
+    """
+    rig = make_rig(
+        tmp_path, readings=[make_reading(temp=40.0, used=900), None]
+    )
+    assert foreign_baseline(rig.deps) == 900
+
+
+def test_a_run_without_a_baseline_reading_is_not_dirty(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify the run when the sensor gives nothing before the load.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means a failed baseline read gives an OK
+        run with an unknown foreign use.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path, readings=[None, LOW])
+    record = run(rig)
+    assert record.status is RunStatus.OK
+    assert record.start.foreign_gpu_mb is None
+
+
+def test_the_settle_timeout_counts_from_the_first_read(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify the baseline wait on a clock that does not start at zero.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means a clock at 1000 s and a memory that
+        keeps falling end the wait at 1005 s, after 11 reads.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    rig.clock.now = 1000.0
+    sensor = FallingSensor(5000)
+    rig.deps = replace(rig.deps, sensor=sensor)
+    foreign_baseline(rig.deps)
+    assert sensor.reads == 11
+    assert rig.clock.now == 1005.0
+
+
+def test_a_fall_of_exactly_the_tolerance_counts_as_settled(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify the edge of the settle tolerance.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means a fall of 16 MiB stops the wait and
+        a fall of 17 MiB does not.
+    :rtype: None
+    """
+    edge = FakeGpuSensor([make_reading(used=1000), make_reading(used=984)])
+    over = FakeGpuSensor(
+        [
+            make_reading(used=1000),
+            make_reading(used=983),
+            make_reading(used=983),
+        ]
+    )
+    rig = make_rig(tmp_path)
+    assert foreign_baseline(replace(rig.deps, sensor=edge)) == 984
+    assert edge.reads == 2
+    assert foreign_baseline(replace(rig.deps, sensor=over)) == 983
+    assert over.reads == 3

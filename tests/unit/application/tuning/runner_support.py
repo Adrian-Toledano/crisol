@@ -322,7 +322,7 @@ def make_rig(
         edit=make_tools(disk),
         provider=provider,
         runtime=runtime,
-        sensor=FakeGpuSensor(readings or [LOW, LOADED]),
+        sensor=FakeGpuSensor(readings or [LOW, LOW, LOW, LOADED]),
         prompt="count to ten",
         runs_path=tmp_path / "runs.csv",
         reloaded=reloaded,

@@ -42,6 +42,7 @@ from crisol.application.tuning.start_state import Sleep, prepare_start
 from crisol.application.tuning.store import append_run
 from crisol.application.tuning.tools import TuneError
 from crisol.domain.chat import ChatRequest, GenerationOptions, Message, Role
+from crisol.domain.context_size import padded_context
 from crisol.domain.errors import ProviderError
 from crisol.domain.gguf import GgufHeader
 from crisol.domain.model_ids import ModelId
@@ -61,6 +62,9 @@ CACHE_V_FLAGS = ("--cache-type-v", "-ctv")
 DEFAULT_CACHE_TYPE = "f16"
 RESERVE_MB = 512
 UNKNOWN_BUILD = "unknown"
+SETTLE_POLL_S = 0.5
+SETTLE_TIMEOUT_S = 5.0
+SETTLE_TOLERANCE_MB = 16
 ReloadCheck = Callable[[ModelId, RunSetting], bool]
 
 
@@ -208,14 +212,48 @@ def attempt(deps: RunDeps, setting: RunSetting) -> Outcome:
     :raises ProviderError: If a request fails.
     """
     deps.runtime.unload_all()
+    foreign_mb = foreign_baseline(deps)
     scratch = apply_setting(deps.edit, deps.experiment.model, setting)
     wait_for_reload(deps, scratch, setting)
     start = prepare_start(
-        deps.sensor, deps.experiment.measurement, deps.clock, deps.sleep
+        deps.sensor,
+        deps.experiment.measurement,
+        deps.clock,
+        deps.sleep,
+        foreign_mb,
     )
     if start.dirty:
         return Outcome(RunStatus.DIRTY, start, (), UNKNOWN_BUILD, ())
     return measured_outcome(deps, scratch, setting, start)
+
+
+def foreign_baseline(deps: RunDeps) -> int | None:
+    """
+    Read the GPU memory in use while none of our models is loaded.
+
+    The driver can take a moment to free the memory of the model that was
+    just unloaded, so the sensor is read again until the value stops
+    falling (a fall of no more than 16 MiB) or 5 s pass.
+
+    :param RunDeps deps: Holds the sensor, the clock and the sleep.
+    :returns: MiB in use, all of it foreign; None without a first reading.
+    :rtype: int | None
+    """
+    first = deps.sensor.read()
+    if first is None:
+        return None
+    used = first.mem_used_mb
+    started = deps.clock()
+    while deps.clock() - started < SETTLE_TIMEOUT_S:
+        deps.sleep(SETTLE_POLL_S)
+        latest = deps.sensor.read()
+        if latest is None:
+            break
+        fall = used - latest.mem_used_mb
+        used = min(used, latest.mem_used_mb)
+        if fall <= SETTLE_TOLERANCE_MB:
+            break
+    return used
 
 
 def wait_for_reload(
@@ -376,7 +414,7 @@ def kv_estimate_mb(deps: RunDeps, setting: RunSetting) -> float | None:
     if deps.header is None:
         return None
     k_type, v_type = cache_types(setting)
-    context = setting.context_length or deps.default_context
+    context = padded_context(setting.context_length or deps.default_context)
     try:
         return kv_bytes(deps.header, k_type, v_type, context) / MIB
     except ValueError:

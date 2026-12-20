@@ -7,7 +7,7 @@ model).
 
 Status: the commands below (`doctor`, `bench`, `model`, `runtime`, `ui`;
 `tune` has its own section; its slow live test passed on the real GPU in
-16 s, but the noise of this machine was not measured)
+16 s; the noise of this machine was measured, see the tuning section)
 are tested against fakes and recorded responses. They were run end to end
 on 2026-12-18 on a throwaway llama-swap with Qwen3-0.6B Q8_0: `model add`,
 `pull`, `apply`, `chat` (including a preset id), `runtime`, `doctor` and
@@ -873,8 +873,11 @@ What the numbers mean:
   `nvidia-smi -q -d POWER` (spike S2b). That value is smoothed over about
   2.4 s: short peaks are lost, and the energy per token of a short request
   reads low. Compare settings with each other, not with a power meter.
-- The KV cache size and the extra context that still fits are estimated from
-  the model header, not measured, and are labeled so.
+- The KV cache size and the extra context that still fits are computed from
+  the model header and labeled as estimates. Against the load log of the
+  1.7B the formula matched exactly (0 % error, f16, q8_0 and q4_0, spike
+  S5). The estimate and the fit check round the context up to 256, as the
+  server allocates it.
 - Flags in the experiment file must exist in the pinned build (b13119, spike
   S4). There is no `--mlock` or `--no-mmap` in it: use `--load-mode`
   (`auto`, `none`, `mmap`, `mlock`, `mmap+mlock`, `dio`). When a flag is
@@ -884,12 +887,25 @@ What the numbers mean:
 
 Measured: the slow test that runs one block against a throwaway
 llama-swap passed on the real GPU in 16 s, after the reload fix 50c3283
-(the check accepts a context size rounded up to a multiple of 256; that
-padding is inferred, not recorded, spike S7).
+(the check accepts a context size rounded up to a multiple of 256; the
+server does round to 256 with flash attention on and off, recorded in
+spike S7).
 
-Not measured yet: the run-to-run noise of this machine (spike S6) and the KV
-formula against the load log (S5). Until they run, the example numbers are
-unverified. The spike data is in `docs/research/phase-7-spikes.md`.
+Noise of this machine (1.7B Q8_0, 4 repeats of `tune noise`, 20 runs, spike
+S6): tokens/s 109.0 with a pooled sd of 1.06 (1.0 %), VRAM 3596 MiB (sd 8),
+power 102.4 W (sd 0.40), energy 0.937 J/token (sd 0.0089), temperature sd
+2.8 C (mostly drift inside a block). Warm first-token time 26.7 ms (sd 1.0
+to 1.4 ms). A setting change, from the file rename to the first token on
+the new setting: mean 2.90 s, sd 0.27 s over 8 changes. An effect must be
+larger than about 1.4 tokens/s (1.3 %), 8 MiB of VRAM, 0.6 W or 0.015
+J/token to be told from noise with a 5-run baseline; two means of 3 runs
+need about 2 tokens/s. The KV formula was checked against the load log
+(S5). The numbers above were taken with the limit
+`abort_if_foreign_gpu_mb_over` raised to 8000, before the foreign-memory
+check was fixed (see S6); the check now reads the memory in use before the
+scratch model loads, so the shipped limit of 300 should work. That limit is
+covered by unit tests and was not re-run on the GPU after the fix. The spike
+data is in `docs/research/phase-7-spikes.md`.
 
 Known limits: `tune run` and `tune noise` do not call the fit check first,
 they print only the measured responses, and a failed run is not retried
@@ -909,7 +925,8 @@ a result than it holds):
 - The verdict compares the mean of 3 confirmation runs with an interval built
   from a single observation, so it is not a like-for-like comparison.
 - Energy for short requests reads low: the Power Samples are smoothed over
-  about 2.4 s.
+  about 2.4 s. `tune plan` warns when `max_tokens` divided by the assumed
+  speed is under 10 s and energy is a response.
 - The block is coded as a numeric column in the model, not as a category.
 - `Experiment.baseline` cannot be loaded from the experiment file yet.
 

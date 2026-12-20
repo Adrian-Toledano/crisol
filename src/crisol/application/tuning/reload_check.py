@@ -9,10 +9,10 @@ comparison only; asking the server is an infrastructure function.
 The file is ordered constants, then functions.
 """
 
+from crisol.domain.context_size import padded_context
 from crisol.domain.tuning import RunSetting
 
 CONTEXT_FLAGS = ("--ctx-size", "-c")
-CONTEXT_PADDING = 256
 
 
 def setting_in_force(
@@ -95,17 +95,6 @@ def context_matches(
         return n_ctx in (expected, padded_context(expected))
     found = last_context(tokens)
     return found == expected
-
-
-def padded_context(size: int) -> int:
-    """
-    Round a context size up the way llama-server allocates it.
-
-    :param int size: The size asked for with `--ctx-size`.
-    :returns: The size rounded up to a multiple of 256.
-    :rtype: int
-    """
-    return -(-size // CONTEXT_PADDING) * CONTEXT_PADDING
 
 
 def last_context(tokens: list[str]) -> int | None:

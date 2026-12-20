@@ -206,11 +206,6 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
     tuning estimate); merge them.
   - `Experiment.baseline` cannot be loaded from the file yet.
   - A failed run is not retried automatically; run the block again to resume.
-  - Spikes S5 (KV formula against the load log) and S6 (run-to-run noise)
-    were not run; the noise of this machine is not in `docs/runtime.md` yet.
-  - The 256 padding that the reload check accepts for `n_ctx` is inferred, not
-    recorded (S7 in `docs/research/phase-7-spikes.md`); with flash attention
-    off the padding may be 32.
   - Review notes, known limits of the analysis (see `docs/runtime.md`): the
     pure error ignores the block term (safe direction, can hide effects;
     candidate: include the block in the error estimate); the keep rule
@@ -232,6 +227,16 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   first-class part of the project and their speed sets how fast we can
   iterate (see the candidate additions in the plan, Phase 10). Not
   implemented yet.
+- **BFCL scoring limits (phase-7b-checks.md, section 2).** A nested object
+  cannot be an accepted answer (`AnswerValue` has no dict; the 40 shipped
+  items have none), and a function with no parameters is untested because no
+  shipped item has one. Both need a dict case or a new item before such items
+  are added. Open limits; no code change planned.
+- **Energy of short requests reads low (phase-7b-checks.md, section 3).** The
+  power reading is smoothed over about 2.4 s, so a decode under 10 s misses
+  part of the power rise. `tune plan` warns about it; the value is not
+  corrected, and leaving short requests out of the median (option 2) is open
+  for a decision. Open limit.
 - **Later tuning versions (unlocked by Phase 7).** Sampling settings (their
   own design; quality is too noisy at 20 items), response-surface and
   steepest-ascent designs, a weighted desirability score, more models than

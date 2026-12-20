@@ -14,6 +14,7 @@ from crisol.application.tuning.checks import (
     estimate_minutes,
     flag_values,
     invalid_reasons,
+    point_line,
 )
 from crisol.application.tuning.design import build_design
 from crisol.domain.tuning import (
@@ -401,8 +402,8 @@ def test_a_block_exactly_at_the_sitting_does_not_warn() -> None:
     """
     experiment = make_experiment()
     sitting = experiment.measurement.block_minutes
-    at_limit = design_warnings(experiment, (float(sitting), 1.0))
-    over = design_warnings(experiment, (1.0, sitting + 0.5))
+    at_limit = design_warnings(experiment, (float(sitting), 1.0), TimeModel())
+    over = design_warnings(experiment, (1.0, sitting + 0.5), TimeModel())
     assert not any("block" in line for line in at_limit)
     assert any(line.startswith("block 2 takes about") for line in over)
     assert any(f"over the {sitting} min sitting" in line for line in over)
@@ -475,3 +476,119 @@ def test_the_no_center_warning_reads_in_full() -> None:
     experiment = make_experiment((numeric("a"), CTX), SMALL)
     warnings = check_design(experiment, build_design(experiment)).warnings
     assert "no center points: curvature cannot be tested" in warnings
+
+
+def energy_experiment(max_tokens: int) -> Experiment:
+    """
+    Build an experiment that reports energy with a given reply length.
+
+    :param int max_tokens: The `max_tokens` of every request.
+    :returns: The experiment.
+    :rtype: Experiment
+    """
+    base = make_experiment(
+        responses=("gen_tps", "energy_j_per_token"),
+    )
+    return replace(
+        base, measurement=replace(base.measurement, max_tokens=max_tokens)
+    )
+
+
+def test_short_requests_warn_that_energy_reads_low() -> None:
+    """
+    Specify the short-request energy warning.
+
+    :returns: None; a pass means 999 tokens at 100 tokens/s (9.99 s) warns,
+        1000 tokens (10 s) does not, and the warning names the energy.
+    :rtype: None
+    """
+    short = energy_experiment(999)
+    enough = energy_experiment(1000)
+    short_lines = check_design(short, build_design(short)).warnings
+    enough_lines = check_design(enough, build_design(enough)).warnings
+    assert any("energy" in line for line in short_lines)
+    assert not any("energy" in line for line in enough_lines)
+
+
+def test_the_short_request_warning_follows_the_assumed_speed() -> None:
+    """
+    Specify that the warning uses the time model's speed.
+
+    :returns: None; a pass means 512 tokens warns at 100 tokens/s and
+        does not at 40 tokens/s (12.8 s).
+    :rtype: None
+    """
+    experiment = energy_experiment(512)
+    plan = build_design(experiment)
+    fast = check_design(experiment, plan, TimeModel(30.0, 100.0)).warnings
+    slow = check_design(experiment, plan, TimeModel(30.0, 40.0)).warnings
+    assert any("energy" in line for line in fast)
+    assert not any("energy" in line for line in slow)
+
+
+def test_no_energy_response_means_no_short_request_warning() -> None:
+    """
+    Specify that the warning is only for runs that report energy.
+
+    :returns: None; a pass means 16 tokens with only `gen_tps` gives no
+        energy warning.
+    :rtype: None
+    """
+    base = make_experiment()
+    experiment = replace(
+        base, measurement=replace(base.measurement, max_tokens=16)
+    )
+    lines = check_design(experiment, build_design(experiment)).warnings
+    assert not any("energy" in line for line in lines)
+
+
+def test_the_short_request_warning_reads_in_full() -> None:
+    """
+    Specify the whole sentence of the short-request energy warning.
+
+    :returns: None; a pass means 512 tokens at 100 tokens/s gives the
+        exact line.
+    :rtype: None
+    """
+    experiment = energy_experiment(512)
+    lines = check_design(experiment, build_design(experiment)).warnings
+    assert lines[-1] == (
+        "max_tokens 512 lasts about 5.1 s at 100 tokens/s, under 10 s: "
+        "energy per token reads low for short requests"
+    )
+
+
+def test_the_minutes_use_the_given_time_model() -> None:
+    """
+    Specify that check_design prices every block with its time model.
+
+    :returns: None; a pass means a slower overhead gives more minutes in
+        the total and in every block.
+    :rtype: None
+    """
+    experiment = make_experiment()
+    plan = build_design(experiment)
+    base = check_design(experiment, plan, TimeModel(30.0, 100.0))
+    slow = check_design(experiment, plan, TimeModel(300.0, 100.0))
+    assert slow.minutes > base.minutes
+    assert all(
+        later > earlier
+        for later, earlier in zip(
+            slow.minutes_per_block, base.minutes_per_block, strict=True
+        )
+    )
+
+
+def test_a_point_with_the_wrong_number_of_values_is_refused() -> None:
+    """
+    Specify that the factor names and the coded values must match.
+
+    :returns: None; a pass means a run with one value for two factors
+        raises ValueError.
+    :rtype: None
+    """
+    experiment = make_experiment((numeric("a"), CTX), SMALL)
+    plan = build_design(experiment)
+    short = replace(plan.runs[0], coded=(1.0,))
+    with pytest.raises(ValueError, match="shorter"):
+        point_line(plan, short, "why")

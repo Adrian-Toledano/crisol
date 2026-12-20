@@ -90,3 +90,14 @@ Alternatives considered:
   a crash can leave it, and `tune plan` reports and cleans it.
 - New port `GpuSensor` (since 0.7); the existing `HardwareDetector` is
   unchanged.
+
+## Addendum (0.7.1): the meaning of "foreign"
+
+"Foreign GPU memory" is the memory in use before our scratch model loads.
+The run unloads every model, waits until the reading stops falling (at most
+5 s, so a model that is still being freed is not counted), and keeps that
+value as the foreign use; the limit `abort_if_foreign_gpu_mb_over` applies
+to it. The scratch model's own memory is never counted. A program that
+starts using the GPU after that baseline is not detected. The first
+version compared the memory in use after the load, which made the shipped
+limit of 300 MiB unusable.

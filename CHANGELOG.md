@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-20
+
+Measurements that Phase 7 left open, recorded in
+`docs/research/phase-7-spikes.md`, and the two fixes they showed.
+
+### Added
+
+- Spike S5: the KV cache formula matches the server's load log exactly (0 %
+  error for f16, q8_0, q4_0 and a mixed pair, at 2048, 4096 and 16384).
+- Spike S6: the noise of this machine, 20 baseline runs of the 1.7B: tokens/s
+  sd 1.06 (1.0 %), warm first-token time 26.7 ms, a setting change costs
+  2.90 s (sd 0.27 s). Written into `docs/runtime.md`.
+- `tune plan` warns when `max_tokens` divided by the assumed speed is under
+  10 s and energy per token is a response: the power reading is smoothed over
+  about 2.4 s, so the energy of short requests reads low.
+
+### Changed
+
+- Spike S7 is now recorded, not inferred: the server pads the context to a
+  multiple of 256 with flash attention on and off, and the reload check
+  accepts every value tried.
+
+### Fixed
+
+- The foreign-GPU-memory check no longer counts the scratch model's own
+  memory. The memory in use is read right after the models are unloaded and
+  before the scratch preset loads; that value is the foreign use. The shipped
+  `config/tune/ctx-kv-batch.yaml` (limit 300) should now run (covered by unit
+  tests; not re-run on the GPU after the fix), and a program that really
+  holds more than the limit still marks the run dirty. The baseline waits
+  until the memory stops falling (at most 5 s) so a model that is still being
+  freed does not read as foreign use. A failed cooldown read keeps the
+  baseline and its limit check.
+- The KV estimate and the model fit check round the context up to a multiple
+  of 256 before the formula, as the server allocates it (one shared rule,
+  `padded_context`, also used by the reload check).
+
 ## [0.7.0] - 2026-12-20
 
 Phase 7: `crisol tune` finds good server settings by measurement, with
@@ -56,14 +93,14 @@ small designed experiments. Decision record: ADR-0035 (accepted).
 - `tune` accepts the context size that llama-server reports rounded up to a
   multiple of 256 (for example 3072 for `--ctx-size 2896`), so the reload
   check no longer times out on sizes that are not multiples of 256. The 256
-  padding is inferred, not recorded (spike S7).
+  padding is inferred, not recorded (spike S7; recorded in 0.7.1).
 
 ### Notes
 
 - The slow live test (one block on a throwaway llama-swap) passed on the real
   GPU in 16 s after the reload fix.
 - Not measured yet: the noise of this machine (spike S6) and the KV formula
-  against the load log (S5); see `docs/backlog.md`.
+  against the load log (S5); see `docs/backlog.md` (recorded in 0.7.1).
 
 ## [0.6.1] - 2026-12-19
 
@@ -675,7 +712,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.5.1...v0.6.0

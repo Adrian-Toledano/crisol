@@ -10,9 +10,10 @@ Formula (exact integer math, bytes):
 The K and V types are independent (`--cache-type-k`, `--cache-type-v`).
 Bytes per element are exact fractions: f16 2, q8_0 34/32, q4_0 18/32.
 
-This formula is NOT yet checked against the real "KV buffer size" line
-of the load log; spike S5 does that for three contexts. Treat the
-result as an estimate until then.
+Spike S5 checked this formula against the "KV buffer size" line of the
+load log (exact). The server allocates the context rounded up to 256, so
+callers pass `padded_context(size)`; `kv_bytes` itself takes the size as
+given.
 
 The file is ordered constants, then functions.
 """
