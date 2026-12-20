@@ -243,3 +243,60 @@ def test_tune_error_is_a_short_message() -> None:
     with pytest.raises(typer.Exit) as raised:
         run_it(tools, yes=True)
     assert raised.value.exit_code == 1
+
+
+def test_report_opens_with_the_repeat_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check the first line of the report.
+
+    :param pytest.MonkeyPatch monkeypatch: The patcher.
+    :returns: None; a pass means the report starts with "baseline
+        repeated 5 times".
+    :rtype: None
+    """
+    answer_with(monkeypatch, Calls(), True)
+    text = run_it(make_tools(Calls()))
+    assert "baseline repeated 5 times\n" in text
+
+
+def test_notice_gives_the_run_count_and_minutes() -> None:
+    """
+    Check the notice shown before the question.
+
+    :returns: None; a pass means the text is exactly the expected one,
+        with the count of runs and the minutes.
+    :rtype: None
+    """
+    text = tune_noise.noise_notice(RunEstimate(4, 12.0, None))
+    assert text == (
+        "This will run the baseline 4 times, about 12 minutes, "
+        "restarting the server each time. The GPU must be free: close "
+        "games, video and other programs that use it, or the "
+        "measurements are not valid."
+    )
+
+
+def test_percent_of_the_mean_uses_the_size_of_the_mean() -> None:
+    """
+    Check the percent for a negative mean and a zero mean.
+
+    :returns: None; a pass means a negative mean gives a positive percent
+        and a zero mean gives no percent.
+    :rtype: None
+    """
+    negative = tune_noise.response_line(
+        Repeatability("offset", 5, -40.0, 1.0, 2.5, 2.8)
+    )
+    zero = tune_noise.response_line(
+        Repeatability("offset", 5, 0.0, 1.0, 0.0, 2.8)
+    )
+    assert negative == (
+        "offset: mean -40, sd 1, cv 2.5% over 5 runs; "
+        "smallest visible effect 2.8 (7.0% of the mean)"
+    )
+    assert zero == (
+        "offset: mean 0, sd 1, cv 0.0% over 5 runs; "
+        "smallest visible effect 2.8"
+    )
