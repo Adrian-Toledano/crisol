@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-20
+
+Phase 7: `crisol tune` finds good server settings by measurement, with
+small designed experiments. Decision record: ADR-0035 (accepted).
+
+### Added
+
+- `crisol tune plan|noise|run|report|choose|confirm|apply FILE`: plan a
+  two-level factorial design with center points and replicates, measure the
+  baseline noise, run one block of about 20 minutes at a time (resumable),
+  analyse effects, choose the best point under limits, confirm it by
+  measurement with a quality guard, and write a preset only after a passing
+  confirmation (never overwriting one). Each command that uses the GPU says
+  how long it takes and asks first (`--yes` skips the question).
+- Setting `tune_dir` (environment `CRISOL_TUNE_DIR`, default
+  `~/.local/share/crisol/tune`): one folder per experiment with `runs.csv`,
+  `samples.csv`, `confirm.json` and `applied.csv`.
+- The example experiment `config/tune/ctx-kv-batch.yaml` (context size, KV
+  cache type and ubatch for chat on `qwen3-1.7b-q8_0`).
+- The `GpuSensor` port and its `nvidia-smi` adapter: power, temperature,
+  clocks, utilization, throttle reasons and memory, read between stream
+  chunks.
+
 ### Changed
 
 - Tuning: the GPU sensor reads power from the "Power Samples" block of
@@ -17,6 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deferred (ADR-0022, Phase 8, relevant but low priority). The expected
   order is Phase 7, then the user picks between Phases 9 and 10. Phase 7
   (constrained tuning) has a placeholder with its "How we measure" rules.
+
+### Notes
+
+- Not yet run for real: the slow live test, the noise of this machine and
+  the KV formula against the load log (see `docs/backlog.md`).
 
 ## [0.6.1] - 2026-12-19
 

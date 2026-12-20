@@ -96,6 +96,11 @@ the build; it is not left to discipline.
 | Eval report rows and the paired comparison (Wilson range, exact sign test) | `src/crisol/application/evals/report.py`, `src/crisol/application/evals/compare.py` |
 | Tool calls: `ChatRequest.tools` (one JSON text per tool), `ToolCall` on `ChatChunk` and `ChatResult`; the HTTP adapter builds the request in `_wire.py` and merges streamed tool-call pieces in `_stream.py` | `src/crisol/domain/chat.py`, `src/crisol/infrastructure/openai_compat/_wire.py`, `src/crisol/infrastructure/openai_compat/_stream.py` |
 | Reasoning text and the `think` switch: `ChatChunk.reasoning`, `ChatResult.reasoning`, `GenerationOptions.think`, sent as `chat_template_kwargs.enable_thinking` ([ADR-0021](adr/0021-reasoning-text-and-thinking-switch.md)) | `src/crisol/domain/chat.py`, `src/crisol/infrastructure/openai_compat/` |
+| `GpuSensor` port (`read() -> GpuReading | None`, since 0.7) and the tuning entities (`Experiment`, `Factor`, `RunSetting`, `GpuReading`, ...) | `src/crisol/domain/ports.py`, `src/crisol/domain/tuning.py` |
+| `NvidiaSmiSensor` (the `GpuSensor` adapter; power from the "Power Samples" block when `power.draw` is `[N/A]`) and `FakeGpuSensor` | `src/crisol/infrastructure/hardware/nvidia_smi.py`, `src/crisol/infrastructure/fakes/gpu_sensor.py` |
+| Tuning package: design, effects, fit and residuals, choose, confirm, apply gate, run store | `src/crisol/application/tuning/` |
+| `crisol tune plan\|noise\|run\|report\|choose\|confirm\|apply` | `src/crisol/entrypoints/cli/tune*.py` |
+| Example experiment | `config/tune/ctx-kv-batch.yaml` |
 
 Not built: the reflection loop and the SQLite run store (dropped,
 ADR-0034) and the HTTP server (deferred, ADR-0022). See the phases in the plan.
@@ -200,6 +205,41 @@ Presets (ADR-0027): `qwen3-8b-q4_k_m:long` is a variant of a base model with
 its own flags, context and ttl. It shares the base's GGUF, so it needs no
 second download, and `generate_llama_swap_config` writes it as its own
 llama-swap model.
+
+## Phase 7: how settings are tuned
+
+`crisol tune` ([ADR-0035](adr/0035-tuning-by-designed-experiments.md)) is a
+set of pure functions in `application/tuning/` driven by thin commands in
+`entrypoints/cli/tune*.py`. The standard library does all the arithmetic
+(designs, effects, least squares, a t table); there is no new dependency.
+
+- **Layers.** The entities (`Experiment`, `Factor`, `RunSetting`,
+  `GpuReading`) are frozen dataclasses in `domain/tuning.py`. The design,
+  analysis, choice, confirmation and apply gate are in
+  `application/tuning/`. `bootstrap.build_tune_tools` is the only place that
+  builds the adapters and hands them over as one `TuneTools` bundle.
+- **`GpuSensor` is a port** (Protocol in `domain/ports.py`, a fake and a
+  contract test over the fake and the `nvidia-smi` adapter). The runner reads
+  it every 0.25 s between stream chunks, in the same thread. It returns `None`
+  instead of raising. Power uses the "Power Samples" block when `power.draw`
+  is `[N/A]` (spike S2b).
+- **The reload check is a function, not a port.** `reload_check.py` only
+  compares what the server reports (the context it runs with and its command
+  line) with the setting just applied; asking the server is an
+  infrastructure function passed in. llama-swap reloads by polling, so a
+  request sent right after a change can reach the old process (spike S1).
+- **The scratch preset.** A run reaches the server through one reserved
+  preset, `<model>:tune`, written with the existing `model_edit` code and
+  removed with `model_remove`. A crash can leave it; `tune plan` reports it
+  and the next start removes it.
+- **Evidence.** Each experiment has a folder under `tune_dir`: `runs.csv`
+  (one row per run), `samples.csv` (the sensor readings), `confirm.json`
+  (which block holds the confirmation) and `applied.csv` (what `tune apply`
+  wrote, with the numbers that backed it). `models.yaml` gets the preset
+  only. `tune apply` cannot write without a passing confirmation, and never
+  overwrites a preset.
+- **Resume.** A block is resumable: the run store tells which runs of the
+  block are done, and a finished run is not repeated.
 
 ## How to add a new X
 
