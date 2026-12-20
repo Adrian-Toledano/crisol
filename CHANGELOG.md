@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Docs: Phase 2 (the reflection loop) is dropped from the plan, not deferred
+  (ADR-0034); the text stays in the plan as history. The server stays
+  deferred (ADR-0022, Phase 8, relevant but low priority). The expected
+  order is Phase 7, then the user picks between Phases 9 and 10. Phase 7
+  (constrained tuning) has a placeholder with its "How we measure" rules.
+
 ## [0.6.1] - 2026-12-19
 
 Phase 6, step 2: `crisol bench eval` scores models on small public quality

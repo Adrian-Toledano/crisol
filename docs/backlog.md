@@ -66,10 +66,11 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **Open WebUI follow-ups.** Check `crisol ui stop` in detail, and measure
   whether the background-task switches let the ttl expire (`nvidia-smi`
   after a chat). The demo GIF for the README is deferred.
-- **Reflection loop and `crisol server` (deferred).** Plan Phase 2 (commits
-  28-40) and the server (42-46) wait: self-critique without verifier feedback
-  may not help an 8B model, Qwen3 already thinks, and Open WebUI works with
-  llama-swap directly. See ADR-0022 for what would reopen it.
+- **Reflection loop (dropped) and `crisol server` (deferred).** Plan Phase 2
+  (commits 28-40) is dropped (ADR-0034, 2026-12-19): it offers no benefit for
+  us. The server (42-46) stays deferred (ADR-0022, Phase 8, relevant but low
+  priority). Candidates for the Phase 9 review: the `fastapi` and `uvicorn`
+  dependencies and the "[P2, deferred]" items in the plan's folder structure.
 - **`bench` with an unknown preset (resolved in v0.6.0).** `crisol bench
   --model <base>:<typo>` now checks the id against the registry before any
   request, so the failure is a short message and not llama-swap's.

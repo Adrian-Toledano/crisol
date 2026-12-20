@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is prepared: version, CHANGELOG, ADR-0033 and the docs are done; the full real eval run is deferred by the user (too slow with thinking on) and only one full entry (`qwen3-1.7b-q8_0`) was measured (2026-12-19); a short 20-item run with thinking off covered the 1.7B, its `agent` preset and `qwen3-8b-q4_k_m` (2026-12-19/20), with no difference distinguishable from noise. Expected order, decided 2026-12-19: 6, then 7; after that the user chooses among Phase 2, Phase 8, Phase 9 and Phase 10.
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 (the reflection loop, commits 28-40) is dropped (ADR-0034, 2026-12-19); the server (commits 42-46) stays deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is prepared: version, CHANGELOG, ADR-0033 and the docs are done; the full real eval run is deferred by the user (too slow with thinking on) and only one full entry (`qwen3-1.7b-q8_0`) was measured (2026-12-19); a short 20-item run with thinking off covered the 1.7B, its `agent` preset and `qwen3-8b-q4_k_m` (2026-12-19/20), with no difference distinguishable from noise. Expected order, decided 2026-12-19: 6, then 7; after that the user chooses between Phase 9 and Phase 10, and a backlog review comes later. Phase 8 is relevant but low priority.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -38,9 +38,9 @@
 | P1 | `loop/` as a top-level layer | It's application logic, not a layer. A 5th "layer" blurs the dependency rule. | `LoopStage` port lives in `domain/`; `LoopEngine` + stages live in `application/loop/`. |
 | P2 | `adapters/` (CLI, config, FastAPI) next to `infrastructure/` (adapters) | Two folders called "adapters" in practice. Future-you will put things in the wrong one. | Rename to `entrypoints/` (driving side). `infrastructure/` = driven side. Config goes to `config/`, wiring to a single `bootstrap.py`. |
 | P3 | `psutil` hardware detector | psutil does CPU/RAM only, **not GPU**. | `nvidia-smi --query-gpu … --format=csv` via subprocess (zero deps, degrades gracefully). psutil only for RAM. AMD (`rocm-smi`) → backlog. |
-| P4 | Six ports in Phase 0 | `MCPClient` has no Crisol consumer (5b moved out, ADR-0031); `RunStore` none until Phase 2. Unused ports drift. | Define each port **in the phase that first uses it**. MCPClient signature is in this plan (§3) as a reference, and is not committed. |
+| P4 | Six ports in Phase 0 | `MCPClient` has no Crisol consumer (5b moved out, ADR-0031); `RunStore` none (Phase 2 is dropped, ADR-0034). Unused ports drift. | Define each port **in the phase that first uses it**. MCPClient signature is in this plan (§3) as a reference, and is not committed. |
 | P5 | YAML model registry in Phase 3 for "model switching from the UI" | Open WebUI connected to llama-swap already lists/switches configured models. Building that again is wasted work. | Phase 3 registry = **read-only** YAML of aliases → llama-swap model ids + role. CRUD stays in Phase 4. |
-| P6 | One `LLMProvider` port doing chat + listing + residency | Interface segregation: the critique stage only needs `chat`. Fakes get bigger than needed. | Split into `LLMProvider` (inference) and `ModelRuntime` (list/running/unload). `CodeSandbox` is added in Phase 2 for the verifier. |
+| P6 | One `LLMProvider` port doing chat + listing + residency | Interface segregation: the critique stage only needs `chat`. Fakes get bigger than needed. | Split into `LLMProvider` (inference) and `ModelRuntime` (list/running/unload). `CodeSandbox` was meant for the Phase 2 verifier (dropped, ADR-0034). |
 | P7 | Reflection loop "shows measurable improvement" | Self-critique without external feedback often doesn't improve, and can make answers worse, especially with small local models (Huang et al., 2023, *LLMs Cannot Self-Correct Reasoning Yet*). A demo that shows no improvement hurts the portfolio. | Make stages pluggable so a **verifier stage** (tests, schema validation, known answer) feeds the critique. Measure on coding tasks with hidden unit tests (resolved in Q&A). |
 | P8 | Screen automation for web UI testing | The UIs under test are web pages. Pixel/screenshot control is the hardest, least reliable way to drive them. | The web-testing tool (a separate project, ADR-0031) would go through **browser DOM automation** (Playwright MCP server, accessibility tree), not desktop pixels. Pixel-level desktop control → backlog. Also: some sites' terms prohibit bots, so a human always approves an irreversible action. |
 | P9 | Open WebUI or "LocalDeploy" | Resolved: see "Decisions from Q&A". | Open WebUI only. |
@@ -383,7 +383,8 @@ class AuditLog(Protocol):
 > modular: either may run before Phase 5. Phase 8 (remote access, client-server)
 > is only a placeholder with no commits (ADR-0029). Phase 9 (consolidation review) and Phase 10
 > (performance measurement) are placeholders as well. The expected order (user, 2026-12-19) is
-> 6, then 7; then the user picks among Phases 2, 8, 9 and 10. See
+> 6, then 7; then the user picks between Phases 9 and 10, and a backlog review comes later.
+> Phase 2 is dropped (ADR-0034). Phase 8 stays relevant but is low priority. See
 > `docs/research/tuning-and-benchmarks.md`. Training model weights (fine-tuning) is an
 > undecided idea and out of scope: no phase owns it. This supersedes the `finetune` item in §9,
 > risk 2 (Unsloth in its own env), which stays in the backlog.
@@ -423,10 +424,11 @@ Status: released 2026-12-13.
 26. `feat(app,cli): 'bench' runner + CSV output; add MoE model with --n-cpu-moe to llama-swap.yaml`
 27. `docs: runtime.md (idle policy, tuning procedure with bench), ADR-0003..0008, README quickstart; release v0.2.0`
 
-### Phase 2: Reflection loop (DEFERRED on 2026-12-13, ADR-0022)
-Deferred, not removed: no measured value yet, so it does not block Phase 3. Commit numbers and
-titles stay as they are. It would ship as `v0.6.0` or later (`v0.4.0` is released and `v0.5.0`
-is reserved for Phase 5a). See [ADR-0022](adr/0022-defer-reflection-loop-and-server.md).
+### Phase 2: Reflection loop (DROPPED (2026-12-19), not planned; kept as history)
+Dropped by the user on 2026-12-19 because it offers no benefit for this project
+([ADR-0034](adr/0034-drop-the-reflection-loop.md)); it was deferred first on 2026-12-13
+([ADR-0022](adr/0022-defer-reflection-loop-and-server.md)). The text below stays as history.
+Commit numbers and titles stay as they are.
 
 28. `feat(domain): loop entities, LoopStage + StopPolicy ports` (deferred)
 29. `test(contracts): LoopStage contract` (deferred)
@@ -446,7 +448,7 @@ is reserved for Phase 5a). See [ADR-0022](adr/0022-defer-reflection-loop-and-ser
 Status: released 2026-12-14 (patches v0.3.1 and v0.3.2 on 2026-12-17). The clean-machine timed onboarding run is still open (see `docs/backlog.md`).
 
 Scope since 2026-12-13 (ADR-0022): Phase 3 ships without the reflection loop and without the
-server. Open WebUI connects to llama-swap directly. Commits 42-46 are deferred with Phase 2 and
+server. Open WebUI connects to llama-swap directly. Commits 42-46 (the server) stay deferred and
 keep their numbers (no renumbering).
 
 41. `feat(infra): YamlModelRegistry + config/models.yaml` (registry contract reused)
@@ -472,8 +474,7 @@ config from `config/models.yaml`, so that file is the single source of truth. Fa
 [`docs/research/phase-4-model-management.md`](research/phase-4-model-management.md) (29
 sources). Decisions: ADR-0024 (generated config, compose mount), ADR-0025 (`ModelStore` port),
 ADR-0026 (optional `huggingface_hub`), ADR-0027 (presets), ADR-0028 (runtime commands). The ADRs
-are `Accepted`. Hardware: RTX 4060 8 GB. Phase 2 (deferred, ADR-0022) would now
-ship as `v0.6.0` or later, because `v0.4.0` is released and `v0.5.0` is reserved for Phase 5a.
+are `Accepted`. Hardware: RTX 4060 8 GB. Phase 2 is dropped (ADR-0034).
 
 Commands (new): `crisol model pull|list|remove|add|set|show <id>` and `crisol runtime
 status|unload`.
@@ -1190,7 +1191,22 @@ The template in `docs/dod.md`, plus:
   length is reported and truncation is labeled.
 - **Scope growth:** Step 2 can stop at any commit; Phase 10 reuses the harness later.
 
-### Phase 8: Remote access (client-server) — DEFERRED
+### Phase 7: Constrained tuning, including parameter tuning — DEFERRED (not planned yet)
+Status: placeholder (2026-12-19). No commits, no version, no code. What to tune and what
+"constrained" means is still to be asked of the user before any plan with commits.
+
+How we measure (decided by the user, 2026-12-19):
+- The PC is the user's personal machine, so tuning uses FAST runs only:
+  `crisol bench eval --no-think --limit 20` (about 20 minutes for three entries), plus
+  `crisol bench`.
+- A short-run result is a hint, never proof, and every table shows its range.
+- A parameter change is compared with `crisol bench eval compare` on the same items against
+  the unchanged setting. It counts as better only when the sign test says so; otherwise it is
+  reported as "not distinguishable" and the current value stays.
+- No long runs unless the user schedules one (the `bench eval` confirmation guards against
+  starting one by accident).
+
+### Phase 8: Remote access (client-server) — DEFERRED (relevant, low priority)
 Status: placeholder (2026-12-18). No commits, no version, no code. Anchored on
 [ADR-0029](adr/0029-localhost-only-client-server-kept-open.md); the user deferred API keys in
 the Phase 5 decisions (decision 4). It would hold, each needing its own plan and ADR before
@@ -1215,7 +1231,7 @@ mutation and docs checks. It would look for:
 - repeated code (for example several readers or error mappers that do the same);
 - helpers that could be shared;
 - code, ports, options, fakes, config keys and docs that nothing uses, including leftovers
-  of the deferred Phase 2;
+  of the dropped Phase 2 (see ADR-0034);
 - layer and port boundaries compared with the plan;
 - a bloated `bootstrap.py`;
 - duplicate tests and duplicate docs.
@@ -1253,7 +1269,7 @@ second one.
 | 9 | `test_residency_checks.py`: model with ttl 0/missing → WARN, two running → WARN, GPU compute process while nothing running → WARN, server down → FAIL with fix hint. | Encodes the idle policy as executable spec. |
 | 10 | `test_loop_engine.py`: stops at max iterations; stops early when verdict acceptable; returns final draft; records all iterations. | Loop correctness without any LLM. |
 
-`CodeSandbox` contract (Phase 2) asserts no network (job tries a socket → fails), timeout enforced, failures returned not raised. MCPClient is not built in Crisol (ADR-0031); its contract test would be written with the port (P4). The first test of the server is the OpenAI-client compatibility test (#44, deferred with the server; ADR-0022).
+`CodeSandbox` contract (Phase 2, dropped) would assert no network (job tries a socket → fails), timeout enforced, failures returned not raised. MCPClient is not built in Crisol (ADR-0031); its contract test would be written with the port (P4). The first test of the server is the OpenAI-client compatibility test (#44, deferred with the server; ADR-0022).
 
 ---
 
@@ -1506,7 +1522,7 @@ Exit code: 0 if no FAIL, 1 otherwise. `--json` for scripts.
 | 0016 Docker sandbox for generated code | Verifier runs model code with `--network none`, read-only root, CPU/memory/time limits. |
 | 0017 Project name: Crisol | Brand, repo, CLI and import package `crisol`; PyPI distribution `crisol-ai` because `crisol` is taken. Rejected: LoLLA, Forja, Fragua (taken), Yunque (Tencent YunqueAgent conflict), Navaja, Taller (taken/crowded on GitHub). |
 | 0018 Development workflow | Test-first per layer (§11); Claude writes tests and code, Adrian reviews tests before code; one behavior per commit; `make check` gates every commit and CI. |
-| 0022 Defer the reflection loop and the server | Phase 2 and the server wait for a measured value; Phase 3 without them ships as v0.3.0. |
+| 0022 Defer the reflection loop and the server | Phase 2 and the server wait for a measured value; Phase 3 without them ships as v0.3.0. Partly superseded by 0034 (the loop). |
 | 0023 Onboarding goal: setup time excluding downloads | The arbitrary 15 minutes depended on network speed; downloads are reported, not capped (user decision, 2026-12-14). |
 | 0024 Generated llama-swap config | `config/models.yaml` is the single source of truth; `deploy/runtime/llama-swap.yaml` is generated (atomic write, validated with `-validate`, no ruamel.yaml); compose mounts the config's parent directory (rename trap). |
 | 0025 ModelStore port | File download/remove is a port separate from `ModelRuntime`, with a fake and a contract test (plan deviation: §3 lacked it). |

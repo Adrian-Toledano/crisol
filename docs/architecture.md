@@ -97,8 +97,8 @@ the build; it is not left to discipline.
 | Tool calls: `ChatRequest.tools` (one JSON text per tool), `ToolCall` on `ChatChunk` and `ChatResult`; the HTTP adapter builds the request in `_wire.py` and merges streamed tool-call pieces in `_stream.py` | `src/crisol/domain/chat.py`, `src/crisol/infrastructure/openai_compat/_wire.py`, `src/crisol/infrastructure/openai_compat/_stream.py` |
 | Reasoning text and the `think` switch: `ChatChunk.reasoning`, `ChatResult.reasoning`, `GenerationOptions.think`, sent as `chat_template_kwargs.enable_thinking` ([ADR-0021](adr/0021-reasoning-text-and-thinking-switch.md)) | `src/crisol/domain/chat.py`, `src/crisol/infrastructure/openai_compat/` |
 
-Not built yet: the reflection loop, the SQLite run store, the
-HTTP server (deferred, ADR-0022). See the phases in the plan.
+Not built: the reflection loop and the SQLite run store (dropped,
+ADR-0034) and the HTTP server (deferred, ADR-0022). See the phases in the plan.
 
 ## Phase 4: how models are managed
 

@@ -17,7 +17,7 @@ llama-swap with Qwen3-0.6B (add, pull, apply, chat with a preset id,
 runtime, doctor, remove). Phase 3 was verified live on an RTX 4060 (8 GB)
 with llama-swap v280 and Qwen3-1.7B and Qwen3-8B, and Open WebUI v0.14.0
 once (login, the 8B model in the picker, a reply from the model). The
-reflection loop and `crisol server` are deferred (ADR-0022). Phase 5a, VS Code through Continue.dev and Copilot Chat (`crisol connect
+reflection loop is dropped (ADR-0034) and `crisol server` is deferred (ADR-0022). Phase 5a, VS Code through Continue.dev and Copilot Chat (`crisol connect
 continue`, `crisol connect copilot`, plan §4, ADR-0029, guide:
 [docs/editor.md](docs/editor.md)); both commands print
 their settings, or with `--write` merge them into the editor's file (with a
@@ -325,7 +325,7 @@ uv run crisol doctor --provider fake
 | `crisol runtime status` | Shows the loaded models, their state and ttl, and the GPU memory. |
 | `crisol runtime unload <id>` / `--all` | Unloads one model or all of them; with neither it unloads nothing and exits 1. |
 
-Deferred (ADR-0022): `crisol server`, `crisol loop run`, `crisol loop eval`.
+Deferred (ADR-0022): `crisol server`. Dropped (ADR-0034): `crisol loop run`, `crisol loop eval`.
 Tab completion: `crisol --install-completion` installs it for your shell (restart the shell). Then
 `crisol chat --model <TAB>` (also `bench`, `bench eval`, `model show|pull|set|remove`, `runtime unload` and
 `connect continue|copilot --model`) completes aliases and runtime ids, and `<id>:<TAB>` the presets. In
@@ -424,8 +424,8 @@ calls out to. `application` talks to ports (interfaces in `domain`), and the
 adapters in `infrastructure` implement those ports. Every port also has a fake
 in `infrastructure/fakes`, which `bootstrap` picks when the setting says
 "fake". The next three diagrams cut that picture into pieces. The reflection
-loop, the HTTP server and the SQLite run store are deferred (ADR-0022) and
-are not drawn.
+loop and the SQLite run store are dropped (ADR-0034), the HTTP server is
+deferred (ADR-0022), and none is drawn.
 
 Ports and adapters: who calls whom.
 
