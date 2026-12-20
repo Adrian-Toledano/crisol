@@ -150,3 +150,30 @@ short request is biased low; the runner's warm-up samples reduce this.
 **Not verified:** other GPUs or drivers; whether the lag matters for 0.5 s
 requests (it does: a request shorter than the 2.4 s window never shows its
 own full power).
+
+## S7 Context size that `/props` reports (inferred, not recorded)
+
+The reload check (`reload_check.py`) accepts a `/props` `n_ctx` equal to
+the asked `--ctx-size` or to that size rounded up to a multiple of 256.
+This is **inferred, not recorded**:
+
+- What was recorded: S1 and S3 read `n_ctx` 2048, 4096 and 8192, all
+  multiples of 256, so they cannot tell a padded value from an exact one.
+  No `/props` body for a size that is not a multiple of 256 is saved in
+  `tests/fixtures`. The 2896 to 3072 case that led to the rounding is
+  stated in the commit that added it (50c3283); no capture of it is in
+  the repository.
+- What is inferred, from llama.cpp's source as remembered (the source was
+  not available here and the GPU was not used): the context is created
+  with `n_ctx` rounded up by `GGML_PAD` to the padding of the KV cache,
+  which is 256 when flash attention is on and 32 otherwise, and `/props`
+  reports the value of the created context, not the flag.
+- Consequence: the stack runs with `--flash-attn on`, so 256 holds there.
+  A preset that turns flash attention off would report sizes rounded to
+  32, and a size such as 2896 (2912 when padded to 32) would fail the
+  check and time out the run instead of being accepted.
+
+To turn this into a record, with the GPU: start a scratch preset with
+`--ctx-size 2896`, save the `/props` body and the `/running` entry to
+`tests/fixtures`, and repeat with `--flash-attn off`. Until then the check
+is a guess that matches one observation.
