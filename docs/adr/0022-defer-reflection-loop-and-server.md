@@ -1,6 +1,6 @@
 # ADR-0022: Defer the reflection loop and the wrapper server
 
-- Status: Accepted
+- Status: Accepted; partly superseded by [ADR-0034](0034-drop-the-reflection-loop.md) (the reflection loop is dropped; the server part stays deferred)
 - Date: 2026-12-13
 
 ## Context
