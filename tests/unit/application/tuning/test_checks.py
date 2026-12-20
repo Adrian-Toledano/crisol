@@ -475,3 +475,67 @@ def test_the_no_center_warning_reads_in_full() -> None:
     experiment = make_experiment((numeric("a"), CTX), SMALL)
     warnings = check_design(experiment, build_design(experiment)).warnings
     assert "no center points: curvature cannot be tested" in warnings
+
+
+def energy_experiment(max_tokens: int) -> Experiment:
+    """
+    Build an experiment that reports energy with a given reply length.
+
+    :param int max_tokens: The `max_tokens` of every request.
+    :returns: The experiment.
+    :rtype: Experiment
+    """
+    base = make_experiment(
+        responses=("gen_tps", "energy_j_per_token"),
+    )
+    return replace(
+        base, measurement=replace(base.measurement, max_tokens=max_tokens)
+    )
+
+
+def test_short_requests_warn_that_energy_reads_low() -> None:
+    """
+    Specify the short-request energy warning.
+
+    :returns: None; a pass means 999 tokens at 100 tokens/s (9.99 s) warns,
+        1000 tokens (10 s) does not, and the warning names the energy.
+    :rtype: None
+    """
+    short = energy_experiment(999)
+    enough = energy_experiment(1000)
+    short_lines = check_design(short, build_design(short)).warnings
+    enough_lines = check_design(enough, build_design(enough)).warnings
+    assert any("energy" in line for line in short_lines)
+    assert not any("energy" in line for line in enough_lines)
+
+
+def test_the_short_request_warning_follows_the_assumed_speed() -> None:
+    """
+    Specify that the warning uses the time model's speed.
+
+    :returns: None; a pass means 512 tokens warns at 100 tokens/s and
+        does not at 40 tokens/s (12.8 s).
+    :rtype: None
+    """
+    experiment = energy_experiment(512)
+    plan = build_design(experiment)
+    fast = check_design(experiment, plan, TimeModel(30.0, 100.0)).warnings
+    slow = check_design(experiment, plan, TimeModel(30.0, 40.0)).warnings
+    assert any("energy" in line for line in fast)
+    assert not any("energy" in line for line in slow)
+
+
+def test_no_energy_response_means_no_short_request_warning() -> None:
+    """
+    Specify that the warning is only for runs that report energy.
+
+    :returns: None; a pass means 16 tokens with only `gen_tps` gives no
+        energy warning.
+    :rtype: None
+    """
+    base = make_experiment()
+    experiment = replace(
+        base, measurement=replace(base.measurement, max_tokens=16)
+    )
+    lines = check_design(experiment, build_design(experiment)).warnings
+    assert not any("energy" in line for line in lines)

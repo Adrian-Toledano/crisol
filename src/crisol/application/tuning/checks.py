@@ -76,7 +76,7 @@ def check_design(
         minutes=sum(per_block),
         minutes_per_block=per_block,
         invalid_corners=invalid_corners(experiment, plan),
-        warnings=design_warnings(experiment, per_block),
+        warnings=design_warnings(experiment, per_block, timing),
     )
 
 
@@ -232,13 +232,16 @@ def number_of(values: dict[str, str], names: tuple[str, ...]) -> int | None:
 
 
 def design_warnings(
-    experiment: Experiment, per_block: tuple[float, ...]
+    experiment: Experiment,
+    per_block: tuple[float, ...],
+    timing: TimeModel = TimeModel(),
 ) -> tuple[str, ...]:
     """
     Write the cautions about the layout.
 
     :param Experiment experiment: The experiment.
     :param tuple[float, ...] per_block: The minutes of each block.
+    :param TimeModel timing: The assumed speed, for the energy caution.
     :returns: The warnings.
     :rtype: tuple[str, ...]
     """
@@ -251,4 +254,32 @@ def design_warnings(
     ]
     if experiment.design.center_points == 0:
         warnings.append("no center points: curvature cannot be tested")
+    warnings += energy_warnings(experiment, timing)
     return tuple(warnings)
+
+
+def energy_warnings(experiment: Experiment, timing: TimeModel) -> list[str]:
+    """
+    Warn when requests are short enough for energy to read low.
+
+    The power reading is a moving mean over about 2.4 s, so a short
+    decode misses part of the power rise (phase-7b-checks.md, section 3).
+
+    :param Experiment experiment: The experiment.
+    :param TimeModel timing: The assumed speed.
+    :returns: One line, or none when energy is not a response or the
+        decode is expected to last 10 s or more.
+    :rtype: list[str]
+    """
+    short_decode_s = 10.0
+    if "energy_j_per_token" not in experiment.responses:
+        return []
+    seconds = experiment.measurement.max_tokens / timing.tokens_per_s
+    if seconds >= short_decode_s:
+        return []
+    return [
+        f"max_tokens {experiment.measurement.max_tokens} lasts about "
+        f"{seconds:.1f} s at {timing.tokens_per_s:g} tokens/s, under "
+        f"{short_decode_s:g} s: energy per token reads low for short "
+        "requests"
+    ]
