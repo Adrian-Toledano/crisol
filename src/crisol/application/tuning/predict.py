@@ -4,7 +4,8 @@ The design is orthogonal, so the coefficients are uncorrelated and the
 variance of the fitted mean at a point is the sum of each kept term's
 variance times the square of its coded value. A new run adds the pure
 error variance. The interval uses Student's t at 95 percent with the pure
-error degrees of freedom. With no pure error the interval is unbounded:
+error degrees of freedom, read from the exact table of
+`error.t_critical`. With no pure error the interval is unbounded:
 "unknown" is never shown as "exact".
 
 The file is ordered constants, functions.
@@ -12,32 +13,12 @@ The file is ordered constants, functions.
 
 import math
 
+from crisol.application.tuning.error import t_critical
 from crisol.domain.tuning_runs import FittedModel, Prediction
 
 INTERCEPT = "intercept"
 BLOCK = "block"
 INTERACTION_SEPARATOR = "*"
-# Two-sided 95 percent Student t: (df, value). A df between two rows
-# takes the lower row, which is the larger and safer value.
-T_STEPS = (
-    (1, 12.706),
-    (2, 4.303),
-    (3, 3.182),
-    (4, 2.776),
-    (5, 2.571),
-    (6, 2.447),
-    (7, 2.365),
-    (8, 2.306),
-    (9, 2.262),
-    (10, 2.228),
-    (12, 2.179),
-    (15, 2.131),
-    (20, 2.086),
-    (30, 2.042),
-    (60, 2.000),
-    (120, 1.980),
-)
-T_LARGE = 1.960
 
 
 def predict(
@@ -108,20 +89,3 @@ def half_width(model: FittedModel, mean_variance: float) -> float:
         return math.inf
     total = model.pure_error_sd**2 + mean_variance
     return t_critical(model.pure_error_df) * math.sqrt(total)
-
-
-def t_critical(df: int) -> float:
-    """
-    Look up the two-sided 95 percent Student t value.
-
-    :param int df: Degrees of freedom, 1 or more.
-    :returns: The value of the largest row at or below `df`.
-    :rtype: float
-    """
-    value = T_STEPS[0][1]
-    for row_df, row_value in T_STEPS:
-        if row_df <= df:
-            value = row_value
-    if df > T_STEPS[-1][0]:
-        return T_LARGE
-    return value

@@ -7,7 +7,7 @@ import math
 
 import pytest
 
-from crisol.application.tuning.predict import predict, t_critical
+from crisol.application.tuning.predict import predict
 from crisol.domain.tuning_runs import Coefficient, FittedModel
 
 FACTORS = ("a", "b", "c")
@@ -138,13 +138,14 @@ def test_wrong_point_length_is_refused() -> None:
         predict(model(), FACTORS, (1.0, 1.0))
 
 
-def test_t_between_rows_takes_the_safer_lower_row() -> None:
+def test_interval_uses_the_exact_t_value() -> None:
     """
-    Check the t lookup for a df between two table rows and past the end.
+    Check that the interval takes the exact table value at 11 degrees.
 
-    :returns: None; a pass means df 11 gives the df 10 value and a large
-        df gives 1.96.
+    :returns: None; a pass means the half width uses 2.201, not the coarse
+        2.228 of the df 10 row.
     :rtype: None
     """
-    assert t_critical(11) == 2.228
-    assert t_critical(500) == 1.96
+    result = predict(model(df=11), FACTORS, (0.0, 0.0, 0.0))
+    half = 2.201 * math.sqrt(0.5**2 + 0.1**2)
+    assert result.high - result.value == pytest.approx(half)
