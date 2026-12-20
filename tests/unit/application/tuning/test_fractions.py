@@ -17,6 +17,220 @@ from tests.unit.application.tuning.test_design_helpers import (
 THREE = tuple(numeric(name) for name in "abc")
 FOUR = tuple(numeric(name) for name in "abcd")
 
+SIX_ALIASES = {
+    "A": ("BCE", "DEF", "ABCDF"),
+    "B": ("ACE", "CDF", "ABDEF"),
+    "C": ("ABE", "BDF", "ACDEF"),
+    "D": ("AEF", "BCF", "ABCDE"),
+    "E": ("ABC", "ADF", "BCDEF"),
+    "F": ("ADE", "BCD", "ABCEF"),
+    "AB": ("CE", "ACDF", "BDEF"),
+    "AC": ("BE", "ABDF", "CDEF"),
+    "AD": ("EF", "ABCF", "BCDE"),
+    "AE": ("BC", "DF", "ABCDEF"),
+    "AF": ("DE", "ABCD", "BCEF"),
+    "BC": ("AE", "DF", "ABCDEF"),
+    "BD": ("CF", "ABEF", "ACDE"),
+    "BE": ("AC", "ABDF", "CDEF"),
+    "BF": ("CD", "ABDE", "ACEF"),
+    "CD": ("BF", "ABDE", "ACEF"),
+    "CE": ("AB", "ACDF", "BDEF"),
+    "CF": ("BD", "ABEF", "ACDE"),
+    "DE": ("AF", "ABCD", "BCEF"),
+    "DF": ("AE", "BC", "ABCDEF"),
+    "EF": ("AD", "ABCF", "BCDE"),
+}
+
+SEVEN_ALIASES = {
+    "A": (
+        "BD",
+        "CE",
+        "FG",
+        "BCG",
+        "BEF",
+        "CDF",
+        "DEG",
+        "ABCF",
+        "ABEG",
+        "ACDG",
+        "ADEF",
+        "ABCDE",
+        "ABDFG",
+        "ACEFG",
+        "BCDEFG",
+    ),
+    "B": (
+        "AD",
+        "CF",
+        "EG",
+        "ACG",
+        "AEF",
+        "CDE",
+        "DFG",
+        "ABCE",
+        "ABFG",
+        "BCDG",
+        "BDEF",
+        "ABCDF",
+        "ABDEG",
+        "BCEFG",
+        "ACDEFG",
+    ),
+    "C": (
+        "AE",
+        "BF",
+        "DG",
+        "ABG",
+        "ADF",
+        "BDE",
+        "EFG",
+        "ABCD",
+        "ACFG",
+        "BCEG",
+        "CDEF",
+        "ABCEF",
+        "ACDEG",
+        "BCDFG",
+        "ABDEFG",
+    ),
+    "D": (
+        "AB",
+        "CG",
+        "EF",
+        "ACF",
+        "AEG",
+        "BCE",
+        "BFG",
+        "ACDE",
+        "ADFG",
+        "BCDF",
+        "BDEG",
+        "ABCDG",
+        "ABDEF",
+        "CDEFG",
+        "ABCEFG",
+    ),
+    "E": (
+        "AC",
+        "BG",
+        "DF",
+        "ABF",
+        "ADG",
+        "BCD",
+        "CFG",
+        "ABDE",
+        "AEFG",
+        "BCEF",
+        "CDEG",
+        "ABCEG",
+        "ACDEF",
+        "BDEFG",
+        "ABCDFG",
+    ),
+    "F": (
+        "AG",
+        "BC",
+        "DE",
+        "ABE",
+        "ACD",
+        "BDG",
+        "CEG",
+        "ABDF",
+        "ACEF",
+        "BEFG",
+        "CDFG",
+        "ABCFG",
+        "ADEFG",
+        "BCDEF",
+        "ABCDEG",
+    ),
+    "G": (
+        "AF",
+        "BE",
+        "CD",
+        "ABC",
+        "ADE",
+        "BDF",
+        "CEF",
+        "ABDG",
+        "ACEG",
+        "BCFG",
+        "DEFG",
+        "ABEFG",
+        "ACDFG",
+        "BCDEG",
+        "ABCDEF",
+    ),
+    "AB": (
+        "D",
+        "CG",
+        "EF",
+        "ACF",
+        "AEG",
+        "BCE",
+        "BFG",
+        "ACDE",
+        "ADFG",
+        "BCDF",
+        "BDEG",
+        "ABCDG",
+        "ABDEF",
+        "CDEFG",
+        "ABCEFG",
+    ),
+    "AF": (
+        "G",
+        "BE",
+        "CD",
+        "ABC",
+        "ADE",
+        "BDF",
+        "CEF",
+        "ABDG",
+        "ACEG",
+        "BCFG",
+        "DEFG",
+        "ABEFG",
+        "ACDFG",
+        "BCDEG",
+        "ABCDEF",
+    ),
+    "DG": (
+        "C",
+        "AE",
+        "BF",
+        "ABG",
+        "ADF",
+        "BDE",
+        "EFG",
+        "ABCD",
+        "ACFG",
+        "BCEG",
+        "CDEF",
+        "ABCEF",
+        "ACDEG",
+        "BCDFG",
+        "ABDEFG",
+    ),
+    "EF": (
+        "D",
+        "AB",
+        "CG",
+        "ACF",
+        "AEG",
+        "BCE",
+        "BFG",
+        "ACDE",
+        "ADFG",
+        "BCDF",
+        "BDEG",
+        "ABCDG",
+        "ABDEF",
+        "CDEFG",
+        "ABCEFG",
+    ),
+}
+
 
 def aliases_of(
     effect: str, aliases: tuple[AliasGroup, ...]
@@ -189,3 +403,114 @@ def test_build_design_passes_listed_generators() -> None:
     plan = build_design(make_experiment(FOUR, design))
     assert len(plan.runs) == 16
     assert plan.resolution == 3
+
+
+def alias_table(
+    aliases: tuple[AliasGroup, ...],
+) -> dict[str, tuple[str, ...]]:
+    """
+    Index the alias groups by effect.
+
+    :param tuple[AliasGroup, ...] aliases: The alias groups.
+    :returns: A mapping from effect label to its aliased labels.
+    :rtype: dict[str, tuple[str, ...]]
+    """
+    return {group.effect: group.aliased_with for group in aliases}
+
+
+def test_six_factor_alias_table_matches_the_hand_derivation() -> None:
+    """
+    The full table of 2^(6-2) with E=ABC and F=BCD, short labels first.
+
+    :returns: None; a pass means every effect lists its aliases (the words
+        are ABCE, BCDF and ADEF) in length then letter order.
+    :rtype: None
+    """
+    fraction = build_fraction(6)
+    table = alias_table(fraction.aliases)
+    assert table == SIX_ALIASES
+    assert list(table) == list(SIX_ALIASES)
+
+
+def test_seven_factor_fraction_matches_the_hand_derivation() -> None:
+    """
+    The standard 2^(7-4) design is resolution 3 with every effect mixed.
+
+    :returns: None; a pass means 8 rows, resolution 3 and the aliases of
+        every main effect and a few pairs in order.
+    :rtype: None
+    """
+    fraction = build_fraction(7)
+    table = alias_table(fraction.aliases)
+    assert len(fraction.rows) == 8
+    assert fraction.resolution == 3
+    assert len(table) == 7 + 21
+    for effect, expected in SEVEN_ALIASES.items():
+        assert table[effect] == expected
+
+
+def test_generated_columns_are_the_products_of_their_sources() -> None:
+    """
+    E=ABC and F=BCD define the last two columns of the six-factor box.
+
+    :returns: None; a pass means each row has E equal to A*B*C and F equal
+        to B*C*D, and the first four columns are the full box.
+    :rtype: None
+    """
+    rows = build_fraction(6).rows
+    assert len({row[:4] for row in rows}) == 16
+    for a, b, c, d, e, f in rows:
+        assert e == a * b * c
+        assert f == b * c * d
+
+
+def test_a_generator_from_one_source_copies_that_column() -> None:
+    """
+    D=A makes D identical to A, which is resolution two.
+
+    :returns: None; a pass means D equals A in every row and the alias of
+        A is D first.
+    :rtype: None
+    """
+    fraction = build_fraction(4, ("D=A",))
+    assert fraction.resolution == 2
+    assert all(row[3] == row[0] for row in fraction.rows)
+    assert alias_table(fraction.aliases)["A"][0] == "D"
+
+
+@pytest.mark.parametrize("word", ["D=", "=AB", "DE=AB", "D", "D=AB=C"])
+def test_a_malformed_generator_word_is_refused(word: str) -> None:
+    """
+    A word needs one target letter, an equals sign and some sources.
+
+    :param str word: The generator word.
+    :returns: None; a pass means ValueError about the form.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=r"form|unknown"):
+        build_fraction(4, (word,))
+
+
+@pytest.mark.parametrize("word", ["D=aB", "D=@B", "D=[B", "d=AB"])
+def test_only_capital_letters_name_factors(word: str) -> None:
+    """
+    Lower case and neighbours of the capital range are unknown factors.
+
+    :param str word: The generator word.
+    :returns: None; a pass means ValueError saying unknown or form.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="unknown"):
+        build_fraction(4, (word,))
+
+
+def test_all_factors_generated_is_refused() -> None:
+    """
+    A fraction needs at least one base factor.
+
+    :returns: None; a pass means ValueError for two generators of two
+        factors that are not each other's sources.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="base"):
+        build_fraction(2, ("A=B", "B=A"))
