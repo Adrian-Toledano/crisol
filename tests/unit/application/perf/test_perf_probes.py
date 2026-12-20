@@ -110,6 +110,7 @@ def test_the_memory_probe_reports_the_peak_of_a_fresh_child(
     assert summary.rss_peak_mb == 50.0
     assert rig.peaks == [("crisol", "--help")] * 2
     assert summary.n == 2
+    assert "helper" in summary.note
 
 
 def test_the_memory_probe_fails_when_no_peak_could_be_read(

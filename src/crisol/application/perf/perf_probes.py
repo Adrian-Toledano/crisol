@@ -71,6 +71,10 @@ NEEDS_TWO_MODELS = (
     "the swap needs a second chat model in models.yaml besides the first"
 )
 BENCH_PAIR = (FIRST_TOKEN_PROBE, SPEED_PROBE)
+HELPER_NOTE = (
+    "the seconds include the start of the helper Python process that "
+    "reads the peak memory"
+)
 
 
 def run_probe(
@@ -181,7 +185,7 @@ def run_memory_probe(
     if any(not sample.rss_peak_mb for sample in samples):
         note = "the peak memory of the child could not be read"
         return summarize(probe, samples, 0, status="failed", note=note)
-    return summarize(probe, samples, 0)
+    return summarize(probe, samples, 0, note=HELPER_NOTE)
 
 
 def rss_sample(parts: PerfParts, command: Sequence[str]) -> PerfSample:

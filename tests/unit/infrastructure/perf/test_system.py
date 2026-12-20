@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from crisol.infrastructure.perf.system import (
+    DEFAULT_TIMEOUT_S,
     TIMEOUT_CODE,
     FileStateGuard,
     parse_cpu_name,
@@ -103,6 +104,15 @@ def test_read_git_sha_is_empty_outside_a_repository(tmp_path: Path) -> None:
     :rtype: None
     """
     assert read_git_sha(tmp_path) == ""
+
+
+def test_the_default_timeout_is_the_ten_minute_cap() -> None:
+    """
+    :returns: None. A pass means a program may run for 600 s at most, the
+        cap of a perf run, not 900 s.
+    :rtype: None
+    """
+    assert DEFAULT_TIMEOUT_S == 600.0
 
 
 def test_read_git_dirty_is_false_outside_a_repository(tmp_path: Path) -> None:

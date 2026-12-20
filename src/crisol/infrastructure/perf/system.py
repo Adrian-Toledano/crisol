@@ -11,7 +11,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-DEFAULT_TIMEOUT_S = 900.0
+DEFAULT_TIMEOUT_S = 600.0
 TIMEOUT_CODE = 124
 NOT_FOUND_CODE = 127
 GIT_TIMEOUT_S = 10.0
