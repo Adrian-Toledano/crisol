@@ -5,7 +5,7 @@ The file is ordered constants, classes, then functions.
 """
 
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -180,6 +180,33 @@ def make_chunks(texts: int = 5) -> list[ChatChunk]:
         server_fingerprint="b13119",
     )
     return [ChatChunk("", False), *body, last]
+
+
+@dataclass
+class BuildsProvider(ScriptedProvider):
+    """
+    A scripted provider whose final chunks name a different build each time.
+
+    :ivar list[str] builds: The build ids for the 1st, 2nd, ... request;
+        the last one repeats when they run out.
+    """
+
+    builds: list[str] = field(default_factory=list)
+
+    def _stream(self) -> Iterator[ChatChunk]:
+        """
+        Stream the chunks with the build of this request on the last one.
+
+        :returns: The chunks.
+        :rtype: Iterator[ChatChunk]
+        """
+        position = min(len(self.requests) - 1, len(self.builds) - 1)
+        build = self.builds[position]
+        for chunk in super()._stream():
+            if chunk.done:
+                yield replace(chunk, server_fingerprint=build)
+            else:
+                yield chunk
 
 
 @dataclass
