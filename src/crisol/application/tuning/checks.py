@@ -17,6 +17,8 @@ FLASH_FLAGS = ("--flash-attn", "-fa")
 V_CACHE_FLAGS = ("--cache-type-v", "-ctv")
 FLASH_OFF = ("off", "0", "false")
 UNQUANTIZED = ("f16", "bf16", "f32")
+# A decode shorter than this misses part of the power rise (moving mean).
+SHORT_DECODE_S = 10.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,7 +236,7 @@ def number_of(values: dict[str, str], names: tuple[str, ...]) -> int | None:
 def design_warnings(
     experiment: Experiment,
     per_block: tuple[float, ...],
-    timing: TimeModel = TimeModel(),
+    timing: TimeModel,
 ) -> tuple[str, ...]:
     """
     Write the cautions about the layout.
@@ -271,15 +273,14 @@ def energy_warnings(experiment: Experiment, timing: TimeModel) -> list[str]:
         decode is expected to last 10 s or more.
     :rtype: list[str]
     """
-    short_decode_s = 10.0
     if "energy_j_per_token" not in experiment.responses:
         return []
     seconds = experiment.measurement.max_tokens / timing.tokens_per_s
-    if seconds >= short_decode_s:
+    if seconds >= SHORT_DECODE_S:
         return []
     return [
         f"max_tokens {experiment.measurement.max_tokens} lasts about "
         f"{seconds:.1f} s at {timing.tokens_per_s:g} tokens/s, under "
-        f"{short_decode_s:g} s: energy per token reads low for short "
+        f"{SHORT_DECODE_S:g} s: energy per token reads low for short "
         "requests"
     ]

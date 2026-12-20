@@ -14,6 +14,7 @@ from crisol.application.tuning.checks import (
     estimate_minutes,
     flag_values,
     invalid_reasons,
+    point_line,
 )
 from crisol.application.tuning.design import build_design
 from crisol.domain.tuning import (
@@ -401,8 +402,8 @@ def test_a_block_exactly_at_the_sitting_does_not_warn() -> None:
     """
     experiment = make_experiment()
     sitting = experiment.measurement.block_minutes
-    at_limit = design_warnings(experiment, (float(sitting), 1.0))
-    over = design_warnings(experiment, (1.0, sitting + 0.5))
+    at_limit = design_warnings(experiment, (float(sitting), 1.0), TimeModel())
+    over = design_warnings(experiment, (1.0, sitting + 0.5), TimeModel())
     assert not any("block" in line for line in at_limit)
     assert any(line.startswith("block 2 takes about") for line in over)
     assert any(f"over the {sitting} min sitting" in line for line in over)
@@ -539,3 +540,55 @@ def test_no_energy_response_means_no_short_request_warning() -> None:
     )
     lines = check_design(experiment, build_design(experiment)).warnings
     assert not any("energy" in line for line in lines)
+
+
+def test_the_short_request_warning_reads_in_full() -> None:
+    """
+    Specify the whole sentence of the short-request energy warning.
+
+    :returns: None; a pass means 512 tokens at 100 tokens/s gives the
+        exact line.
+    :rtype: None
+    """
+    experiment = energy_experiment(512)
+    lines = check_design(experiment, build_design(experiment)).warnings
+    assert lines[-1] == (
+        "max_tokens 512 lasts about 5.1 s at 100 tokens/s, under 10 s: "
+        "energy per token reads low for short requests"
+    )
+
+
+def test_the_minutes_use_the_given_time_model() -> None:
+    """
+    Specify that check_design prices every block with its time model.
+
+    :returns: None; a pass means a slower overhead gives more minutes in
+        the total and in every block.
+    :rtype: None
+    """
+    experiment = make_experiment()
+    plan = build_design(experiment)
+    base = check_design(experiment, plan, TimeModel(30.0, 100.0))
+    slow = check_design(experiment, plan, TimeModel(300.0, 100.0))
+    assert slow.minutes > base.minutes
+    assert all(
+        later > earlier
+        for later, earlier in zip(
+            slow.minutes_per_block, base.minutes_per_block, strict=True
+        )
+    )
+
+
+def test_a_point_with_the_wrong_number_of_values_is_refused() -> None:
+    """
+    Specify that the factor names and the coded values must match.
+
+    :returns: None; a pass means a run with one value for two factors
+        raises ValueError.
+    :rtype: None
+    """
+    experiment = make_experiment((numeric("a"), CTX), SMALL)
+    plan = build_design(experiment)
+    short = replace(plan.runs[0], coded=(1.0,))
+    with pytest.raises(ValueError, match="shorter"):
+        point_line(plan, short, "why")
