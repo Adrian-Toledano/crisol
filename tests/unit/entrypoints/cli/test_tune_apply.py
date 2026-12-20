@@ -271,3 +271,32 @@ def test_existing_preset_is_reported(
         )
     assert raised.value.exit_code == 1
     assert "the preset already exists" in capsys.readouterr().err
+
+
+def test_evidence_is_listed_before_the_question(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    The whole evidence is on screen when the question is asked.
+
+    :param pytest.CaptureFixture[str] capsys: Captured output.
+    :returns: None. A pass means both evidence lines were printed before
+        the question was asked, and the csv line is printed after the
+        write.
+    :rtype: None
+    """
+    seen: list[str] = []
+
+    def ask(question: str) -> bool:
+        del question
+        seen.append(capsys.readouterr().out)
+        return True
+
+    apply_command(
+        make_tools(FakeApply()), FILE, "fast", False, ask, lambda: True
+    )
+    before = seen[0]
+    assert "evidence:\n  experiment file hash abc123\n" in before
+    assert "  guard coding: 40 items\n" in before
+    after = capsys.readouterr().out
+    assert "evidence recorded in results/applied.csv\n" in after
