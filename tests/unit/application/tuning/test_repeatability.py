@@ -138,3 +138,15 @@ def test_a_design_without_runs_is_refused() -> None:
     """
     with pytest.raises(ValueError, match="design_runs"):
         repeatability(baselines(BASELINE_VALUES), "tps", 0)
+
+
+def test_a_negative_mean_gives_a_positive_cv() -> None:
+    """
+    The percentage uses the size of the mean.
+
+    :returns: None. A pass means cv is sd over |mean| times 100.
+    :rtype: None
+    """
+    result = repeatability(baselines([-98.0, -102.0]), "tps", DESIGN_RUNS)
+    assert result.cv_pct == pytest.approx(result.sd / 100.0 * 100.0)
+    assert result.cv_pct > 0

@@ -7,6 +7,7 @@ import math
 
 import pytest
 
+from crisol.application.tuning import error as error_module
 from crisol.application.tuning.error import (
     PureError,
     curvature_test,
@@ -218,4 +219,87 @@ def test_curvature_with_exactly_zero_noise_flags_any_difference() -> None:
     result = curvature_test(records, "tps", noise, approximate=False)
     assert result is not None
     assert result.t_ratio is None
+    assert result.significant
+
+
+@pytest.mark.parametrize(
+    ("df", "expected"),
+    [
+        (31, 2.042),
+        (39, 2.042),
+        (40, 2.021),
+        (59, 2.021),
+        (60, 2.000),
+        (119, 2.000),
+        (120, 1.980),
+        (999, 1.980),
+        (1000, 1.962),
+        (5000, 1.962),
+    ],
+)
+def test_t_table_steps_between_the_large_rows(
+    df: int, expected: float
+) -> None:
+    """
+    Above thirty degrees the next lower row is used.
+
+    :param int df: The degrees of freedom.
+    :param float expected: The table value.
+    :returns: None. A pass means each boundary gives its own row.
+    :rtype: None
+    """
+    assert t_critical(df) == expected
+
+
+def test_t_table_refuses_zero_degrees_with_a_message() -> None:
+    """
+    Zero degrees is refused and one is the largest value.
+
+    :returns: None. A pass means ValueError at 0 and 12.706 at 1.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="at least 1"):
+        t_critical(0)
+    assert t_critical(1) == 12.706
+
+
+def test_curvature_is_significant_when_the_ratio_equals_the_table(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A ratio exactly at the table value counts as significant.
+
+    :param pytest.MonkeyPatch monkeypatch: Pins the table value.
+    :returns: None. A pass means significant at equality and not above it.
+    :rtype: None
+    """
+    records = corner_records() + centers(17.0, 19.0)
+    noise = pure_error(records, "tps")
+    ratio = curvature_test(records, "tps", noise, False)
+    assert ratio is not None
+    assert ratio.t_ratio is not None
+    edge = abs(ratio.t_ratio)
+    monkeypatch.setattr(error_module, "t_critical", lambda _df: edge)
+    at_edge = curvature_test(records, "tps", noise, False)
+    monkeypatch.setattr(error_module, "t_critical", lambda _df: edge + 0.01)
+    above = curvature_test(records, "tps", noise, False)
+    assert at_edge is not None
+    assert above is not None
+    assert at_edge.significant
+    assert not above.significant
+
+
+def test_curvature_below_the_corners_is_significant() -> None:
+    """
+    A large negative difference is flagged like a positive one.
+
+    :returns: None. A pass means t is negative and significant.
+    :rtype: None
+    """
+    records = corner_records() + centers(11.0, 13.0)
+    noise = pure_error(records, "tps")
+    result = curvature_test(records, "tps", noise, approximate=False)
+    assert result is not None
+    assert result.t_ratio is not None
+    assert result.t_ratio < 0
     assert result.significant

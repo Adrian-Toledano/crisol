@@ -5,6 +5,7 @@ The file is ordered constants, helpers, then tests.
 
 import pytest
 
+from crisol.application.tuning import residuals as residuals_module
 from crisol.application.tuning.fit import LinearFit, fit_linear
 from crisol.application.tuning.residuals import residuals_against_order
 from tests.unit.application.tuning.analysis_support import (
@@ -103,3 +104,76 @@ def test_residuals_of_a_real_fit_carry_the_response_name() -> None:
     assert result.response == "tps"
     assert result.slope > 0
     assert result.drift
+
+
+def test_a_falling_trend_is_drift() -> None:
+    """
+    Residuals that fall by one per run are a trend.
+
+    :returns: None. A pass means slope -1 and drift True.
+    :rtype: None
+    """
+    result = residuals_against_order(fit_with([2.0, 1.0, 0.0, -1.0, -2.0]))
+    assert result is not None
+    assert result.slope == pytest.approx(-1.0)
+    assert result.drift
+
+
+def test_three_points_are_enough_and_judged_on_one_degree() -> None:
+    """
+    Three residuals give a result with one degree of freedom.
+
+    :returns: None. A pass means slope 1 and no drift: t of 3.46 is below
+        12.706 for one degree, worked by hand.
+    :rtype: None
+    """
+    result = residuals_against_order(fit_with([0.0, 1.5, 2.0]))
+    assert result is not None
+    assert result.slope == pytest.approx(1.0)
+    assert not result.drift
+
+
+def test_drift_at_exactly_the_table_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A slope ratio equal to the table value counts as drift.
+
+    :param pytest.MonkeyPatch monkeypatch: Pins the table value.
+    :returns: None. A pass means drift at equality and none above it.
+    :rtype: None
+    """
+    slope, (error, _) = residuals_module.line_slope(
+        [1.0, 2.0, 3.0], [0.0, 1.5, 2.0]
+    )
+    edge = abs(slope / error)
+    fit = fit_with([0.0, 1.5, 2.0])
+    monkeypatch.setattr(residuals_module, "t_critical", lambda _df: edge)
+    at_edge = residuals_against_order(fit)
+    monkeypatch.setattr(residuals_module, "t_critical", lambda _df: edge + 0.1)
+    above = residuals_against_order(fit)
+    assert at_edge is not None
+    assert above is not None
+    assert at_edge.drift
+    assert not above.drift
+
+
+def test_points_are_sorted_by_run_order() -> None:
+    """
+    Residuals given out of order come back in run order.
+
+    :returns: None. A pass means the points are ascending by order.
+    :rtype: None
+    """
+    fit = fit_with([0.0, 0.0, 0.0])
+    shuffled = LinearFit(
+        response=fit.response,
+        terms=fit.terms,
+        estimates=fit.estimates,
+        inverse_diag=fit.inverse_diag,
+        residuals=((3, 0.5), (1, -0.5), (2, 0.0)),
+        used=fit.used,
+    )
+    result = residuals_against_order(shuffled)
+    assert result is not None
+    assert result.points == ((1, -0.5), (2, 0.0), (3, 0.5))
