@@ -19,7 +19,7 @@ from crisol.application.tuning.tools import TuneError
 from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.tuning import Measurement
 from crisol.domain.tuning_runs import DesignPlan, RunKind, RunRecord, RunStatus
-from tests.unit.application.tuning.test_run_one import (
+from tests.unit.application.tuning.runner_support import (
     HEADER,
     Rig,
     make_rig,

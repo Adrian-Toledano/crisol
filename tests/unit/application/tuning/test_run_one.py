@@ -3,115 +3,35 @@
 The file is ordered constants, classes, then tests.
 """
 
-from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from dataclasses import replace
 from pathlib import Path
 
-from crisol.application.tuning.run_one import RunDeps, run_one
+from crisol.application.tuning.run_one import run_one
 from crisol.application.tuning.samples import read_samples, samples_path
 from crisol.application.tuning.store import read_runs
 from crisol.domain.errors import ProviderUnavailable
-from crisol.domain.gguf import GgufHeader
 from crisol.domain.model_ids import ModelId
 from crisol.domain.tuning import RunSetting
 from crisol.domain.tuning_runs import (
-    GpuReading,
     PlannedRun,
     RunKind,
     RunRecord,
     RunStatus,
 )
-from crisol.infrastructure.fakes.gpu_sensor import FakeGpuSensor
 from tests.unit.application.tuning.preset_fakes import (
-    BASE_CONTEXT,
     BASE_ID,
-    Disk,
-    make_disk,
-    make_tools,
 )
 from tests.unit.application.tuning.runner_support import (
-    CountingRuntime,
-    FakeClock,
-    ScriptedProvider,
-    make_chunks,
+    HEADER,
+    LOW,
+    Rig,
     make_reading,
+    make_rig,
 )
 from tests.unit.application.tuning.store_support import make_experiment
 
-LOW = make_reading(temp=40.0, used=100)
-LOADED = make_reading(temp=60.0, used=2000)
-HEADER = GgufHeader("qwen3", 2, 4, (2, 2), 64, 64, 4096, 1000)
 CORNER = PlannedRun(1, 1, 1, RunKind.CORNER, 1, (-1.0, -1.0))
 BASELINE = PlannedRun(2, 1, 0, RunKind.BASELINE, 1, (0.0, 0.0))
-
-
-@dataclass
-class Rig:
-    """
-    A run wired to fakes, with handles to inspect afterwards.
-
-    :ivar RunDeps deps: The dependencies.
-    :ivar Disk disk: The pretend `models.yaml`.
-    :ivar ScriptedProvider provider: The provider.
-    :ivar CountingRuntime runtime: The runtime.
-    :ivar FakeClock clock: The clock.
-    :ivar list[tuple[ModelId, RunSetting]] checks: Reload checks seen.
-    """
-
-    deps: RunDeps
-    disk: Disk
-    provider: ScriptedProvider
-    runtime: CountingRuntime
-    clock: FakeClock
-    checks: list[tuple[ModelId, RunSetting]] = field(default_factory=list)
-
-
-def make_rig(
-    tmp_path: Path,
-    readings: list[GpuReading | None] | None = None,
-    reload_after: int = 0,
-    header: GgufHeader | None = None,
-    **changes: object,
-) -> Rig:
-    """
-    Wire a run to fakes.
-
-    :param Path tmp_path: The results folder.
-    :param list[GpuReading | None] | None readings: The sensor script.
-    :param int reload_after: How many checks say "not yet" first.
-    :param GgufHeader | None header: The model geometry, if any.
-    :param object changes: Experiment fields to replace.
-    :returns: The rig.
-    :rtype: Rig
-    """
-    experiment = make_experiment(model=BASE_ID, **changes)
-    clock = FakeClock()
-    provider = ScriptedProvider(clock, 0.1, make_chunks())
-    runtime = CountingRuntime()
-    disk = make_disk()
-    checks: list[tuple[ModelId, RunSetting]] = []
-
-    def reloaded(model_id: ModelId, setting: RunSetting) -> bool:
-        checks.append((model_id, setting))
-        return len(checks) > reload_after
-
-    deps = RunDeps(
-        experiment=experiment,
-        edit=make_tools(disk),
-        provider=provider,
-        runtime=runtime,
-        sensor=FakeGpuSensor(readings or [LOW, LOADED]),
-        prompt="count to ten",
-        runs_path=tmp_path / "runs.csv",
-        reloaded=reloaded,
-        clock=clock,
-        sleep=clock.sleep,
-        now=lambda: datetime(2026, 12, 20, tzinfo=UTC),
-        default_context=BASE_CONTEXT,
-        header=header,
-        reload_timeout_s=2.0,
-    )
-    return Rig(deps, disk, provider, runtime, clock, checks)
 
 
 def run(rig: Rig, planned: PlannedRun = CORNER) -> RunRecord:

@@ -6,8 +6,10 @@ The file is ordered constants, classes, then functions.
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
+from crisol.application.tuning.run_one import RunDeps
 from crisol.domain.chat import (
     ChatChunk,
     ChatRequest,
@@ -19,11 +21,26 @@ from crisol.domain.chat import (
     Usage,
 )
 from crisol.domain.errors import ProviderError
+from crisol.domain.gguf import GgufHeader
+from crisol.domain.model_ids import ModelId
 from crisol.domain.models import RunningModel
+from crisol.domain.tuning import RunSetting
 from crisol.domain.tuning_runs import GpuReading
+from crisol.infrastructure.fakes.gpu_sensor import FakeGpuSensor
+from tests.unit.application.tuning.preset_fakes import (
+    BASE_CONTEXT,
+    BASE_ID,
+    Disk,
+    make_disk,
+    make_tools,
+)
+from tests.unit.application.tuning.store_support import make_experiment
 
 MODEL = "qwen3-1.7b-q8_0:tune"
 FINAL_TIMINGS = Timings(2000.0, 100.0, timedelta(milliseconds=50))
+LOW = GpuReading(100.0, 40.0, 1800, 7000, 90, 40, (), 100, 8192)
+LOADED = GpuReading(100.0, 60.0, 1800, 7000, 90, 40, (), 2000, 8192)
+HEADER = GgufHeader("qwen3", 2, 4, (2, 2), 64, 64, 4096, 1000)
 
 
 def make_request() -> ChatRequest:
@@ -221,3 +238,72 @@ class CountingRuntime:
         :rtype: None
         """
         self.unloads += 1
+
+
+@dataclass
+class Rig:
+    """
+    A run wired to fakes, with handles to inspect afterwards.
+
+    :ivar RunDeps deps: The dependencies.
+    :ivar Disk disk: The pretend `models.yaml`.
+    :ivar ScriptedProvider provider: The provider.
+    :ivar CountingRuntime runtime: The runtime.
+    :ivar FakeClock clock: The clock.
+    :ivar list[tuple[ModelId, RunSetting]] checks: Reload checks seen.
+    """
+
+    deps: RunDeps
+    disk: Disk
+    provider: ScriptedProvider
+    runtime: CountingRuntime
+    clock: FakeClock
+    checks: list[tuple[ModelId, RunSetting]] = field(default_factory=list)
+
+
+def make_rig(
+    tmp_path: Path,
+    readings: list[GpuReading | None] | None = None,
+    reload_after: int = 0,
+    header: GgufHeader | None = None,
+    **changes: object,
+) -> Rig:
+    """
+    Wire a run to fakes.
+
+    :param Path tmp_path: The results folder.
+    :param list[GpuReading | None] | None readings: The sensor script.
+    :param int reload_after: How many checks say "not yet" first.
+    :param GgufHeader | None header: The model geometry, if any.
+    :param object changes: Experiment fields to replace.
+    :returns: The rig.
+    :rtype: Rig
+    """
+    experiment = make_experiment(model=BASE_ID, **changes)
+    clock = FakeClock()
+    provider = ScriptedProvider(clock, 0.1, make_chunks())
+    runtime = CountingRuntime()
+    disk = make_disk()
+    checks: list[tuple[ModelId, RunSetting]] = []
+
+    def reloaded(model_id: ModelId, setting: RunSetting) -> bool:
+        checks.append((model_id, setting))
+        return len(checks) > reload_after
+
+    deps = RunDeps(
+        experiment=experiment,
+        edit=make_tools(disk),
+        provider=provider,
+        runtime=runtime,
+        sensor=FakeGpuSensor(readings or [LOW, LOADED]),
+        prompt="count to ten",
+        runs_path=tmp_path / "runs.csv",
+        reloaded=reloaded,
+        clock=clock,
+        sleep=clock.sleep,
+        now=lambda: datetime(2026, 12, 20, tzinfo=UTC),
+        default_context=BASE_CONTEXT,
+        header=header,
+        reload_timeout_s=2.0,
+    )
+    return Rig(deps, disk, provider, runtime, clock, checks)

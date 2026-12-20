@@ -12,7 +12,7 @@ from crisol.application.tuning.tools import StopReason
 from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.tuning import Design, DesignType
 from crisol.domain.tuning_runs import DesignPlan, RunRecord
-from tests.unit.application.tuning.test_run_one import Rig, make_rig
+from tests.unit.application.tuning.runner_support import Rig, make_rig
 
 DESIGN = Design(DesignType.FULL, center_points=0, replicates=2)
 
