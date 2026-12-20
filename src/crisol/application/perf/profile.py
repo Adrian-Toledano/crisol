@@ -12,16 +12,26 @@ The file is ordered constants, then functions.
 
 import cProfile
 import pstats
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
-from crisol.domain.perf import FunctionProfile
+from crisol.domain.perf import FunctionProfile, PerfSummary
 
 BUILT_IN_FILE = "~"
 BUILT_IN_MODULE = "built-in"
 SOURCE_MARKERS = ("/src/", "/site-packages/")
 TOP = 20
+TOOLING_GROUP = "tooling"
+DURATION_LINE = re.compile(
+    r"^(?P<seconds>\d+(?:\.\d+)?)s\s+(?P<phase>call|setup|teardown)\s+"
+    r"(?P<test_id>\S.*)$"
+)
+SUMMARY_LINE = re.compile(
+    r"(?:(?P<passed>\d+) passed.*)? in (?P<seconds>\d+(?:\.\d+)?)s"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +67,71 @@ class ProfileTables:
     by_calls: tuple[ProfileRow, ...]
     total_s: float
     overhead_factor: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class OutputResult:
+    """
+    What a finished command left behind.
+
+    :ivar int returncode: The exit code.
+    :ivar str stdout: The captured standard output.
+    """
+
+    returncode: int
+    stdout: str
+
+
+class OutputRunner(Protocol):
+    """
+    Runs a command line to its end and returns its output.
+
+    Invariants: blocks until the process exits; never raises for a
+    non-zero exit code.
+
+    Since: v0.8.0.
+    """
+
+    def run(self, command: Sequence[str]) -> OutputResult:
+        """
+        Run the command.
+
+        :param Sequence[str] command: The command line.
+        :returns: The exit code and the standard output.
+        :rtype: OutputResult
+        """
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class SlowTest:
+    """
+    One line of `pytest --durations`.
+
+    :ivar float seconds: The time of the phase.
+    :ivar str phase: `call`, `setup` or `teardown`.
+    :ivar str test_id: The pytest node id.
+    """
+
+    seconds: float
+    phase: str
+    test_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class DurationsReport:
+    """
+    The slowest tests and the totals of one pytest run.
+
+    :ivar tuple[SlowTest, ...] tests: The slowest phases, as pytest
+        printed them (slowest first).
+    :ivar float total_s: The suite time from the last summary line.
+    :ivar int passed: How many tests passed, zero when not printed.
+    """
+
+    tests: tuple[SlowTest, ...]
+    total_s: float
+    passed: int
 
 
 def profile_call(run: Callable[[], object]) -> tuple[FunctionProfile, ...]:
@@ -240,3 +315,111 @@ def rows(
     return tuple(
         ProfileRow(f, value(f) / total if total else 0.0) for f in functions
     )
+
+
+def probe_durations(
+    runner: OutputRunner, command: Sequence[str], suite: str
+) -> tuple[PerfSummary, ...]:
+    """
+    Run a pytest command once and summarize its time and slowest tests.
+
+    :param OutputRunner runner: Runs the command.
+    :param Sequence[str] command: A pytest command line that includes
+        `--durations`.
+    :param str suite: The suite label, such as `fast` or `slow`.
+    :returns: The suite total first, then one row per slow test, all in
+        group tooling; one failed row when the output cannot be read.
+    :rtype: tuple[PerfSummary, ...]
+    """
+    result = runner.run(command)
+    name = f"{TOOLING_GROUP}.suite.{suite}"
+    try:
+        report = parse_durations(result.stdout)
+    except ValueError as error:
+        return (single_row(name, 0.0, "failed", str(error)),)
+    status, note = exit_status(result.returncode, report)
+    rows = [single_row(name, report.total_s, status, note)]
+    for test in report.tests:
+        test_name = f"{TOOLING_GROUP}.test.{test.phase}.{test.test_id}"
+        rows.append(single_row(test_name, test.seconds, status, ""))
+    return tuple(rows)
+
+
+def exit_status(returncode: int, report: DurationsReport) -> tuple[str, str]:
+    """
+    Say whether the run was clean.
+
+    :param int returncode: The exit code of pytest.
+    :param DurationsReport report: What was parsed.
+    :returns: Status `ok` and the pass count, or `partial` and the exit
+        code.
+    :rtype: tuple[str, str]
+    """
+    if returncode == 0:
+        return "ok", f"{report.passed} passed"
+    return "partial", f"exit code {returncode}"
+
+
+def single_row(
+    name: str, seconds: float, status: str, note: str
+) -> PerfSummary:
+    """
+    Build the summary of one measured run (n is 1).
+
+    :param str name: The probe name.
+    :param float seconds: The measured time.
+    :param str status: One of the summary statuses.
+    :param str note: Free text.
+    :returns: The summary in group tooling.
+    :rtype: PerfSummary
+    """
+    return PerfSummary(
+        probe=name,
+        group=TOOLING_GROUP,
+        n=1,
+        warmup=0,
+        min_s=seconds,
+        median_s=seconds,
+        max_s=seconds,
+        status=status,
+        note=note,
+    )
+
+
+def parse_durations(text: str) -> DurationsReport:
+    """
+    Parse the text of `pytest --durations=N`.
+
+    Lines that are not duration lines are skipped. The suite time comes
+    from the last line that ends in `in <seconds>s`.
+
+    :param str text: The standard output of pytest.
+    :returns: The slow tests and the totals.
+    :rtype: DurationsReport
+    :raises ValueError: If there is no summary line.
+    """
+    lines = text.splitlines()
+    matches = [DURATION_LINE.match(line.strip()) for line in lines]
+    tests = tuple(
+        SlowTest(float(m["seconds"]), m["phase"], m["test_id"].strip())
+        for m in matches
+        if m is not None
+    )
+    total_s, passed = read_summary(lines)
+    return DurationsReport(tests, total_s, passed)
+
+
+def read_summary(lines: Sequence[str]) -> tuple[float, int]:
+    """
+    Find the pytest summary line, searching from the end.
+
+    :param Sequence[str] lines: The output lines.
+    :returns: The suite seconds and the number passed (0 when absent).
+    :rtype: tuple[float, int]
+    :raises ValueError: If no line is a summary.
+    """
+    for line in reversed(lines):
+        found = SUMMARY_LINE.search(line.strip("= "))
+        if found and not DURATION_LINE.match(line.strip()):
+            return float(found["seconds"]), int(found["passed"] or 0)
+    raise ValueError("no pytest summary line found")
