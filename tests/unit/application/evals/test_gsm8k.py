@@ -1,0 +1,209 @@
+"""Tests for the GSM8K sample, the prompt and the answer check.
+
+The file is ordered constants, then tests. The strings are hand-written
+fixtures, never model output.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from crisol.application.evals.gsm8k import (
+    check_gsm8k,
+    extract_answer,
+    load_gsm8k_items,
+    prompt_for,
+)
+from crisol.domain.evals import EvalItem
+
+GSM8K_DIR = Path(__file__).resolve().parents[4] / "config" / "bench" / "gsm8k"
+PROBLEMS = GSM8K_DIR / "problems.jsonl"
+EXPECTED_ITEMS = 50
+ITEM = EvalItem("gsm8k-0", "gsm8k", "q", final_number=18)
+
+
+def test_shipped_files_exist() -> None:
+    """
+    Check the sample and its license files are shipped.
+
+    :returns: None. A pass means the three files exist.
+    :rtype: None
+    """
+    for name in ("problems.jsonl", "ATTRIBUTION.md", "LICENSE-MIT.txt"):
+        assert (GSM8K_DIR / name).is_file()
+
+
+def test_license_and_attribution_keep_the_notice() -> None:
+    """
+    Check the MIT notice and the citation are kept.
+
+    :returns: None. A pass means both texts carry the required lines.
+    :rtype: None
+    """
+    license_text = (GSM8K_DIR / "LICENSE-MIT.txt").read_text()
+    attribution = (GSM8K_DIR / "ATTRIBUTION.md").read_text()
+    assert "Copyright (c) 2021 OpenAI" in license_text
+    assert "Copyright (c) 2021 OpenAI" in attribution
+    assert "2110.14168" in attribution
+    assert "Permission is hereby granted" in attribution
+
+
+def test_sample_loads_fifty_unique_items() -> None:
+    """
+    Check the shipped sample has 50 unique gsm8k items.
+
+    :returns: None. A pass means 50 ids, all distinct, suite gsm8k.
+    :rtype: None
+    """
+    items = load_gsm8k_items(PROBLEMS)
+    assert len(items) == EXPECTED_ITEMS
+    assert len({item.item_id for item in items}) == EXPECTED_ITEMS
+    assert {item.suite for item in items} == {"gsm8k"}
+
+
+def test_sample_final_numbers_match_source_lines() -> None:
+    """
+    Check each item's number is the one on its `####` line.
+
+    :returns: None. A pass means every number equals the source marker.
+    :rtype: None
+    """
+    rows = [json.loads(x) for x in PROBLEMS.read_text().splitlines()]
+    items = load_gsm8k_items(PROBLEMS)
+    for row, item in zip(rows, items, strict=True):
+        last = row["answer"].splitlines()[-1]
+        assert last.startswith("#### ")
+        assert item.final_number == int(last[5:].replace(",", ""))
+
+
+def test_loader_removes_commas_and_prompt_uses_question(
+    tmp_path: Path,
+) -> None:
+    """
+    Check commas are removed and the prompt holds the question.
+
+    :param Path tmp_path: A fresh directory.
+    :returns: None. A pass means 1,234 loads as 1234.
+    :rtype: None
+    """
+    path = tmp_path / "p.jsonl"
+    row = {"id": "a", "question": "How many?", "answer": "x\n#### 1,234"}
+    path.write_text(json.dumps(row) + "\n")
+    (item,) = load_gsm8k_items(path)
+    assert item.final_number == 1234
+    assert item.prompt == prompt_for("How many?")
+
+
+def test_loader_rejects_a_non_integer_answer(tmp_path: Path) -> None:
+    """
+    Check a non-integer reference answer is refused.
+
+    :param Path tmp_path: A fresh directory.
+    :returns: None. A pass means a ValueError is raised.
+    :rtype: None
+    """
+    path = tmp_path / "p.jsonl"
+    row = {"id": "a", "question": "q", "answer": "x\n#### 2.5"}
+    path.write_text(json.dumps(row) + "\n")
+    with pytest.raises(ValueError, match="integer"):
+        load_gsm8k_items(path)
+
+
+def test_prompt_has_question_and_marker_instruction() -> None:
+    """
+    Check the prompt holds the question and the marker instruction.
+
+    :returns: None. A pass means both are present, question first.
+    :rtype: None
+    """
+    prompt = prompt_for("How many apples?")
+    assert prompt.startswith("How many apples?")
+    assert "#### <number>" in prompt
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("so it is 5.\n#### 42", 42),
+        ("#### 1,234", 1234),
+        ("#### 3 then later #### 7", 7),
+        ("I get 10 and then 12 apples", 12),
+        ("#### -5", -5),
+        ("no marker, answer -8", -8),
+        ("#### 18.0", 18),
+        ("the total is 1,000 dollars", 1000),
+        ("#### 7 and then 9", 7),
+        ("no digits here", None),
+        ("", None),
+    ],
+)
+def test_extract_answer(text: str, expected: int | None) -> None:
+    """
+    Check the answer is read from the marker or the last number.
+
+    :param str text: A hand-written answer.
+    :param expected: The number expected, or None.
+    :returns: None. A pass means the extracted value equals `expected`.
+    :rtype: None
+    """
+    assert extract_answer(text) == expected
+
+
+def test_extract_answer_non_integer_is_not_equal() -> None:
+    """
+    Check a decimal that is not whole does not become an integer.
+
+    :returns: None. A pass means 2.5 is not read as 2 or 3.
+    :rtype: None
+    """
+    assert extract_answer("#### 2.5") is None
+
+
+def test_check_passes_on_marker() -> None:
+    """
+    Check a right marker answer passes and says how it was read.
+
+    :returns: None. A pass means passed with detail `marker`.
+    :rtype: None
+    """
+    passed, detail = check_gsm8k(ITEM, "work\n#### 18")
+    assert passed
+    assert "marker" in detail
+
+
+def test_check_passes_on_last_number() -> None:
+    """
+    Check a right answer without marker passes through the fallback.
+
+    :returns: None. A pass means passed with detail `last number`.
+    :rtype: None
+    """
+    passed, detail = check_gsm8k(ITEM, "it makes 18")
+    assert passed
+    assert "last number" in detail
+
+
+def test_check_fails_with_expected_value() -> None:
+    """
+    Check a wrong answer fails and the detail names the expected value.
+
+    :returns: None. A pass means failed, one short line with 18.
+    :rtype: None
+    """
+    passed, detail = check_gsm8k(ITEM, "#### 17")
+    assert not passed
+    assert "18" in detail
+    assert "\n" not in detail
+
+
+def test_check_fails_when_no_number() -> None:
+    """
+    Check an answer with no number fails.
+
+    :returns: None. A pass means failed, detail says no number.
+    :rtype: None
+    """
+    passed, detail = check_gsm8k(ITEM, "I do not know")
+    assert not passed
+    assert "no number" in detail
