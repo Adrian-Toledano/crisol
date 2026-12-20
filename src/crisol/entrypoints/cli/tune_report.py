@@ -19,7 +19,11 @@ from crisol.application.tuning.tools import (
     TuneError,
     TuneTools,
 )
-from crisol.domain.tuning_runs import Coefficient, CurvatureTest
+from crisol.domain.tuning_runs import (
+    Coefficient,
+    CurvatureTest,
+    Residuals,
+)
 from crisol.entrypoints.cli.common import exit_with_error
 
 MISSING = "-"
@@ -48,6 +52,7 @@ def report_command(tools: TuneTools, path: Path, console: Console) -> None:
     print_line(console, header_text(report))
     for item in report.analyses:
         print_response(console, item)
+    print_closing(console, report)
 
 
 def header_text(report: AnalysisReport) -> str:
@@ -85,6 +90,7 @@ def print_response(console: Console, item: ResponseAnalysis) -> None:
     print_effects(console, "Main effects", mains)
     print_effects(console, "Interactions", pairs)
     print_line(console, curvature_text(item.curvature))
+    print_line(console, residuals_text(item.residuals))
 
 
 def shown_terms(item: ResponseAnalysis) -> list[Coefficient]:
@@ -166,6 +172,47 @@ def curvature_text(curvature: CurvatureTest | None) -> str:
         f"Curvature: {verdict} (centers {curvature.center_mean:.2f}, "
         f"corners {curvature.corner_mean:.2f}, difference "
         f"{curvature.difference:+.2f})."
+    )
+
+
+def residuals_text(residuals: Residuals | None) -> str:
+    """
+    Write the line on residuals against run order.
+
+    :param Residuals | None residuals: The residuals, or None.
+    :returns: The slope and whether a drift was detected, or a line that
+        says there are too few runs.
+    :rtype: str
+    """
+    if residuals is None:
+        return "Residuals against run order: too few runs to show."
+    verdict = "drift detected" if residuals.drift else "no drift"
+    return (
+        "Residuals against run order: slope "
+        f"{residuals.slope:+.2f} per run, {verdict}."
+    )
+
+
+def print_closing(console: Console, report: AnalysisReport) -> None:
+    """
+    Print the excluded runs, the service notes and the reminder.
+
+    :param Console console: Where output goes.
+    :param AnalysisReport report: The report.
+    :returns: Nothing.
+    :rtype: None
+    """
+    print_line(console, "")
+    if report.runs_excluded:
+        print_line(
+            console, f"{report.runs_excluded} failed or dirty runs excluded."
+        )
+    for note in report.notes:
+        print_line(console, f"Note: {note}")
+    print_line(
+        console,
+        "A short run is a hint, not proof: confirm the best point with "
+        "`crisol tune confirm` before applying it.",
     )
 
 

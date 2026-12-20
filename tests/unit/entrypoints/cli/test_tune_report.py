@@ -24,6 +24,7 @@ from crisol.domain.tuning_runs import (
     Coefficient,
     CurvatureTest,
     FittedModel,
+    Residuals,
 )
 from crisol.entrypoints.cli.tune_report import report_command
 
@@ -88,11 +89,17 @@ def analysis(
     return ResponseAnalysis(model=model, curvature=curvature, residuals=None)
 
 
-def report_of(*analyses: ResponseAnalysis) -> AnalysisReport:
+def report_of(
+    *analyses: ResponseAnalysis,
+    excluded: int = 0,
+    notes: tuple[str, ...] = (),
+) -> AnalysisReport:
     """
     Build a report around some analyses.
 
     :param ResponseAnalysis analyses: The analyses.
+    :param int excluded: Runs left out of the fit.
+    :param tuple[str, ...] notes: The report notes.
     :returns: The report.
     :rtype: AnalysisReport
     """
@@ -100,10 +107,28 @@ def report_of(*analyses: ResponseAnalysis) -> AnalysisReport:
         experiment="ctx-kv-batch",
         resolution=4,
         runs_used=12,
-        runs_excluded=0,
+        runs_excluded=excluded,
         analyses=analyses,
-        notes=(),
+        notes=notes,
     )
+
+
+def with_residuals(item: ResponseAnalysis, drift: bool) -> ResponseAnalysis:
+    """
+    Add residuals to an analysis.
+
+    :param ResponseAnalysis item: The analysis.
+    :param bool drift: Whether the trend is flagged.
+    :returns: A copy with residuals of slope 0.25.
+    :rtype: ResponseAnalysis
+    """
+    residuals = Residuals(
+        response=item.model.response,
+        points=((1, 0.1), (2, 0.4)),
+        slope=0.25,
+        drift=drift,
+    )
+    return replace(item, residuals=residuals)
 
 
 def run_report(report: AnalysisReport | TuneError) -> str:
@@ -221,3 +246,69 @@ def test_report_error_exits_with_the_message(
         run_report(TuneError("no usable runs yet"))
     assert raised.value.exit_code == 1
     assert "no usable runs yet" in capsys.readouterr().err
+
+
+def test_report_says_residuals_show_no_drift() -> None:
+    """
+    A flat residual trend is reported as no drift, with its slope.
+
+    :returns: Nothing. Passes when the residual line shows the slope and
+        says no drift.
+    :rtype: None
+    """
+    item = with_residuals(analysis(), drift=False)
+    out = run_report(report_of(item))
+    assert "Residuals against run order: slope +0.25 per run" in out
+    assert "no drift" in out
+
+
+def test_report_warns_of_drift() -> None:
+    """
+    A flagged trend is stated on the residual line of that response.
+
+    :returns: Nothing. Passes when the line says drift was detected and
+        not "no drift".
+    :rtype: None
+    """
+    item = with_residuals(analysis(), drift=True)
+    out = run_report(report_of(item))
+    assert "drift detected" in out
+    assert "no drift" not in out
+
+
+def test_report_says_when_residuals_are_missing() -> None:
+    """
+    A response with too few runs says residuals were not computed.
+
+    :returns: Nothing. Passes when the line says there are too few runs.
+    :rtype: None
+    """
+    assert "too few runs" in run_report(report_of(analysis()))
+
+
+def test_report_prints_notes_and_excluded_runs() -> None:
+    """
+    The service notes and the excluded run count are printed.
+
+    :returns: Nothing. Passes when each note appears and the excluded
+        count is stated; with none excluded no such line is printed.
+    :rtype: None
+    """
+    full = run_report(
+        report_of(analysis(), excluded=2, notes=("curvature is approximate",))
+    )
+    assert "2 failed or dirty runs excluded" in full
+    assert "curvature is approximate" in full
+    assert "excluded" not in run_report(report_of(analysis()))
+
+
+def test_report_calls_a_short_run_a_hint() -> None:
+    """
+    The report closes with the reminder that a short run is not proof.
+
+    :returns: Nothing. Passes when the closing line calls the result a hint
+        and not proof.
+    :rtype: None
+    """
+    out = run_report(report_of(analysis()))
+    assert "a hint, not proof" in out
