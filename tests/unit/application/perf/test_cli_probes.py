@@ -5,6 +5,8 @@ The file is ordered constants, classes, functions, then tests.
 
 from collections.abc import Sequence
 
+import pytest
+
 from crisol.application.perf.cli_probes import (
     CommandResult,
     probe_connect,
@@ -12,7 +14,9 @@ from crisol.application.perf.cli_probes import (
     probe_doctor_deep,
     probe_help,
     probe_imports,
+    probe_model_apply,
     probe_model_list,
+    probe_ui_start,
     probe_version,
 )
 
@@ -212,3 +216,132 @@ def test_stack_probe_names_are_in_the_cli_group() -> None:
         "cli.model_list",
     ]
     assert {s.group for s in summaries} == {"cli"}
+
+
+class RaisingRunner:
+    """A runner whose every run fails to start a process."""
+
+    def run(self, args: Sequence[str]) -> CommandResult:
+        """
+        Fail as if the executable were missing.
+
+        :param Sequence[str] args: The command line, named in the error.
+        :returns: Never.
+        :rtype: CommandResult
+        :raises OSError: Always.
+        """
+        raise OSError(f"no process for {args[0]}")
+
+
+class FakeGuard:
+    """
+    A state guard that counts saves and restores.
+
+    :ivar list[str] events: `save` and `restore`, in order.
+    """
+
+    def __init__(self) -> None:
+        """
+        Start with no events.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.events: list[str] = []
+
+    def save(self) -> None:
+        """
+        Record a save.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.events.append("save")
+
+    def restore(self) -> None:
+        """
+        Record a restore.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.events.append("restore")
+
+
+def test_model_apply_saves_once_and_restores_after_the_runs() -> None:
+    """
+    Check the files are saved before and restored after the probe.
+
+    :returns: None. A pass means one save, then one restore, with every
+        run of `model apply` between, and no `--yes` (it never unloads).
+    :rtype: None
+    """
+    guard = FakeGuard()
+    runner = FakeRunner()
+    summary = probe_model_apply(runner, TickClock(), guard, RUNS, WARMUP)
+    assert guard.events == ["save", "restore"]
+    assert runner.calls == [("crisol", "model", "apply")] * (RUNS + WARMUP)
+    assert summary.probe == "cli.model_apply"
+
+
+def test_model_apply_restores_even_when_the_runner_raises() -> None:
+    """
+    Check the restore happens when a run blows up.
+
+    :returns: None. A pass means the error propagates and the guard
+        restored the state.
+    :rtype: None
+    """
+
+    guard = FakeGuard()
+    with pytest.raises(OSError, match="no process"):
+        probe_model_apply(RaisingRunner(), TickClock(), guard, RUNS, WARMUP)
+    assert guard.events == ["save", "restore"]
+
+
+def test_ui_start_stops_after_every_run_and_times_only_the_start() -> None:
+    """
+    Check each start is followed by a stop that is not timed.
+
+    :returns: None. A pass means start, stop alternate and the median is
+        one tick, the stop adding no reading.
+    :rtype: None
+    """
+    runner = FakeRunner()
+    summary = probe_ui_start(
+        runner, TickClock(), lambda: False, runs=2, warmup=1
+    )
+    names = [call[1:] for call in runner.calls]
+    assert names == [("ui", "start"), ("ui", "stop")] * 3
+    assert summary.median_s == 1.0
+    assert summary.probe == "cli.ui_start"
+
+
+def test_ui_start_refuses_when_the_port_is_taken() -> None:
+    """
+    Check that a busy Open WebUI port means nothing is started.
+
+    :returns: None. A pass means status refused and no command ran.
+    :rtype: None
+    """
+    runner = FakeRunner()
+    summary = probe_ui_start(
+        runner, TickClock(), lambda: True, runs=2, warmup=1
+    )
+    assert summary.status == "refused"
+    assert runner.calls == []
+
+
+def test_ui_start_stops_even_when_the_start_fails() -> None:
+    """
+    Check a failed start is still followed by a stop and is flagged.
+
+    :returns: None. A pass means partial status and a stop after the start.
+    :rtype: None
+    """
+    runner = FakeRunner(CommandResult(returncode=1))
+    summary = probe_ui_start(
+        runner, TickClock(), lambda: False, runs=1, warmup=0
+    )
+    assert summary.status == "partial"
+    assert [c[1:] for c in runner.calls] == [("ui", "start"), ("ui", "stop")]

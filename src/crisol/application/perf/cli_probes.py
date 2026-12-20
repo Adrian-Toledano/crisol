@@ -69,6 +69,34 @@ class CommandRunner(Protocol):
         ...
 
 
+class StateGuard(Protocol):
+    """
+    Saves files a probe may change and puts them back.
+
+    Invariants: `restore` after `save` leaves the files as they were.
+
+    Since: v0.8.0.
+    """
+
+    def save(self) -> None:
+        """
+        Keep a copy of the files.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        ...
+
+    def restore(self) -> None:
+        """
+        Put the saved files back.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        ...
+
+
 def probe_help(
     runner: CommandRunner,
     clock: Callable[[], float],
@@ -223,6 +251,119 @@ def probe_model_list(
     """
     return time_command(
         "cli.model_list", ("model", "list"), runner, clock, runs, warmup
+    )
+
+
+def probe_model_apply(
+    runner: CommandRunner,
+    clock: Callable[[], float],
+    guard: StateGuard,
+    runs: int,
+    warmup: int,
+) -> PerfSummary:
+    """
+    Time `crisol model apply`, restoring the config files afterwards.
+
+    It never passes `--yes`, so it cannot unload a running model: with one
+    loaded the command exits non-zero and the summary is partial.
+
+    :param CommandRunner runner: Runs the child process.
+    :param Callable[[], float] clock: Returns the time in seconds.
+    :param StateGuard guard: Saves and restores the generated config.
+    :param int runs: Measured runs.
+    :param int warmup: Runs discarded first.
+    :returns: The summary of the probe `cli.model_apply`.
+    :rtype: PerfSummary
+    """
+    guard.save()
+    try:
+        return time_command(
+            "cli.model_apply", ("model", "apply"), runner, clock, runs, warmup
+        )
+    finally:
+        guard.restore()
+
+
+def probe_ui_start(
+    runner: CommandRunner,
+    clock: Callable[[], float],
+    port_taken: Callable[[], bool],
+    runs: int,
+    warmup: int,
+) -> PerfSummary:
+    """
+    Time `crisol ui start` to ready; stop it after every run, untimed.
+
+    Refused (nothing is run) when the Open WebUI port is already in use,
+    so the user's own `open-webui` container is never touched.
+
+    :param CommandRunner runner: Runs the child process.
+    :param Callable[[], float] clock: Returns the time in seconds.
+    :param Callable[[], bool] port_taken: True when port 3000 is in use.
+    :param int runs: Measured runs.
+    :param int warmup: Runs discarded first.
+    :returns: The summary of the probe `cli.ui_start`.
+    :rtype: PerfSummary
+    """
+    probe = PerfProbe("cli.ui_start", CLI_GROUP, needs_gpu=False)
+    if port_taken():
+        return refused_summary(probe, "port 3000 in use, nothing started")
+    start = (*CRISOL, "ui", "start")
+    stop = (*CRISOL, "ui", "stop")
+    codes: list[int] = []
+    samples: list[PerfSample] = []
+    for index in range(warmup + runs):
+        sample = time_start_then_stop(runner, clock, start, stop, codes)
+        if index >= warmup:
+            samples.append(sample)
+    return summarize_command(probe.name, samples, warmup, codes)
+
+
+def time_start_then_stop(
+    runner: CommandRunner,
+    clock: Callable[[], float],
+    start: Sequence[str],
+    stop: Sequence[str],
+    codes: list[int],
+) -> PerfSample:
+    """
+    Time the start, then stop what it started, outside the timed region.
+
+    :param CommandRunner runner: Runs the child process.
+    :param Callable[[], float] clock: Returns the time in seconds.
+    :param Sequence[str] start: The start command line.
+    :param Sequence[str] stop: The stop command line.
+    :param list[int] codes: Receives the exit code of the start.
+    :returns: The sample of the start.
+    :rtype: PerfSample
+    """
+    try:
+        return time_once(
+            lambda: codes.append(runner.run(start).returncode), clock
+        )
+    finally:
+        runner.run(stop)
+
+
+def refused_summary(probe: PerfProbe, note: str) -> PerfSummary:
+    """
+    Build the summary of a probe that was not run.
+
+    :param PerfProbe probe: The probe.
+    :param str note: Why nothing ran.
+    :returns: A summary with status refused and zero times.
+    :rtype: PerfSummary
+    """
+    return PerfSummary(
+        probe=probe.name,
+        group=probe.group,
+        n=1,
+        warmup=0,
+        min_s=0.0,
+        median_s=0.0,
+        max_s=0.0,
+        status="refused",
+        note=note,
     )
 
 
