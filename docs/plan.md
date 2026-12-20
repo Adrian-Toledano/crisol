@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 (the reflection loop, commits 28-40) is dropped (ADR-0034, 2026-12-19); the server (commits 42-46) stays deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review, commits 176-206, `v0.9.0`) and 10 (performance measurement, commits 207-239, `v0.8.0`) now have draft plans; their build has not started. Execution order decided 2026-12-20: Phase 10 first (its baseline is the "before"), then Phase 9 (its re-run is the "after"). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is prepared: version, CHANGELOG, ADR-0033 and the docs are done; the full real eval run is deferred by the user (too slow with thinking on) and only one full entry (`qwen3-1.7b-q8_0`) was measured (2026-12-19); a short 20-item run with thinking off covered the 1.7B, its `agent` preset and `qwen3-8b-q4_k_m` (2026-12-19/20), with no difference distinguishable from noise. Phase 7 (constrained tuning with designed experiments, commits 112-175, `v0.7.0`) is built on branch `phase-7` (2026-12-20; ADR-0035): `v0.7.0` is merged and tagged, and the noise of this machine (spikes S5 and S6) was measured afterwards and recorded in 0.7.1. Expected order, decided 2026-12-19/20: 6, then 7, then 10 (`v0.8.0`), then 9 (`v0.9.0`); a backlog review comes later. Phase 11 (long GPU runs on a separate computer) comes after Phase 8, decided 2026-12-20. Phase 8 is relevant but low priority.
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 (the reflection loop, commits 28-40) is dropped (ADR-0034, 2026-12-19); the server (commits 42-46) stays deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phase 9 (consolidation review, commits 176-206, `v0.9.0`) has a draft plan; Phase 10 (performance measurement, commits 207-246, `v0.8.0`) has an approved plan; neither is built. Execution order decided 2026-12-20: Phase 10 first (its baseline is the "before"), then Phase 9 (its re-run is the "after"). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is prepared: version, CHANGELOG, ADR-0033 and the docs are done; the full real eval run is deferred by the user (too slow with thinking on) and only one full entry (`qwen3-1.7b-q8_0`) was measured (2026-12-19); a short 20-item run with thinking off covered the 1.7B, its `agent` preset and `qwen3-8b-q4_k_m` (2026-12-19/20), with no difference distinguishable from noise. Phase 7 (constrained tuning with designed experiments, commits 112-175, `v0.7.0`) is built on branch `phase-7` (2026-12-20; ADR-0035): `v0.7.0` is merged and tagged, and the noise of this machine (spikes S5 and S6) was measured afterwards and recorded in 0.7.1. Expected order, decided 2026-12-19/20: 6, then 7, then 10 (`v0.8.0`), then 9 (`v0.9.0`); a backlog review comes later. Phase 11 (long GPU runs on a separate computer) comes after Phase 8, decided 2026-12-20. Phase 8 is relevant but low priority.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -2001,9 +2001,9 @@ Still open (recommendations stand):
 7. **Test removal bar:** remove a test only when a named test checks the same behavior
    with the same strength (mutation survivors do not grow). Recommendation: accept.
 
-### Phase 10: Performance measurement of the whole project → `v0.8.0` (provisional)
+### Phase 10: Performance measurement of the whole project → `v0.8.0`
 
-Status: **DRAFT for the user's review, nothing built (2026-12-20).** Execution order
+Status: **PLAN APPROVED by the user (2026-12-20, all open questions answered); not built yet.** Execution order
 (user, 2026-12-20): this phase runs FIRST after Phase 7 and is tagged `v0.8.0`, so the
 baseline is the "before" of the consolidation; Phase 9 runs after it and is tagged
 `v0.9.0`. Commit numbers (207-239) are stable slots that continue Phase 9's range; they
@@ -2126,6 +2126,7 @@ files; `bootstrap.py`, `main.py`, `fakes/__init__.py`, `CHANGELOG.md`, `domain/p
 | W Tooling script | 226-228 | `scripts/perf_tooling.py`, `tests/unit/scripts/test_perf_tooling.py`, `Makefile` target `perf-tooling` (only this file edits the Makefile) | F (record shape) | all |
 | R Report and compare | 229-231 | `application/perf/{report,compare}.py` and tests | F, C | T, P1-P3, W |
 | K CLI | 232-234 | `entrypoints/cli/{perf_run,perf_report,perf_compare}.py` and tests (against fake tools) | F | all |
+| Q Profile and tooling extras | 240-246 | `application/perf/{profile,profile_csv}.py`, `scripts/mutate_progress.py`, `entrypoints/cli/perf_profile.py` and tests; the profile record is added to `domain/perf.py` by Q after F merges | F, C | T, P1-P3, W, R, K |
 | I Integration | 235-237 | `bootstrap.py`, `entrypoints/cli/{main,perf}.py`, `infrastructure/fakes/__init__.py`, `tests/unit/test_bootstrap.py`, `tests/integration/test_perf_flow.py` | every piece | nothing |
 | Z Release | 238-239 | `README.md`, `docs/*`, `docs/perf-baseline.md`, `CHANGELOG.md`, `pyproject.toml`, `src/crisol/__init__.py` | I and the sittings | nothing |
 
@@ -2143,6 +2144,33 @@ Recorded in `docs/research/phase-10-spikes.md` before P2 merges.
 - **P2** The cost of one `nvidia-smi` call (20 reads), so the VRAM probe's own time is
   subtracted or at least reported.
 - **P3** Startup of `crisol --help`, 20 runs, to see the spread before choosing N.
+- **P4** The cost of profiling: `crisol --help` and `tune plan`, 10 runs each with and
+  without `cProfile`, to report the overhead factor beside every profile table (no GPU).
+
+#### Per-function profile (user, 2026-12-20)
+
+Goal: know which functions take the most time and which are called most often, so the total
+execution time can be cut by aiming at the slowest or at the most recurring one.
+
+- Tool: the standard library `cProfile` and `pstats` (no dependency). A command runs in the
+  same process under `cProfile.Profile()`; the stats give, per function, `ncalls`,
+  `tottime` (own time) and `cumtime` (with its callees).
+- What is profiled (no GPU): `crisol --help`, `doctor`, `connect continue`, `tune plan` and
+  `tune report` on the shipped example and a recorded fixture, `bench report` and the eval
+  scorers on recorded results, and the fast test suite once (`python -m cProfile` around
+  pytest), which shows which application functions dominate the suite time. A load or swap
+  profile (GPU) shows mostly time waiting in `httpx`; that is reported as such.
+- Output: `perf profile <command>` and `perf report --profile` print two tables, the top 20
+  by own time and the top 20 by call count, each row `module:function:line`, `ncalls`,
+  `tottime`, `cumtime`, share of the total. Rows go to `profile.csv` next to `perf.csv`
+  (header is the schema).
+- Honesty rule: profiling slows the run (spike P4 measures by how much), so the table ranks
+  functions and is never read as real seconds; the real seconds come from the timing probes.
+- Slowest tests: `pytest --durations=20` of the fast suite and the suite total, in `perf.csv`
+  with `group=tooling`.
+- Mutation progress: `scripts/mutate_progress.py` wraps `make mutate`, prints modules done
+  of total, mutants tested of total, elapsed time and the time left from the rate so far,
+  and writes a per-module timing log.
 
 #### Sittings (what needs the user and how long)
 
@@ -2231,6 +2259,17 @@ faster suite means faster iteration, so their speed belongs in the baseline that
 238. `docs: runtime.md performance section, perf-baseline.md from sittings 1 to 4, README, backlog`
 239. `chore: CHANGELOG and version 0.8.0`
 
+*Q Profile, slow tests and mutation progress (added 2026-12-20; numbered after 239 so the
+slots 207-239 stay stable):*
+
+240. `feat(domain): function profile record with calls, own time and cumulative time`
+241. `feat(perf): run a command in process under cProfile and read the stats, runner injected`
+242. `feat(perf): top functions by own time and by call count, with the profiling overhead`
+243. `feat(perf): profile.csv, header is the schema, append and read by column name`
+244. `feat(perf): slowest tests and suite totals from pytest durations`
+245. `feat(scripts): mutate progress line, remaining-time estimate and per-module timing log`
+246. `feat(cli): perf profile and perf report --profile`
+
 #### Tests
 
 Per commit, test first. No test measures real time: the clock is injected and scripted,
@@ -2256,13 +2295,16 @@ script for the tooling, one CSV" (the decision above). No other.
 #### Phase 10 DoD
 
 The template in `docs/dod.md`, plus:
-- [ ] Spikes P1-P3 recorded in `docs/research/phase-10-spikes.md`
+- [ ] Spikes P1-P4 recorded in `docs/research/phase-10-spikes.md`
 - [ ] No new port and no new dependency (`uv.lock` unchanged apart from the version)
 - [ ] No unit test depends on real time; the clock and the runner are injected
 - [ ] `perf.csv` header is the schema, an older header is upgraded (tested)
 - [ ] `perf run` asks first and refuses a GPU probe with foreign GPU use (tested)
 - [ ] A baseline for every probe group exists in `docs/perf-baseline.md` with machine,
       build, date, N and range
+- [ ] `perf profile` ranks functions by own time and by call count (stdlib `cProfile`),
+      with the overhead factor from spike P4; the fast test suite is profiled once
+- [ ] Slowest tests and the mutation progress line exist and are documented
 - [ ] `docs/runtime.md` says how to run each sitting and how long it takes
 - [ ] The backlog items "Execution-time measurement" and "Per-call timeouts" are updated
       with the numbers
@@ -2286,8 +2328,8 @@ The template in `docs/dod.md`, plus:
 
 #### Out of scope
 
-Optimizing anything, profilers and tracing (a manual `cProfile` step is allowed, nothing
-shipped), a dashboard or web UI, model quality (Phase 6), setting tuning (Phase 7),
+Optimizing anything, tracing and external profilers (the stdlib `cProfile`
+per-function profile is in scope, see above), a dashboard or web UI, model quality (Phase 6), setting tuning (Phase 7),
 long runs, CPU-only or other GPU vendors, remote machines, `llama-bench` in tests, a second
 CSV harness, and any dependency.
 
@@ -2301,15 +2343,36 @@ Answered 2026-12-20:
 3. **Models for load and swap:** the 1.7B and the 8B for now (a swap needs two); lighter
    models are the backlog item "Lighter models for measurement runs".
 
-Still open (recommendations stand):
+Answered 2026-12-20 (the user accepted every recommendation):
 
-4. **N per probe.** Recommendation: 7 for CLI probes, 3 for load and swap (they are
-   slow), 3 for `make check`; spike P3 may change it.
-5. **Where the baseline lives.** Recommendation: `docs/perf-baseline.md` in the repository
-   (small, dated, with machine), CSV rows in `~/.local/share/crisol/perf/` only.
-6. **CI time:** read from `gh run list` (needs your login) or skip. Recommendation: read
-   it; skip silently when `gh` is absent.
-7. **Version:** `v0.8.0` (a new command), decided 2026-12-20.
+4. **N per probe:** 7 for CLI probes, 3 for load and swap, 3 for `make check`; spike P3 may
+   change it.
+5. **Where the baseline lives:** `docs/perf-baseline.md` in the repository (small, dated,
+   with machine); the CSV rows stay in `~/.local/share/crisol/perf/`.
+6. **CI time:** read from `gh run list`; skipped silently when `gh` is absent.
+7. **Version:** `v0.8.0` (a new command).
+8. **Code of the baseline:** the latest `main` (v0.7.1 plus this phase's `perf` code); each
+   row keeps the git SHA.
+9. **Per-function timing (user, 2026-12-20):** measure the time per method and function, to
+   find the slowest and the most called ones. See "Per-function profile" below.
+10. **Two additions:** the slowest-tests probe and the mutation progress line are in this
+    phase (commits 240-246 below).
+11. **Stack for the load, swap and `ui start` probes:** the real stack on port 8080, only
+    inside the GPU window, restoring `config/models.yaml` and the generated llama-swap
+    config afterwards; never the user's own `open-webui` container on port 3000.
+12. **CPU runs** (`make check` x3, `make mutate` of one small fixed module, the profile of
+    the fast test suite): `nice -n 19`, each capped at 10 minutes.
+13. **GPU window:** once this plan is merged, 40 minutes (spikes and sitting 3) plus 5
+    minutes for the live `tune noise` run with the shipped limit of 300 left open in 0.7.1,
+    hard stop, the stack left idle. Nothing else on the GPU may be running; the desktop
+    (about 700 MiB) is fine.
+14. **Autonomy while the user is away:** when the build is done, the coordinator merges the
+    PR and tags `v0.8.0` without asking if CI is green, the reviewer has no HIGH finding,
+    the mutation survivors are triaged and the baseline is recorded; otherwise it stops and
+    waits. When a stop condition fires, independent pieces continue and the blocked one is
+    parked and reported.
+15. **Parallel coders:** at most 4, six only for small independent pieces; the coordinator
+    cannot see the token budget, so it stays frugal unless told the reset is near.
 
 ### Phase 11: Long GPU measurement runs on a separate computer → provisional
 
