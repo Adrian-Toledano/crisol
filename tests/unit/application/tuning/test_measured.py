@@ -3,6 +3,7 @@
 The file is ordered constants, helpers, then tests.
 """
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -211,3 +212,70 @@ def test_response_mean_averages_a_response() -> None:
     records = (record((1.0,), 10.0, 1), record((1.0,), 14.0, 1))
     assert response_mean(records, "tps") == pytest.approx(12.0)
     assert response_mean(records, "zzz") is None
+
+
+def test_a_missing_limit_response_fails_the_limit() -> None:
+    """
+    A point whose runs lack the limited response is not within limits.
+
+    :returns: None; a pass means within_limits is False.
+    :rtype: None
+    """
+    bare = replace(record((1.0,), 10.0, 1.0), responses=(("tps", 10.0),))
+    found = measured_points((bare,), LIMITS)
+    assert found[0].within_limits is False
+    assert measured_points((bare,), ())[0].within_limits is True
+
+
+def test_a_point_better_on_one_response_and_equal_on_the_other_wins() -> None:
+    """
+    Equal on one goal and better on another removes the weaker point.
+
+    :returns: None; a pass means only the leaner point stays.
+    :rtype: None
+    """
+    lean = point(10, 5000, (1.0,))
+    fat = point(10, 6000, (-1.0,))
+    goals = (("tps", Goal.MAXIMIZE), ("vram", Goal.MINIMIZE))
+    assert pareto_front((fat, lean), goals) == (lean,)
+    assert pareto_front((lean, fat), goals) == (lean,)
+
+
+def test_pareto_leaves_out_a_point_missing_a_goal_response() -> None:
+    """
+    A point without a listed response is not listed.
+
+    :returns: None; a pass means it is left out and does not remove others.
+    :rtype: None
+    """
+    complete = point(10, 6000, (1.0,))
+    partial = MeasuredPoint((0.0,), (("tps", 99.0),), 1, True)
+    goals = (("tps", Goal.MAXIMIZE), ("vram", Goal.MINIMIZE))
+    assert pareto_front((complete, partial), goals) == (complete,)
+
+
+def test_best_measured_takes_the_first_on_a_tie() -> None:
+    """
+    Two equal points give the first one.
+
+    :returns: None; a pass means the first coded point is chosen.
+    :rtype: None
+    """
+    one = point(10, 6000, (1.0,))
+    two = point(10, 6000, (-1.0,))
+    assert best_measured((one, two), OBJECTIVE) == one
+    assert best_measured((two, one), OBJECTIVE) == two
+
+
+def test_best_measured_skips_a_point_without_the_objective() -> None:
+    """
+    A point that lacks the objective response is not eligible.
+
+    :returns: None; a pass means the other point is chosen, and None when
+        it is the only one.
+    :rtype: None
+    """
+    blank = MeasuredPoint((0.0,), (("vram", 100.0),), 1, True)
+    real = point(5, 6000, (1.0,))
+    assert best_measured((blank, real), OBJECTIVE) == real
+    assert best_measured((blank,), OBJECTIVE) is None

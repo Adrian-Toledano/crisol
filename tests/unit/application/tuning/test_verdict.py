@@ -3,6 +3,7 @@
 The file is ordered constants, helpers, then tests.
 """
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from crisol.application.tuning.verdict import confirm_verdict
@@ -206,3 +207,127 @@ def test_several_failures_are_all_listed() -> None:
     bad = tuple(run(RunKind.BEST, 15.0, 6600) for _ in range(3))
     result = verdict(bad, guard_loss=True)
     assert len(result.failures) >= 3
+
+
+def only_tps(runs: tuple[RunRecord, ...]) -> tuple[RunRecord, ...]:
+    """
+    Strip the memory response from runs.
+
+    :param tuple[RunRecord, ...] runs: The runs.
+    :returns: Copies that measured only the speed.
+    :rtype: tuple[RunRecord, ...]
+    """
+    return tuple(
+        replace(item, responses=(("tps", item.value("tps") or 0.0),))
+        for item in runs
+    )
+
+
+def only_vram(runs: tuple[RunRecord, ...]) -> tuple[RunRecord, ...]:
+    """
+    Strip the speed response from runs.
+
+    :param tuple[RunRecord, ...] runs: The runs.
+    :returns: Copies that measured only the memory.
+    :rtype: tuple[RunRecord, ...]
+    """
+    return tuple(
+        replace(item, responses=(("vram", item.value("vram") or 0.0),))
+        for item in runs
+    )
+
+
+def test_a_mean_exactly_on_the_interval_ends_passes() -> None:
+    """
+    The prediction interval includes both of its ends.
+
+    :returns: None; a pass means 18 and 22 pass and 17.99 and 22.01 fail.
+    :rtype: None
+    """
+    for tps in (18.0, 22.0):
+        runs = tuple(run(RunKind.BEST, tps, 6000) for _ in range(2))
+        assert verdict(runs).passed is True
+    for tps in (17.99, 22.01):
+        runs = tuple(run(RunKind.BEST, tps, 6000) for _ in range(2))
+        assert verdict(runs).passed is False
+
+
+def test_a_mean_exactly_on_the_limit_passes() -> None:
+    """
+    A measured mean equal to the limit bound is allowed.
+
+    :returns: None; a pass means 6500 passes the limit check (the
+        interval is widened to hold it).
+    :rtype: None
+    """
+    wide = (
+        Prediction("tps", 20.0, 18.0, 22.0),
+        Prediction("vram", 6000.0, 5800.0, 7000.0),
+    )
+    on_bound = tuple(run(RunKind.BEST, 20.0, 6500) for _ in range(2))
+    base = (run(RunKind.BASELINE, 16.0, 5000),)
+    result = confirm_verdict(OBJECTIVE, wide, on_bound, base, 0.4, False)
+    assert result.passed is True
+
+
+def test_a_missing_limit_response_is_reported_once() -> None:
+    """
+    An unmeasured limit response fails the interval check only.
+
+    :returns: None; a pass means one failure saying vram was not measured
+        and none about the limit.
+    :rtype: None
+    """
+    result = verdict(only_tps(good()))
+    assert result.passed is False
+    assert result.failures == ("vram was not measured",)
+
+
+def test_a_baseline_without_the_objective_response_fails() -> None:
+    """
+    The gain cannot be judged without a baseline value.
+
+    :returns: None; a pass means the gain failure names the baseline.
+    :rtype: None
+    """
+    base = only_vram((run(RunKind.BASELINE, 16.0, 5000),))
+    result = verdict(good(), base=base)
+    assert result.passed is False
+    assert len(result.failures) == 1
+    assert "missing for the baseline" in result.failures[0]
+
+
+def test_one_side_without_a_usable_run_fails() -> None:
+    """
+    Usable best runs need a usable baseline, and the other way round.
+
+    :returns: None; a pass means the same single failure both ways.
+    :rtype: None
+    """
+    broken = (run(RunKind.BASELINE, 16.0, 5000, RunStatus.FAILED),)
+    broken_best = tuple(
+        run(RunKind.BEST, 20.0, 6000, RunStatus.FAILED) for _ in range(2)
+    )
+    no_base = verdict(good(), base=broken)
+    no_best = verdict(broken_best)
+    assert no_base.passed is False
+    assert no_best.passed is False
+    assert no_base.failures == no_best.failures
+    assert "no usable" in no_base.failures[0]
+
+
+def test_a_gain_equal_to_the_bar_fails() -> None:
+    """
+    The gain must be above the bar, not equal to it.
+
+    :returns: None; a pass means a gain of exactly 4 fails against a bar
+        of 4, and fails at zero without a bar, and passes just above.
+    :rtype: None
+    """
+    equal = verdict(good(), bar=4.0)
+    assert equal.passed is False
+    assert "gain" in equal.failures[0]
+    base_equal = (run(RunKind.BASELINE, 20.0, 5000),)
+    assert verdict(good(), base=base_equal, bar=None).passed is False
+    above = (run(RunKind.BASELINE, 19.5, 5000),)
+    assert verdict(good(), base=above, bar=None).passed is True
