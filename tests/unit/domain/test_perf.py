@@ -63,6 +63,20 @@ def test_probe_keeps_its_fields() -> None:
     )
 
 
+def test_probe_needs_no_stack_unless_it_says_so() -> None:
+    """
+    A probe is safe to run on its own by default.
+
+    :returns: None. A pass means `needs_stack` is False by default and
+        True when given.
+    :rtype: None
+    """
+    plain = PerfProbe(name="cli.help", group="cli", needs_gpu=False)
+    wanted = PerfProbe("cli.doctor", "cli", needs_gpu=False, needs_stack=True)
+
+    assert (plain.needs_stack, wanted.needs_stack) == (False, True)
+
+
 def test_probe_rejects_a_blank_name() -> None:
     """
     A probe needs a name.

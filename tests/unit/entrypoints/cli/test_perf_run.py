@@ -19,6 +19,9 @@ from crisol.entrypoints.cli import perf_run, tune_run
 from crisol.entrypoints.cli.perf_run import PerfRunTools, PerfToolError
 
 HELP = PerfProbe("cli.help", "cli", needs_gpu=False)
+DEEP = PerfProbe("cli.doctor_deep", "cli", True, needs_stack=True)
+UI = PerfProbe("cli.ui_start", "cli", False, needs_stack=True)
+APPLY = PerfProbe("cli.model_apply", "cli", False, needs_stack=True)
 LOAD = PerfProbe("stack.load", "stack", needs_gpu=True)
 PROBES = {"cli": (HELP,), "memory": (), "stack": (LOAD,)}
 
@@ -82,7 +85,7 @@ def make_tools(
 
     def select(groups: tuple[str, ...]) -> tuple[PerfProbe, ...]:
         calls.selections.append(groups)
-        return tuple(p for group in groups for p in PROBES[group])
+        return tuple(p for group in groups or ("cli",) for p in PROBES[group])
 
     def estimate(probes: Sequence[PerfProbe], repeats: int | None) -> float:
         calls.estimates.append(repeats)
@@ -195,6 +198,82 @@ def test_a_gpu_run_says_the_gpu_must_be_free() -> None:
     """
     text = run_it(make_tools(Calls()), groups=("stack",))
     assert "GPU must be free" in text
+
+
+@pytest.mark.usefixtures("terminal")
+def test_a_stack_probe_notice_names_what_it_does_to_the_stack() -> None:
+    """
+    Check the notice of a run with probes that touch the stack.
+
+    :returns: None; a pass means it says the stack must be up, that
+        `doctor --deep` loads a model, that `ui start` starts and stops
+        Crisol's own Open WebUI and that `model apply` rewrites the
+        config and restores it.
+    :rtype: None
+    """
+    PROBES["cli"] = (HELP, DEEP, UI, APPLY)
+    try:
+        text = run_it(make_tools(Calls()))
+    finally:
+        PROBES["cli"] = (HELP,)
+    assert "stack must be up" in text
+    assert "doctor --deep" in text
+    assert "loads a model" in text
+    assert "ui start" in text
+    assert "model apply" in text
+    assert "restores" in text
+    assert "GPU must be free" in text
+
+
+@pytest.mark.usefixtures("terminal")
+def test_a_plain_run_does_not_mention_the_stack() -> None:
+    """
+    Check that the default notice has nothing about the stack.
+
+    :returns: None; a pass means a run of probes that need nothing says
+        nothing about the stack.
+    :rtype: None
+    """
+    text = run_it(make_tools(Calls()))
+    assert "stack" not in text
+
+
+@pytest.mark.usefixtures("terminal")
+def test_a_stack_group_notice_says_it_unloads_the_models() -> None:
+    """
+    Check that the stack group warns about the loaded models.
+
+    :returns: None; a pass means the notice says the loaded models are
+        unloaded.
+    :rtype: None
+    """
+    text = run_it(make_tools(Calls()), groups=("stack",))
+    assert "unload the loaded models" in text
+
+
+@pytest.mark.parametrize(
+    ("minutes", "expected"),
+    [
+        (0.2, "less than a minute"),
+        (1.0, "about 1 minute."),
+        (4.0, "about 4 minutes."),
+    ],
+)
+def test_the_length_is_written_for_short_runs(
+    minutes: float, expected: str
+) -> None:
+    """
+    Check the wording of the estimate.
+
+    :param float minutes: The estimate.
+    :param str expected: What the notice says.
+    :returns: None; a pass means no "about 0 minutes" and no "1 minutes".
+    :rtype: None
+    """
+    text = perf_run.run_notice((HELP,), minutes, None)
+    assert expected in text
+    assert "0 minutes" not in text
+    assert "1 minutes" not in text
 
 
 def test_declining_runs_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -373,21 +452,21 @@ def test_the_tooling_group_points_to_make() -> None:
     assert calls.selections == []
 
 
-def test_no_group_means_the_cpu_groups(
+def test_no_group_means_the_default_probes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
     Check the default selection.
 
     :param pytest.MonkeyPatch monkeypatch: The patcher.
-    :returns: None; a pass means no group given selects `cli` and
-        `memory`, never `stack`.
+    :returns: None; a pass means no group given asks the tools for their
+        default probes (an empty selection), not for a whole group.
     :rtype: None
     """
     monkeypatch.setattr(tune_run, "stdin_is_tty", lambda: False)
     calls = Calls()
     run_it(make_tools(calls), groups=(), yes=True)
-    assert calls.selections == [("cli", "memory")]
+    assert calls.selections == [()]
 
 
 def test_a_zero_repeat_count_is_an_error() -> None:

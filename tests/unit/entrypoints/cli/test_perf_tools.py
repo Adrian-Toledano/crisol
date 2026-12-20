@@ -49,7 +49,7 @@ def test_select_gives_the_probes_of_the_groups(tmp_path: Path) -> None:
         of which needs the GPU.
     :rtype: None
     """
-    probes = tools_for(tmp_path).run.select(("cli",))
+    probes = tools_for(tmp_path).run.select(())
     assert probes
     assert not any(p.needs_gpu for p in probes)
 
@@ -64,7 +64,7 @@ def test_run_probe_then_save_then_report_reads_it_back(
     :rtype: None
     """
     tools = tools_for(tmp_path)
-    (probe,) = [p for p in tools.run.select(("cli",)) if p.name == "cli.help"]
+    (probe,) = [p for p in tools.run.select(()) if p.name == "cli.help"]
     summary = tools.run.run_probe(probe, 2)
     tools.run.save(summary)
     assert [s.probe for s in tools.report.read(None)] == ["cli.help"]

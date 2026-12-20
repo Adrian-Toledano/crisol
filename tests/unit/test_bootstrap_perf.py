@@ -97,7 +97,7 @@ def test_the_tools_are_the_five_bundles(tmp_path: Path) -> None:
     """
     tools = bootstrap.build_perf_tools(perf_settings(tmp_path), entry)
     assert isinstance(tools, PerfTools)
-    assert not any(p.needs_gpu for p in tools.run.select(("cli", "memory")))
+    assert not any(p.needs_gpu for p in tools.run.select(()))
 
 
 def test_rows_go_to_perf_csv_in_the_perf_dir(tmp_path: Path) -> None:

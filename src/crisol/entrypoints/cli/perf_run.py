@@ -22,7 +22,6 @@ from crisol.domain.perf import PROBE_GROUPS, PerfProbe, PerfSummary
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.tune_run import ask_to_go_on, say
 
-DEFAULT_GROUPS = ("cli", "memory")
 SCRIPT_GROUPS = ("tooling",)
 REFUSED = "refused"
 
@@ -71,8 +70,8 @@ def run_command(
 
     :param Console console: Where output goes.
     :param PerfRunTools tools: The perf tools.
-    :param tuple[str, ...] groups: The groups to run; empty means `cli`
-        and `memory` (no GPU probe).
+    :param tuple[str, ...] groups: The groups to run; empty means the
+        default probes, which need neither the stack nor the GPU.
     :param bool yes: Skip the question; needed without a terminal.
     :param int | None repeats: Measured runs per probe, or None for the
         tools' own count.
@@ -82,10 +81,9 @@ def run_command(
         GPU probe while the GPU is not free, a question without a
         terminal, or a probe that was refused.
     """
-    chosen = groups or DEFAULT_GROUPS
-    check_options(chosen, repeats)
+    check_options(groups, repeats)
     try:
-        refused = run_selected(console, tools, chosen, yes, repeats)
+        refused = run_selected(console, tools, groups, yes, repeats)
     except PerfToolError as error:
         exit_with_error(str(error))
     if refused:
@@ -126,7 +124,8 @@ def run_selected(
 
     :param Console console: Where output goes.
     :param PerfRunTools tools: The perf tools.
-    :param tuple[str, ...] groups: The groups, already checked.
+    :param tuple[str, ...] groups: The groups, already checked; empty
+        for the default probes.
     :param bool yes: Skip the question.
     :param int | None repeats: The repeat count, or None.
     :returns: How many probes were refused; zero when none ran.
@@ -171,7 +170,7 @@ def run_notice(
     probes: Sequence[PerfProbe], minutes: float, repeats: int | None
 ) -> str:
     """
-    Describe the length of the run and the condition on the GPU.
+    Describe the length of the run and what it does to the machine.
 
     :param Sequence[PerfProbe] probes: The probes to run.
     :param float minutes: The estimate.
@@ -181,15 +180,54 @@ def run_notice(
     """
     each = "" if repeats is None else f", {repeats} runs each"
     text = (
-        f"This will time {len(probes)} probes{each}, about "
-        f"{minutes:.0f} minutes. "
+        f"This will time {len(probes)} probes{each}, {length_text(minutes)}. "
     )
+    text += stack_notice(probes)
     if any(probe.needs_gpu for probe in probes):
         return text + (
             "The GPU must be free: close games, video and other "
             "programs that use it, or the measurements are not valid."
         )
     return text + "It does not use the GPU."
+
+
+def length_text(minutes: float) -> str:
+    """
+    Write an estimate in words that are right for 0 and 1.
+
+    :param float minutes: The estimate.
+    :returns: Such as `less than a minute` or `about 3 minutes`.
+    :rtype: str
+    """
+    rounded = round(minutes)
+    if rounded < 1:
+        return "less than a minute"
+    unit = "minute" if rounded == 1 else "minutes"
+    return f"about {rounded} {unit}"
+
+
+def stack_notice(probes: Sequence[PerfProbe]) -> str:
+    """
+    Say what the probes do to the stack, when they do anything.
+
+    :param Sequence[PerfProbe] probes: The probes to run.
+    :returns: Text ending in a space, empty when the probes touch
+        nothing.
+    :rtype: str
+    """
+    names = {probe.name for probe in probes}
+    parts: list[str] = []
+    if any(probe.needs_stack for probe in probes):
+        parts.append("The Crisol stack must be up (llama-swap running).")
+    if "cli.doctor_deep" in names:
+        parts.append("`doctor --deep` loads a model (it uses the GPU).")
+    if "cli.ui_start" in names:
+        parts.append("`ui start` starts and stops Crisol's own Open WebUI.")
+    if "cli.model_apply" in names:
+        parts.append("`model apply` rewrites the config and restores it.")
+    if any(probe.group == "stack" for probe in probes):
+        parts.append("The stack probes unload the loaded models first.")
+    return "".join(f"{part} " for part in parts)
 
 
 def run_probes(

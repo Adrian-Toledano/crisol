@@ -65,13 +65,43 @@ def test_the_tooling_group_has_no_probe_here() -> None:
     assert select_probes(("tooling",)) == ()
 
 
-def test_cli_and_memory_need_no_gpu_and_the_stack_does() -> None:
+def test_no_group_selects_only_probes_that_need_nothing() -> None:
     """
-    :returns: None. A pass means the default groups hold no GPU probe
-        and every stack probe needs the GPU.
+    :returns: None. A pass means the default selection (no group) holds
+        the help, version, imports and memory probes and nothing that
+        needs the stack or the GPU.
     :rtype: None
     """
-    assert not any(p.needs_gpu for p in select_probes(("cli", "memory")))
+    probes = select_probes(())
+    assert {p.name for p in probes} == {
+        "cli.help",
+        "cli.version",
+        "cli.imports",
+        "memory.rss_help",
+        "memory.rss_tune_plan",
+    }
+    assert not any(p.needs_gpu or p.needs_stack for p in probes)
+
+
+def test_the_probes_that_touch_the_stack_say_so() -> None:
+    """
+    :returns: None. A pass means the cli probes that talk to the stack,
+        start it or rewrite the config are marked, the one that loads a
+        model also needs the GPU, and every stack probe needs the GPU.
+    :rtype: None
+    """
+    cli = {p.name: p for p in select_probes(("cli",))}
+    for name in (
+        "cli.doctor",
+        "cli.doctor_deep",
+        "cli.connect_continue",
+        "cli.model_list",
+        "cli.model_apply",
+        "cli.ui_start",
+    ):
+        assert cli[name].needs_stack
+    assert cli["cli.doctor_deep"].needs_gpu
+    assert not cli["cli.doctor"].needs_gpu
     assert all(p.needs_gpu for p in select_probes(("stack",)))
 
 

@@ -22,6 +22,7 @@ from crisol.application.perf.stack_probes import (
 from crisol.domain.perf import PerfProbe
 
 SECONDS_PER_MINUTE = 60
+DEFAULT_GROUPS = ("cli", "memory")
 VRAM_PROBE = PerfProbe("stack.vram", "stack", needs_gpu=True)
 RSS_HELP_PROBE = PerfProbe("memory.rss_help", "memory", needs_gpu=False)
 RSS_PLAN_PROBE = PerfProbe("memory.rss_tune_plan", "memory", needs_gpu=False)
@@ -44,7 +45,15 @@ class ProbeSpec:
     seconds: float
 
 
-def cli_spec(name: str, runs: int, warmup: int, seconds: float) -> ProbeSpec:
+def cli_spec(
+    name: str,
+    runs: int,
+    warmup: int,
+    seconds: float,
+    *,
+    needs_stack: bool = False,
+    needs_gpu: bool = False,
+) -> ProbeSpec:
     """
     Describe a probe of the cli group.
 
@@ -52,22 +61,26 @@ def cli_spec(name: str, runs: int, warmup: int, seconds: float) -> ProbeSpec:
     :param int runs: Measured runs by default.
     :param int warmup: Runs discarded first.
     :param float seconds: A rough time of one run.
+    :param bool needs_stack: True when it needs the stack up or changes
+        it.
+    :param bool needs_gpu: True when it loads a model.
     :returns: The spec.
     :rtype: ProbeSpec
     """
-    return ProbeSpec(PerfProbe(name, "cli", False), runs, warmup, seconds)
+    probe = PerfProbe(name, "cli", needs_gpu, needs_stack)
+    return ProbeSpec(probe, runs, warmup, seconds)
 
 
 CATALOG = (
     cli_spec("cli.help", 7, 1, 0.6),
     cli_spec("cli.version", 7, 1, 0.6),
     cli_spec("cli.imports", 1, 0, 1.5),
-    cli_spec("cli.doctor", 3, 1, 3.0),
-    cli_spec("cli.doctor_deep", 3, 1, 6.0),
-    cli_spec("cli.connect_continue", 3, 1, 2.0),
-    cli_spec("cli.model_list", 3, 1, 2.0),
-    cli_spec("cli.model_apply", 3, 1, 3.0),
-    cli_spec("cli.ui_start", 3, 1, 15.0),
+    cli_spec("cli.doctor", 3, 1, 3.0, needs_stack=True),
+    cli_spec("cli.doctor_deep", 3, 1, 6.0, needs_stack=True, needs_gpu=True),
+    cli_spec("cli.connect_continue", 3, 1, 2.0, needs_stack=True),
+    cli_spec("cli.model_list", 3, 1, 2.0, needs_stack=True),
+    cli_spec("cli.model_apply", 3, 1, 3.0, needs_stack=True),
+    cli_spec("cli.ui_start", 3, 1, 15.0, needs_stack=True),
     ProbeSpec(RSS_HELP_PROBE, 3, 0, 1.0),
     ProbeSpec(RSS_PLAN_PROBE, 3, 0, 1.5),
     ProbeSpec(LOAD_PROBE, 3, 0, 10.0),
@@ -84,11 +97,31 @@ def select_probes(groups: Sequence[str]) -> tuple[PerfProbe, ...]:
     """
     List the probes of some groups, in catalog order.
 
-    :param Sequence[str] groups: The group names.
+    :param Sequence[str] groups: The group names. Empty means the default
+        run: the cli and memory probes that need neither the stack nor the
+        GPU.
     :returns: The probes; none for a group that has none here (tooling).
     :rtype: tuple[PerfProbe, ...]
     """
+    if not groups:
+        return default_probes()
     return tuple(spec.probe for spec in CATALOG if spec.probe.group in groups)
+
+
+def default_probes() -> tuple[PerfProbe, ...]:
+    """
+    List the probes that are safe to run with no group named.
+
+    :returns: The cli and memory probes that need neither the stack nor
+        the GPU, in catalog order.
+    :rtype: tuple[PerfProbe, ...]
+    """
+    return tuple(
+        spec.probe
+        for spec in CATALOG
+        if spec.probe.group in DEFAULT_GROUPS
+        and not (spec.probe.needs_stack or spec.probe.needs_gpu)
+    )
 
 
 def spec_of(name: str) -> ProbeSpec:

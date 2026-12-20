@@ -254,17 +254,17 @@ def test_run_without_yes_and_without_a_terminal_asks_first(
     assert calls.repeats == []
 
 
-def test_run_defaults_to_the_cli_and_memory_groups(
+def test_run_defaults_to_the_probes_that_need_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: None. A pass means no `--group` gives the no-GPU groups.
+    :returns: None. A pass means no `--group` asks for the default probes.
     :rtype: None
     """
     calls = Calls()
     invoke(monkeypatch, calls, "run", "--yes")
-    assert calls.selections == [("cli", "memory")]
+    assert calls.selections == [()]
 
 
 def test_report_options_reach_the_tools(

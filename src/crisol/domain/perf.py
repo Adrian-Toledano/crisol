@@ -18,11 +18,15 @@ class PerfProbe:
     :ivar str name: A short dotted label, such as `cli.help`, not blank.
     :ivar str group: One of `PROBE_GROUPS`.
     :ivar bool needs_gpu: True when the probe needs a free GPU.
+    :ivar bool needs_stack: True when the probe needs the Crisol stack up
+        or starts, stops or rewrites part of it (so it is not part of the
+        default run).
     """
 
     name: str
     group: str
     needs_gpu: bool
+    needs_stack: bool = False
 
     def __post_init__(self) -> None:
         """

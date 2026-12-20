@@ -122,8 +122,9 @@ def run_cli(
     """
     Time the chosen probe groups, asking first.
 
-    :param list[str] | None group: The groups; none means cli and
-        memory, which need no GPU.
+    :param list[str] | None group: The groups; none means the default
+        probes (help, version, imports and memory), which need neither
+        the stack nor the GPU.
     :param bool yes: Skip the question.
     :param int | None repeats: Measured runs per probe, or None.
     :returns: Nothing. Prints one line per probe.
