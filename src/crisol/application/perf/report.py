@@ -76,16 +76,15 @@ def render_baseline_doc(rows: Sequence[PerfRow], git_sha: str) -> str:
     body = render_report(chosen)
     if not chosen:
         return body
-    facts = baseline_facts(chosen, git_sha)
+    facts = baseline_facts(chosen)
     return f"# Performance baseline\n\n{facts}\n{body}"
 
 
-def baseline_facts(rows: Sequence[PerfRow], git_sha: str) -> str:
+def baseline_facts(rows: Sequence[PerfRow]) -> str:
     """
     List where and when the rows were measured.
 
     :param Sequence[PerfRow] rows: The rows of the commit, not empty.
-    :param str git_sha: The commit as the user named it.
     :returns: Markdown bullet lines.
     :rtype: str
     """
@@ -93,7 +92,7 @@ def baseline_facts(rows: Sequence[PerfRow], git_sha: str) -> str:
     stamps = [r.timestamp for r in rows if r.timestamp is not None]
     date = max(stamps).date().isoformat() if stamps else UNKNOWN
     facts = (
-        ("Commit", git_sha),
+        ("Commit", distinct(r.git_sha for r in rows)),
         ("Machine", distinct(r.machine for r in rows)),
         ("llama-swap build", distinct(r.llama_swap_build for r in rows)),
         ("Version", distinct(r.crisol_version for r in rows)),

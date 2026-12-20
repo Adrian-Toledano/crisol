@@ -49,11 +49,11 @@ def read_summaries(
     parts: PerfParts, sha: str | None
 ) -> tuple[PerfSummary, ...]:
     """
-    Read the summaries of one run, the last row of each probe.
+    Read the summaries of one commit, the last row of each probe.
 
     :param PerfParts parts: The adapters and files.
     :param str | None sha: The commit, whole or its start, or None for
-        the commit of the last row of the file.
+        the last row of each probe whatever its commit.
     :returns: The summaries; empty when the file does not exist or holds
         no row of that commit.
     :rtype: tuple[PerfSummary, ...]
@@ -67,19 +67,16 @@ def read_summaries(
 
 def rows_of_run(rows: tuple[PerfRow, ...], sha: str | None) -> list[PerfRow]:
     """
-    Keep the rows of one commit.
+    Keep the rows of one commit, or all of them.
 
     :param tuple[PerfRow, ...] rows: Every row of the file.
-    :param str | None sha: The commit, whole or its start, or None for
-        the commit of the last row.
+    :param str | None sha: The commit, whole or its start, or None to
+        keep every row (a later step shows the last row of each probe).
     :returns: The rows of the commit.
     :rtype: list[PerfRow]
     """
-    if not rows:
-        return []
     if sha is None:
-        latest = rows[-1].git_sha
-        return [row for row in rows if row.git_sha == latest]
+        return list(rows)
     return [row for row in rows if sha and row.git_sha.startswith(sha)]
 
 

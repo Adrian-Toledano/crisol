@@ -82,21 +82,26 @@ def test_saving_appends_and_keeps_earlier_rows(tmp_path: Path) -> None:
     assert names == ["cli.help", "cli.version"]
 
 
-def test_reading_without_a_sha_gives_the_latest_run_only(
+def test_reading_without_a_sha_gives_the_latest_row_of_each_probe(
     tmp_path: Path,
 ) -> None:
     """
     :param Path tmp_path: A scratch folder.
-    :returns: None. A pass means the rows of the last commit written are
-        returned, once per probe (the last of a repeated probe).
+    :returns: None. A pass means each probe shows its last row, even when
+        that row was written by another commit than the last row of the
+        file, and a repeated probe shows only its last row.
     :rtype: None
     """
     parts = make_rig(tmp_path).parts
     save_summary(with_sha(parts, "old1111"), summary("cli.help", 9.0))
+    save_summary(with_sha(parts, "old1111"), summary("cli.version", 5.0))
     save_summary(with_sha(parts, "new2222"), summary("cli.help", 1.0))
     save_summary(with_sha(parts, "new2222"), summary("cli.help", 2.0))
     found = read_summaries(parts, None)
-    assert [(s.probe, s.median_s) for s in found] == [("cli.help", 2.0)]
+    assert {(s.probe, s.median_s) for s in found} == {
+        ("cli.help", 2.0),
+        ("cli.version", 5.0),
+    }
 
 
 def test_reading_with_a_sha_matches_its_start(tmp_path: Path) -> None:
@@ -158,6 +163,25 @@ def test_the_baseline_doc_is_written_for_the_latest_run(
     text = path.read_text(encoding="utf-8")
     assert "abc1234" in text
     assert "test machine" in text
+
+
+def test_the_baseline_doc_names_the_commit_of_its_rows(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means the commit in the document is the whole
+        sha stored in the rows, and rows of another commit are left out.
+    :rtype: None
+    """
+    parts = make_rig(tmp_path).parts
+    save_summary(with_sha(parts, "old1111aaaa"), summary("cli.help", 9.0))
+    save_summary(with_sha(parts, "new2222bbbb"), summary("cli.help", 1.0))
+    text = write_baseline_doc(parts).read_text(encoding="utf-8")
+    assert "- Commit: new2222bbbb" in text
+    assert "old1111aaaa" not in text
+    assert "1.000" in text
+    assert "9.000" not in text
 
 
 def test_the_baseline_doc_needs_rows(tmp_path: Path) -> None:
