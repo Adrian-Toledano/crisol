@@ -25,6 +25,14 @@ logging/docstring/default-argument mutants. Do not re-run all 27 at once: run pe
 send real survivors to a coder as test commits. Log:
 the scratchpad `mutate-p10b.log` (may be gone).
 
+## Update 3
+GPU sitting done with the user's go-ahead (stack group x3, cli group, default group, tests timing,
+profiles). `docs/perf-baseline.md` written from those rows. Gaps: `cli.ui_start` refused (Crisol's
+own Open WebUI on 3001 was running); `make perf-tooling` check/mutate/ci not timed; the tooling
+test rows show status partial (look why); first_token/tokens_per_s ranges have zero width.
+Timestamp bug fixed in `18d6f5d`. Still open: per-module `make mutate` triage, release piece Z,
+walkthrough, report.
+
 ## To do, in order
 1. `git status`; finish any missing survivor tests; `make check` (no pipe); push `phase-10`.
 2. `nice -n 19 make mutate FILES=<changed src modules>` (list: `git diff --name-only main -- src`);
