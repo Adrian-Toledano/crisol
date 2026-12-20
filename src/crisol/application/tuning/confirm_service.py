@@ -9,6 +9,7 @@ and saves the result for `tune apply`. It never writes a preset.
 The file is ordered constants, then functions.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 from crisol.application.evals.runner import EvalRunner
@@ -82,9 +83,7 @@ def estimate_confirmation(parts: TuneParts, path: Path) -> RunEstimate:
         used.
     """
     experiment, candidate = best_candidate(parts, path)
-    plan = confirmation_plan(
-        experiment, build_design(experiment), candidate.coded
-    )
+    plan = plan_confirmation(parts, experiment, candidate)
     records = read_records(parts.source, experiment)
     pending = len(remaining_runs(plan, records, plan.blocks))
     guard_s = guard_seconds(experiment)
@@ -92,6 +91,30 @@ def estimate_confirmation(parts: TuneParts, path: Path) -> RunEstimate:
         SECONDS_PER_MINUTE
     )
     return RunEstimate(pending, minutes, plan.blocks)
+
+
+def plan_confirmation(
+    parts: TuneParts, experiment: Experiment, candidate: Candidate
+) -> DesignPlan:
+    """
+    Plan the confirmation block, numbered after every recorded run.
+
+    The noise runs sit in `runs.csv` after the design's runs; if the
+    confirmation reused their numbers, resume would think it was done.
+
+    :param TuneParts parts: Gives the recorded runs.
+    :param Experiment experiment: The experiment.
+    :param Candidate candidate: The best point.
+    :returns: The confirmation plan.
+    :rtype: DesignPlan
+    :raises TuneError: If `runs.csv` cannot be read.
+    """
+    design = build_design(experiment)
+    recorded = tuple(
+        record.planned for record in read_records(parts.source, experiment)
+    )
+    after_all = replace(design, runs=(*design.runs, *recorded))
+    return confirmation_plan(experiment, after_all, candidate.coded)
 
 
 def guard_seconds(experiment: Experiment) -> float:
@@ -120,8 +143,7 @@ def confirm_experiment(
         interrupted, or a file or the server fails.
     """
     experiment, candidate, choice = chosen_point(parts, path)
-    design = build_design(experiment)
-    plan = confirmation_plan(experiment, design, candidate.coded)
+    plan = plan_confirmation(parts, experiment, candidate)
     deps = deps_for(parts, experiment)
     try:
         records = run_confirmation(parts, deps, plan, on_progress)
