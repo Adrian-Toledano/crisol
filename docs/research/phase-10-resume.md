@@ -16,6 +16,15 @@ The survivor tests all landed (head `3a35d8e`, pushed, `make check` 4892 passed)
 survivor step in item 1 below; start at `make mutate` and CI. One equivalent mutant is known
 (`append_cells` zero-byte check). Use `PYTHONDONTWRITEBYTECODE=1` for hand mutations.
 
+## Update 2
+CI on PR #42 is green at `3a35d8e`. `make mutate` over the 27 modules (22334 mutants) stopped
+at about 3840 mutants with 372 survivors (counts per module: perf_probes 45, perf_profile 41,
+perf_run 36, bootstrap 31, perf_compare 31, perf_csv 29, rest fewer). Many are probably
+logging/docstring/default-argument mutants. Do not re-run all 27 at once: run per module,
+`nice -n 19 make mutate FILES=<one module>`, start with the application/perf ones, triage,
+send real survivors to a coder as test commits. Log:
+the scratchpad `mutate-p10b.log` (may be gone).
+
 ## To do, in order
 1. `git status`; finish any missing survivor tests; `make check` (no pipe); push `phase-10`.
 2. `nice -n 19 make mutate FILES=<changed src modules>` (list: `git diff --name-only main -- src`);
