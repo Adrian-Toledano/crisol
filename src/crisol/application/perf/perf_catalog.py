@@ -26,6 +26,14 @@ DEFAULT_GROUPS = ("cli", "memory")
 VRAM_PROBE = PerfProbe("stack.vram", "stack", needs_gpu=True)
 RSS_HELP_PROBE = PerfProbe("memory.rss_help", "memory", needs_gpu=False)
 RSS_PLAN_PROBE = PerfProbe("memory.rss_tune_plan", "memory", needs_gpu=False)
+DOCTOR_PROBE = PerfProbe("cli.doctor", "cli", False, needs_stack=True)
+DOCTOR_DEEP_PROBE = PerfProbe(
+    "cli.doctor_deep", "cli", needs_gpu=True, needs_stack=True
+)
+CONNECT_PROBE = PerfProbe("cli.connect_continue", "cli", False, True)
+MODEL_LIST_PROBE = PerfProbe("cli.model_list", "cli", False, True)
+MODEL_APPLY_PROBE = PerfProbe("cli.model_apply", "cli", False, True)
+UI_START_PROBE = PerfProbe("cli.ui_start", "cli", False, True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,42 +53,16 @@ class ProbeSpec:
     seconds: float
 
 
-def cli_spec(
-    name: str,
-    runs: int,
-    warmup: int,
-    seconds: float,
-    *,
-    needs_stack: bool = False,
-    needs_gpu: bool = False,
-) -> ProbeSpec:
-    """
-    Describe a probe of the cli group.
-
-    :param str name: The probe name.
-    :param int runs: Measured runs by default.
-    :param int warmup: Runs discarded first.
-    :param float seconds: A rough time of one run.
-    :param bool needs_stack: True when it needs the stack up or changes
-        it.
-    :param bool needs_gpu: True when it loads a model.
-    :returns: The spec.
-    :rtype: ProbeSpec
-    """
-    probe = PerfProbe(name, "cli", needs_gpu, needs_stack)
-    return ProbeSpec(probe, runs, warmup, seconds)
-
-
 CATALOG = (
-    cli_spec("cli.help", 7, 1, 0.6),
-    cli_spec("cli.version", 7, 1, 0.6),
-    cli_spec("cli.imports", 1, 0, 1.5),
-    cli_spec("cli.doctor", 3, 1, 3.0, needs_stack=True),
-    cli_spec("cli.doctor_deep", 3, 1, 6.0, needs_stack=True, needs_gpu=True),
-    cli_spec("cli.connect_continue", 3, 1, 2.0, needs_stack=True),
-    cli_spec("cli.model_list", 3, 1, 2.0, needs_stack=True),
-    cli_spec("cli.model_apply", 3, 1, 3.0, needs_stack=True),
-    cli_spec("cli.ui_start", 3, 1, 15.0, needs_stack=True),
+    ProbeSpec(PerfProbe("cli.help", "cli", False), 7, 1, 0.6),
+    ProbeSpec(PerfProbe("cli.version", "cli", False), 7, 1, 0.6),
+    ProbeSpec(PerfProbe("cli.imports", "cli", False), 1, 0, 1.5),
+    ProbeSpec(DOCTOR_PROBE, 3, 1, 3.0),
+    ProbeSpec(DOCTOR_DEEP_PROBE, 3, 1, 6.0),
+    ProbeSpec(CONNECT_PROBE, 3, 1, 2.0),
+    ProbeSpec(MODEL_LIST_PROBE, 3, 1, 2.0),
+    ProbeSpec(MODEL_APPLY_PROBE, 3, 1, 3.0),
+    ProbeSpec(UI_START_PROBE, 3, 1, 15.0),
     ProbeSpec(RSS_HELP_PROBE, 3, 0, 1.0),
     ProbeSpec(RSS_PLAN_PROBE, 3, 0, 1.5),
     ProbeSpec(LOAD_PROBE, 3, 0, 10.0),

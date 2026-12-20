@@ -10,6 +10,7 @@ from typing import Protocol
 
 from crisol.application.perf.stats import (
     ModuleImport,
+    empty_summary,
     parse_importtime,
     summarize,
 )
@@ -73,12 +74,13 @@ class ImportProbeResult:
 
 class CommandRunner(Protocol):
     """
-    Runs a command line to its end and returns the result.
+    An injection point of the perf probes: runs a command line to its end
+    and returns the result.
 
-    Invariants: blocks until the process exits; never raises for a non-zero
-    exit code.
-
-    Since: v0.8.0.
+    It is not a port of the domain: it lets a test pass a fake so no
+    process starts, and `ExecCommands` is its one real implementation. It
+    blocks until the process exits and never raises for a non-zero exit
+    code.
     """
 
     def run(self, args: Sequence[str]) -> CommandResult:
@@ -94,11 +96,12 @@ class CommandRunner(Protocol):
 
 class StateGuard(Protocol):
     """
-    Saves files a probe may change and puts them back.
+    An injection point of the perf probes: saves files a probe may change
+    and puts them back.
 
-    Invariants: `restore` after `save` leaves the files as they were.
-
-    Since: v0.8.0.
+    It is not a port of the domain: `FileStateGuard` is its one real
+    implementation and a test passes a recorder. `restore` after `save`
+    leaves the files as they were.
     """
 
     def save(self) -> None:
@@ -393,7 +396,7 @@ def stopped_summary(
     :rtype: PerfSummary
     """
     if not samples:
-        return refused_summary(probe, reason)
+        return empty_summary(probe, "refused", reason)
     return summarize(probe, samples, warmup, status="partial", note=reason)
 
 
@@ -421,28 +424,6 @@ def time_start_then_stop(
         )
     finally:
         runner.run(stop)
-
-
-def refused_summary(probe: PerfProbe, note: str) -> PerfSummary:
-    """
-    Build the summary of a probe that was not run.
-
-    :param PerfProbe probe: The probe.
-    :param str note: Why nothing ran.
-    :returns: A summary with status refused and zero times.
-    :rtype: PerfSummary
-    """
-    return PerfSummary(
-        probe=probe.name,
-        group=probe.group,
-        n=1,
-        warmup=0,
-        min_s=0.0,
-        median_s=0.0,
-        max_s=0.0,
-        status="refused",
-        note=note,
-    )
 
 
 def time_command(

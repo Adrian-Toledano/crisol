@@ -84,12 +84,14 @@ class OutputResult:
 
 class OutputRunner(Protocol):
     """
-    Runs a command line to its end and returns its output.
+    An injection point of the profile tools: runs a command line to its
+    end and returns its output.
 
-    Invariants: blocks until the process exits; never raises for a
-    non-zero exit code.
-
-    Since: v0.8.0.
+    It is not a port of the domain: only this module and its tests use
+    it, and `bootstrap.py` does not implement it. A test passes a fake so
+    no process starts. It blocks until the process exits and never raises
+    for a non-zero exit code. `probe_durations` and `parse_durations` that
+    use it are not wired into any command yet.
     """
 
     def run(self, command: Sequence[str]) -> OutputResult:

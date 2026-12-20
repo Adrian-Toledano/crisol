@@ -59,35 +59,46 @@ def summarize(
         min_s=min(times),
         median_s=statistics.median(times),
         max_s=max(times),
-        rss_peak_mb=peak_float([s.rss_peak_mb for s in samples]),
-        vram_mb=peak_int([s.vram_mb for s in samples]),
+        rss_peak_mb=peak([s.rss_peak_mb for s in samples]),
+        vram_mb=peak([s.vram_mb for s in samples]),
         status=status,
         note=note,
     )
 
 
-def peak_float(values: Sequence[float | None]) -> float | None:
+def peak[T: (int, float)](values: Sequence[T | None]) -> T | None:
     """
     Return the largest measured value.
 
-    :param Sequence[float | None] values: Readings, None when unmeasured.
+    :param Sequence[T | None] values: Readings, None when unmeasured.
     :returns: The maximum, or None when nothing was measured.
-    :rtype: float | None
+    :rtype: T | None
     """
     measured = [value for value in values if value is not None]
     return max(measured) if measured else None
 
 
-def peak_int(values: Sequence[int | None]) -> int | None:
+def empty_summary(probe: PerfProbe, status: str, note: str) -> PerfSummary:
     """
-    Return the largest measured integer value.
+    Build a summary with zero times for a probe that measured nothing.
 
-    :param Sequence[int | None] values: Readings, None when unmeasured.
-    :returns: The maximum, or None when nothing was measured.
-    :rtype: int | None
+    :param PerfProbe probe: The probe.
+    :param str status: One of the summary statuses.
+    :param str note: Free text.
+    :returns: The summary, with n 1 and every time 0.
+    :rtype: PerfSummary
     """
-    measured = [value for value in values if value is not None]
-    return max(measured) if measured else None
+    return PerfSummary(
+        probe=probe.name,
+        group=probe.group,
+        n=1,
+        warmup=0,
+        min_s=0.0,
+        median_s=0.0,
+        max_s=0.0,
+        status=status,
+        note=note,
+    )
 
 
 def parse_importtime(text: str, top: int) -> tuple[ModuleImport, ...]:
@@ -121,7 +132,8 @@ def parse_importtime_line(line: str) -> ModuleImport | None:
     """
     if not line.startswith(IMPORTTIME_PREFIX):
         return None
-    fields = line[len(IMPORTTIME_PREFIX) :].split("|")
+    start = len(IMPORTTIME_PREFIX)
+    fields = line[start:].split("|")
     if len(fields) != IMPORTTIME_FIELDS:
         return None
     own, cumulative, name = (field.strip() for field in fields)

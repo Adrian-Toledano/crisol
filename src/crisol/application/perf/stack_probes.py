@@ -12,7 +12,8 @@ The file is ordered constants, classes, then functions.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from crisol.application.perf.stats import summarize
+from crisol.application.perf.resource_probes import vram_used_mb
+from crisol.application.perf.stats import empty_summary, summarize
 from crisol.application.perf.timer import time_once
 from crisol.domain.bench import BenchResult
 from crisol.domain.chat import (
@@ -302,25 +303,13 @@ def check_foreign_use(tools: StackTools, guard: GpuGuard) -> int | str | None:
     """
     tools.runtime.unload_all()
     started = tools.clock()
-    used = used_vram_mb(tools.hardware)
+    used = vram_used_mb(tools.hardware)
     while used is not None and used > guard.max_foreign_mb:
         if tools.clock() - started + guard.poll_s > guard.settle_s:
             return refusal_note(used, guard)
         tools.sleep(guard.poll_s)
-        used = used_vram_mb(tools.hardware)
+        used = vram_used_mb(tools.hardware)
     return used
-
-
-def used_vram_mb(hardware: HardwareDetector) -> int | None:
-    """
-    Read the VRAM in use on the first GPU.
-
-    :param HardwareDetector hardware: Describes the machine.
-    :returns: The MiB in use, or None when no GPU was found.
-    :rtype: int | None
-    """
-    gpus = hardware.detect().gpus
-    return gpus[0].vram_used_mb if gpus else None
 
 
 def refusal_note(used: int, guard: GpuGuard) -> str:
@@ -337,6 +326,30 @@ def refusal_note(used: int, guard: GpuGuard) -> str:
         f"{guard.max_foreign_mb} MiB limit after waiting "
         f"{guard.settle_s:g} s"
     )
+
+
+def refused(probe: PerfProbe, note: str) -> PerfSummary:
+    """
+    Build the summary of a probe that did not run because of the GPU.
+
+    :param PerfProbe probe: The probe.
+    :param str note: Why it refused.
+    :returns: A summary with status `refused` and no timing.
+    :rtype: PerfSummary
+    """
+    return empty_summary(probe, "refused", note)
+
+
+def failed(probe: PerfProbe, note: str) -> PerfSummary:
+    """
+    Build the summary of a probe whose engine call failed.
+
+    :param PerfProbe probe: The probe.
+    :param str note: The error message.
+    :returns: A summary with status `failed` and no timing.
+    :rtype: PerfSummary
+    """
+    return empty_summary(probe, "failed", note)
 
 
 def collect(cycle: Cycle, runs: StackRuns) -> list[tuple[PerfSample, ...]]:
@@ -374,50 +387,3 @@ def tiny_chat(tools: StackTools, model: str) -> None:
         options=GenerationOptions(temperature=0.0, max_tokens=TINY_TOKENS),
     )
     tools.provider.chat(request)
-
-
-def refused(probe: PerfProbe, note: str) -> PerfSummary:
-    """
-    Build the summary of a probe that did not run because of the GPU.
-
-    :param PerfProbe probe: The probe.
-    :param str note: Why it refused.
-    :returns: A summary with status `refused` and no timing.
-    :rtype: PerfSummary
-    """
-    return empty_summary(probe, "refused", note)
-
-
-def failed(probe: PerfProbe, note: str) -> PerfSummary:
-    """
-    Build the summary of a probe whose engine call failed.
-
-    :param PerfProbe probe: The probe.
-    :param str note: The error message.
-    :returns: A summary with status `failed` and no timing.
-    :rtype: PerfSummary
-    """
-    return empty_summary(probe, "failed", note)
-
-
-def empty_summary(probe: PerfProbe, status: str, note: str) -> PerfSummary:
-    """
-    Build a summary with zero times for a probe that measured nothing.
-
-    :param PerfProbe probe: The probe.
-    :param str status: One of the summary statuses.
-    :param str note: Free text.
-    :returns: The summary, with n 1 and every time 0.
-    :rtype: PerfSummary
-    """
-    return PerfSummary(
-        probe=probe.name,
-        group=probe.group,
-        n=1,
-        warmup=0,
-        min_s=0.0,
-        median_s=0.0,
-        max_s=0.0,
-        status=status,
-        note=note,
-    )

@@ -42,7 +42,6 @@ from crisol.application.perf.stack_probes import (
     SWAP_PROBES,
     StackRuns,
     check_foreign_use,
-    empty_summary,
     probe_load,
     probe_speeds,
     probe_swap,
@@ -51,7 +50,7 @@ from crisol.application.perf.stack_probes import (
     run_guarded,
     tiny_chat,
 )
-from crisol.application.perf.stats import summarize
+from crisol.application.perf.stats import empty_summary, summarize
 from crisol.application.perf.timer import time_once
 from crisol.config.settings import ConfigError
 from crisol.domain.bench import BenchResult
@@ -236,34 +235,42 @@ def run_stack_probe(
     return run(parts.stack, model, parts.guard, count)
 
 
-def default_model_id(parts: PerfParts) -> str:
+def vram_summary(parts: PerfParts, runs: StackRuns) -> PerfSummary:
     """
-    Find the runtime id of the model that is loaded and unloaded.
+    Read the VRAM before a load, with the model loaded and after unload.
 
     :param PerfParts parts: The adapters and files.
-    :returns: The runtime id.
-    :rtype: str
-    :raises PerfError: If the registry does not know the default model.
+    :param StackRuns runs: How often to repeat.
+    :returns: The summary; its VRAM is the reading with the model loaded
+        and its note has the three readings of the last run.
+    :rtype: PerfSummary
     """
-    try:
-        return parts.registry.get(parts.default_model).runtime_id
-    except (ModelNotFound, ConfigError) as error:
-        raise PerfError(f"cannot find the model: {error}") from error
+    model = default_model_id(parts)
+    tools = parts.stack
+    stages: list[VramStages] = []
 
+    def cycle() -> tuple[PerfSample, ...]:
+        seen: list[PerfSample] = []
+        found = measure_vram_stages(
+            tools.hardware,
+            lambda: seen.append(
+                time_once(lambda: tiny_chat(tools, model), tools.clock)
+            ),
+            lambda: tools.runtime.unload(model),
+        )
+        stages.append(found)
+        return (PerfSample(seen[0].seconds, vram_mb=found.after_load),)
 
-def second_model_id(parts: PerfParts) -> str | None:
-    """
-    Find the model a swap goes to: the first other chat model listed.
-
-    :param PerfParts parts: The adapters and files.
-    :returns: The runtime id, or None when there is no other chat model.
-    :rtype: str | None
-    """
-    first = default_model_id(parts)
-    for spec in parts.registry.list():
-        if ModelRole.CHAT in spec.roles and spec.runtime_id != first:
-            return spec.runtime_id
-    return None
+    summary = run_guarded(tools, (VRAM_PROBE,), parts.guard, runs, cycle)[0]
+    if not stages:
+        return summary
+    last = stages[-1]
+    note = (
+        f"{summary.note}; VRAM MiB before the load {last.before_load}, "
+        f"loaded {last.after_load}, after the unload {last.after_unload}; "
+        "a VRAM read costs about 20 ms"
+    )
+    return replace(summary, note=note)
 
 
 def swap_summary(
@@ -286,6 +293,21 @@ def swap_summary(
         rows = probe_swap(parts.stack, source, target, parts.guard, runs)
     pending[SWAP_PROBES[1].name] = rows[1]
     return rows[0]
+
+
+def second_model_id(parts: PerfParts) -> str | None:
+    """
+    Find the model a swap goes to: the first other chat model listed.
+
+    :param PerfParts parts: The adapters and files.
+    :returns: The runtime id, or None when there is no other chat model.
+    :rtype: str | None
+    """
+    first = default_model_id(parts)
+    for spec in parts.registry.list():
+        if ModelRole.CHAT in spec.roles and spec.runtime_id != first:
+            return spec.runtime_id
+    return None
 
 
 def speed_summary(
@@ -358,39 +380,16 @@ def run_bench(parts: PerfParts, runs: int) -> BenchResult:
     return runner.run(default_model_id(parts), cases[:1])[0]
 
 
-def vram_summary(parts: PerfParts, runs: StackRuns) -> PerfSummary:
+def default_model_id(parts: PerfParts) -> str:
     """
-    Read the VRAM before a load, with the model loaded and after unload.
+    Find the runtime id of the model that is loaded and unloaded.
 
     :param PerfParts parts: The adapters and files.
-    :param StackRuns runs: How often to repeat.
-    :returns: The summary; its VRAM is the reading with the model loaded
-        and its note has the three readings of the last run.
-    :rtype: PerfSummary
+    :returns: The runtime id.
+    :rtype: str
+    :raises PerfError: If the registry does not know the default model.
     """
-    model = default_model_id(parts)
-    tools = parts.stack
-    stages: list[VramStages] = []
-
-    def cycle() -> tuple[PerfSample, ...]:
-        seen: list[PerfSample] = []
-        found = measure_vram_stages(
-            tools.hardware,
-            lambda: seen.append(
-                time_once(lambda: tiny_chat(tools, model), tools.clock)
-            ),
-            lambda: tools.runtime.unload(model),
-        )
-        stages.append(found)
-        return (PerfSample(seen[0].seconds, vram_mb=found.after_load),)
-
-    summary = run_guarded(tools, (VRAM_PROBE,), parts.guard, runs, cycle)[0]
-    if not stages:
-        return summary
-    last = stages[-1]
-    note = (
-        f"{summary.note}; VRAM MiB before the load {last.before_load}, "
-        f"loaded {last.after_load}, after the unload {last.after_unload}; "
-        "a VRAM read costs about 20 ms"
-    )
-    return replace(summary, note=note)
+    try:
+        return parts.registry.get(parts.default_model).runtime_id
+    except (ModelNotFound, ConfigError) as error:
+        raise PerfError(f"cannot find the model: {error}") from error
