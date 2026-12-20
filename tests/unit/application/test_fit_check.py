@@ -148,6 +148,10 @@ def test_cpu_moe_is_not_estimated() -> None:
     assert result.estimate_kind is EstimateKind.NOT_ESTIMATED
     assert result.fits
     assert "n-cpu-moe" in result.message
+    assert result.available_bytes == 1 * MIB
+    assert result.message.startswith(
+        "not estimated: the model uses --n-cpu-moe"
+    )
 
 
 def test_full_estimate_kind_by_default() -> None:

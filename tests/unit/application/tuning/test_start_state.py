@@ -48,7 +48,7 @@ def test_a_cool_idle_gpu_starts_clean_without_waiting() -> None:
     """
     Specify the normal start.
 
-    :returns: None when a pass means one read, no wait, the state copies
+    :returns: None; a pass means one read, no wait, the state copies
         the reading and is not dirty.
     :rtype: None
     """
@@ -64,7 +64,7 @@ def test_waits_until_the_gpu_is_under_the_target() -> None:
     """
     Specify the cooldown wait.
 
-    :returns: None when a pass means two hot reads then a cool one end the
+    :returns: None; a pass means two hot reads then a cool one end the
         wait after two polls and the run is clean.
     :rtype: None
     """
@@ -82,7 +82,7 @@ def test_an_unfinished_cooldown_marks_the_start_dirty() -> None:
     """
     Specify the timeout: the run goes on, but dirty.
 
-    :returns: None when a pass means a GPU that stays hot gives up after
+    :returns: None; a pass means a GPU that stays hot gives up after
         the timeout and the state is dirty with the last temperature.
     :rtype: None
     """
@@ -96,7 +96,7 @@ def test_foreign_gpu_use_over_the_limit_is_dirty() -> None:
     """
     Specify the foreign-use rule.
 
-    :returns: None when a pass means 301 MiB of foreign use is dirty and
+    :returns: None; a pass means 301 MiB of foreign use is dirty and
         300 is not, whatever the total in use is.
     :rtype: None
     """
@@ -111,7 +111,7 @@ def test_a_throttle_reason_is_noted_but_idle_is_not() -> None:
     """
     Specify the throttled flag.
 
-    :returns: None when a pass means a power cap sets it and an idle GPU
+    :returns: None; a pass means a power cap sets it and an idle GPU
         does not; neither makes the start dirty.
     :rtype: None
     """
@@ -128,7 +128,7 @@ def test_no_sensor_gives_an_unknown_clean_state() -> None:
     """
     Specify the missing-sensor case.
 
-    :returns: None when a pass means everything is unknown, nothing is
+    :returns: None; a pass means everything is unknown, nothing is
         waited for and the start is not dirty.
     :rtype: None
     """
@@ -144,7 +144,7 @@ def test_a_zero_timeout_does_not_wait() -> None:
     """
     Specify that a zero timeout skips the wait.
 
-    :returns: None when a pass means one read, no sleep, dirty.
+    :returns: None; a pass means one read, no sleep, dirty.
     :rtype: None
     """
     rules = replace(RULES, cooldown_timeout_s=0.0)
@@ -157,7 +157,7 @@ def test_a_hot_gpu_is_dirty_even_with_little_foreign_memory() -> None:
     """
     Specify that an unfinished cooldown alone makes the start dirty.
 
-    :returns: None when a pass means a GPU still hot after the timeout is
+    :returns: None; a pass means a GPU still hot after the timeout is
         dirty although its foreign memory is under the limit.
     :rtype: None
     """
@@ -170,7 +170,7 @@ def test_a_temperature_at_the_target_is_cooled() -> None:
     """
     Specify the edge of the cooldown target.
 
-    :returns: None when a pass means 55.0 with a 55.0 target is not hot:
+    :returns: None; a pass means 55.0 with a 55.0 target is not hot:
         one read, no wait, clean.
     :rtype: None
     """
@@ -183,7 +183,7 @@ def test_the_timeout_is_measured_from_the_first_read() -> None:
     """
     Specify the timeout against a clock that does not start at zero.
 
-    :returns: None when a pass means a clock at 1000 still allows the wait
+    :returns: None; a pass means a clock at 1000 still allows the wait
         for a GPU that cools after two polls.
     :rtype: None
     """
@@ -199,7 +199,7 @@ def test_the_wait_stops_at_the_timeout_with_a_bounded_sleep_count() -> None:
     """
     Specify that the wait stops when the elapsed time reaches the timeout.
 
-    :returns: None when a pass means a 10 s timeout with 2 s polls sleeps
+    :returns: None; a pass means a 10 s timeout with 2 s polls sleeps
         five times and reads six times, ending at exactly 10 s.
     :rtype: None
     """
@@ -213,7 +213,7 @@ def test_the_models_own_memory_is_not_foreign() -> None:
     """
     Specify that memory in use after the load does not count as foreign.
 
-    :returns: None when a pass means 3600 MiB in use with 100 MiB held
+    :returns: None; a pass means 3600 MiB in use with 100 MiB held
         before the load is clean and records 100 as the foreign use.
     :rtype: None
     """
@@ -226,7 +226,7 @@ def test_an_unknown_foreign_baseline_is_not_dirty() -> None:
     """
     Specify that an unread baseline cannot make a start dirty.
 
-    :returns: None when a pass means a cool GPU with a baseline of None
+    :returns: None; a pass means a cool GPU with a baseline of None
         is clean and records the foreign use as unknown.
     :rtype: None
     """
@@ -239,7 +239,7 @@ def test_the_baseline_is_kept_when_the_cooldown_read_fails() -> None:
     """
     Specify that a valid baseline survives a sensor that stops answering.
 
-    :returns: None when a pass means a 5000 MiB baseline over the 300 MiB
+    :returns: None; a pass means a 5000 MiB baseline over the 300 MiB
         limit with a second read of None is dirty and records 5000.
     :rtype: None
     """
