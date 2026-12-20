@@ -169,7 +169,8 @@ def test_an_unknown_build_and_usage_are_left_unknown() -> None:
 def test_requests_are_deterministic_single_user_messages() -> None:
     """
     Every item is one user message at temperature 0 with the item prompt;
-    only the tool items offer tools.
+    only the tool items offer tools. The prompt cache is off, so a rerun
+    does not depend on what an earlier item left in it.
 
     :returns: Nothing. Passes when the requests have those shapes.
     :rtype: None
@@ -182,7 +183,7 @@ def test_requests_are_deterministic_single_user_messages() -> None:
         assert [m.role for m in request.messages] == [Role.USER]
         assert request.messages[0].content == item.prompt
         assert request.options.temperature == TEMPERATURE == 0.0
-        assert request.cache_prompt is True
+        assert request.cache_prompt is False
     assert [r.tools for r in sent] == [(), (), BFCL.tools]
 
 
@@ -222,6 +223,27 @@ def test_ifeval_is_scored_on_the_reply_text() -> None:
         result = make_runner(provider).run("m1", (IFEVAL,))[0]
         assert result.passed is expected
         assert result.detail
+
+
+def test_a_reply_cut_by_the_token_limit_is_marked_truncated() -> None:
+    """
+    A reply that ended on the length limit says so in its detail, whether
+    or not it passed, so a run limit is not read as a wrong answer.
+
+    :returns: Nothing. Passes when only the cut replies start with
+        "truncated".
+    :rtype: None
+    """
+    for finish, marked in (("length", True), ("stop", False)):
+        provider = FakeLLMProvider(
+            known_models=["m1"],
+            replies={GSM8K.prompt: "#### 8"},
+            finish_reason=finish,
+        )
+        result = make_runner(provider).run("m1", (GSM8K,))[0]
+        assert result.passed is False
+        assert result.detail.startswith("truncated") is marked
+        assert "\n" not in result.detail
 
 
 def test_gsm8k_is_scored_on_the_final_number() -> None:

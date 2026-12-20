@@ -36,6 +36,7 @@ class FakeLLMProvider:
         reasoning: str = "",
         fingerprint: str = "",
         tool_calls: Sequence[ToolCall] = (),
+        finish_reason: str = "stop",
     ) -> None:
         """
         Build the fake.
@@ -53,6 +54,8 @@ class FakeLLMProvider:
             Empty means the fake does not report one.
         :param Sequence[ToolCall] tool_calls: Calls the fake makes when a
             request offers tools. Empty means it never calls a tool.
+        :param str finish_reason: The finish reason of every whole reply,
+            such as "stop" or "length".
         :returns: Nothing.
         :rtype: None
         :raises ValueError: If `chunk_size` is below 1.
@@ -67,6 +70,7 @@ class FakeLLMProvider:
         self._reasoning = reasoning
         self._fingerprint = fingerprint
         self._tool_calls = tuple(tool_calls)
+        self._finish_reason = finish_reason
         self.requests: list[ChatRequest] = []
 
     def chat(self, request: ChatRequest) -> ChatResult:
@@ -74,7 +78,8 @@ class FakeLLMProvider:
         Return the whole scripted reply.
 
         :param ChatRequest request: The conversation and options.
-        :returns: The reply, with word-count usage and finish reason "stop".
+        :returns: The reply, with word-count usage and the configured
+            finish reason.
         :rtype: ChatResult
         :raises ProviderUnavailable: If the fake was built unavailable.
         :raises ModelNotFound: If the model is not in `known_models`.
@@ -86,7 +91,7 @@ class FakeLLMProvider:
             model=request.model,
             usage=self._usage_for(request, reply),
             timings=None,
-            finish_reason="stop",
+            finish_reason=self._finish_reason,
             reasoning=self._reasoning,
             tool_calls=self._tool_calls_for(request),
         )

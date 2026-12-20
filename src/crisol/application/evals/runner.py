@@ -43,6 +43,8 @@ THINK_MAX_TOKENS = 4096
 # The build probe only needs the final chunk, which carries the fingerprint.
 PROBE_TOKENS = 1
 PROBE_PROMPT = "Hi."
+LENGTH_FINISH = "length"
+TRUNCATED_PREFIX = "truncated: "
 SUITE_IFEVAL = "ifeval"
 SUITE_GSM8K = "gsm8k"
 SUITE_BFCL = "bfcl"
@@ -170,6 +172,7 @@ class EvalRunner:
         """
         reply = self._provider.chat(self._request_for(model_id, item))
         passed, detail = score(item, reply)
+        detail = mark_truncated(reply, detail)
         usage = reply.usage
         base, _, preset = model_id.partition(PRESET_SEPARATOR)
         return EvalResult(
@@ -207,6 +210,9 @@ class EvalRunner:
                 think=self._think,
             ),
             tools=item.tools,
+            # Off so an item does not depend on what an earlier one left
+            # in the server cache, as in `crisol bench`.
+            cache_prompt=False,
         )
 
 
@@ -241,6 +247,24 @@ def score(item: EvalItem, reply: ChatResult) -> tuple[bool, str]:
         return score_bfcl(item, reply.tool_calls)
     except ValueError as error:
         return False, one_line(f"could not score the answer: {error}")
+
+
+def mark_truncated(reply: ChatResult, detail: str) -> str:
+    """
+    Say in the detail when the reply was cut by the token limit.
+
+    A cut answer is a limit of the run, not a wrong answer of the model,
+    and the report must be able to tell them apart.
+
+    :param ChatResult reply: What the model answered.
+    :param str detail: The reason from the scoring rule.
+    :returns: The detail, prefixed with `truncated: ` when the finish
+        reason is `length`, else unchanged.
+    :rtype: str
+    """
+    if reply.finish_reason != LENGTH_FINISH:
+        return detail
+    return one_line(f"{TRUNCATED_PREFIX}{detail}")
 
 
 def score_ifeval(item: EvalItem, answer: str) -> tuple[bool, str]:
