@@ -797,7 +797,9 @@ suite, but that is not proven, and the default stays `qwen3-1.7b-q8_0`.
 
 The full run (all items of every suite, thinking on, agent preset and
 `qwen3-8b-q4_k_m`) was not run because it is too slow (hours: one entry takes
-30 to 60 minutes or more). Deferred. To run it later, with the GPU free:
+30 to 60 minutes or more). Deferred to Phase 11, which runs the long GPU
+measurements on a separate computer (decided 2026-12-20), not on the owner's
+personal PC. To run it, with the GPU free:
 
 ```bash
 uv run crisol bench eval -m qwen3-1.7b-q8_0 --presets --limit 20

@@ -145,7 +145,8 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   Still open: running it on the default model with its agent preset and the 8B
   on the user's GPU, the BFCL rules not yet ported (see `bfcl.py`), and more
   categories than `simple_python` and `multiple`.
-- **Run the full real eval (deferred 2026-12-19, ADR-0033).** Too slow with
+- **Run the full real eval (deferred 2026-12-19, ADR-0033; moved to Phase 11,
+  on a separate computer, 2026-12-20).** Too slow with
   thinking on (one entry takes 30 to 60 minutes or more). Done so far: the
   1.7B base with thinking on (full), and a short thinking-off run
   (`--no-think --limit 20`) of the 1.7B, its agent preset and the 8B. Still
