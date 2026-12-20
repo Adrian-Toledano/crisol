@@ -299,7 +299,8 @@ def probe_ui_start(
 
     :param CommandRunner runner: Runs the child process.
     :param Callable[[], float] clock: Returns the time in seconds.
-    :param Callable[[], bool] port_taken: True when port 3000 is in use.
+    :param Callable[[], bool] port_taken: True when the Open WebUI port
+        of the Compose file is in use.
     :param int runs: Measured runs.
     :param int warmup: Runs discarded first.
     :returns: The summary of the probe `cli.ui_start`.
@@ -307,7 +308,9 @@ def probe_ui_start(
     """
     probe = PerfProbe("cli.ui_start", CLI_GROUP, needs_gpu=False)
     if port_taken():
-        return refused_summary(probe, "port 3000 in use, nothing started")
+        return refused_summary(
+            probe, "the Open WebUI port is in use, nothing started"
+        )
     start = (*CRISOL, "ui", "start")
     stop = (*CRISOL, "ui", "stop")
     codes: list[int] = []

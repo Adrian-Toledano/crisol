@@ -321,7 +321,8 @@ def test_ui_start_refuses_when_the_port_is_taken() -> None:
     """
     Check that a busy Open WebUI port means nothing is started.
 
-    :returns: None. A pass means status refused and no command ran.
+    :returns: None. A pass means status refused, no command ran and the
+        note does not name a port that may not be the one checked.
     :rtype: None
     """
     runner = FakeRunner()
@@ -330,6 +331,8 @@ def test_ui_start_refuses_when_the_port_is_taken() -> None:
     )
     assert summary.status == "refused"
     assert runner.calls == []
+    assert "Open WebUI port" in summary.note
+    assert "3000" not in summary.note
 
 
 def test_ui_start_stops_even_when_the_start_fails() -> None:

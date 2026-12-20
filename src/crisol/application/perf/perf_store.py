@@ -1,0 +1,148 @@
+"""Save, read, compare and document the rows of `perf.csv`.
+
+The file path, the facts of a row and the atomic write come from
+`PerfParts`. Errors of the CSV (`PerfCsvError`, `OSError`) pass through;
+the command wrapper turns them into a message.
+
+The file is ordered constants, then functions.
+"""
+
+from pathlib import Path
+
+from crisol.application.perf.compare import Comparison, compare_commits
+from crisol.application.perf.perf_csv import PerfRow, append_rows, read_rows
+from crisol.application.perf.perf_parts import PerfError, PerfParts
+from crisol.application.perf.report import latest_rows, render_baseline_doc
+from crisol.domain.perf import PerfSummary
+from crisol.domain.ports import HardwareDetector
+
+NOTHING_MEASURED = "nothing measured yet: run `crisol perf run` first"
+NO_SHA = "the latest run has no git sha, so no baseline can be named"
+NO_GPU = "no GPU"
+SEPARATOR = "; "
+
+
+def save_summary(parts: PerfParts, summary: PerfSummary) -> None:
+    """
+    Append one probe's row to `perf.csv`, with the facts of the run.
+
+    :param PerfParts parts: The adapters and files.
+    :param PerfSummary summary: The result of the probe.
+    :returns: Nothing.
+    :rtype: None
+    :raises PerfCsvError: If the file's header is not a known one.
+    :raises OSError: If the file cannot be written.
+    """
+    facts = parts.facts
+    row = PerfRow(
+        summary=summary,
+        timestamp=facts.now(),
+        git_sha=facts.git_sha(),
+        crisol_version=facts.version,
+        machine=facts.machine(),
+        llama_swap_build=facts.llama_swap_build(),
+    )
+    append_rows(parts.files.perf_csv, [row], parts.files.write_file)
+
+
+def read_summaries(
+    parts: PerfParts, sha: str | None
+) -> tuple[PerfSummary, ...]:
+    """
+    Read the summaries of one run, the last row of each probe.
+
+    :param PerfParts parts: The adapters and files.
+    :param str | None sha: The commit, whole or its start, or None for
+        the commit of the last row of the file.
+    :returns: The summaries; empty when the file does not exist or holds
+        no row of that commit.
+    :rtype: tuple[PerfSummary, ...]
+    :raises PerfCsvError: If the file cannot be read.
+    :raises OSError: If the file exists and cannot be read.
+    """
+    rows = read_rows(parts.files.perf_csv)
+    chosen = rows_of_run(rows, sha)
+    return tuple(item.summary for item in latest_rows(chosen).values())
+
+
+def rows_of_run(rows: tuple[PerfRow, ...], sha: str | None) -> list[PerfRow]:
+    """
+    Keep the rows of one commit.
+
+    :param tuple[PerfRow, ...] rows: Every row of the file.
+    :param str | None sha: The commit, whole or its start, or None for
+        the commit of the last row.
+    :returns: The rows of the commit.
+    :rtype: list[PerfRow]
+    """
+    if not rows:
+        return []
+    if sha is None:
+        latest = rows[-1].git_sha
+        return [row for row in rows if row.git_sha == latest]
+    return [row for row in rows if sha and row.git_sha.startswith(sha)]
+
+
+def compare_summaries(
+    parts: PerfParts, sha_a: str, sha_b: str
+) -> tuple[Comparison, ...]:
+    """
+    Compare two commits' rows.
+
+    :param PerfParts parts: The adapters and files.
+    :param str sha_a: The first commit, whole or its start.
+    :param str sha_b: The second commit, whole or its start.
+    :returns: One comparison per probe found in either commit.
+    :rtype: tuple[Comparison, ...]
+    :raises PerfCsvError: If the file cannot be read.
+    :raises OSError: If the file exists and cannot be read.
+    """
+    rows = read_rows(parts.files.perf_csv)
+    return compare_commits(rows, sha_a, sha_b)
+
+
+def write_baseline_doc(parts: PerfParts) -> Path:
+    """
+    Write `docs/perf-baseline.md` for the commit of the latest run.
+
+    :param PerfParts parts: The adapters and files.
+    :returns: The path written.
+    :rtype: Path
+    :raises PerfError: If there are no rows or the latest has no sha.
+    :raises PerfCsvError: If the file cannot be read.
+    :raises OSError: If a file cannot be read or written.
+    """
+    rows = read_rows(parts.files.perf_csv)
+    if not rows:
+        raise PerfError(NOTHING_MEASURED)
+    sha = rows[-1].git_sha
+    if not sha:
+        raise PerfError(NO_SHA)
+    target = parts.files.baseline_doc
+    target.parent.mkdir(parents=True, exist_ok=True)
+    parts.files.write_file(target, render_baseline_doc(rows, sha))
+    return target
+
+
+def describe_machine(cpu: str, hardware: HardwareDetector) -> str:
+    """
+    Describe the machine in one text: cpu, ram, gpu and driver.
+
+    :param str cpu: The processor name, empty when unknown.
+    :param HardwareDetector hardware: Reads the GPU and the RAM.
+    :returns: The facts joined by `; `; a fact that is unknown is left
+        out, and a machine with no GPU says so.
+    :rtype: str
+    """
+    profile = hardware.detect()
+    facts = [cpu] if cpu else []
+    if profile.ram_total_mb:
+        facts.append(f"{profile.ram_total_mb} MiB RAM")
+    if not profile.gpus:
+        facts.append(NO_GPU)
+        return SEPARATOR.join(facts)
+    gpu = profile.gpus[0]
+    facts.append(f"{gpu.name}, {gpu.vram_total_mb} MiB")
+    if gpu.driver:
+        facts.append(f"driver {gpu.driver}")
+    return SEPARATOR.join(facts)
