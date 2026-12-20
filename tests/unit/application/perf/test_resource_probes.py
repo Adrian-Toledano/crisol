@@ -6,6 +6,7 @@ from crisol.application.perf.resource_probes import (
     foreign_gpu_blocker,
     measure_vram_stages,
     peak_child_rss_mb,
+    vram_used_mb,
 )
 from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.models import RunningModel
@@ -42,6 +43,34 @@ class ScriptedHardware:
         return HardwareProfile((gpu,), 0)
 
 
+class LoadAwareHardware:
+    """
+    A detector that reports 9000 MiB once the model is loaded, else 100.
+
+    :ivar bool loaded: Whether the load callable already ran.
+    """
+
+    def __init__(self) -> None:
+        """
+        Start with nothing loaded.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.loaded = False
+
+    def detect(self) -> HardwareProfile:
+        """
+        Report the memory that matches the loaded flag.
+
+        :returns: A one-GPU profile.
+        :rtype: HardwareProfile
+        """
+        used = 9000 if self.loaded else 100
+        gpu = GpuInfo(0, "gpu", 12000, used, None, ())
+        return HardwareProfile((gpu,), 0)
+
+
 def make_hardware(*used_mb: int) -> ScriptedHardware:
     """
     Build a detector that reports each used-memory value in turn.
@@ -51,6 +80,22 @@ def make_hardware(*used_mb: int) -> ScriptedHardware:
     :rtype: ScriptedHardware
     """
     return ScriptedHardware(used_mb)
+
+
+def two_gpus(first_mb: int, second_mb: int) -> FakeHardware:
+    """
+    Build a detector with two GPUs.
+
+    :param int first_mb: VRAM in use on GPU 0.
+    :param int second_mb: VRAM in use on GPU 1.
+    :returns: The detector.
+    :rtype: FakeHardware
+    """
+    gpus = (
+        GpuInfo(0, "first", 12000, first_mb, None, ("1:a",)),
+        GpuInfo(1, "second", 12000, second_mb, None, ("2:b",)),
+    )
+    return FakeHardware(HardwareProfile(gpus, 0))
 
 
 def test_peak_child_rss_is_the_reader_value_in_mib() -> None:
@@ -279,3 +324,77 @@ def test_blocker_survives_a_runtime_that_is_down() -> None:
 
     assert reason is not None
     assert "4000" in reason
+
+
+def test_blocker_one_mib_over_the_threshold_is_refused() -> None:
+    """
+    :returns: None. A pass means 301 MiB with a 300 MiB limit is refused.
+    :rtype: None
+    """
+    reason = foreign_gpu_blocker(make_hardware(301), 300, 0.0, lambda _s: None)
+    assert reason is not None
+    assert "301" in reason
+
+
+def test_blocker_reads_the_first_gpu_only() -> None:
+    """
+    :returns: None. A pass means a busy second GPU does not refuse, and a
+        busy first GPU does even when the second is idle.
+    :rtype: None
+    """
+    idle_first = two_gpus(0, 5000)
+    busy_first = two_gpus(5000, 0)
+    assert foreign_gpu_blocker(idle_first, 300, 0.0, lambda _s: None) is None
+    reason = foreign_gpu_blocker(busy_first, 300, 0.0, lambda _s: None)
+    assert reason is not None
+    assert "1:a" in reason
+    assert "2:b" not in reason
+
+
+def test_blocker_without_process_names_says_unknown_programs() -> None:
+    """
+    :returns: None. A pass means no compute process listed gives the
+        words "unknown programs" as the holder.
+    :rtype: None
+    """
+    gpu = GpuInfo(0, "gpu", 12000, 4000, None, ())
+    hardware = FakeHardware(HardwareProfile((gpu,), 0))
+    reason = foreign_gpu_blocker(hardware, 300, 0.0, lambda _s: None)
+    assert reason is not None
+    assert reason.endswith(": unknown programs")
+
+
+def test_vram_used_is_the_first_gpu_of_two() -> None:
+    """
+    :returns: None. A pass means 111 from GPU 0, not 222 from GPU 1.
+    :rtype: None
+    """
+    assert vram_used_mb(two_gpus(111, 222)) == 111
+
+
+def test_peak_child_rss_keeps_the_fraction_of_a_mebibyte() -> None:
+    """
+    :returns: None. A pass means 1536 KiB is 1.5 MiB, not rounded.
+    :rtype: None
+    """
+    assert peak_child_rss_mb(lambda: None, lambda: 1536) == 1.5
+
+
+def test_the_before_reading_is_taken_before_the_load() -> None:
+    """
+    :returns: None. A pass means the first stage is the memory seen
+        before load ran (100), the second the memory with it loaded
+        (9000), and the third the same detector after the unload.
+    :rtype: None
+    """
+    hardware = LoadAwareHardware()
+
+    def load() -> None:
+        hardware.loaded = True
+
+    def unload() -> None:
+        hardware.loaded = False
+
+    stages = measure_vram_stages(hardware, load, unload)
+
+    assert stages == VramStages(100, 9000, 100)
