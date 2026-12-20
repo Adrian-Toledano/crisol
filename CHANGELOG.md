@@ -7,13 +7,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-20
+
+Phase 7: `crisol tune` finds good server settings by measurement, with
+small designed experiments. Decision record: ADR-0035 (accepted).
+
+### Added
+
+- `crisol tune plan|noise|run|report|choose|confirm|apply FILE`: plan a
+  two-level factorial design with center points and replicates, measure the
+  baseline noise, run one block of about 20 minutes at a time (resumable),
+  analyse effects, choose the best point under limits, confirm it by
+  measurement with a quality guard, and write a preset only after a passing
+  confirmation (never overwriting one). Each command that uses the GPU says
+  how long it takes and asks first (`--yes` skips the question).
+- Setting `tune_dir` (environment `CRISOL_TUNE_DIR`, default
+  `~/.local/share/crisol/tune`): one folder per experiment with `runs.csv`,
+  `samples.csv`, `confirm.json` and `applied.csv`.
+- The example experiment `config/tune/ctx-kv-batch.yaml` (context size, KV
+  cache type and ubatch for chat on `qwen3-1.7b-q8_0`).
+- The `GpuSensor` port and its `nvidia-smi` adapter: power, temperature,
+  clocks, utilization, throttle reasons and memory, read between stream
+  chunks.
+
 ### Changed
 
+- Tuning: the GPU sensor reads power from the "Power Samples" block of
+  `nvidia-smi -q -d POWER` when `power.draw` is `[N/A]` (spike S2b), and
+  `GpuReading.power_w` is `None` when no power is known instead of 0.
+- `crisol tune run` first runs the corner of the design that is most likely
+  not to fit, when it has no record yet, and prints it as "worst corner
+  checked first". A corner that cannot load now stops the command in one run
+  instead of failing in the middle of a block.
+- `crisol tune run` and `crisol tune noise` say "unavailable" for a response
+  the experiment asked for and nobody measured (such as `power_w` on a GPU
+  that does not report power), never `0`.
 - Docs: Phase 2 (the reflection loop) is dropped from the plan, not deferred
   (ADR-0034); the text stays in the plan as history. The server stays
   deferred (ADR-0022, Phase 8, relevant but low priority). The expected
-  order is Phase 7, then the user picks between Phases 9 and 10. Phase 7
-  (constrained tuning) has a placeholder with its "How we measure" rules.
+  order after Phase 7 is Phase 10, then Phase 9.
+
+### Fixed
+
+- `crisol tune confirm` keeps the numbering of its own runs once they are
+  on record, so a second call resumes the block instead of repeating it,
+  and the time estimate no longer counts finished runs as pending.
+
+- `tune` accepts the context size that llama-server reports rounded up to a
+  multiple of 256 (for example 3072 for `--ctx-size 2896`), so the reload
+  check no longer times out on sizes that are not multiples of 256. The 256
+  padding is inferred, not recorded (spike S7).
+
+### Notes
+
+- The slow live test (one block on a throwaway llama-swap) passed on the real
+  GPU in 16 s after the reload fix.
+- Not measured yet: the noise of this machine (spike S6) and the KV formula
+  against the load log (S5); see `docs/backlog.md`.
 
 ## [0.6.1] - 2026-12-19
 
@@ -625,7 +675,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.5.0...v0.5.1

@@ -32,6 +32,10 @@ bench_csv: ~/.local/share/crisol/bench.csv
 # The CSV file `crisol bench eval` appends its results to (~ is your home).
 eval_csv: ~/.local/share/crisol/eval.csv
 
+# The folder `crisol tune` keeps its results in, one folder per experiment
+# (~ is your home).
+tune_dir: ~/.local/share/crisol/tune
+
 # How `crisol model pull` downloads: "http" (plain HTTP, default), "hub"
 # (huggingface_hub; install it with: pip install 'crisol-ai[hf]') or "fake"
 # (in memory, for tests). The choice is explicit: there is no fallback.

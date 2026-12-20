@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 (the reflection loop, commits 28-40) is dropped (ADR-0034, 2026-12-19); the server (commits 42-46) stays deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review, commits 176-206, `v0.9.0`) and 10 (performance measurement, commits 207-239, `v0.8.0`) now have draft plans; their build has not started. Execution order decided 2026-12-20: Phase 10 first (its baseline is the "before"), then Phase 9 (its re-run is the "after"). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is prepared: version, CHANGELOG, ADR-0033 and the docs are done; the full real eval run is deferred by the user (too slow with thinking on) and only one full entry (`qwen3-1.7b-q8_0`) was measured (2026-12-19); a short 20-item run with thinking off covered the 1.7B, its `agent` preset and `qwen3-8b-q4_k_m` (2026-12-19/20), with no difference distinguishable from noise. Phase 7 (constrained tuning with designed experiments, commits 112-175, `v0.7.0`) is planned as a draft and its build has not started (2026-12-19; ADR-0035). Expected order, decided 2026-12-19/20: 6, then 7, then 10 (`v0.8.0`), then 9 (`v0.9.0`); a backlog review comes later. Phase 8 is relevant but low priority.
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 (the reflection loop, commits 28-40) is dropped (ADR-0034, 2026-12-19); the server (commits 42-46) stays deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review, commits 176-206, `v0.9.0`) and 10 (performance measurement, commits 207-239, `v0.8.0`) now have draft plans; their build has not started. Execution order decided 2026-12-20: Phase 10 first (its baseline is the "before"), then Phase 9 (its re-run is the "after"). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is prepared: version, CHANGELOG, ADR-0033 and the docs are done; the full real eval run is deferred by the user (too slow with thinking on) and only one full entry (`qwen3-1.7b-q8_0`) was measured (2026-12-19); a short 20-item run with thinking off covered the 1.7B, its `agent` preset and `qwen3-8b-q4_k_m` (2026-12-19/20), with no difference distinguishable from noise. Phase 7 (constrained tuning with designed experiments, commits 112-175, `v0.7.0`) is built on branch `phase-7` (2026-12-20; ADR-0035): the pull request is open, `v0.7.0` is not tagged, and the noise of this machine (spikes S5 and S6) was not measured. Expected order, decided 2026-12-19/20: 6, then 7, then 10 (`v0.8.0`), then 9 (`v0.9.0`); a backlog review comes later. Phase 8 is relevant but low priority.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -1199,10 +1199,9 @@ The template in `docs/dod.md`, plus:
 
 ### Phase 7: Constrained tuning with designed experiments → `v0.7.0`
 
-Status: **DRAFT for the user's review, nothing built (2026-12-19).** The user's decisions
-below were answered on 2026-12-19; the commit list, numbering, names and defaults are
-proposals, and what the plan could not decide is listed under "Open questions for the
-user" at the end. Research:
+Status: **approved 2026-12-19, built on branch `phase-7` (2026-12-20); the pull request is open, not merged, and `v0.7.0` is not tagged.** The user's decisions below were answered on
+2026-12-19; the open questions at the end were all accepted as recommended (see "Open
+questions", accepted). Research:
 [`docs/research/phase-7-parameters.md`](research/phase-7-parameters.md) (inputs and
 outputs) and
 [`docs/research/phase-7-experiment-design.md`](research/phase-7-experiment-design.md)
@@ -1428,8 +1427,10 @@ not change the server's reported speed.
 
 #### Pieces for parallel build
 
-One foundation commit set, then eight pieces and four CLI pieces with non-overlapping
-files in wave 1, then three pieces in wave 2, then integration, then release. Each piece is
+One foundation commit set, then eight pieces with non-overlapping files in wave 1 (A B C S
+D L R P), then three pieces in wave 2 (M V Y), then the four CLI pieces (K1-K4), then
+integration, then release. The commit numbers below do not change; only the build order
+does (user decision, 2026-12-19). Each piece is
 built by one coder in its own git worktree off the branch `phase-7` after the foundation
 is merged; pieces are merged into `phase-7` with `git merge --no-ff` (as in Phase 6 Step 2).
 A piece touches ONLY the files listed for it. `bootstrap.py`, `CHANGELOG.md`,
@@ -1440,28 +1441,33 @@ integration. A piece imports fakes by module path, never from the registry.
 | Piece | Commits | Files (owned) | Depends on | Can run with |
 |---|---|---|---|---|
 | F Foundation | 112-117 | `domain/tuning.py`, `domain/tuning_runs.py`, `domain/ports.py` (GpuSensor), `application/tuning/tools.py`, all new `__init__.py`, `tests/unit/domain/test_tuning*.py` | none | nothing (first) |
-| A Design | 118-122 | `application/tuning/{design,fractions,decode,checks}.py`, `tests/unit/application/tuning/test_design*.py`, `test_fractions.py`, `test_decode.py`, `test_checks.py` | F | B, C, S, D, L, R, P, K1-K4 |
-| B Analysis | 123-127 | `application/tuning/{effects,fit,error,residuals,repeatability}.py` and their tests | F | A, C, S, D, L, R, P, K1-K4 |
-| C Choose | 128-131 | `application/tuning/{predict,choose,measured,verdict}.py` and their tests | F | A, B, S, D, L, R, P, K1-K4 |
-| S Sensors | 132-133 | `infrastructure/sensors/nvidia_smi_sensor.py`, `infrastructure/fakes/gpu_sensor.py`, `tests/contracts/{sensor_harness,test_gpu_sensor}.py`, `tests/unit/infrastructure/test_nvidia_smi_sensor.py` | F | A, B, C, D, L, R, P, K1-K4 |
-| D Derived outputs | 134-136 | `application/tuning/{energy,kv_estimate,free_vram}.py` and their tests | F | A, B, C, S, L, R, P, K1-K4 |
-| L Loader | 137-140 | `config/experiment_file.py`, `config/tune/ctx-kv-batch.yaml`, `tests/unit/config/test_experiment_file.py` | F | A, B, C, S, D, R, P, K1-K4 |
-| R Run store | 141-145 | `application/tuning/{store,resume,samples}.py` and their tests | F | A, B, C, S, D, L, P, K1-K4 |
-| P Presets | 146-148 | `application/tuning/{scratch_preset,named_preset}.py` and their tests (uses `model_edit`, read only) | F | A, B, C, S, D, L, R, K1-K4 |
-| K1 CLI plan | 149-150 | `entrypoints/cli/tune_plan.py`, `tests/unit/entrypoints/cli/test_tune_plan.py` | F (tools types, fake tools by hand) | all wave 1 |
-| K2 CLI run and noise | 151-153 | `entrypoints/cli/{tune_run,tune_noise}.py` and their tests | F | all wave 1 |
-| K3 CLI report and choose | 154-156 | `entrypoints/cli/{tune_report,tune_choose}.py` and their tests | F | all wave 1 |
-| K4 CLI confirm and apply | 157-158 | `entrypoints/cli/{tune_confirm,tune_apply}.py` and their tests | F | all wave 1 |
+| A Design | 118-122 | `application/tuning/{design,fractions,decode,checks}.py`, `tests/unit/application/tuning/test_design*.py`, `test_fractions.py`, `test_decode.py`, `test_checks.py` | F | B, C, S, D, L, R, P |
+| B Analysis | 123-127 | `application/tuning/{effects,fit,error,residuals,repeatability}.py` and their tests | F | A, C, S, D, L, R, P |
+| C Choose | 128-131 | `application/tuning/{predict,choose,measured,verdict}.py` and their tests | F | A, B, S, D, L, R, P |
+| S Sensors | 132-133 | `infrastructure/sensors/nvidia_smi_sensor.py`, `infrastructure/fakes/gpu_sensor.py`, `tests/contracts/{sensor_harness,test_gpu_sensor}.py`, `tests/unit/infrastructure/test_nvidia_smi_sensor.py` | F | A, B, C, D, L, R, P |
+| D Derived outputs | 134-136 | `application/tuning/{energy,kv_estimate,free_vram}.py` and their tests | F | A, B, C, S, L, R, P |
+| L Loader | 137-140 | `config/experiment_file.py`, `config/tune/ctx-kv-batch.yaml`, `tests/unit/config/test_experiment_file.py` | F | A, B, C, S, D, R, P |
+| R Run store | 141-145 | `application/tuning/{store,resume,samples}.py` and their tests | F | A, B, C, S, D, L, P |
+| P Presets | 146-148 | `application/tuning/{scratch_preset,named_preset}.py` and their tests (uses `model_edit`, read only) | F | A, B, C, S, D, L, R |
+| K1 CLI plan | 149-150 | `entrypoints/cli/tune_plan.py`, `tests/unit/entrypoints/cli/test_tune_plan.py` | F (tools types, fake tools by hand); built after wave 2 | other K pieces |
+| K2 CLI run and noise | 151-153 | `entrypoints/cli/{tune_run,tune_noise}.py` and their tests | F; built after wave 2 | other K pieces |
+| K3 CLI report and choose | 154-156 | `entrypoints/cli/{tune_report,tune_choose}.py` and their tests | F; built after wave 2 | other K pieces |
+| K4 CLI confirm and apply | 157-158 | `entrypoints/cli/{tune_confirm,tune_apply}.py` and their tests | F; built after wave 2 | other K pieces |
 | M Runner | 159-163 | `application/tuning/{measure,start_state,run_one,block_runner,noise_run}.py` and their tests | A, D, R, P, S (fake), spikes S1, S2 | V, Y |
 | V Services | 164-166 | `application/tuning/{plan_service,report_service,choose_service}.py` and their tests | A, B, C, L, R | M, Y |
 | Y Confirm and apply | 167-169 | `application/tuning/{confirm,apply_gate}.py` and their tests | A, C, P, R | M, V |
 | I Integration | 170-173 | `bootstrap.py`, `infrastructure/fakes/__init__.py`, `entrypoints/cli/{main,tune}.py`, `tests/unit/test_bootstrap.py`, `tests/integration/test_tune_flow.py` | every piece | nothing |
 | Z Release | 174-175 | `README.md`, `docs/*`, `CHANGELOG.md`, `pyproject.toml`, `src/crisol/__init__.py` | I | nothing |
 
-Dependency graph: `F` then wave 1 (`A B C S D L R P K1 K2 K3 K4`, all parallel) then wave 2
-(`M V Y`, parallel; `M` also waits for spikes S1 and S2) then `I` then `Z`. Twelve coders
-at most; the practical number is four to six, with the small pieces (S, D, L, P) given to
-whoever finishes first.
+Dependency graph: `F` then wave 1 (`A B C S D L R P`, all parallel) then wave 2 (`M V Y`,
+parallel; `M` also waits for spikes S1 and S2) then the CLI pieces (`K1 K2 K3 K4`, parallel,
+built after wave 2 and just before `I`) then `I` then `Z`. The practical number of coders is
+four to six, with the small pieces (S, D, L, P) given to whoever finishes first.
+
+Reviews (user decision, 2026-12-19): `crisol-reviewer`, `docs-auditor`, the walkthrough and
+the checkpoint reports run ONCE, at the end of the branch. Between waves the coordinator
+runs `make check`, `make mutate` on the changed modules and the `mutation-checker` agent on
+the merged branch.
 
 #### Spikes (on the user's GPU, free, one sitting; docs-only commits, unnumbered)
 
@@ -1607,11 +1613,17 @@ piece with nothing usable until the last merge.
 
 #### Checkpoints
 
-- **A:** 112-158 (foundation, wave 1 and the CLI shells). CI green on GitHub,
-  `crisol-reviewer`, `mutation-checker`, `make mutate FILES=<changed modules>`,
-  `docs-auditor`, walkthrough in `docs/walkthrough/`, then the report.
-- **B:** 159-169 (wave 2), after spikes S1 and S2; same checks.
-- **C:** 170-175 (integration and release `v0.7.0`), same checks. Commit 173 and the real
+Decision of 2026-12-19: the full review (`crisol-reviewer`, `docs-auditor`, walkthrough
+in `docs/walkthrough/`, checkpoint report) runs ONCE, at the end of the branch. At A and B
+the coordinator only runs `make check`, `make mutate FILES=<changed modules>` and the
+`mutation-checker` agent on the merged branch, and fixes what they find.
+
+- **A:** 112-148 (foundation and wave 1). CI green on GitHub, `make check`, `make mutate`,
+  `mutation-checker`.
+- **B:** 159-169 (wave 2) and the CLI pieces 149-158 (built after wave 2), after spikes S1
+  and S2; same checks.
+- **C:** 170-175 (integration and release `v0.7.0`): CI green, then the full review once
+  (`crisol-reviewer`, `docs-auditor`, walkthrough, report). Commit 173 and the real
   experiment need the user's GPU free; the user leaves the PC for them and is told when it
   is free again. The first real experiment (which factors, which model) is the user's
   choice and is not part of this phase's commits.
@@ -1624,7 +1636,7 @@ piece with nothing usable until the last merge.
 #### Phase 7 DoD
 
 The template in `docs/dod.md`, plus:
-- [ ] Spikes S1-S6 recorded in `docs/research/phase-7-spikes.md`
+- [ ] Spikes S1-S6 recorded in `docs/research/phase-7-spikes.md` (partly: S1, S2, S2b, S3, S4 and S7 are recorded; S5 and S6 were not run)
 - [ ] `GpuSensor` has a contract test over the fake and the nvidia-smi adapter
 - [ ] No unit test asserts on model output; design and analysis tests use hand-computed
       numbers (a published 2^3 example checked by hand) and seeded randomization
@@ -1634,7 +1646,7 @@ The template in `docs/dod.md`, plus:
 - [ ] `make check` green, CI green on GitHub
 - [ ] `mutate`, `crisol-reviewer`, `mutation-checker`, `docs-auditor` and a walkthrough at
       each checkpoint
-- [ ] `docs/runtime.md` has the tuning procedure and the measured noise of this machine
+- [ ] `docs/runtime.md` has the tuning procedure and the measured noise of this machine (not done: the procedure is there; the noise was not measured because S6 was not run)
 - [ ] Backlog updated (sampling settings design, response surfaces, desirability score,
       more models, power limit by hand)
 
@@ -1675,7 +1687,12 @@ clocks (root), any web UI, tuning several models in one experiment, long unatten
 CPU temperature and RAM as outputs, speculative decoding as a factor until S4 has checked
 its flags (it is still reachable as raw flags), and any dependency.
 
-#### Open questions for the user
+#### Open questions for the user (all accepted as recommended, 2026-12-19)
+
+The user accepted every recommendation below: scratch preset `<model>:tune`, the
+defaults, `applied.csv` in the tune folder, the baseline rule, the guard rule, the limits
+rule, dirty starts excluded, the command names, and the first experiment (context size, KV
+type and ubatch for chat on `qwen3-1.7b-q8_0`).
 
 1. **How a setting reaches the server.** Plan: the scratch preset `<model>:tune` edited in
    `models.yaml` (reuses all existing code, reloads by itself) versus a throwaway llama-swap
@@ -2046,6 +2063,7 @@ It optimizes nothing; it writes a baseline and a report.
 | Memory | RSS peak of the `crisol` process per command | `resource.getrusage` of the child | no |
 | Memory | VRAM before, after load, after unload | `HardwareDetector` | yes |
 | Tooling | `make check` (lint, types, imports, tests), `make mutate` for one fixed module | wall time of a subprocess, 3 runs | no |
+| Tooling | the slowest 20 tests (`pytest --durations=20`) and the total of the fast and the slow suite, so test speed is measured as a first-class part of the project (user, 2026-12-20) | wall time of a subprocess, 3 runs | no |
 | Tooling | CI time per job | `gh run list --json` of the last 20 runs on `main`, read only | no |
 
 Every probe reports N, min, median and max. The median is the figure; the range says
@@ -2182,6 +2200,12 @@ schedules it.
 226. `feat(scripts): time make check three times, per step`
 227. `feat(scripts): time make mutate for one fixed module`
 228. `feat(scripts): CI time per job from gh run list, read only; make perf-tooling`
+
+Candidate additions (user, 2026-12-20; not numbered yet, the numbers 207-239 may shift when they are
+planned in detail): a probe of the slowest tests and the suite totals, and a progress line with a
+remaining-time estimate and a per-module timing log for `make mutate` and the mutation checker (a
+run took over an hour with no way to tell slow from stalled). Tests are part of the project, and a
+faster suite means faster iteration, so their speed belongs in the baseline that Phase 9 re-runs.
 
 *R Report and compare:*
 

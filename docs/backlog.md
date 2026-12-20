@@ -10,7 +10,9 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **Windows/macOS deploy artifacts.** The single target machine is Linux.
 - **llama-server router mode instead of llama-swap.** Revisit when idle
   processes fully release the GPU.
-- **Automatic flag sweeps / auto-tune.** Needs `bench` data first (capability 8).
+- **Automatic flag sweeps / auto-tune.** Done as designed experiments in
+  Phase 7 (`crisol tune`, ADR-0035); a search that needs no person (random or
+  Bayesian) stays out.
 - **LocalDeploy as a reference.** Hardware-aware model recommendation UX.
   Phase 4 (v0.4.0) shipped only the fit check of `model pull`; recommending
   models for the detected GPU is still open.
@@ -194,9 +196,51 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   (CLI timings, model load and swap, tokens/s, VRAM, test and CI time) before
   optimizing. Draft plan in `docs/plan.md` (Phase 10, commits 207-239, `v0.8.0`);
   runs first after Phase 7, reuses Phase 6's harness.
+- **Phase 7 open points (2026-12-20).** Built and tested on fakes; the slow
+  live test passed on the real GPU in 16 s (after the reload fix 50c3283).
+  - `run_feasibility` (the fit estimate of the worst corner) is built but
+    `tune run` does not call it.
+  - `tune run` and `tune noise` print only the measured responses, not the
+    estimates.
+  - The table of KV bytes per element is written twice (the fit check and the
+    tuning estimate); merge them.
+  - `Experiment.baseline` cannot be loaded from the file yet.
+  - A failed run is not retried automatically; run the block again to resume.
+  - Spikes S5 (KV formula against the load log) and S6 (run-to-run noise)
+    were not run; the noise of this machine is not in `docs/runtime.md` yet.
+  - The 256 padding that the reload check accepts for `n_ctx` is inferred, not
+    recorded (S7 in `docs/research/phase-7-spikes.md`); with flash attention
+    off the padding may be 32.
+  - Review notes, known limits of the analysis (see `docs/runtime.md`): the
+    pure error ignores the block term (safe direction, can hide effects;
+    candidate: include the block in the error estimate); the keep rule
+    |t| >= 2 differs from the exact-t effect bar; the quality guard at 20
+    items vetoes only large losses; the verdict compares a 3-run mean with a
+    single-observation interval; the block is a numeric column.
+  - Mutation survivors left after the final round:
+    `docs/research/phase-7-mutation-backlog.md`.
+- **Progress and time estimate for mutation runs (asked 2026-12-20).**
+  `make mutate` and the `mutation-checker` agent give no progress indicator
+  and no duration estimate: one run took over an hour, and a stalled agent
+  could not be told from a slow one. Wanted: a progress line (modules done
+  of total, mutants tested of total, elapsed time, and the time left
+  estimated from the rate so far), a per-module timing log, and a documented
+  typical duration per module size (for example: a small module takes under
+  a minute, the 58-module first pass over an hour). Decided (user,
+  2026-12-20): it goes in Phase 10 (performance measurement), together with a
+  probe of the slowest tests and the suite totals, because tests are a
+  first-class part of the project and their speed sets how fast we can
+  iterate (see the candidate additions in the plan, Phase 10). Not
+  implemented yet.
+- **Later tuning versions (unlocked by Phase 7).** Sampling settings (their
+  own design; quality is too noisy at 20 items), response-surface and
+  steepest-ascent designs, a weighted desirability score, more models than
+  `qwen3-1.7b-q8_0`, and the power limit by hand (needs root, out of scope).
 
 ## Done
 
+- Phase 7, `crisol tune` (v0.7.0): designed experiments for server settings,
+  the `GpuSensor` port and power reading (ADR-0035).
 - `connect continue --write` and `connect copilot --write` (plan commit 79 and
   an addition to the plan, Phase 5a checkpoint A): merge into the editor's
   file with a backup, a checked temp file and an atomic swap; named VS Code

@@ -1,0 +1,38 @@
+"""Where the items of each eval suite are and how to read them.
+
+`bench eval` and the tuning quality guard read the same files, so the table
+is kept here once.
+
+The file is ordered constants, classes, then functions.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from crisol.application.evals.bfcl import load_bfcl_items
+from crisol.application.evals.gsm8k import load_gsm8k_items
+from crisol.application.evals.ifeval import load_ifeval_items
+from crisol.domain.evals import EvalItem
+
+
+@dataclass(frozen=True, slots=True)
+class SuiteSource:
+    """
+    Where the items of a suite are and how to read them.
+
+    :ivar str folder: The folder under the one of the bench prompts file.
+    :ivar str filename: The items file in that folder.
+    :ivar Callable[[Path], tuple[EvalItem, ...]] load: Reads the file.
+    """
+
+    folder: str
+    filename: str
+    load: Callable[[Path], tuple[EvalItem, ...]]
+
+
+SUITE_SOURCES = {
+    "ifeval": SuiteSource("ifeval", "prompts.jsonl", load_ifeval_items),
+    "gsm8k": SuiteSource("gsm8k", "problems.jsonl", load_gsm8k_items),
+    "bfcl": SuiteSource("bfcl", "items.jsonl", load_bfcl_items),
+}
