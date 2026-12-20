@@ -1,0 +1,32 @@
+# Example experiment (Phase 7): context size, KV cache type and ubatch
+# size for chat on the 1.7B model. Copy it, change it, then run
+# `crisol tune plan config/tune/ctx-kv-batch.yaml`.
+name: ctx-kv-batch-1p7b
+model: qwen3-1.7b-q8_0
+task: chat
+seed: 20261219
+factors:
+  - {name: ctx, kind: numeric, key: context_length, low: 2048, high: 8192, scale: log}
+  - {name: ubatch, kind: numeric, flag: --ubatch-size, low: 128, high: 1024, scale: log}
+  - name: kv_type
+    kind: categorical
+    levels:
+      f16: ["--cache-type-k f16", "--cache-type-v f16"]
+      q8_0: ["--cache-type-k q8_0", "--cache-type-v q8_0"]
+responses: [gen_tps, vram_used_mb, power_w, gpu_temp_c, energy_j_per_token]
+objective:
+  maximize: gen_tps
+  limits: {vram_used_mb: "<= 7000", gpu_temp_c: "<= 80"}
+design: {type: full, center_points: 2, replicates: 2, block: replicate}
+measurement:
+  case: long          # a case of config/bench/prompts.yaml
+  max_tokens: 512     # long enough for several samples
+  requests: 3
+  warmup_requests: 1
+  sample_every_s: 0.25
+  cooldown: {gpu_temp_c: 55, timeout_s: 120}
+  abort_if_foreign_gpu_mb_over: 300
+  block_minutes: 20
+guard:
+  eval: ifeval        # set for `bench eval`; items fixed at 20, --no-think
+  test: sign
