@@ -249,3 +249,13 @@ def test_function_profile_allows_line_zero() -> None:
     :rtype: None
     """
     assert make_function(line=0).line == 0
+
+
+def test_a_sample_may_read_zero_vram() -> None:
+    """
+    A GPU holding no memory is a valid reading.
+
+    :returns: None; a pass means zero VRAM is accepted and kept.
+    :rtype: None
+    """
+    assert PerfSample(seconds=1.0, vram_mb=0).vram_mb == 0
