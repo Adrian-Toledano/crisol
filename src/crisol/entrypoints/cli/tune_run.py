@@ -1,0 +1,165 @@
+"""`crisol tune run`: run one block of an experiment, asking first.
+
+The command works on a `TuneTools` bundle, so it does not know how a run
+is done. It asks the tools how long the block will take, says the GPU must
+be free, asks (or refuses when there is no terminal and no `--yes`, as
+`bench eval` does), then runs the block and prints one line per run.
+
+The file is ordered constants, then functions.
+"""
+
+import sys
+from pathlib import Path
+
+import typer
+from rich.console import Console
+
+from crisol.application.tuning.tools import (
+    RunEstimate,
+    TuneError,
+    TuneTools,
+)
+from crisol.domain.tuning_runs import RunRecord
+from crisol.entrypoints.cli.common import exit_with_error
+
+
+def run_command(
+    console: Console,
+    tools: TuneTools,
+    path: Path,
+    *,
+    yes: bool = False,
+) -> None:
+    """
+    Run the next block of the experiment after asking.
+
+    :param Console console: Where output goes.
+    :param TuneTools tools: The tune tools.
+    :param Path path: The experiment file.
+    :param bool yes: Skip the question; needed without a terminal.
+    :returns: Nothing. Prints the notice, one line per run and a summary.
+    :rtype: None
+    :raises typer.Exit: With code 1 on a `TuneError`, or when a question
+        is needed but standard input is not a terminal.
+    """
+    try:
+        run_block(console, tools, path, yes)
+    except TuneError as error:
+        exit_with_error(str(error))
+
+
+def run_block(
+    console: Console, tools: TuneTools, path: Path, yes: bool
+) -> None:
+    """
+    Estimate, ask, run and summarize.
+
+    :param Console console: Where output goes.
+    :param TuneTools tools: The tune tools.
+    :param Path path: The experiment file.
+    :param bool yes: Skip the question.
+    :returns: Nothing.
+    :rtype: None
+    :raises TuneError: If a tool fails.
+    """
+    estimate = tools.estimate_run(path, None)
+    if estimate.runs == 0:
+        say(console, "nothing left to run in this block")
+        return
+    if not confirmed(console, estimate, yes):
+        return
+    result = tools.run_block(
+        path, None, None, lambda record: print_record(console, record)
+    )
+    message = f"{len(result.done)} runs recorded"
+    say(console, message)
+
+
+def confirmed(console: Console, estimate: RunEstimate, yes: bool) -> bool:
+    """
+    Say what will happen and ask, unless `--yes` was given.
+
+    :param Console console: Where output goes.
+    :param RunEstimate estimate: The runs and minutes.
+    :param bool yes: Skip the question.
+    :returns: True to go on; False when the user declined.
+    :rtype: bool
+    :raises typer.Exit: With code 1 when a question is needed but standard
+        input is not a terminal.
+    """
+    if not yes and not stdin_is_tty():
+        exit_with_error(
+            "this run asks first, but there is no terminal; add --yes "
+            "to run it anyway."
+        )
+    say(console, run_notice(estimate))
+    if yes or typer.confirm("Run it?", default=False):
+        return True
+    say(console, "nothing was run")
+    return False
+
+
+def run_notice(estimate: RunEstimate) -> str:
+    """
+    Describe the length of the run and the condition on the GPU.
+
+    :param RunEstimate estimate: The runs and minutes.
+    :returns: The text shown before the question.
+    :rtype: str
+    """
+    return (
+        f"This will run {estimate.runs} runs, about "
+        f"{estimate.minutes:.0f} minutes. The GPU must be free: close "
+        "games, video and other programs that use it, or the "
+        "measurements are not valid."
+    )
+
+
+def say(console: Console, text: str) -> None:
+    """
+    Print one plain line: no markup, no wrapping.
+
+    :param Console console: Where output goes.
+    :param str text: The line.
+    :returns: Nothing.
+    :rtype: None
+    """
+    console.print(text, markup=False, highlight=False, soft_wrap=True)
+
+
+def stdin_is_tty() -> bool:
+    """
+    Tell whether standard input is a terminal.
+
+    :returns: True when somebody can answer a question.
+    :rtype: bool
+    """
+    return sys.stdin.isatty()
+
+
+def print_record(console: Console, record: RunRecord) -> None:
+    """
+    Print the line of one finished run.
+
+    :param Console console: Where output goes.
+    :param RunRecord record: The run.
+    :returns: Nothing. Prints one line.
+    :rtype: None
+    """
+    say(console, record_line(record))
+
+
+def record_line(record: RunRecord) -> str:
+    """
+    Describe one run on one line.
+
+    :param RunRecord record: The run.
+    :returns: Text such as "  run 3 ok: gen_tps 42.5"; a failed run shows
+        its error. A response that was not measured is not listed.
+    :rtype: str
+    """
+    head = f"  run {record.planned.order} {record.status.value}"
+    if record.error:
+        return f"{head}: {record.error}"
+    values = ", ".join(f"{name} {value:g}" for name, value in record.responses)
+    return f"{head}: {values}"
