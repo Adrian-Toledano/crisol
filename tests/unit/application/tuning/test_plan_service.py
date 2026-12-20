@@ -19,7 +19,13 @@ from crisol.application.tuning.store import (
 )
 from crisol.application.tuning.tools import PlanReport, TuneError
 from crisol.config.settings import ConfigError
-from crisol.domain.tuning import Design, DesignType, Experiment
+from crisol.domain.tuning import (
+    Design,
+    DesignType,
+    Experiment,
+    Factor,
+    FactorKind,
+)
 from crisol.domain.tuning_runs import RunStatus
 from tests.unit.application.tuning.store_support import (
     make_experiment,
@@ -205,3 +211,105 @@ def test_store_error_becomes_a_tune_error(tmp_path: Path) -> None:
         plan_of(tmp_path, experiment)
 
     assert isinstance(caught.value.__cause__, RunStoreError)
+
+
+def test_the_loader_receives_the_given_path(tmp_path: Path) -> None:
+    """
+    Pass the experiment file path on to the loader.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the loader saw exactly the path given.
+    :rtype: None
+    """
+    seen: list[Path] = []
+
+    def load(path: Path) -> Experiment:
+        """
+        Record the path and return the fixed experiment.
+
+        :param Path path: The file.
+        :returns: The experiment.
+        :rtype: Experiment
+        """
+        seen.append(path)
+        return make_experiment()
+
+    plan_experiment(ExperimentSource(load, tmp_path), no_leftover, FILE)
+
+    assert seen == [FILE]
+
+
+def test_an_invalid_corner_is_listed_in_the_report(tmp_path: Path) -> None:
+    """
+    Carry the design check's invalid corners into the report.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means a micro-batch above the batch gives
+        invalid corner lines, and a valid design gives none.
+    :rtype: None
+    """
+    batch = Factor(
+        name="batch",
+        kind=FactorKind.NUMERIC,
+        flag="--batch-size",
+        low=256,
+        high=2048,
+    )
+    wide = Factor(
+        name="ubatch",
+        kind=FactorKind.NUMERIC,
+        flag="--ubatch-size",
+        low=512,
+        high=4096,
+    )
+    design = Design(DesignType.FULL, 0, 1)
+    clash = make_experiment(factors=(batch, wide), design=design)
+
+    report = plan_of(tmp_path, clash)
+
+    assert len(report.invalid_corners) == 3
+    assert all("above batch" in line for line in report.invalid_corners)
+    assert plan_of(tmp_path, make_experiment()).invalid_corners == ()
+
+
+def test_an_unreadable_runs_file_becomes_a_tune_error(
+    tmp_path: Path,
+) -> None:
+    """
+    Turn an operating system error on `runs.csv` into a `TuneError`.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means a folder where the file should be gives a
+        `TuneError` that carries the system error's text.
+    :rtype: None
+    """
+    experiment = make_experiment()
+    folder = plan_of(tmp_path, experiment).results_dir
+    (folder / "runs.csv").mkdir(parents=True)
+
+    with pytest.raises(TuneError) as caught:
+        plan_of(tmp_path, experiment)
+
+    assert isinstance(caught.value.__cause__, OSError)
+    assert str(caught.value) == str(caught.value.__cause__)
+    assert "runs.csv" in str(caught.value)
+
+
+def test_the_store_error_text_is_kept(tmp_path: Path) -> None:
+    """
+    Keep the store's own text in the `TuneError`.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the message equals the store error's.
+    :rtype: None
+    """
+    experiment = make_experiment()
+    folder = plan_of(tmp_path, experiment).results_dir
+    other = replace(experiment, file_hash="b" * 64)
+    append_run(folder / "runs.csv", other, make_record(1))
+
+    with pytest.raises(TuneError) as caught:
+        plan_of(tmp_path, experiment)
+
+    assert str(caught.value) == str(caught.value.__cause__)
+    assert str(caught.value) != "None"
