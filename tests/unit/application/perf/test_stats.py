@@ -5,10 +5,24 @@ The file is ordered constants, functions, then tests.
 
 import pytest
 
-from crisol.application.perf.stats import summarize
+from crisol.application.perf.stats import (
+    ModuleImport,
+    parse_importtime,
+    summarize,
+)
 from crisol.domain.perf import PerfProbe, PerfSample
 
 PROBE = PerfProbe(name="cli.help", group="cli", needs_gpu=False)
+IMPORTTIME = """\
+import time: self [us] | cumulative | imported package
+import time:       136 |        136 |   _io
+import time:        50 |         50 |   marshal
+import time:       900 |       1086 | os
+a warning that is not a timing line
+import time:      2000 |       5000 | crisol.cli
+import time:        50 |         70 |   zlib
+import time:       bad |        136 |   broken
+"""
 
 
 def samples_of(*seconds: float) -> tuple[PerfSample, ...]:
@@ -102,3 +116,49 @@ def test_no_samples_are_refused() -> None:
     """
     with pytest.raises(ValueError, match="samples"):
         summarize(PROBE, (), warmup=0)
+
+
+def test_importtime_lines_become_modules_sorted_by_own_time() -> None:
+    """
+    Check parsing keeps names, both times, and sorts by own time.
+
+    :returns: None. A pass means crisol.cli first and os second, with the
+        indent stripped and the ties broken by name.
+    :rtype: None
+    """
+    modules = parse_importtime(IMPORTTIME, top=15)
+    assert modules[0] == ModuleImport("crisol.cli", 2000, 5000)
+    assert modules[1] == ModuleImport("os", 900, 1086)
+    tail = [m.module for m in modules[2:]]
+    assert tail == ["_io", "marshal", "zlib"]
+
+
+def test_importtime_skips_the_header_noise_and_unparsable_lines() -> None:
+    """
+    Check the header, foreign text and a non-numeric line are ignored.
+
+    :returns: None. A pass means 5 modules from 8 lines.
+    :rtype: None
+    """
+    assert len(parse_importtime(IMPORTTIME, top=15)) == 5
+
+
+def test_importtime_keeps_only_the_top_n() -> None:
+    """
+    Check the list is cut to `top` entries.
+
+    :returns: None. A pass means the two slowest by own time.
+    :rtype: None
+    """
+    modules = parse_importtime(IMPORTTIME, top=2)
+    assert [m.module for m in modules] == ["crisol.cli", "os"]
+
+
+def test_importtime_of_empty_text_is_empty() -> None:
+    """
+    Check no timing lines give no modules.
+
+    :returns: None. A pass means an empty tuple.
+    :rtype: None
+    """
+    assert parse_importtime("", top=15) == ()
