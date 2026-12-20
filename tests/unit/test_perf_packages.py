@@ -1,4 +1,4 @@
-"""Tests for the empty perf package and command group shell.
+"""Tests for the perf package and the registered command group.
 
 The file is ordered tests only.
 """
@@ -24,16 +24,17 @@ def test_perf_application_package_is_importable() -> None:
     assert hasattr(module, "__path__")
 
 
-def test_perf_group_is_empty_and_not_registered() -> None:
+def test_perf_group_is_registered_with_its_commands() -> None:
     """
-    The group shell has no commands and the main app does not know it.
+    The group has its four commands and the main app lists it.
 
-    :returns: None. A pass means no commands, and the root help omits it.
+    :returns: None. A pass means run, report, compare and profile are
+        registered and the root help names the group.
     :rtype: None
     """
     result = CliRunner().invoke(app, ["--help"])
+    names = {command.name for command in perf_app.registered_commands}
 
     assert isinstance(perf_app, typer.Typer)
-    assert perf_app.registered_commands == []
-    assert perf_app.registered_groups == []
-    assert " perf " not in result.output
+    assert names == {"run", "report", "compare", "profile"}
+    assert " perf " in result.output
