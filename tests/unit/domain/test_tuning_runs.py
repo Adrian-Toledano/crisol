@@ -90,6 +90,17 @@ def test_gpu_reading_keeps_its_fields_and_is_frozen() -> None:
         READING.power_w = 1.0  # type: ignore[misc]
 
 
+def test_a_reading_may_have_no_power() -> None:
+    """
+    An unavailable power is None and the rest of the reading is valid.
+
+    :returns: None. A pass means a reading built with power None keeps
+        None.
+    :rtype: None
+    """
+    assert replace(READING, power_w=None).power_w is None
+
+
 @pytest.mark.parametrize(
     ("changes", "field"),
     [

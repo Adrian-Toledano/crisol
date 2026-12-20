@@ -3,6 +3,7 @@
 The file is ordered constants, helpers, then tests.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -54,6 +55,25 @@ def test_samples_read_back_with_their_run_order(tmp_path: Path) -> None:
     assert read_samples(path, experiment) == tuple(
         (4, sample) for sample in SAMPLES
     )
+
+
+def test_an_unavailable_power_reads_back_as_none(tmp_path: Path) -> None:
+    """
+    A sample with no power is written as an empty cell and read as None.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means power None survives the round trip and
+        the cell is empty, not 0.
+    :rtype: None
+    """
+    path = tmp_path / "samples.csv"
+    experiment = make_experiment()
+    unknown = SensorSample(0.5, Phase.DECODE, replace(IDLE, power_w=None))
+
+    append_samples(path, experiment, 1, (unknown,))
+
+    assert read_samples(path, experiment) == ((1, unknown),)
+    assert ",decode,," in path.read_text(encoding="utf-8")
 
 
 def test_second_run_is_added_under_one_header(tmp_path: Path) -> None:

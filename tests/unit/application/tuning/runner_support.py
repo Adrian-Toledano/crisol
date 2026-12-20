@@ -41,7 +41,7 @@ def make_request() -> ChatRequest:
 
 
 def make_reading(
-    power: float = 100.0,
+    power: float | None = 100.0,
     temp: float = 60.0,
     used: int = 2000,
     reasons: tuple[str, ...] = (),
@@ -50,7 +50,7 @@ def make_reading(
     """
     Build a sensor reading with sensible defaults.
 
-    :param float power: Watts.
+    :param float | None power: Watts, None when unavailable.
     :param float temp: Degrees C.
     :param int used: MiB in use.
     :param tuple[str, ...] reasons: Active throttle reasons.

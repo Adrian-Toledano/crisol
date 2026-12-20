@@ -11,22 +11,39 @@ import pytest
 from crisol.domain.tuning_runs import GpuReading
 from crisol.infrastructure.fakes.gpu_sensor import FakeGpuSensor
 from crisol.infrastructure.sensors.nvidia_smi_sensor import (
+    POWER_QUERY,
     SENSOR_QUERY,
     NvidiaSmiSensor,
     decode_throttle,
+    parse_power_samples,
     reading_from_row,
 )
 
 SENSOR_COMMAND = SENSOR_QUERY
 SMI_ROW = "92.50, 61, 2100, 8001, 97, 41, 0x0000000000000004, 3000, 8188"
+POWER_REPORT = """
+GPU 00000000:01:00.0
+    GPU Power Readings
+        Average Power Draw                             : N/A
+        Instantaneous Power Draw                       : N/A
+        Current Power Limit                            : 115.00 W
+    Power Samples
+        Duration                                       : 2.38 sec
+        Number of Samples                              : 119
+        Max                                            : 100.03 W
+        Min                                            : 53.66 W
+        Avg                                            : 91.56 W
+    GPU Memory Power Readings
+        Average Power Draw                             : N/A
+"""
 NA_ROW = "[N/A], 36, 345, 405, 70, 57, 0x0000000000000001, 698, 8188"
 
 
-def make_reading(power_w: float) -> GpuReading:
+def make_reading(power_w: float | None) -> GpuReading:
     """
     Build a reading that differs only by its power.
 
-    :param float power_w: The power draw.
+    :param float | None power_w: The power draw, None when unknown.
     :returns: A valid reading.
     :rtype: GpuReading
     """
@@ -143,17 +160,113 @@ def test_a_row_is_parsed_into_a_reading() -> None:
     assert sensor.read() == expected
 
 
-def test_not_available_fields_become_zero() -> None:
+def test_not_available_power_is_none_when_the_samples_are_missing() -> None:
     """
-    A `[N/A]` number reads as zero and the rest is kept.
+    A `[N/A]` power with no power samples reads as None, not zero.
 
-    :returns: Nothing. Passes when power is 0 and temperature is kept.
+    :returns: Nothing. Passes when power is None and temperature is kept.
     :rtype: None
     """
     sensor, _ = sensor_for(NA_ROW)
     reading = sensor.read()
     assert reading is not None
-    assert (reading.power_w, reading.temp_c) == (0.0, 36.0)
+    assert (reading.power_w, reading.temp_c) == (None, 36.0)
+
+
+def two_step_sensor(
+    samples_text: str,
+) -> tuple[NvidiaSmiSensor, list[tuple[str, ...]]]:
+    """
+    Build a sensor with the `[N/A]` row and a fixed power report.
+
+    :param str samples_text: What `nvidia-smi -q -d POWER` prints.
+    :returns: The sensor and the commands it ran.
+    :rtype: tuple[NvidiaSmiSensor, list[tuple[str, ...]]]
+    """
+    calls: list[tuple[str, ...]] = []
+
+    def runner(command: Sequence[str], _timeout: float) -> str:
+        calls.append(tuple(command))
+        return samples_text if tuple(command) == POWER_QUERY else NA_ROW
+
+    return NvidiaSmiSensor(runner), calls
+
+
+def test_not_available_power_comes_from_the_power_samples() -> None:
+    """
+    With `[N/A]` power the average of the power samples is the power.
+
+    :returns: Nothing. Passes when power is the samples' Avg and the
+        second command is the POWER query.
+    :rtype: None
+    """
+    sensor, calls = two_step_sensor(POWER_REPORT)
+    reading = sensor.read()
+    assert reading is not None
+    assert reading.power_w == 91.56
+    assert calls == [SENSOR_COMMAND, POWER_QUERY]
+
+
+def test_a_numeric_power_does_not_run_the_second_command() -> None:
+    """
+    A working `power.draw` is used as it is, with one call.
+
+    :returns: Nothing. Passes when only the CSV query ran.
+    :rtype: None
+    """
+    sensor, calls = sensor_for(SMI_ROW)
+    sensor.read()
+    assert calls == [SENSOR_COMMAND]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "garbage", POWER_REPORT.replace("91.56 W", "N/A")],
+    ids=["empty", "garbage", "avg-not-available"],
+)
+def test_a_power_report_without_a_usable_avg_gives_no_power(
+    text: str,
+) -> None:
+    """
+    An unreadable power report leaves the power None, the reading kept.
+
+    :param str text: What the second command prints.
+    :returns: Nothing. Passes when power is None and temperature is kept.
+    :rtype: None
+    """
+    reading = two_step_sensor(text)[0].read()
+    assert reading is not None
+    assert (reading.power_w, reading.temp_c) == (None, 36.0)
+
+
+def test_a_failing_power_report_leaves_the_power_none() -> None:
+    """
+    If the second command fails the reading is still returned.
+
+    :returns: Nothing. Passes when power is None and temperature is kept.
+    :rtype: None
+    """
+
+    def runner(command: Sequence[str], _timeout: float) -> str:
+        if tuple(command) == POWER_QUERY:
+            raise subprocess.TimeoutExpired("nvidia-smi", 1.0)
+        return NA_ROW
+
+    reading = NvidiaSmiSensor(runner).read()
+    assert reading is not None
+    assert (reading.power_w, reading.temp_c) == (None, 36.0)
+
+
+def test_the_power_report_is_parsed_from_the_samples_block() -> None:
+    """
+    Only the Avg of the Power Samples block counts, not other Avg lines.
+
+    :returns: Nothing. Passes when the Avg is 91.56 and a report with no
+        block gives None.
+    :rtype: None
+    """
+    assert parse_power_samples(POWER_REPORT) == 91.56
+    assert parse_power_samples(POWER_REPORT.split("Power Samples")[0]) is None
 
 
 def test_a_not_available_throttle_field_means_no_reasons() -> None:

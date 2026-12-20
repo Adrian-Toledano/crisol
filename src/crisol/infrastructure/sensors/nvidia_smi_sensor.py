@@ -2,11 +2,18 @@
 
 One call per read, first GPU only. Nothing here raises: a missing tool, a
 failing driver or output that is not a valid reading all give `None`. A
-field shown as `[N/A]` reads as zero (no throttle reasons for the mask).
+field shown as `[N/A]` reads as zero, except the power.
+
+Some GPUs show `power.draw` as `[N/A]` (spike S2b: the RTX 4060 laptop
+GPU). Then a second call, `nvidia-smi -q -d POWER`, gives the `Avg` of its
+"Power Samples" block, a 2.4 s moving mean that follows the load. If that
+fails too, the power is None (unknown), never zero.
 """
 
+import re
 import subprocess
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 
 from crisol.domain.tuning_runs import GpuReading
 from crisol.infrastructure.hardware.nvidia_smi import parse_rows, run_command
@@ -19,6 +26,11 @@ SENSOR_QUERY = (
     "utilization.gpu,utilization.memory,clocks_throttle_reasons.active,"
     "memory.used,memory.total",
     "--format=csv,noheader,nounits",
+)
+POWER_QUERY = ("nvidia-smi", "-q", "-d", "POWER", "-i", "0")
+SAMPLES_AVG = re.compile(
+    r"Power Samples\b.*?^\s*Avg\s*:\s*([0-9.]+)\s*W",
+    re.DOTALL | re.MULTILINE,
 )
 FIELD_COUNT = 9
 THROTTLE_COLUMN = 6
@@ -63,9 +75,26 @@ class NvidiaSmiSensor:
         """
         try:
             text = self._run(SENSOR_QUERY, READ_TIMEOUT_SECONDS)
-            return reading_from_row(parse_rows(text)[0])
+            reading = reading_from_row(parse_rows(text)[0])
         except (OSError, subprocess.SubprocessError, ValueError, IndexError):
             return None
+        if reading.power_w is not None:
+            return reading
+        return replace(reading, power_w=self._sampled_power())
+
+    def _sampled_power(self) -> float | None:
+        """
+        Read the power from the "Power Samples" block. Never raises.
+
+        :returns: The average in watts, or None when the call fails or
+            the block is missing.
+        :rtype: float | None
+        """
+        try:
+            text = self._run(POWER_QUERY, READ_TIMEOUT_SECONDS)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return parse_power_samples(text)
 
 
 def reading_from_row(row: list[str]) -> GpuReading:
@@ -84,7 +113,7 @@ def reading_from_row(row: list[str]) -> GpuReading:
         :FIELD_COUNT
     ]
     return GpuReading(
-        power_w=number(power),
+        power_w=None if power == NOT_AVAILABLE else float(power),
         temp_c=number(temp),
         sm_clock_mhz=int(number(sm)),
         mem_clock_mhz=int(number(mem)),
@@ -94,6 +123,19 @@ def reading_from_row(row: list[str]) -> GpuReading:
         mem_used_mb=int(number(used)),
         mem_total_mb=int(number(total)),
     )
+
+
+def parse_power_samples(text: str) -> float | None:
+    """
+    Find the `Avg` of the "Power Samples" block in `nvidia-smi -q` text.
+
+    :param str text: The output of `nvidia-smi -q -d POWER`.
+    :returns: The average in watts, or None when the block or its `Avg`
+        is missing or not a number.
+    :rtype: float | None
+    """
+    match = SAMPLES_AVG.search(text)
+    return float(match.group(1)) if match else None
 
 
 def number(text: str) -> float:
