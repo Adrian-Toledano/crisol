@@ -939,8 +939,9 @@ def build_perf_parts(
     :rtype: PerfParts
     """
     hardware = build_hardware(settings)
+    runtime = build_runtime(settings)
     stack = StackTools(
-        build_runtime(settings),
+        runtime,
         build_provider(settings),
         hardware,
         time.perf_counter,
@@ -968,6 +969,7 @@ def build_perf_parts(
             PERF_FOREIGN_GPU_MB,
             PERF_GPU_SETTLE_S,
             time.sleep,
+            runtime,
         ),
         python=sys.executable,
         crisol_script=shutil.which("crisol") or "crisol",

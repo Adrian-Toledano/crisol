@@ -8,9 +8,11 @@ import resource
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from crisol.domain.ports import HardwareDetector
+from crisol.domain.errors import ProviderError
+from crisol.domain.ports import HardwareDetector, ModelRuntime
 
 KIB_PER_MIB = 1024
+LOADED_HINT = "a model may be loaded: run `crisol runtime unload --all`"
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +104,7 @@ def foreign_gpu_blocker(
     threshold_mb: int,
     settle_seconds: float,
     sleep: Callable[[float], object],
+    runtime: ModelRuntime | None = None,
 ) -> str | None:
     """
     Say why a GPU probe must not start, or None when the GPU is free.
@@ -109,12 +112,16 @@ def foreign_gpu_blocker(
     Call it with `functools.partial` to get the `gpu_blocker` callable
     (`() -> str | None`). It waits `settle_seconds` first so memory just
     freed by a previous run is released before the read. With none of
-    our models loaded, every MiB in use belongs to other programs.
+    our models loaded, every MiB in use belongs to other programs; when
+    the runtime reports a loaded model the reason says so, because the
+    memory may be Crisol's own (nothing is unloaded here).
 
     :param HardwareDetector detector: Reads the GPU memory in use.
     :param int threshold_mb: The most foreign MiB allowed.
     :param float settle_seconds: How long to wait before reading.
     :param Callable[[float], object] sleep: Waits that many seconds.
+    :param ModelRuntime | None runtime: The engine, asked only which
+        models are loaded, or None to skip that question.
     :returns: The reason to refuse, or None when the GPU is free or no
         GPU answers.
     :rtype: str | None
@@ -127,7 +134,27 @@ def foreign_gpu_blocker(
     if gpu.vram_used_mb <= threshold_mb:
         return None
     holders = ", ".join(gpu.compute_processes) or "unknown programs"
-    return (
+    reason = (
         f"other programs hold {gpu.vram_used_mb} MiB of GPU memory "
         f"(limit {threshold_mb} MiB): {holders}"
     )
+    if model_is_loaded(runtime):
+        return f"{reason}; {LOADED_HINT}"
+    return reason
+
+
+def model_is_loaded(runtime: ModelRuntime | None) -> bool:
+    """
+    Say whether the engine has a model loaded.
+
+    :param ModelRuntime | None runtime: The engine, or None.
+    :returns: True when it lists a loaded model; False when none is, no
+        runtime was given or the engine cannot be asked.
+    :rtype: bool
+    """
+    if runtime is None:
+        return False
+    try:
+        return bool(runtime.running())
+    except ProviderError:
+        return False

@@ -8,7 +8,9 @@ from crisol.application.perf.resource_probes import (
     peak_child_rss_mb,
 )
 from crisol.domain.hardware import GpuInfo, HardwareProfile
+from crisol.domain.models import RunningModel
 from crisol.infrastructure.fakes.hardware import FakeHardware
+from crisol.infrastructure.fakes.runtime import FakeRuntime
 
 
 class ScriptedHardware:
@@ -217,3 +219,63 @@ def test_blocker_at_the_threshold_is_not_refused() -> None:
     hardware = make_hardware(300)
 
     assert foreign_gpu_blocker(hardware, 300, 0.0, lambda _s: None) is None
+
+
+def test_blocker_tells_to_unload_when_a_model_is_loaded() -> None:
+    """
+    Check the reason when the memory may be our own model.
+
+    :returns: None. A pass means the reason names the unload command and
+        says a model may be loaded, and the runtime was only read.
+    :rtype: None
+    """
+    gpu = GpuInfo(0, "gpu", 12000, 4000, None, ("42:llama-server",))
+    hardware = FakeHardware(HardwareProfile((gpu,), 0))
+    runtime = FakeRuntime(("qwen",), (RunningModel("qwen", "ready", None),))
+
+    reason = foreign_gpu_blocker(hardware, 300, 0.0, lambda _s: None, runtime)
+
+    assert reason is not None
+    assert "a model may be loaded" in reason
+    assert "crisol runtime unload --all" in reason
+    assert runtime.running()
+
+
+def test_blocker_does_not_mention_models_when_none_is_loaded() -> None:
+    """
+    Check the plain reason when the runtime reports nothing loaded.
+
+    :returns: None. A pass means no unload advice for a foreign holder.
+    :rtype: None
+    """
+    gpu = GpuInfo(0, "gpu", 12000, 4000, None, ("42:firefox",))
+    hardware = FakeHardware(HardwareProfile((gpu,), 0))
+
+    reason = foreign_gpu_blocker(
+        hardware, 300, 0.0, lambda _s: None, FakeRuntime(("qwen",))
+    )
+
+    assert reason is not None
+    assert "unload" not in reason
+
+
+def test_blocker_survives_a_runtime_that_is_down() -> None:
+    """
+    Check a stopped engine does not hide the reason.
+
+    :returns: None. A pass means the plain reason comes back.
+    :rtype: None
+    """
+    gpu = GpuInfo(0, "gpu", 12000, 4000, None, ("42:firefox",))
+    hardware = FakeHardware(HardwareProfile((gpu,), 0))
+
+    reason = foreign_gpu_blocker(
+        hardware,
+        300,
+        0.0,
+        lambda _s: None,
+        FakeRuntime(("qwen",), reachable=False),
+    )
+
+    assert reason is not None
+    assert "4000" in reason
