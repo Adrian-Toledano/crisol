@@ -252,3 +252,40 @@ def test_duration_lines_are_stripped_of_the_space_around_them() -> None:
     text = "   1.50s call     tests/a.py::t[x, y]   \n= 1 passed in 2s =\n"
     report = parse_durations(text)
     assert [t.test_id for t in report.tests] == ["tests/a.py::t[x, y]"]
+
+
+def test_every_probe_row_is_one_measured_run() -> None:
+    """
+    Each row counts one run with no warmup, and slow tests carry no note.
+
+    :returns: None. A pass means n 1, warmup 0 on every row and an empty
+        note on the slow test rows.
+    :rtype: None
+    """
+    runner = ScriptedRunner(OutputResult(0, SAMPLE))
+    rows = probe_durations(runner, COMMAND, "fast")
+    assert {(row.n, row.warmup) for row in rows} == {(1, 0)}
+    assert {row.note for row in rows[1:]} == {""}
+
+
+def test_unreadable_output_gives_the_parse_error_as_the_note() -> None:
+    """
+    The failed row says why the output could not be read.
+
+    :returns: None. A pass means the note is the parser's error text.
+    :rtype: None
+    """
+    runner = ScriptedRunner(OutputResult(2, "boom"))
+    (row,) = probe_durations(runner, COMMAND, "fast")
+    assert row.note == "no pytest summary line found"
+
+
+def test_a_summary_without_passed_tests_counts_zero() -> None:
+    """
+    A run where nothing passed has a pass count of zero.
+
+    :returns: None. A pass means the count is 0 and the seconds are read.
+    :rtype: None
+    """
+    report = parse_durations("= 2 failed in 3.00s =\n")
+    assert (report.total_s, report.passed) == (3.0, 0)

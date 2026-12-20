@@ -188,3 +188,16 @@ def test_to_function_never_lets_cumulative_time_fall_below_own_time() -> None:
     key = ("/w/src/pkg/mod.py", 7, "f")
     assert to_function(key, 3, 0.5, 0.4).cumtime == 0.5
     assert to_function(key, 3, 0.5, 0.9).cumtime == 0.9
+
+
+def test_a_caller_keeps_its_own_time_apart_from_its_cumulative_time() -> None:
+    """
+    The own time of a caller leaves out the time of what it calls.
+
+    :returns: None. A pass means `work` has a cumulative time above its
+        own time (the calls to `leaf` are in the first only).
+    :rtype: None
+    """
+    functions = profile_call(work)
+    caller = next(f for f in functions if f.function == "work")
+    assert caller.cumtime > caller.tottime

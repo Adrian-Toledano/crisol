@@ -152,3 +152,15 @@ def test_bad_top_or_overhead_is_refused() -> None:
         build_tables([], top=0)
     with pytest.raises(ValueError, match="overhead"):
         build_tables([], overhead_factor=0.5)
+
+
+def test_a_top_of_one_is_allowed() -> None:
+    """
+    The smallest top is 1 and keeps one row per table.
+
+    :returns: None. A pass means one row in each table.
+    :rtype: None
+    """
+    tables = build_tables([fn("a", 1, 1.0), fn("b", 2, 2.0)], top=1)
+    assert len(tables.by_own_time) == 1
+    assert len(tables.by_calls) == 1
