@@ -6,6 +6,7 @@ points. All values are coded: -1 low, +1 high, 0 the numeric center.
 """
 
 from dataclasses import dataclass
+from random import Random
 
 from crisol.application.tuning.fractions import (
     HIGH,
@@ -50,10 +51,11 @@ def build_design(experiment: Experiment) -> DesignPlan:
     rows = fraction.rows if fraction else corner_rows(len(experiment.factors))
     drafts = corner_drafts(rows, experiment.design.replicates)
     drafts += center_drafts(experiment)
+    blocks = experiment.design.replicates
     return DesignPlan(
         factor_names=experiment.factor_names,
-        runs=number_runs(drafts),
-        blocks=1,
+        runs=number_runs(randomize(drafts, blocks, experiment.seed)),
+        blocks=blocks,
         resolution=fraction.resolution if fraction else None,
         aliases=fraction.aliases if fraction else (),
     )
@@ -131,18 +133,41 @@ def center_coded(experiment: Experiment, index: int) -> tuple[float, ...]:
     )
 
 
+def randomize(drafts: list[Draft], blocks: int, seed: int) -> list[Draft]:
+    """
+    Shuffle the runs inside each block, block after block.
+
+    A block is a replicate. Each block has its own generator, seeded from
+    the experiment seed and the block number, so the plan does not change
+    when another block is added.
+
+    :param list[Draft] drafts: The runs, replicate by replicate.
+    :param int blocks: How many blocks (replicates).
+    :param int seed: The experiment seed.
+    :returns: The runs, block 1 first, each block shuffled.
+    :rtype: list[Draft]
+    """
+    ordered: list[Draft] = []
+    for block in range(1, blocks + 1):
+        members = [d for d in drafts if d.replicate == block]
+        Random(f"{seed}:{block}").shuffle(members)
+        ordered += members
+    return ordered
+
+
 def number_runs(drafts: list[Draft]) -> tuple[PlannedRun, ...]:
     """
     Give each draft its order and its block.
 
     :param list[Draft] drafts: The runs in execution order.
-    :returns: The planned runs, ordered from 1, all in block 1.
+    :returns: The planned runs, ordered from 1; the block is the
+        replicate.
     :rtype: tuple[PlannedRun, ...]
     """
     return tuple(
         PlannedRun(
             order=order,
-            block=1,
+            block=draft.replicate,
             std_order=draft.std_order,
             kind=draft.kind,
             replicate=draft.replicate,

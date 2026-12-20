@@ -34,18 +34,20 @@ def test_corners_are_in_standard_order() -> None:
     The first factor changes fastest across the corners.
 
     :returns: None; a pass means two factors give the four corners in
-        Yates order with std_order 1 to 4.
+        Yates order with std_order 1 to 4 (read by std_order, since the
+        run order is shuffled).
     :rtype: None
     """
     experiment = make_experiment(TWO_FACTORS, design_of(0, 1))
     plan = build_design(experiment)
-    assert [r.coded for r in plan.runs] == [
+    runs = sorted(plan.runs, key=lambda r: r.std_order)
+    assert [r.coded for r in runs] == [
         (-1, -1),
         (1, -1),
         (-1, 1),
         (1, 1),
     ]
-    assert [r.std_order for r in plan.runs] == [1, 2, 3, 4]
+    assert [r.std_order for r in runs] == [1, 2, 3, 4]
     assert {r.kind for r in plan.runs} == {RunKind.CORNER}
 
 
@@ -133,4 +135,4 @@ def test_full_design_has_no_resolution_or_aliases() -> None:
     assert plan.resolution is None
     assert plan.aliases == ()
     assert plan.factor_names == ("ctx", "batch", "kv_type")
-    assert plan.blocks == 1
+    assert plan.blocks == 2
