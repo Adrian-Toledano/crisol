@@ -78,12 +78,27 @@ def append_eval_results(
     is_new = not path.exists() or path.stat().st_size == 0
     if not is_new:
         migrate_header(path, rewrite)
+    block = block_text(results, with_header=is_new)
     with path.open("a", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle)
-        if is_new:
-            writer.writerow(COLUMNS)
-        for result in results:
-            writer.writerow(to_row(result))
+        handle.write(block)
+
+
+def block_text(results: Sequence[EvalResult], with_header: bool) -> str:
+    """
+    Write the rows to add as CSV text, built in memory.
+
+    :param Sequence[EvalResult] results: The rows.
+    :param bool with_header: Put the header line first.
+    :returns: The text, so that it can go out in one write.
+    :rtype: str
+    """
+    out = io.StringIO()
+    writer = csv.writer(out)
+    if with_header:
+        writer.writerow(COLUMNS)
+    for result in results:
+        writer.writerow(to_row(result))
+    return out.getvalue()
 
 
 def check_header(path: Path) -> None:
@@ -177,12 +192,13 @@ def read_eval_results(path: Path) -> tuple[EvalResult, ...]:
     :param Path path: The CSV file.
     :returns: The results; empty when the file does not exist.
     :rtype: tuple[EvalResult, ...]
-    :raises EvalCsvError: If a row is missing a column or has a value that
-        cannot be read.
+    :raises EvalCsvError: If the header is not a known one, or a row is
+        missing a column or has a value that cannot be read.
     :raises OSError: If the file exists and cannot be read.
     """
     if not path.exists():
         return ()
+    check_header(path)
     with path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     return tuple(

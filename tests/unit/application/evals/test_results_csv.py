@@ -6,6 +6,7 @@ The file is ordered constants, functions, then tests.
 import csv
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import IO, Any
 
 import pytest
 
@@ -247,3 +248,130 @@ def test_check_header_refuses_an_unknown_header_without_writing(
     with pytest.raises(EvalCsvError, match=r"eval\.csv"):
         check_header(path)
     assert path.read_bytes() == data
+
+
+def test_read_refuses_an_unknown_header(tmp_path: Path) -> None:
+    """
+    A file of another program is not read as eval results.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the read raises `EvalCsvError` naming
+        the file.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    path.write_text("x,y\r\n1,2\r\n", encoding="utf-8", newline="")
+    with pytest.raises(EvalCsvError, match=r"eval\.csv.*header"):
+        read_eval_results(path)
+
+
+def test_read_of_an_empty_file_gives_no_results(tmp_path: Path) -> None:
+    """
+    An empty file has no header and no rows.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the result is an empty tuple.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    path.write_bytes(b"")
+    assert read_eval_results(path) == ()
+
+
+def test_a_short_row_is_an_error_naming_its_line(tmp_path: Path) -> None:
+    """
+    A row with fewer cells than the header stops the read with a message,
+    instead of giving a result with missing values.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the error names the file and line 3.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    append_eval_results(path, [make_result("a")], write_if_changed)
+    with path.open("a", newline="", encoding="utf-8") as handle:
+        handle.write("2026-12-19T10:30:00+00:00,m1\r\n")
+    with pytest.raises(EvalCsvError, match=r"eval\.csv: row 3"):
+        read_eval_results(path)
+
+
+def test_a_block_is_appended_with_one_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    All rows of a call go out in one write, so a crash cannot leave half
+    a block.
+
+    :param Path tmp_path: An empty directory.
+    :param pytest.MonkeyPatch monkeypatch: Counts the writes.
+    :returns: Nothing. Passes when three rows and a header take one write.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    writes: list[str] = []
+    real_open = Path.open
+
+    class Spy:
+        """
+        Wraps a file handle and records what is written.
+        """
+
+        def __init__(self, handle: IO[str]) -> None:
+            """
+            Keep the handle.
+
+            :param IO[str] handle: The real handle.
+            :returns: Nothing.
+            :rtype: None
+            """
+            self.handle = handle
+
+        def __enter__(self) -> "Spy":
+            """
+            Enter the real handle.
+
+            :returns: This spy.
+            :rtype: Spy
+            """
+            self.handle.__enter__()
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            """
+            Close the real handle.
+
+            :param object args: The exception data.
+            :returns: Nothing.
+            :rtype: None
+            """
+            self.handle.__exit__(*args)  # type: ignore[arg-type]
+
+        def write(self, text: str) -> int:
+            """
+            Record and forward a write.
+
+            :param str text: The text.
+            :returns: The count written.
+            :rtype: int
+            """
+            writes.append(text)
+            return self.handle.write(text)
+
+    def spy_open(self: Path, *args: Any, **kwargs: Any) -> Any:
+        """
+        Open for real, wrapping files opened for appending.
+
+        :param Path self: The path.
+        :param Any args: Open arguments.
+        :param Any kwargs: Open keywords.
+        :returns: The handle or a spy over it.
+        :rtype: Any
+        """
+        handle = real_open(self, *args, **kwargs)
+        return Spy(handle) if args and args[0] == "a" else handle
+
+    monkeypatch.setattr(Path, "open", spy_open)
+    results = [make_result("a"), make_result("b"), make_result("c")]
+    append_eval_results(path, results, write_if_changed)
+    assert len(writes) == 1
+    assert len(rows_of(path)) == 4
