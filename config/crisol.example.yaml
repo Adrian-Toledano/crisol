@@ -29,6 +29,9 @@ bench_prompts: config/bench/prompts.yaml
 # The CSV file `crisol bench` appends its results to (~ is your home).
 bench_csv: ~/.local/share/crisol/bench.csv
 
+# The CSV file `crisol bench eval` appends its results to (~ is your home).
+eval_csv: ~/.local/share/crisol/eval.csv
+
 # How `crisol model pull` downloads: "http" (plain HTTP, default), "hub"
 # (huggingface_hub; install it with: pip install 'crisol-ai[hf]') or "fake"
 # (in memory, for tests). The choice is explicit: there is no fallback.

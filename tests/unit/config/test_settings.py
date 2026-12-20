@@ -402,6 +402,37 @@ def test_bench_csv_expands_a_home_prefix_from_yaml_and_env(
     assert load_settings(path).bench_csv == tmp_path / "from-env.csv"
 
 
+def test_eval_csv_defaults_next_to_the_bench_csv(tmp_path: Path) -> None:
+    """
+    The eval CSV defaults to ~/.local/share/crisol/eval.csv.
+
+    :param Path tmp_path: Pytest fixture, used as HOME by the autouse fixture.
+    :returns: Nothing. Passes when the default is next to bench.csv.
+    :rtype: None
+    """
+    settings = Settings()
+    assert settings.eval_csv == tmp_path / ".local/share/crisol/eval.csv"
+    assert settings.eval_csv.parent == settings.bench_csv.parent
+
+
+def test_eval_csv_expands_a_home_prefix_from_yaml_and_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    `~` in the eval CSV path means the home directory, from the file and
+    from the environment.
+
+    :param Path tmp_path: Pytest fixture, used as HOME by the autouse fixture.
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture.
+    :returns: Nothing. Passes when both sources give an expanded path.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "eval_csv: ~/from-file.csv\n")
+    assert load_settings(path).eval_csv == tmp_path / "from-file.csv"
+    monkeypatch.setenv("CRISOL_EVAL_CSV", "~/from-env.csv")
+    assert load_settings(path).eval_csv == tmp_path / "from-env.csv"
+
+
 def test_config_package_exports_the_public_names() -> None:
     """
     The config package re-exports what other layers need.

@@ -1,0 +1,237 @@
+"""Tests for the eval CSV: header as schema version, append, read back.
+
+The file is ordered constants, functions, then tests.
+"""
+
+import csv
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from crisol.application.evals import results_csv
+from crisol.application.evals.results_csv import (
+    COLUMNS,
+    EvalCsvError,
+    append_eval_results,
+    check_header,
+    read_eval_results,
+)
+from crisol.domain.evals import EvalResult
+from crisol.infrastructure.files.atomic_write import write_if_changed
+
+NOW = datetime(2026, 12, 19, 10, 30, tzinfo=UTC)
+
+
+def make_result(
+    item_id: str = "a",
+    passed: bool = True,
+    detail: str = "ok, with a comma",
+    **changes: object,
+) -> EvalResult:
+    """
+    Build a result with fixed values, overridden by `changes`.
+
+    :param str item_id: The item id.
+    :param bool passed: The verdict.
+    :param str detail: The detail text.
+    :param object changes: Other fields to set.
+    :returns: The result.
+    :rtype: EvalResult
+    """
+    fields: dict[str, object] = {
+        "item_id": item_id,
+        "suite": "gsm8k",
+        "passed": passed,
+        "detail": detail,
+        "model": "m1",
+        "at": NOW,
+    }
+    fields.update(changes)
+    return EvalResult(**fields)  # type: ignore[arg-type]
+
+
+def rows_of(path: Path) -> list[list[str]]:
+    """
+    Read the raw rows of a CSV file.
+
+    :param Path path: The file.
+    :returns: Every row, header first.
+    :rtype: list[list[str]]
+    """
+    with path.open(newline="", encoding="utf-8") as handle:
+        return list(csv.reader(handle))
+
+
+def test_a_new_file_gets_the_header_and_its_folder(tmp_path: Path) -> None:
+    """
+    Appending to a missing path creates the folder, the header and a row.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the file is header plus one row.
+    :rtype: None
+    """
+    path = tmp_path / "deep" / "eval.csv"
+    append_eval_results(path, [make_result()], write_if_changed)
+    rows = rows_of(path)
+    assert tuple(rows[0]) == COLUMNS
+    assert len(rows) == 2
+
+
+def test_a_second_append_keeps_earlier_rows_and_one_header(
+    tmp_path: Path,
+) -> None:
+    """
+    Runs accumulate: the header is written once and rows are never lost.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when three rows follow one header, in order.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    append_eval_results(path, [make_result("a")], write_if_changed)
+    append_eval_results(
+        path, [make_result("b"), make_result("c")], write_if_changed
+    )
+    rows = rows_of(path)
+    assert [row[COLUMNS.index("item_id")] for row in rows[1:]] == [
+        "a",
+        "b",
+        "c",
+    ]
+    assert rows.count(list(COLUMNS)) == 1
+
+
+def test_a_result_survives_a_write_and_a_read(tmp_path: Path) -> None:
+    """
+    Every field, including unknown ones, reads back equal.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the read results equal the written ones.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    full = make_result(
+        "a",
+        False,
+        preset="agent",
+        think=False,
+        completion_tokens=12,
+        server_build="b1234-abcdef0",
+    )
+    empty = make_result("b", think=None, completion_tokens=None)
+    append_eval_results(path, [full, empty], write_if_changed)
+    assert read_eval_results(path) == (full, empty)
+
+
+def test_a_missing_file_reads_as_empty(tmp_path: Path) -> None:
+    """
+    Reading a path that does not exist gives no results.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the result is an empty tuple.
+    :rtype: None
+    """
+    assert read_eval_results(tmp_path / "none.csv") == ()
+
+
+def test_an_unknown_header_is_refused_and_the_file_kept(
+    tmp_path: Path,
+) -> None:
+    """
+    A file with a header this program does not know is never overwritten.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when append raises `EvalCsvError` naming the
+        file and the file text is unchanged.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    data = b"x,y\r\n1,2\r\n"
+    path.write_bytes(data)
+    with pytest.raises(EvalCsvError, match=r"eval\.csv"):
+        append_eval_results(path, [make_result()], write_if_changed)
+    assert path.read_bytes() == data
+
+
+def test_an_older_known_header_is_migrated_with_padded_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The migration hook rewrites an older known header with the current
+    one and pads the old rows, before the new row is appended.
+
+    :param Path tmp_path: An empty directory.
+    :param pytest.MonkeyPatch monkeypatch: Declares a pretend older header.
+    :returns: Nothing. Passes when the old row is padded, the header is
+        current and the new row follows.
+    :rtype: None
+    """
+    older = COLUMNS[:-1]
+    monkeypatch.setattr(results_csv, "OLDER_HEADERS", (older,))
+    path = tmp_path / "eval.csv"
+    path.write_text(
+        ",".join(older) + "\r\n" + ",".join("v" * len(older)) + "\r\n",
+        encoding="utf-8",
+        newline="",
+    )
+    append_eval_results(path, [make_result("n")], write_if_changed)
+    rows = rows_of(path)
+    assert tuple(rows[0]) == COLUMNS
+    assert rows[1] == ["v"] * len(older) + [""]
+    assert rows[2][COLUMNS.index("item_id")] == "n"
+
+
+def test_a_bad_row_names_the_file_and_the_line(tmp_path: Path) -> None:
+    """
+    A row with a value that cannot be read stops the read with a message.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the error names the file and line 2.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    append_eval_results(path, [make_result()], write_if_changed)
+    text = path.read_text(encoding="utf-8").replace("true", "maybe")
+    path.write_text(text, encoding="utf-8", newline="")
+    with pytest.raises(EvalCsvError, match=r"eval\.csv: row 2"):
+        read_eval_results(path)
+
+
+def test_check_header_accepts_missing_empty_and_current_files(
+    tmp_path: Path,
+) -> None:
+    """
+    A path with nothing to protect, or the current header, is fine.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when no error is raised for a missing file,
+        an empty one and a current one.
+    :rtype: None
+    """
+    check_header(tmp_path / "missing.csv")
+    empty = tmp_path / "empty.csv"
+    empty.write_bytes(b"")
+    check_header(empty)
+    current = tmp_path / "eval.csv"
+    append_eval_results(current, [make_result()], write_if_changed)
+    check_header(current)
+
+
+def test_check_header_refuses_an_unknown_header_without_writing(
+    tmp_path: Path,
+) -> None:
+    """
+    An unknown header is reported before any run, and nothing is changed.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when `EvalCsvError` names the file and the
+        bytes are unchanged.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    data = b"x,y\r\n"
+    path.write_bytes(data)
+    with pytest.raises(EvalCsvError, match=r"eval\.csv"):
+        check_header(path)
+    assert path.read_bytes() == data

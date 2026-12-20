@@ -56,6 +56,8 @@ class Settings(BaseSettings):
         `bench` runs. Relative paths are relative to where crisol runs.
     :ivar Path bench_csv: The CSV file `bench` appends its results to. A
         leading `~` means the home directory.
+    :ivar Path eval_csv: The CSV file `bench eval` appends its results to,
+        separate from `bench_csv`. A leading `~` means the home directory.
     :ivar str model_download: Which `ModelStore` bootstrap builds: "http"
         (plain HTTP, the default), "hub" (`huggingface_hub`, needs `pip
         install 'crisol-ai[hf]'`) or "fake" (in memory, for tests). The
@@ -88,6 +90,10 @@ class Settings(BaseSettings):
         default=Path("~/.local/share/crisol/bench.csv"),
         validate_default=True,
     )
+    eval_csv: Path = Field(
+        default=Path("~/.local/share/crisol/eval.csv"),
+        validate_default=True,
+    )
     model_download: Literal["http", "hub", "fake"] = "http"
     models_dir: Path = Field(
         default=Path("~/models"),
@@ -102,7 +108,7 @@ class Settings(BaseSettings):
     default_model: str = "qwen3-1.7b-q8_0"
     think: bool = True
 
-    @field_validator("bench_csv", "models_file", "models_dir")
+    @field_validator("bench_csv", "eval_csv", "models_file", "models_dir")
     @classmethod
     def expand_home(cls, value: Path) -> Path:
         """

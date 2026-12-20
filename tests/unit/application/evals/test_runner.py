@@ -1,0 +1,308 @@
+"""Tests for the eval runner, on the fake provider.
+
+The runner never asserts on model quality: replies are scripted, so a pass
+or a fail is decided by the scoring rules and the plumbing only.
+
+The file is ordered constants, classes, functions, then tests.
+"""
+
+import json
+from datetime import UTC, datetime
+
+import pytest
+
+from crisol.application.evals.runner import (
+    NO_THINK_MAX_TOKENS,
+    TEMPERATURE,
+    THINK_MAX_TOKENS,
+    EvalRunner,
+)
+from crisol.domain.chat import ChatRequest, Role, ToolCall
+from crisol.domain.errors import ProviderUnavailable
+from crisol.domain.evals import (
+    EvalItem,
+    ExpectedCall,
+    ExpectedInstruction,
+)
+from crisol.domain.models import RunningModel
+from crisol.infrastructure.fakes import FakeLLMProvider, FakeRuntime
+
+MODEL = "m1"
+NOW = datetime(2026, 12, 19, 9, 0, tzinfo=UTC)
+TOOL = {
+    "type": "function",
+    "function": {
+        "name": "get_weather",
+        "description": "Weather.",
+        "parameters": {
+            "type": "object",
+            "properties": {"city": {"type": "string"}},
+            "required": ["city"],
+        },
+    },
+}
+IFEVAL = EvalItem(
+    "if-1",
+    "ifeval",
+    "Write without commas.",
+    instructions=(ExpectedInstruction("punctuation:no_comma"),),
+)
+GSM8K = EvalItem("gs-1", "gsm8k", "How many?", final_number=7)
+BFCL = EvalItem(
+    "bf-1",
+    "bfcl",
+    "Weather in Paris?",
+    calls=(ExpectedCall("get_weather", (("city", ("Paris",)),)),),
+    tools=(json.dumps(TOOL),),
+)
+ALL_ITEMS = (IFEVAL, GSM8K, BFCL)
+RIGHT_CALL = ToolCall("get_weather", '{"city": "Paris"}')
+
+
+class LoggedRuntime(FakeRuntime):
+    """
+    A fake runtime that counts how often it was asked to unload all.
+
+    :ivar int unloads: Calls to `unload_all`.
+    """
+
+    def __init__(self) -> None:
+        """
+        Build the runtime with `MODEL` loaded.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__([MODEL], [RunningModel(MODEL, "ready", None)])
+        self.unloads = 0
+
+    def unload_all(self) -> None:
+        """
+        Count the call, then unload.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.unloads += 1
+        super().unload_all()
+
+
+def fixed_clock() -> datetime:
+    """
+    Return the fixed time.
+
+    :returns: `NOW`.
+    :rtype: datetime
+    """
+    return NOW
+
+
+def make_runner(
+    provider: FakeLLMProvider,
+    runtime: LoggedRuntime | None = None,
+    think: bool | None = None,
+) -> EvalRunner:
+    """
+    Build a runner on the fakes and the fixed clock.
+
+    :param FakeLLMProvider provider: The provider.
+    :param LoggedRuntime | None runtime: The runtime, or a new one.
+    :param bool | None think: The thinking switch.
+    :returns: The runner.
+    :rtype: EvalRunner
+    """
+    return EvalRunner(
+        provider, runtime or LoggedRuntime(), clock=fixed_clock, think=think
+    )
+
+
+def item_requests(provider: FakeLLMProvider) -> list[ChatRequest]:
+    """
+    Pick the requests that carry an item, not the build probe.
+
+    :param FakeLLMProvider provider: The provider that received them.
+    :returns: The item requests, in order.
+    :rtype: list[ChatRequest]
+    """
+    return [r for r in provider.requests if r.options.max_tokens != 1]
+
+
+def test_one_result_per_item_in_order_with_the_run_facts() -> None:
+    """
+    Each item gives a result carrying its id, suite, model, preset, think
+    switch, the clock time, the build and the token count.
+
+    :returns: Nothing. Passes when the facts match the inputs.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(
+        known_models=["m1:agent"], fingerprint="b9-abc1234"
+    )
+    runner = make_runner(provider, think=False)
+    results = runner.run("m1:agent", ALL_ITEMS)
+    assert [r.item_id for r in results] == ["if-1", "gs-1", "bf-1"]
+    assert [r.suite for r in results] == ["ifeval", "gsm8k", "bfcl"]
+    for result in results:
+        assert result.model == "m1"
+        assert result.preset == "agent"
+        assert result.think is False
+        assert result.at == NOW
+        assert result.server_build == "b9-abc1234"
+        assert result.completion_tokens is not None
+        assert "\n" not in result.detail
+
+
+def test_an_unknown_build_and_usage_are_left_unknown() -> None:
+    """
+    Without a fingerprint the build is empty; a base model has no preset.
+
+    :returns: Nothing. Passes when the build is empty and the preset too.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(known_models=["m1"])
+    results = make_runner(provider).run("m1", (GSM8K,))
+    assert results[0].server_build == ""
+    assert results[0].preset == ""
+    assert results[0].think is None
+
+
+def test_requests_are_deterministic_single_user_messages() -> None:
+    """
+    Every item is one user message at temperature 0 with the item prompt;
+    only the tool items offer tools.
+
+    :returns: Nothing. Passes when the requests have those shapes.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(known_models=["m1"])
+    make_runner(provider, think=False).run("m1", ALL_ITEMS)
+    sent = item_requests(provider)
+    assert len(sent) == len(ALL_ITEMS)
+    for request, item in zip(sent, ALL_ITEMS, strict=True):
+        assert [m.role for m in request.messages] == [Role.USER]
+        assert request.messages[0].content == item.prompt
+        assert request.options.temperature == TEMPERATURE == 0.0
+        assert request.cache_prompt is True
+    assert [r.tools for r in sent] == [(), (), BFCL.tools]
+
+
+def test_the_answer_budget_grows_when_thinking_is_allowed() -> None:
+    """
+    With thinking off the budget is `NO_THINK_MAX_TOKENS`; otherwise the
+    larger `THINK_MAX_TOKENS`, so thinking does not cut the answer.
+
+    :returns: Nothing. Passes when each switch gets its budget.
+    :rtype: None
+    """
+    assert THINK_MAX_TOKENS > NO_THINK_MAX_TOKENS
+    for think, expected in (
+        (False, NO_THINK_MAX_TOKENS),
+        (None, THINK_MAX_TOKENS),
+        (True, THINK_MAX_TOKENS),
+    ):
+        provider = FakeLLMProvider(known_models=["m1"])
+        make_runner(provider, think=think).run("m1", (GSM8K,))
+        sent = item_requests(provider)[0]
+        assert sent.options.max_tokens == expected
+        assert sent.options.think is think
+
+
+def test_ifeval_is_scored_on_the_reply_text() -> None:
+    """
+    The same rule passes a reply it should and fails one it should not.
+
+    :returns: Nothing. Passes when the comma-free reply passes and the
+        other fails, with a one-line reason.
+    :rtype: None
+    """
+    for reply, expected in (("No commas here.", True), ("a, b", False)):
+        provider = FakeLLMProvider(
+            known_models=["m1"], replies={IFEVAL.prompt: reply}
+        )
+        result = make_runner(provider).run("m1", (IFEVAL,))[0]
+        assert result.passed is expected
+        assert result.detail
+
+
+def test_gsm8k_is_scored_on_the_final_number() -> None:
+    """
+    The marker number decides, right or wrong.
+
+    :returns: Nothing. Passes when 7 passes and 8 fails.
+    :rtype: None
+    """
+    for reply, expected in (("#### 7", True), ("#### 8", False)):
+        provider = FakeLLMProvider(
+            known_models=["m1"], replies={GSM8K.prompt: reply}
+        )
+        result = make_runner(provider).run("m1", (GSM8K,))[0]
+        assert result.passed is expected
+
+
+def test_bfcl_is_scored_on_the_returned_tool_call() -> None:
+    """
+    The right call passes; a wrong argument, and no call, fail.
+
+    :returns: Nothing. Passes when only the right call passes.
+    :rtype: None
+    """
+    wrong = ToolCall("get_weather", '{"city": "Rome"}')
+    for calls, expected in (
+        ((RIGHT_CALL,), True),
+        ((wrong,), False),
+        ((), False),
+    ):
+        provider = FakeLLMProvider(known_models=["m1"], tool_calls=calls)
+        result = make_runner(provider).run("m1", (BFCL,))[0]
+        assert result.passed is expected
+
+
+@pytest.mark.parametrize("arguments", ["{not json", "[1, 2]", ""])
+def test_unreadable_tool_arguments_fail_the_item_without_crashing(
+    arguments: str,
+) -> None:
+    """
+    Arguments that are not a JSON object count as a failed item with a
+    one-line reason, and the next item still runs.
+
+    :param str arguments: The raw arguments text the fake returns.
+    :returns: Nothing. Passes when the item fails and both results exist.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(
+        known_models=["m1"], tool_calls=[ToolCall("get_weather", arguments)]
+    )
+    results = make_runner(provider).run("m1", (BFCL, GSM8K))
+    assert len(results) == 2
+    assert results[0].passed is False
+    assert results[0].detail
+    assert "\n" not in results[0].detail
+
+
+def test_the_gpu_is_released_after_a_good_run() -> None:
+    """
+    Models are unloaded when the run ends.
+
+    :returns: Nothing. Passes when unload_all ran once and nothing runs.
+    :rtype: None
+    """
+    runtime = LoggedRuntime()
+    provider = FakeLLMProvider(known_models=["m1"])
+    make_runner(provider, runtime).run("m1", ALL_ITEMS)
+    assert runtime.unloads == 1
+    assert runtime.running() == []
+
+
+def test_a_provider_error_stops_the_run_and_still_releases_the_gpu() -> None:
+    """
+    A provider failure is raised, and the GPU is released all the same.
+
+    :returns: Nothing. Passes when ProviderUnavailable propagates and
+        unload_all ran.
+    :rtype: None
+    """
+    runtime = LoggedRuntime()
+    provider = FakeLLMProvider(known_models=["m1"], unavailable=True)
+    with pytest.raises(ProviderUnavailable):
+        make_runner(provider, runtime).run("m1", ALL_ITEMS)
+    assert runtime.unloads == 1
