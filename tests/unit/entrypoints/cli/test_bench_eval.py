@@ -494,3 +494,51 @@ def test_help_lists_the_eval_command() -> None:
     text = plain(RUNNER.invoke(app, ["bench", "--help"]).stdout)
     assert "eval" in text
     assert "report" in text
+
+
+def test_the_bfcl_suite_prints_the_jinja_note_and_others_do_not() -> None:
+    """
+    Tool calls need `llama-server --jinja`, so a run that includes the
+    BFCL suite says so before it starts; a run without it stays quiet.
+
+    :returns: Nothing. Passes when only the BFCL run prints the note.
+    :rtype: None
+    """
+    assert "--jinja" in plain(run_eval("--suite", "bfcl").stdout)
+    assert "--jinja" not in plain(run_eval("--suite", "gsm8k").stdout)
+
+
+def test_help_names_the_jinja_requirement_of_bfcl() -> None:
+    """
+    The `--suite` help tells that BFCL needs the server started with
+    `--jinja`.
+
+    :returns: Nothing. Passes when the help of `bench eval` names it.
+    :rtype: None
+    """
+    result = RUNNER.invoke(
+        app,
+        ["bench", "eval", "--help"],
+        env={"COLUMNS": "200", "NO_COLOR": "1"},
+    )
+    assert "--jinja" in plain(result.stdout)
+
+
+def test_one_run_id_per_entry_is_shared_by_its_suites(
+    eval_files: Path,
+) -> None:
+    """
+    Every row of one model's entry carries the same run id, whatever the
+    suite, and a second run of the same model gets another one.
+
+    :param Path eval_files: The eval CSV path, from the fixture.
+    :returns: Nothing. Passes when one id covers six rows and a rerun adds
+        a second id.
+    :rtype: None
+    """
+    run_eval()
+    first = {r["run_id"] for r in read_csv(eval_files)}
+    assert len(first) == 1
+    assert "" not in first
+    run_eval()
+    assert len({r["run_id"] for r in read_csv(eval_files)}) == 2

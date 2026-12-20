@@ -136,7 +136,8 @@ def eval_command(
         list[SuiteChoice] | None,
         typer.Option(
             "--suite",
-            help="Suite to run; repeat for several. Default: all three.",
+            help="Suite to run; repeat for several. Default: all three. "
+            "bfcl needs llama-server started with --jinja.",
         ),
     ] = None,
     provider: Annotated[
@@ -242,6 +243,7 @@ def run_eval(console: Console, options: EvalOptions) -> None:
     if think is None:
         think = think_option(settings.think)
     runner = EvalRunner(container.provider, container.runtime, think=think)
+    note_jinja(console, options.suites)
     saved = 0
     for position, model_id in enumerate(model_ids, start=1):
         announce(console, model_id, position, len(model_ids))
@@ -250,6 +252,25 @@ def run_eval(console: Console, options: EvalOptions) -> None:
         saved += len(results)
     message = f"{saved} rows appended to {path}"
     console.print(message, markup=False, highlight=False, soft_wrap=True)
+
+
+def note_jinja(console: Console, suites: Sequence[SuiteChoice]) -> None:
+    """
+    Remind that the BFCL suite needs the server started with `--jinja`.
+
+    :param Console console: Where output goes.
+    :param Sequence[SuiteChoice] suites: The suites of the run.
+    :returns: Nothing. Prints one line when BFCL is among them.
+    :rtype: None
+    """
+    if SuiteChoice.BFCL in suites:
+        console.print(
+            "note: bfcl needs llama-server started with --jinja, or no "
+            "tool call comes back.",
+            markup=False,
+            highlight=False,
+            soft_wrap=True,
+        )
 
 
 def load_items(
