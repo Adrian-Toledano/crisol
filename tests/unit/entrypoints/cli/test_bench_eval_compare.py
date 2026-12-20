@@ -393,3 +393,27 @@ def test_the_messages_name_the_file_and_the_remedy(tmp_path: Path) -> None:
     )
     empty = run_compare(tmp_path / "none.csv", "a", "b", "--suite", "gsm8k")
     assert "none.csv. Run `crisol bench eval` to create some." in empty.stderr
+
+
+def test_the_missing_list_shows_twenty_ids_then_the_rest(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means the line holds the first 20 sorted ids
+        and says how many were left out, and exactly 20 say nothing more.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    write_runs(
+        path,
+        make_run("alpha", [0], n=40),
+        make_run("beta", [0], n=10, minutes=1),
+        make_run("gamma", [0], n=20, minutes=2),
+    )
+    cut = plain(run_compare(path, "alpha", "beta", "--suite", "gsm8k"))
+    ids = ", ".join(f"i{number}" for number in range(10, 30))
+    assert f"not in B's run: {ids}, and 10 more\n" in cut
+    exact = plain(run_compare(path, "alpha", "gamma", "--suite", "gsm8k"))
+    rest = ", ".join(f"i{number}" for number in range(20, 40))
+    assert f"not in B's run: {rest}\n" in exact

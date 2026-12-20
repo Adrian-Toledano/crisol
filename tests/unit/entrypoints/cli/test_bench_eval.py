@@ -563,3 +563,99 @@ def test_one_run_id_per_entry_is_shared_by_its_suites(
     assert "" not in first
     run_eval()
     assert len({r["run_id"] for r in read_csv(eval_files)}) == 2
+
+
+def test_a_repeated_suite_runs_once(eval_files: Path) -> None:
+    """
+    `--suite gsm8k --suite gsm8k` scores the suite one time.
+
+    :param Path eval_files: The eval CSV path, from the fixture.
+    :returns: Nothing. Passes when only two rows (the limit) are saved.
+    :rtype: None
+    """
+    result = run_eval("--suite", "gsm8k", "--suite", "gsm8k")
+    assert result.exit_code == 0, result.output
+    assert len(read_csv(eval_files)) == ITEMS_PER_SUITE
+
+
+def test_the_range_text_of_a_suite_line_is_exact() -> None:
+    """
+    The fake replies fail every GSM8K item, so the line is fixed: 0 of 2,
+    and the Wilson range of two misses in whole percent.
+
+    :returns: Nothing. Passes when the line is exactly as written.
+    :rtype: None
+    """
+    text = plain(run_eval("--suite", "gsm8k").stdout)
+    assert "gsm8k: 0/2 passed (0%, 95% range 0% to 66%)\n" in text
+
+
+def test_an_unknown_model_id_exits_with_a_message(
+    monkeypatch: pytest.MonkeyPatch, eval_files: Path
+) -> None:
+    """
+    A name the server does not know gets the warning and then a clean
+    error from the provider, not a traceback.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path eval_files: The eval CSV path, from the fixture.
+    :returns: Nothing. Passes when exit is 1, the error line names the
+        model and no row was saved.
+    :rtype: None
+    """
+    container = make_container(FailsOn(), FakeRuntime(IDS))
+    install(monkeypatch, container)
+    result = run_eval("-m", "nope", "--suite", "gsm8k")
+    assert result.exit_code == 1
+    assert "error: " in result.stderr
+    assert "nope" in result.stderr
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+    assert not eval_files.exists()
+
+
+def test_a_corrupt_items_file_is_a_clean_error_naming_its_path(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, eval_files: Path
+) -> None:
+    """
+    An items file that is not valid is a configuration error that names
+    the file, raised before any request.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :param Path eval_files: The eval CSV path, from the fixture.
+    :returns: Nothing. Passes when exit is 1, stderr names the path and
+        nothing was requested or saved.
+    :rtype: None
+    """
+    folder = tmp_path / "bench"
+    (folder / "gsm8k").mkdir(parents=True)
+    broken = folder / "gsm8k" / "problems.jsonl"
+    broken.write_text("{not json\n", encoding="utf-8")
+    monkeypatch.setenv("CRISOL_BENCH_PROMPTS", str(folder / "prompts.yaml"))
+    provider = FailsOn()
+    install(monkeypatch, make_container(provider, FakeRuntime(IDS)))
+    result = run_eval("-m", "alpha", "--suite", "gsm8k")
+    assert result.exit_code == 1
+    assert result.stderr.startswith("error: ")
+    assert str(broken) in result.stderr
+    assert provider.requests == []
+    assert not eval_files.exists()
+
+
+def test_a_real_provider_on_the_fake_runtime_prints_the_warning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The eval warns, like the speed bench, when the provider is real and
+    the runtime is the fake one. The container is a fake one, so no
+    request leaves the test.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the warning is on standard error.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_PROVIDER", "openai_compat")
+    monkeypatch.setenv("CRISOL_RUNTIME", "fake")
+    install(monkeypatch, make_container(FailsOn(), FakeRuntime(IDS)))
+    result = run_eval("-m", "alpha", "--suite", "gsm8k")
+    assert "the provider is real but the runtime is fake" in result.stderr
