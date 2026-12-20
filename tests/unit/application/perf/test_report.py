@@ -404,3 +404,31 @@ def test_the_baseline_doc_lists_values_in_first_seen_order() -> None:
         stamped(row("cli.c", "cli", 0.3), machine="zeta"),
     )
     assert "- Machine: zeta; alpha\n" in render_baseline_doc(rows, "abc")
+
+
+def test_the_baseline_doc_is_written_whole() -> None:
+    """
+    :returns: None. A pass means the document is exactly the title, the
+        six facts with their names (an unknown one says so), and the
+        table with its rows on separate lines.
+    :rtype: None
+    """
+    rows = (
+        stamped(row("cli.help", "cli", 0.5, n=3)),
+        stamped(row("cli.doctor", "cli", 1.0, n=7)),
+    )
+    assert render_baseline_doc(rows, "abc1234") == (
+        "# Performance baseline\n\n"
+        "- Commit: abc1234\n"
+        "- Machine: i7-8700, RTX 4060\n"
+        "- llama-swap build: llama-swap 200\n"
+        "- Version: unknown\n"
+        "- Date: 2026-12-20\n"
+        "- N: 3 to 7\n\n"
+        "## cli\n\n"
+        "| probe | n | median (s) | range (s) | ratio to baseline"
+        " | status |\n"
+        "|---|---|---|---|---|---|\n"
+        "| cli.doctor | 7 | 1.000 | 1.000 to 1.000 | - | ok |\n"
+        "| cli.help | 3 | 0.500 | 0.500 to 0.500 | - | ok |\n"
+    )
