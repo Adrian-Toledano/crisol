@@ -3,8 +3,25 @@
 The file is ordered constants, then tests.
 """
 
-from crisol.application.tuning.store import run_columns
-from tests.unit.application.tuning.store_support import CTX, make_experiment
+import csv
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from crisol.application.tuning.store import (
+    RunStoreError,
+    append_run,
+    read_runs,
+    run_columns,
+)
+from crisol.domain.tuning import RunSetting
+from crisol.domain.tuning_runs import RunStatus, StartState
+from tests.unit.application.tuning.store_support import (
+    CTX,
+    make_experiment,
+    make_record,
+)
 
 
 def test_header_holds_hash_factors_and_responses() -> None:
@@ -33,3 +50,118 @@ def test_header_changes_with_the_factors() -> None:
     other = make_experiment(factors=(CTX,))
 
     assert run_columns(other) != run_columns(make_experiment())
+
+
+def test_append_then_read_gives_the_same_record(tmp_path: Path) -> None:
+    """
+    A record written to the file reads back equal.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means every field survived the file.
+    :rtype: None
+    """
+    path = tmp_path / "tune" / "runs.csv"
+    experiment = make_experiment()
+    record = make_record(2)
+
+    append_run(path, experiment, record)
+
+    assert read_runs(path, experiment) == (record,)
+
+
+def test_each_append_adds_one_row_and_one_header(tmp_path: Path) -> None:
+    """
+    Two appends give one header and two rows, in order.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the file has three lines and the runs
+        read back in the order they were written.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    experiment = make_experiment()
+
+    append_run(path, experiment, make_record(1))
+    append_run(path, experiment, make_record(2))
+
+    with path.open(newline="", encoding="utf-8") as handle:
+        lines = list(csv.reader(handle))
+    assert len(lines) == 3
+    orders = [r.planned.order for r in read_runs(path, experiment)]
+    assert orders == [1, 2]
+
+
+def test_failed_run_keeps_its_reason_and_no_responses(
+    tmp_path: Path,
+) -> None:
+    """
+    A failed run is stored with its error and empty response cells.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the status, reason and the missing
+        responses read back as written.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    experiment = make_experiment()
+    failed = make_record(3, RunStatus.FAILED)
+
+    append_run(path, experiment, failed)
+
+    (back,) = read_runs(path, experiment)
+    assert back.status is RunStatus.FAILED
+    assert back.error == "server exited"
+    assert back.responses == ()
+
+
+def test_unknown_values_read_back_as_none(tmp_path: Path) -> None:
+    """
+    An unknown start state and no context length stay unknown.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means None values are not turned into zeros.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    experiment = make_experiment()
+    record = replace(
+        make_record(),
+        start=StartState(None, None, None, False),
+        setting=RunSetting(()),
+    )
+
+    append_run(path, experiment, record)
+
+    assert read_runs(path, experiment) == (record,)
+
+
+def test_missing_file_reads_as_no_runs(tmp_path: Path) -> None:
+    """
+    A file that does not exist yet holds no runs.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means an empty tuple and no file is created.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+
+    assert read_runs(path, make_experiment()) == ()
+    assert not path.exists()
+
+
+def test_unreadable_row_names_the_file_and_line(tmp_path: Path) -> None:
+    """
+    A row with a value that is not a number is reported, not skipped.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means RunStoreError names the file and line.
+    :rtype: None
+    """
+    path = tmp_path / "runs.csv"
+    experiment = make_experiment()
+    append_run(path, experiment, make_record())
+    text = path.read_text(encoding="utf-8").replace("12.5", "soon")
+    path.write_text(text, encoding="utf-8")
+
+    with pytest.raises(RunStoreError, match=r"runs\.csv: row 2"):
+        read_runs(path, experiment)
