@@ -18,7 +18,7 @@ The file is ordered constants, classes, functions, then tests.
 import csv
 import shutil
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pytest
@@ -52,6 +52,7 @@ DESKTOP_MB = 700
 GAME_MB = 1500
 SHA_A = "aaaa1111"
 SHA_B = "bbbb2222"
+REAL_DOC = REPO / "docs" / "perf-baseline.md"
 PROFILED = ("help", "tune plan", "tune report", "bench report")
 MODELS_TEXT = f"""\
 shared:
@@ -239,6 +240,24 @@ def saved_probes(rig: Rig) -> list[tuple[str, str]]:
         return [
             (row["probe"], row["status"]) for row in csv.DictReader(handle)
         ]
+
+
+@pytest.fixture(autouse=True)
+def repository_doc_stays_as_it_was() -> Iterator[None]:
+    """
+    Fail a test that writes `docs/perf-baseline.md` of the real checkout.
+
+    Every test points `find_repo_root` at `tmp_path`; this guard catches
+    a change (also one a mutation tool makes) that would write the
+    document into the repository instead.
+
+    :returns: Nothing; checks the file after the test.
+    :rtype: Iterator[None]
+    """
+    before = REAL_DOC.read_bytes() if REAL_DOC.exists() else None
+    yield
+    after = REAL_DOC.read_bytes() if REAL_DOC.exists() else None
+    assert after == before, "a test wrote docs/perf-baseline.md of the repo"
 
 
 def test_the_whole_perf_flow_on_fakes(
