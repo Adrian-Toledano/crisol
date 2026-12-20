@@ -18,6 +18,8 @@ from crisol.domain.chat import (
     Timings,
     Usage,
 )
+from crisol.domain.errors import ProviderError
+from crisol.domain.models import RunningModel
 from crisol.domain.tuning_runs import GpuReading
 
 MODEL = "qwen3-1.7b-q8_0:tune"
@@ -98,12 +100,14 @@ class ScriptedProvider:
     :ivar float step_s: Seconds between chunks.
     :ivar list[ChatChunk] chunks: What the stream yields.
     :ivar list[ChatRequest] requests: Every request received.
+    :ivar ProviderError | None error: Raised by `stream_chat` when set.
     """
 
     clock: FakeClock
     step_s: float = 0.1
     chunks: list[ChatChunk] = field(default_factory=list)
     requests: list[ChatRequest] = field(default_factory=list)
+    error: ProviderError | None = None
 
     def chat(self, request: ChatRequest) -> ChatResult:
         """
@@ -123,8 +127,11 @@ class ScriptedProvider:
         :param ChatRequest request: Recorded.
         :returns: The chunks.
         :rtype: Iterator[ChatChunk]
+        :raises ProviderError: If `error` is set.
         """
         self.requests.append(request)
+        if self.error is not None:
+            raise self.error
         return self._stream()
 
     def _stream(self) -> Iterator[ChatChunk]:
@@ -156,3 +163,61 @@ def make_chunks(texts: int = 5) -> list[ChatChunk]:
         server_fingerprint="b13119",
     )
     return [ChatChunk("", False), *body, last]
+
+
+@dataclass
+class CountingRuntime:
+    """
+    A `ModelRuntime` that counts how often everything was unloaded.
+
+    :ivar int unloads: Calls to `unload_all`.
+    :ivar list[str] served: The ids `available` returns.
+    """
+
+    unloads: int = 0
+    served: list[str] = field(default_factory=list)
+
+    def is_reachable(self) -> bool:
+        """
+        Say the engine is up.
+
+        :returns: True.
+        :rtype: bool
+        """
+        return True
+
+    def available(self) -> list[str]:
+        """
+        List the served ids.
+
+        :returns: A copy of `served`.
+        :rtype: list[str]
+        """
+        return list(self.served)
+
+    def running(self) -> list[RunningModel]:
+        """
+        List nothing as loaded.
+
+        :returns: An empty list.
+        :rtype: list[RunningModel]
+        """
+        return []
+
+    def unload(self, model_id: str) -> None:
+        """
+        Do nothing.
+
+        :param str model_id: Ignored.
+        :returns: Nothing.
+        :rtype: None
+        """
+
+    def unload_all(self) -> None:
+        """
+        Count the call.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.unloads += 1
