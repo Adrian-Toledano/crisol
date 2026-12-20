@@ -28,6 +28,9 @@ and stop instead of improvising.
   4. squash and merge the PR (`gh pr merge --squash`) only when the user says the work is done
      and CI is green; the squash commit title is the PR title.
   Create tags only on `main`, after the merge, and only when the user asks.
+  Standing rule (user, 2026-12-20): a PR that changes only documentation (no `src/`, `tests/`,
+  `config/`, `deploy/`, version or release change) is squash-merged by the coordinator when CI is
+  green, without asking; tell the user afterwards.
 - Run `make check` before every commit. Do not commit if it fails.
 - Once the code works and `make check` passes, commit it on the work branch, then tell the user so they can review.
   Present, in this order:

@@ -21,6 +21,15 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   use case first.
 - **`doctor` check for `#` in compose `cmd` blocks.** A comment inside a YAML
   block scalar leaks into the `llama-server` launch arguments.
+- **README rework: move details out, present the project better (asked 2026-12-19).**
+  The README is 553 lines and mixes the pitch, the install steps, the usage and
+  the whole architecture. Move the architecture section, the long command
+  details and the troubleshooting into `docs/` (they already have homes in
+  `docs/architecture.md` and `docs/runtime.md`), and keep the README as a short
+  front page: what Crisol is, a screenshot or terminal example, a quickstart,
+  the command list in one table, and links. Plan it with the user first (what
+  stays, what moves, the tone) and do it after Phase 7's release commit, since
+  that commit also edits the README.
 - **Choose a license.** Deferred by the owner; there is no LICENSE file yet.
 - **Multi-GPU support.** Crisol supports one GPU today (user decision).
   `HardwareProfile.gpus` is already a tuple; adding it means device selection
@@ -53,6 +62,10 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   registry; `docs/examples/models-moe.yaml` shows the entry. Pick a GGUF
   (needs a model and license choice), add it and tune it with `bench`.
   Deferred again in Phase 6 (2026-12-19).
+- **Lighter models for measurement runs (2026-12-20).** Phases 7 and 10 time
+  and tune with the 1.7B and the 8B on the owner's personal PC. Look for
+  smaller models (for example under 1B) so tuning and timing runs finish
+  faster and leave the PC free. Needs a model and license choice.
 - **Reasoning text in history.** The thinking is never sent back in later
   turns (ADR-0021); revisit if a model needs it for quality.
 - **Live check of `ttl: 0` and "/" in model ids.** Neither was verified
@@ -71,8 +84,9 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **Reflection loop (dropped) and `crisol server` (deferred).** Plan Phase 2
   (commits 28-40) is dropped (ADR-0034, 2026-12-19): it offers no benefit for
   us. The server (42-46) stays deferred (ADR-0022, Phase 8, relevant but low
-  priority). Candidates for the Phase 9 review: the `fastapi` and `uvicorn`
-  dependencies and the "[P2, deferred]" items in the plan's folder structure.
+  priority). `fastapi` and `uvicorn` are dropped by a fixed Phase 9 commit
+  (185); the "[P2, deferred]" items in the plan's folder structure remain a
+  Phase 9 candidate.
 - **`bench` with an unknown preset (resolved in v0.6.0).** `crisol bench
   --model <base>:<typo>` now checks the id against the registry before any
   request, so the failure is a short message and not llama-swap's.
@@ -176,10 +190,12 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   reliable for Continue edits and try the 8B.
 - **Phase 9: consolidation review.** Read the whole codebase and remove
   repeated or unused code, ports, options and docs, in behavior-preserving
-  commits. Placeholder in `docs/plan.md` (Phase 9); 5b moved out of Crisol (ADR-0031).
+  commits. Draft plan in `docs/plan.md` (Phase 9, commits 176-206, `v0.9.0`);
+  runs after Phase 10 so its effect is measured against the Phase 10 baseline.
 - **Phase 10: performance measurement of the project.** Find the bottlenecks
   (CLI timings, model load and swap, tokens/s, VRAM, test and CI time) before
-  optimizing. Placeholder in `docs/plan.md` (Phase 10); reuse Phase 6's harness.
+  optimizing. Draft plan in `docs/plan.md` (Phase 10, commits 207-239, `v0.8.0`);
+  runs first after Phase 7, reuses Phase 6's harness.
 - **Phase 7 open points (2026-12-20).** Built and tested on fakes; not yet
   run for real.
   - `run_feasibility` (the fit estimate of the worst corner) is built but
