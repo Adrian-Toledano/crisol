@@ -59,3 +59,30 @@ def test_a_missing_folder_is_a_tune_error(tmp_path: Path) -> None:
     """
     with pytest.raises(TuneError, match=r"prompts\.jsonl"):
         load_guard_items(tmp_path, "ifeval", 5)
+
+
+def test_the_bfcl_suite_loads_its_own_file() -> None:
+    """
+    Read the tool-calling suite from its own folder and file.
+
+    :returns: None. A pass means 3 items of the `bfcl` suite.
+    :rtype: None
+    """
+    items = load_guard_items(BENCH, "bfcl", 3)
+    assert len(items) == 3
+    assert {item.suite for item in items} == {"bfcl"}
+
+
+def test_a_malformed_file_is_a_tune_error(tmp_path: Path) -> None:
+    """
+    Turn an item file that is not valid into a message naming it.
+
+    :param Path tmp_path: A folder with a broken file.
+    :returns: None. A pass means a TuneError names the file.
+    :rtype: None
+    """
+    folder = tmp_path / "ifeval"
+    folder.mkdir()
+    (folder / "prompts.jsonl").write_text("{not json\n", encoding="utf-8")
+    with pytest.raises(TuneError, match=r"cannot read .*prompts\.jsonl"):
+        load_guard_items(tmp_path, "ifeval", 5)
