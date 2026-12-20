@@ -764,9 +764,38 @@ Entry run on 2026-12-20 (UTC), server build `b13119-d26407674`, thinking on
 Ten items were truncated at the 4096-token limit. Average completion tokens:
 IFEval 1246, GSM8K 1169, BFCL 251.
 
-The full run (agent preset and `qwen3-8b-q4_k_m`, all suites) was not run
-because it is too slow (thinking on, hours: one entry takes 30 to 60 minutes
-or more). Deferred. To run it later, with the GPU free:
+A short run on 2026-12-19/20 (UTC), same server build `b13119-d26407674`,
+thinking off (`--no-think`), the first 20 items of each suite, 95 percent
+range:
+
+| Model | Think | IFEval | GSM8K | BFCL |
+|---|---|---|---|---|
+| `qwen3-1.7b-q8_0` | off | 14/20 (70%, 48-85%) | 17/20 (85%, 64-95%) | 18/20 (90%, 70-97%) |
+| `qwen3-1.7b-q8_0:agent` | off | 14/20 (70%, 48-85%) | 17/20 (85%, 64-95%) | 18/20 (90%, 70-97%) |
+| `qwen3-8b-q4_k_m` | off | 17/20 (85%, 64-95%) | 18/20 (90%, 70-97%) | 20/20 (100%, 84-100%) |
+
+Average completion tokens: 1.7B 274 (IFEval), 216 (GSM8K), 40 (BFCL); 8B 275,
+286, 42. The `agent` preset only changes the context size, so its counts equal
+the base model's.
+
+Thinking-on and thinking-off scores are not comparable, so the two tables must
+not be read against each other. With 20 items a range is wide (about 20 points
+either side), so these numbers are a first look, not a ranking.
+
+Paired comparison, 1.7B (A) against 8B (B), same 20 items per suite:
+
+| Suite | Only A | Only B | Difference | Range | Sign test p |
+|---|---|---|---|---|---|
+| IFEval | 0 | 3 | -15.0 pts | -30.6 to +0.6 | 0.250 |
+| GSM8K | 1 | 2 | -5.0 pts | -21.8 to +11.8 | 1.000 |
+| BFCL | 0 | 2 | -10.0 pts | -23.1 to +3.1 | 0.500 |
+
+None of the three differences can be told from noise. The 8B is ahead on every
+suite, but that is not proven, and the default stays `qwen3-1.7b-q8_0`.
+
+The full run (all items of every suite, thinking on, agent preset and
+`qwen3-8b-q4_k_m`) was not run because it is too slow (hours: one entry takes
+30 to 60 minutes or more). Deferred. To run it later, with the GPU free:
 
 ```bash
 uv run crisol bench eval -m qwen3-1.7b-q8_0 --presets --limit 20

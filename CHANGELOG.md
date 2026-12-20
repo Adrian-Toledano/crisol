@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Phase 6, step 2: `crisol bench eval` scores models on small public quality
 sets. Decision record: ADR-0033. The full real run on the user's GPU is
-deferred (see `docs/runtime.md`, "Real numbers").
+deferred (see `docs/runtime.md`, "Real numbers", which also has a short
+20-item run with thinking off for the 1.7B and the 8B).
 
 ### Added
 

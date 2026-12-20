@@ -17,8 +17,12 @@ entry takes 30 to 60 minutes or more, and the plan needs the base model, the
 2026-12-19 the user deferred it. Only one entry finished: `qwen3-1.7b-q8_0`,
 thinking on, 2026-12-20 UTC, server build `b13119-d26407674`: IFEval 66/97
 (68%, 95% range 58-76%), GSM8K 44/50 (88%, 76-94%), BFCL 38/40 (95%, 83-99%),
-with 10 items truncated at the 4096-token limit. There is nothing to compare
-it with.
+with 10 items truncated at the 4096-token limit. A short run with thinking
+off and 20 items per suite followed (2026-12-19/20): the 1.7B scored 14, 17 and
+18 of 20 (IFEval, GSM8K, BFCL) and `qwen3-8b-q4_k_m` 17, 18 and 20 of 20. The
+paired comparison calls none of the three differences real (sign test p 0.250,
+1.000 and 0.500), and the two think switches cannot be compared with each
+other.
 
 ## Decision
 
@@ -57,8 +61,10 @@ has a known license, a published scoring rule and reported numbers).
 
 ## Consequences
 
-- v0.6.1 ships the tool and one real entry, not a model comparison. The
-  `docs/runtime.md` table has one row and says what is missing.
+- v0.6.1 ships the tool, one full-size real entry and a short 20-item run
+  with thinking off, not a model comparison. The 8B is ahead on every suite
+  of the short run, but inside the noise, so the default does not change.
+  `docs/runtime.md` has the tables and says what is missing.
 - Scores with thinking on and with `--no-think` are not comparable; a later
   comparison must use one switch.
 - A sample of 50 items cannot rank close models (a range of about 14 points
