@@ -1,0 +1,237 @@
+"""Tests for `profile.csv`.
+
+The file is ordered constants, functions, then tests.
+"""
+
+import csv
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from crisol.application.perf.perf_csv import PerfCsvError
+from crisol.application.perf.profile_csv import (
+    COLUMNS,
+    ProfileCsvRow,
+    append_profile,
+    read_profile_rows,
+    select_run,
+)
+from crisol.domain.perf import FunctionProfile
+from crisol.infrastructure.files.atomic_write import write_if_changed
+
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+LATER = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
+
+
+def make_row(
+    command: str = "tune plan",
+    function: str = "run",
+    sha: str = "abc1234",
+    stamp: datetime | None = NOW,
+) -> ProfileCsvRow:
+    """
+    Build a row with every column known.
+
+    :param str command: The profiled command.
+    :param str function: The function name.
+    :param str sha: The git commit.
+    :param datetime | None stamp: When it ran.
+    :returns: The row.
+    :rtype: ProfileCsvRow
+    """
+    return ProfileCsvRow(
+        function=FunctionProfile("m, x", function, 7, 3, 0.25, 0.5),
+        command=command,
+        timestamp=stamp,
+        git_sha=sha,
+        crisol_version="0.8.0",
+        machine="cpu; 32 GiB",
+        overhead_factor=1.45,
+    )
+
+
+def read_cells(path: Path) -> list[list[str]]:
+    """
+    Read the raw cells of a CSV file.
+
+    :param Path path: The file.
+    :returns: The rows, header first.
+    :rtype: list[list[str]]
+    """
+    with path.open(newline="", encoding="utf-8") as handle:
+        return list(csv.reader(handle))
+
+
+def test_new_file_gets_header_then_rows(tmp_path: Path) -> None:
+    """
+    A new file gets the header once, then one line per row.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the header equals the columns and two
+        data lines follow in order.
+    :rtype: None
+    """
+    path = tmp_path / "sub" / "profile.csv"
+    append_profile(
+        path,
+        [make_row(function="a"), make_row(function="b")],
+        write_if_changed,
+    )
+    cells = read_cells(path)
+    assert tuple(cells[0]) == COLUMNS
+    assert [line[COLUMNS.index("function")] for line in cells[1:]] == [
+        "a",
+        "b",
+    ]
+
+
+def test_second_append_keeps_one_header(tmp_path: Path) -> None:
+    """
+    A second append adds lines and no second header.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means three lines, one of them the header.
+    :rtype: None
+    """
+    path = tmp_path / "profile.csv"
+    append_profile(path, [make_row()], write_if_changed)
+    append_profile(path, [make_row()], write_if_changed)
+    assert len(read_cells(path)) == 3
+
+
+def test_round_trip_keeps_every_field(tmp_path: Path) -> None:
+    """
+    Writing then reading gives the same rows, commas in text included.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the rows are equal.
+    :rtype: None
+    """
+    path = tmp_path / "profile.csv"
+    rows = [make_row(), make_row(stamp=None, sha="")]
+    append_profile(path, rows, write_if_changed)
+    assert read_profile_rows(path) == tuple(rows)
+
+
+def test_missing_file_reads_as_empty(tmp_path: Path) -> None:
+    """
+    No file means no rows.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means an empty tuple.
+    :rtype: None
+    """
+    assert read_profile_rows(tmp_path / "none.csv") == ()
+
+
+def test_unknown_overhead_is_an_empty_cell(tmp_path: Path) -> None:
+    """
+    A row without an overhead factor writes an empty cell and reads None.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the cell is empty and the read is None.
+    :rtype: None
+    """
+    path = tmp_path / "profile.csv"
+    row = ProfileCsvRow(FunctionProfile("m", "f", 1, 1, 0.0, 0.0), "c")
+    append_profile(path, [row], write_if_changed)
+    header, line = read_cells(path)
+    assert line[header.index("overhead_factor")] == ""
+    assert read_profile_rows(path)[0].overhead_factor is None
+
+
+def test_older_header_is_upgraded_on_append(tmp_path: Path) -> None:
+    """
+    A file with only the first columns is padded and keeps its rows.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the header is current and both rows read.
+    :rtype: None
+    """
+    path = tmp_path / "profile.csv"
+    old = COLUMNS[:5]
+    path.write_text(",".join(old) + "\n" + ",".join(["x"] * 5) + "\n")
+    append_profile(path, [make_row()], write_if_changed)
+    assert tuple(read_cells(path)[0]) == COLUMNS
+
+
+def test_unknown_header_is_refused(tmp_path: Path) -> None:
+    """
+    A header that is not a leading part of the columns is refused.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means a PerfCsvError.
+    :rtype: None
+    """
+    path = tmp_path / "profile.csv"
+    path.write_text("nope,never\n1,2\n")
+    with pytest.raises(PerfCsvError, match="unknown header"):
+        append_profile(path, [make_row()], write_if_changed)
+
+
+def test_missing_required_column_is_an_error(tmp_path: Path) -> None:
+    """
+    A file without `ncalls` cannot be read.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means a PerfCsvError naming the row.
+    :rtype: None
+    """
+    path = tmp_path / "profile.csv"
+    path.write_text("command,module,function\nc,m,f\n")
+    with pytest.raises(PerfCsvError, match="row 2"):
+        read_profile_rows(path)
+
+
+def test_invalid_value_is_an_error(tmp_path: Path) -> None:
+    """
+    A line the record refuses is reported with its line number.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means a PerfCsvError for zero calls.
+    :rtype: None
+    """
+    path = tmp_path / "profile.csv"
+    header = "command,module,function,line,ncalls,tottime,cumtime\n"
+    path.write_text(header + "c,m,f,1,0,0,0\n")
+    with pytest.raises(PerfCsvError, match="row 2"):
+        read_profile_rows(path)
+
+
+def test_select_run_by_sha_keeps_that_commit() -> None:
+    """
+    A sha selects the rows of that commit only.
+
+    :returns: None. A pass means only the rows with that sha.
+    :rtype: None
+    """
+    rows = (make_row(sha="a"), make_row(sha="b"))
+    assert select_run(rows, "b") == (rows[1],)
+
+
+def test_select_run_without_sha_keeps_latest_per_command() -> None:
+    """
+    No sha selects, for each command, the rows of its latest run.
+
+    :returns: None. A pass means the older run of `tune plan` is dropped
+        and the only run of `doctor` is kept.
+    :rtype: None
+    """
+    old = make_row(command="tune plan", stamp=NOW)
+    new = make_row(command="tune plan", stamp=LATER)
+    other = make_row(command="doctor", stamp=NOW)
+    assert select_run((old, new, other), None) == (new, other)
+
+
+def test_select_run_keeps_every_function_of_the_latest_run() -> None:
+    """
+    All rows sharing the latest timestamp of a command are kept.
+
+    :returns: None. A pass means both functions of the run.
+    :rtype: None
+    """
+    a = make_row(function="a", stamp=LATER)
+    b = make_row(function="b", stamp=LATER)
+    old = make_row(function="c", stamp=NOW)
+    assert select_run((old, a, b), None) == (a, b)
