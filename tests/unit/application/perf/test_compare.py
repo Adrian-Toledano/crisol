@@ -387,3 +387,43 @@ def test_an_empty_sha_selects_no_rows() -> None:
     rows = [row(SHA_A, "cli.help", 1, 1, 1)]
     assert rows_of(rows, "") == []
     assert compare_commits(rows, "", "") == ()
+
+
+def test_two_runs_with_a_range_are_comparable() -> None:
+    """
+    :returns: None. A pass means n of 2 is enough, and n of 1 is not even
+        when the range is not empty.
+    :rtype: None
+    """
+    two = (
+        row(SHA_A, "cli.help", 0.4, 0.5, 0.6, n=2),
+        row(SHA_B, "cli.help", 1.8, 2.0, 2.2, n=2),
+    )
+    one = (
+        row(SHA_A, "cli.help", 0.4, 0.5, 0.6, n=1),
+        row(SHA_B, "cli.help", 1.8, 2.0, 2.2, n=1),
+    )
+    assert verdict_of(*two) == ABOVE
+    assert verdict_of(*one) == NOT_COMPARABLE
+
+
+def test_the_rendered_table_has_one_line_per_probe() -> None:
+    """
+    :returns: None. A pass means the heading, the header and each probe
+        sit on lines of their own, and the text ends with one newline.
+    :rtype: None
+    """
+    result = compare_commits(
+        (
+            row(SHA_A, "cli.help", 0.4, 0.5, 0.6),
+            row(SHA_A, "cli.doctor", 0.4, 0.5, 0.6),
+        ),
+        SHA_A,
+        SHA_B,
+    )
+    lines = render_comparison(SHA_A, SHA_B, result).split("\n")
+    assert lines[0] == f"## A = {SHA_A}, B = {SHA_B}"
+    assert lines[-1] == ""
+    assert lines[-2].startswith("| cli | cli.help ")
+    assert lines[-3].startswith("| cli | cli.doctor ")
+    assert lines[-4].startswith("|---")

@@ -7,6 +7,7 @@ import pytest
 
 from crisol.application.perf.stats import (
     ModuleImport,
+    empty_summary,
     parse_importtime,
     summarize,
 )
@@ -201,3 +202,43 @@ def test_importtime_skips_a_name_with_a_bar_and_a_bad_cumulative() -> None:
     )
     modules = parse_importtime(text, top=5)
     assert modules == (ModuleImport("fine", 5, 6),)
+
+
+def test_a_summary_without_a_note_has_an_empty_one() -> None:
+    """
+    :returns: None. A pass means the default note and status are an empty
+        text and `ok`.
+    :rtype: None
+    """
+    summary = summarize(PROBE, samples_of(1.0), warmup=0)
+    assert (summary.status, summary.note) == ("ok", "")
+
+
+def test_the_refusal_of_no_samples_says_so() -> None:
+    """
+    :returns: None. A pass means the error is the whole sentence.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=r"^samples must not be empty$"):
+        summarize(PROBE, (), warmup=0)
+
+
+def test_the_refusal_of_a_low_top_says_what_is_needed() -> None:
+    """
+    :returns: None. A pass means the error is the whole sentence.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=r"^top must be at least 1$"):
+        parse_importtime(IMPORTTIME, top=0)
+
+
+def test_an_empty_summary_is_one_run_of_zero_seconds() -> None:
+    """
+    :returns: None. A pass means n is 1, nothing was discarded and every
+        time is zero, with the status and the note given.
+    :rtype: None
+    """
+    summary = empty_summary(PROBE, "failed", "why")
+    assert (summary.n, summary.warmup) == (1, 0)
+    assert (summary.min_s, summary.median_s, summary.max_s) == (0.0,) * 3
+    assert (summary.status, summary.note) == ("failed", "why")
