@@ -1,6 +1,6 @@
 # Architecture
 
-This describes what exists today: v0.6.0 is released (Phase 6, bench hardening; before it Phase 5a, released as v0.5.0, the editor
+This describes what exists today: v0.6.1 is prepared (Phase 6, `bench eval`) and v0.6.0 is released (Phase 6, bench hardening; before it Phase 5a, released as v0.5.0, the editor
 connect commands, see docs/editor.md; before it Phase 4, model
 management, v0.4.0, plus the Open WebUI start wait fix in v0.4.1). The target design is in `docs/plan.md`; the
 rules are ADR-0002. Parts that arrive in later phases are marked.
@@ -29,7 +29,7 @@ Only the arrows that carry the rule are drawn: `entrypoints` and
 - `domain`: standard library only. Frozen, slotted dataclasses and `Protocol`
   ports.
 - `application`: use cases. Depends only on `domain`: `ChatSession`, the
-  doctor checks, the bench runner, the `model` use cases (list, show, pull,
+  doctor checks, the bench runner, the eval suites and runner, the `model` use cases (list, show, pull,
   edit, remove, apply), the llama-swap config generator, runtime control
   and `UiController`.
 - `infrastructure`: adapters that implement ports (`openai_compat`,
@@ -72,6 +72,9 @@ the build; it is not left to discipline.
 | `crisol doctor` | `src/crisol/entrypoints/cli/doctor.py` |
 | `crisol bench` (`--model` repeatable, `--presets`, `--repeat`, `--think/--no-think`) | `src/crisol/entrypoints/cli/bench.py` |
 | `crisol bench report` (read-only table beside the base model, noisy `*` marker) | `src/crisol/entrypoints/cli/bench_report.py` |
+| `crisol bench eval` (`--model`, `--presets`, `--suite`, `--limit`, `--think/--no-think`, `--csv`) | `src/crisol/entrypoints/cli/bench_eval.py` |
+| `crisol bench eval report` and `crisol bench eval compare` | `src/crisol/entrypoints/cli/bench_eval_report.py`, `src/crisol/entrypoints/cli/bench_eval_compare.py` |
+| Model-id helpers shared by `bench` and `bench eval` (moved out of `bench.py`) | `src/crisol/entrypoints/cli/bench_models.py` |
 | `crisol ui start\|stop\|open` (bare `crisol ui` = start, wait, open) | `src/crisol/entrypoints/cli/ui.py` |
 | `crisol model list\|show\|pull\|add\|set\|remove\|apply` | `src/crisol/entrypoints/cli/model.py` |
 | `crisol runtime status\|unload` | `src/crisol/entrypoints/cli/runtime.py` |
@@ -86,6 +89,12 @@ the build; it is not left to discipline.
 | Bench runner (prompts, warmup and repeats with median and spread, VRAM baseline, launch-command fingerprint) | `src/crisol/application/bench/runner.py` |
 | Bench CSV: the header is the schema version, additive migration of older files, `BenchCsvError` on an unknown header ([ADR-0032](adr/0032-bench-csv-schema-and-vram-method.md)) | `src/crisol/application/bench/results_csv.py` |
 | Bench report rows (latest run per combination, change against the base, noisy flag) | `src/crisol/application/bench/report.py` |
+| Eval entities (`EvalItem`, `EvalResult`) | `src/crisol/domain/evals.py` |
+| Eval suites: IFEval (items, checks), GSM8K, BFCL, each loading its copied set from `config/bench/` ([ADR-0033](adr/0033-default-model-chosen-from-data.md)) | `src/crisol/application/evals/ifeval.py`, `ifeval_checks.py`, `gsm8k.py`, `bfcl.py` |
+| Eval runner (one request per item, truncated marker, `cache_prompt` off) | `src/crisol/application/evals/runner.py` |
+| Eval CSV (own file, header is the schema, `run_id` column, one write per append) | `src/crisol/application/evals/results_csv.py` |
+| Eval report rows and the paired comparison (Wilson range, exact sign test) | `src/crisol/application/evals/report.py`, `src/crisol/application/evals/compare.py` |
+| Tool calls: `ChatRequest.tools` (one JSON text per tool), `ToolCall` on `ChatChunk` and `ChatResult`; the HTTP adapter builds the request in `_wire.py` and merges streamed tool-call pieces in `_stream.py` | `src/crisol/domain/chat.py`, `src/crisol/infrastructure/openai_compat/_wire.py`, `src/crisol/infrastructure/openai_compat/_stream.py` |
 | Reasoning text and the `think` switch: `ChatChunk.reasoning`, `ChatResult.reasoning`, `GenerationOptions.think`, sent as `chat_template_kwargs.enable_thinking` ([ADR-0021](adr/0021-reasoning-text-and-thinking-switch.md)) | `src/crisol/domain/chat.py`, `src/crisol/infrastructure/openai_compat/` |
 
 Not built yet: the reflection loop, the SQLite run store, the

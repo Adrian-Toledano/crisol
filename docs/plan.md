@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is pending (2026-12-19). Expected order, decided 2026-12-19: 6, then 7; after that the user chooses among Phase 2, Phase 8, Phase 9 and Phase 10.
+> Progress (2026-12-19): Phases 0, 1, 3 and 4 are released (v0.1.0, v0.2.0, v0.3.0 with patches v0.3.1 and v0.3.2, v0.4.0, v0.4.1); Phase 5a is released as v0.5.0 (PR #15, merged and tagged). Phase 2 and the server (commits 28-40, 42-46) are deferred (ADR-0022). The Open WebUI start wait fix is released in v0.4.1. Phase 5 (connect the local models to other programs): 5a, VS Code through Continue.dev and Copilot Chat, is commits 74-88 and is released as `v0.5.0` (its decisions were answered on 2026-12-18); checkpoint A is built (74-79, 86, 87, plus `connect copilot --write` and `--editor`, which the plan did not list), checkpoint B is built and the release commit 85 is done (`v0.5.0`, merged and tagged on main; the manual editor session is still open): 89 (the `EditorIntegration` port, `43a4957` and its move to `domain/ports.py`, `2e42857`), 90 (its end-to-end tests, `20ce841`), 80-83 (the `/v1/models` reader, the doctor editor checks, the deep probes and `doctor --deep`) and 88 (tab completion) are built; 84 was dropped by the user (backlog: verify the capability key with `llama-swap -validate` first); 85, the release, was built last (ADR-0030); 5b (MCP tool loop and DOM automation) was moved out of Crisol and deferred (ADR-0031; commits 91-112 withdrawn; see its section), and Phase 8 (remote access) is a placeholder with no commits (§4, ADR-0029). Phases 9 (consolidation review) and 10 (performance measurement) are placeholders too (2026-12-19). Phase 6 (benchmarks): Step 1 (commits 91-102) is built, merged and tagged `v0.6.0`; Step 2 (commits 103-110) is built on branch `phase-6b` (checkpoint B, with its review fix batch) and the release `v0.6.1` (commit 111) is prepared: version, CHANGELOG, ADR-0033 and the docs are done; the full real eval run is deferred by the user (too slow with thinking on) and only one entry (`qwen3-1.7b-q8_0`) was measured (2026-12-19). Expected order, decided 2026-12-19: 6, then 7; after that the user chooses among Phase 2, Phase 8, Phase 9 and Phase 10.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -1118,7 +1118,7 @@ the user's review.
 108. `feat(config,app): BFCL-derived tool items and check` (or the user's decision on an authored set)
 109. `feat(app,cli): bench eval with its own CSV`
 110. `feat(app): paired item-by-item comparison with a confidence range`
-111. `docs: ADR-0033 default model from the data, runtime.md summary, CHANGELOG; release v0.6.1` (provisional, not built)
+111. `docs: ADR-0033 default model from the data, runtime.md summary, CHANGELOG; release v0.6.1` (built as the release commit; the default stays `qwen3-1.7b-q8_0` and the real comparison is deferred, see ADR-0033)
 
 Extra commits of Step 2 that the plan did not list:
 - `91c3f54 feat(openai_compat): send tools and read tool calls` (tool-call support in
@@ -1132,6 +1132,11 @@ Extra commits of Step 2 that the plan did not list:
   refused on read), `3e76540` and `b94366d` (the `--jinja` note and hint, the BFCL
   optional rule, one detail helper), `69d5995` (pinned upstream commits), then the
   boundary tests from the mutation pass.
+- Further fix batches of checkpoint B: the review of the eval messages and the boundary
+  tests of the checkers, the report and the CLI (`5d580c8`, `a3b3668`, `169e922`,
+  `a08b36f`, `b33ee43`, `7e6498d`, `9e9d7e8`, `38f59bf`, `5fd1a35`, `ceb7aba`), the
+  refactor that decides "distinguishable" by the sign test alone (`5e2949b`) and the
+  tool-call merging tests (`bd9128c`).
 
 Confidence arithmetic for 110 (half-width of a 95 percent interval near 50 percent,
 1.96 x sqrt(p(1-p)/n)): n=30 about 18 points, 50 about 14, 100 about 10, 541 about 4.
@@ -1156,14 +1161,14 @@ Differences under about 10 points on 100 items are noise unless paired.
 #### Phase 6 DoD
 
 The template in `docs/dod.md`, plus:
-- [ ] Spikes recorded in the research doc (done: S1-S4)
-- [ ] An old-format `bench.csv` is still read; `crisol model show` still works
-- [ ] No unit test asserts on model output
+- [x] Spikes recorded in the research doc (done: S1-S4)
+- [x] An old-format `bench.csv` is still read; `crisol model show` still works
+- [x] No unit test asserts on model output
 - [ ] `make check` green, CI green on GitHub
 - [ ] `mutate`, `crisol-reviewer`, `mutation-checker`, `docs-auditor` and a walkthrough at each checkpoint
-- [ ] Preset-versus-base table in `docs/runtime.md` from real runs, with the llama.cpp build
+- [ ] Preset-versus-base table in `docs/runtime.md` from real runs, with the llama.cpp build (deferred 2026-12-19: the full eval is too slow with thinking on; one entry, `qwen3-1.7b-q8_0`, is recorded)
 - [ ] Backlog updated (iGPU, MoE, quality evals, `llama-bench` cross-check, optional authored set)
-- [ ] The ADR on the default model (Step 2), or a note that Step 2 was not done and the default is unchanged
+- [x] The ADR on the default model (Step 2), or a note that Step 2 was not done and the default is unchanged (ADR-0033: default unchanged, comparison deferred)
 
 #### Risks
 

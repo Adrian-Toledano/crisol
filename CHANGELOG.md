@@ -7,11 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-19
+
+Phase 6, step 2: `crisol bench eval` scores models on small public quality
+sets. Decision record: ADR-0033. The full real run on the user's GPU is
+deferred (see `docs/runtime.md`, "Real numbers").
+
 ### Added
 
+- `crisol bench eval` sends the items of IFEval, GSM8K and BFCL to each model
+  and prints how many each suite passed with a 95 percent range. Options:
+  `-m` (repeatable), `--presets`, `--suite` (repeatable), `--limit N`,
+  `--think/--no-think`, `--provider` and `--csv`.
+- The results go to their own file, `~/.local/share/crisol/eval.csv`
+  (setting `eval_csv`, environment `CRISOL_EVAL_CSV`), one row per item. A
+  `run_id` column tells one `bench eval` entry from the next, and a truncated
+  reply (cut at the token limit) is marked.
+- `crisol bench eval report` prints pass counts with their ranges by model,
+  preset and suite, with the change against the base model.
+- `crisol bench eval compare A B --suite S` compares two ids item by item
+  and calls them different only after an exact sign test.
 - A chat request can offer OpenAI tools (`ChatRequest.tools`, one JSON text
   per tool) and the tool calls the model made come back as `ToolCall`s on the
   final chunk and on the result.
+- The copied sets, with `NOTICE` and an `ATTRIBUTION.md` and license text in
+  each folder under `config/bench/`: IFEval (97 prompts, Apache-2.0), GSM8K
+  (50 problems, MIT) and BFCL (40 items, Apache-2.0), each pinned to an
+  upstream commit.
+
+### Changed
+
+- The model-id helpers of `bench` moved to `bench_models.py` so `bench` and
+  `bench eval` share them.
+- `bench eval` sends `cache_prompt: false`, as `bench` does.
 
 ## [0.6.0] - 2026-12-19
 
@@ -581,7 +609,9 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.6.0...v0.6.1
+[0.6.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.4.0...v0.4.1

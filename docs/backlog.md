@@ -128,6 +128,19 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   Still open: running it on the default model with its agent preset and the 8B
   on the user's GPU, the BFCL rules not yet ported (see `bfcl.py`), and more
   categories than `simple_python` and `multiple`.
+- **Run the full real eval (deferred 2026-12-19, ADR-0033).** Too slow with
+  thinking on (one entry takes 30 to 60 minutes or more). Only
+  `qwen3-1.7b-q8_0` (thinking on) finished. With the GPU free:
+  `crisol bench eval -m qwen3-1.7b-q8_0 --presets --limit 30` and
+  `crisol bench eval -m qwen3-8b-q4_k_m --limit 30`, or `--no-think` for a
+  faster pass (not comparable with thinking-on scores); then
+  `crisol bench eval report` and fill the table in `docs/runtime.md`.
+- **`bench eval` prints no progress per item.** One entry takes an hour of
+  silence. Print a line per finished item or a counter (for example
+  `ifeval 12/97`).
+- **The log prints the summary of an entry only when the entry ends.** A run
+  that is stopped halfway shows nothing in the terminal, although the rows
+  already written stay in `eval.csv`. Print the running count as items finish.
 - **Quality evals (cut from Phase 6, 2026-12-19).** lm-evaluation-harness
   (`api` extra, separate environment; optional external cross-check),
   perplexity and KL divergence (they do not rank different models). Pointers:
