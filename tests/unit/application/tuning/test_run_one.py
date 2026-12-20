@@ -187,6 +187,24 @@ def test_a_dirty_start_is_recorded_and_not_measured(tmp_path: Path) -> None:
     assert rig.provider.requests == []
 
 
+def test_the_scratch_models_own_memory_does_not_make_a_run_dirty(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that the baseline is read before the scratch model loads.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None when a pass means 100 MiB in use before the load and
+        3600 MiB after it gives an OK run with 100 as the foreign use.
+    :rtype: None
+    """
+    loaded = make_reading(temp=40.0, used=3600)
+    rig = make_rig(tmp_path, readings=[LOW, loaded])
+    record = run(rig)
+    assert record.status is RunStatus.OK
+    assert record.start.foreign_gpu_mb == 100
+
+
 def test_a_provider_failure_is_recorded_not_raised(tmp_path: Path) -> None:
     """
     Specify that a failed request does not stop the program.
@@ -239,7 +257,7 @@ def test_unavailable_power_is_left_out_not_recorded_as_zero(
     zero = make_reading(power=None, used=2000)
     rig = make_rig(
         tmp_path,
-        readings=[LOW, zero],
+        readings=[LOW, LOW, zero],
         responses=("gen_tps", "power_w", "energy_j_per_token", "gpu_temp_c"),
     )
     record = run(rig)
@@ -530,7 +548,7 @@ def test_no_room_left_gives_zero_extra_context(tmp_path: Path) -> None:
     rig = make_rig(
         tmp_path,
         header=HEADER,
-        readings=[LOW, full],
+        readings=[LOW, LOW, full],
         responses=("gen_tps", "extra_ctx_tokens"),
     )
     assert run(rig).value("extra_ctx_tokens") == 0.0
@@ -550,7 +568,7 @@ def test_extra_context_is_left_out_without_a_free_memory_reading(
     rig = make_rig(
         tmp_path,
         header=HEADER,
-        readings=[LOW, None],
+        readings=[LOW, LOW, None],
         responses=("gen_tps", "extra_ctx_tokens"),
     )
     record = run(rig)

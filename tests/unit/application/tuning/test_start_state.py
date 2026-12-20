@@ -26,6 +26,7 @@ def start(
     readings: list[GpuReading | None],
     rules: Measurement = RULES,
     begin: float = 0.0,
+    foreign: int | None = 0,
 ) -> tuple[StartState, FakeGpuSensor, FakeClock]:
     """
     Prepare a start with a scripted sensor and a fake clock.
@@ -33,12 +34,13 @@ def start(
     :param list[GpuReading | None] readings: What the sensor returns.
     :param Measurement rules: The measurement rules.
     :param float begin: The value the fake clock starts at.
+    :param int | None foreign: The memory in use before our model loaded.
     :returns: The state, the sensor and the clock.
     :rtype: tuple[StartState, FakeGpuSensor, FakeClock]
     """
     clock = FakeClock(begin)
     sensor = FakeGpuSensor(readings)
-    state = prepare_start(sensor, rules, clock, clock.sleep)
+    state = prepare_start(sensor, rules, clock, clock.sleep, foreign)
     return state, sensor, clock
 
 
@@ -53,7 +55,7 @@ def test_a_cool_idle_gpu_starts_clean_without_waiting() -> None:
     state, sensor, clock = start([make_reading(temp=40.0, used=200)])
     assert sensor.reads == 1
     assert clock.now == 0.0
-    assert (state.gpu_temp_c, state.foreign_gpu_mb) == (40.0, 200)
+    assert (state.gpu_temp_c, state.foreign_gpu_mb) == (40.0, 0)
     assert state.dirty is False
     assert state.throttled is False
 
@@ -94,12 +96,13 @@ def test_foreign_gpu_use_over_the_limit_is_dirty() -> None:
     """
     Specify the foreign-use rule.
 
-    :returns: None when a pass means 301 MiB in use is dirty and 300 is
-        not.
+    :returns: None when a pass means 301 MiB of foreign use is dirty and
+        300 is not, whatever the total in use is.
     :rtype: None
     """
-    over, _, _ = start([make_reading(temp=40.0, used=301)])
-    edge, _, _ = start([make_reading(temp=40.0, used=300)])
+    cool: list[GpuReading | None] = [make_reading(temp=40.0, used=4000)]
+    over, _, _ = start(cool, foreign=301)
+    edge, _, _ = start(cool, foreign=300)
     assert over.dirty is True
     assert edge.dirty is False
 
@@ -129,7 +132,7 @@ def test_no_sensor_gives_an_unknown_clean_state() -> None:
         waited for and the start is not dirty.
     :rtype: None
     """
-    state, sensor, clock = start([None])
+    state, sensor, clock = start([None], foreign=None)
     assert (state.gpu_temp_c, state.throttled) == (None, None)
     assert state.foreign_gpu_mb is None
     assert state.dirty is False
@@ -158,7 +161,7 @@ def test_a_hot_gpu_is_dirty_even_with_little_foreign_memory() -> None:
         dirty although its foreign memory is under the limit.
     :rtype: None
     """
-    state, _, _ = start([make_reading(temp=70.0, used=100)])
+    state, _, _ = start([make_reading(temp=70.0, used=100)], foreign=100)
     assert state.foreign_gpu_mb == 100
     assert state.dirty is True
 
@@ -204,3 +207,29 @@ def test_the_wait_stops_at_the_timeout_with_a_bounded_sleep_count() -> None:
     assert clock.now == 10.0
     assert sensor.reads == 6
     assert state.dirty is True
+
+
+def test_the_models_own_memory_is_not_foreign() -> None:
+    """
+    Specify that memory in use after the load does not count as foreign.
+
+    :returns: None when a pass means 3600 MiB in use with 100 MiB held
+        before the load is clean and records 100 as the foreign use.
+    :rtype: None
+    """
+    state, _, _ = start([make_reading(temp=40.0, used=3600)], foreign=100)
+    assert state.dirty is False
+    assert state.foreign_gpu_mb == 100
+
+
+def test_an_unknown_foreign_baseline_is_not_dirty() -> None:
+    """
+    Specify that an unread baseline cannot make a start dirty.
+
+    :returns: None when a pass means a cool GPU with a baseline of None
+        is clean and records the foreign use as unknown.
+    :rtype: None
+    """
+    state, _, _ = start([make_reading(temp=40.0, used=8000)], foreign=None)
+    assert state.dirty is False
+    assert state.foreign_gpu_mb is None

@@ -208,14 +208,31 @@ def attempt(deps: RunDeps, setting: RunSetting) -> Outcome:
     :raises ProviderError: If a request fails.
     """
     deps.runtime.unload_all()
+    foreign_mb = foreign_baseline(deps)
     scratch = apply_setting(deps.edit, deps.experiment.model, setting)
     wait_for_reload(deps, scratch, setting)
     start = prepare_start(
-        deps.sensor, deps.experiment.measurement, deps.clock, deps.sleep
+        deps.sensor,
+        deps.experiment.measurement,
+        deps.clock,
+        deps.sleep,
+        foreign_mb,
     )
     if start.dirty:
         return Outcome(RunStatus.DIRTY, start, (), UNKNOWN_BUILD, ())
     return measured_outcome(deps, scratch, setting, start)
+
+
+def foreign_baseline(deps: RunDeps) -> int | None:
+    """
+    Read the GPU memory in use while none of our models is loaded.
+
+    :param RunDeps deps: Holds the sensor.
+    :returns: MiB in use, all of it foreign; None without a reading.
+    :rtype: int | None
+    """
+    reading = deps.sensor.read()
+    return None if reading is None else reading.mem_used_mb
 
 
 def wait_for_reload(
