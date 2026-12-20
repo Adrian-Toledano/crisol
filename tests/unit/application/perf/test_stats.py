@@ -162,3 +162,42 @@ def test_importtime_of_empty_text_is_empty() -> None:
     :rtype: None
     """
     assert parse_importtime("", top=15) == ()
+
+
+def test_importtime_ties_are_broken_by_name_not_by_input_order() -> None:
+    """
+    Check equal own times are listed by module name.
+
+    :returns: None. A pass means "a" before "b" though "b" came first.
+    :rtype: None
+    """
+    text = "import time: 7 | 9 | b\nimport time: 7 | 9 | a\n"
+    modules = parse_importtime(text, top=2)
+    assert [m.module for m in modules] == ["a", "b"]
+
+
+def test_importtime_top_below_one_is_refused() -> None:
+    """
+    Check a `top` of zero cannot silently return nothing.
+
+    :returns: None. A pass means ValueError naming `top`.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="top"):
+        parse_importtime(IMPORTTIME, top=0)
+
+
+def test_importtime_skips_a_name_with_a_bar_and_a_bad_cumulative() -> None:
+    """
+    Check a line with an extra bar or a non-numeric cumulative is skipped.
+
+    :returns: None. A pass means only the well formed line is kept.
+    :rtype: None
+    """
+    text = (
+        "import time: 5 | 6 | a|b\n"
+        "import time: 5 | x | broken\n"
+        "import time: 5 | 6 | fine\n"
+    )
+    modules = parse_importtime(text, top=5)
+    assert modules == (ModuleImport("fine", 5, 6),)
