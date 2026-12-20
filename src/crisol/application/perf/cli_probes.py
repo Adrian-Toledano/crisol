@@ -8,12 +8,17 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from crisol.application.perf.stats import summarize
-from crisol.application.perf.timer import time_runs
+from crisol.application.perf.stats import (
+    ModuleImport,
+    parse_importtime,
+    summarize,
+)
+from crisol.application.perf.timer import time_once, time_runs
 from crisol.domain.perf import PerfProbe, PerfSample, PerfSummary
 
 CRISOL = ("crisol",)
 CLI_GROUP = "cli"
+IMPORT_TARGET = "import crisol.entrypoints.cli.main"
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +32,20 @@ class CommandResult:
 
     returncode: int
     stderr: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class ImportProbeResult:
+    """
+    The outcome of the import-time probe.
+
+    :ivar PerfSummary summary: The wall time of the one run.
+    :ivar tuple[ModuleImport, ...] modules: The slowest modules by own
+        time, empty when the run failed.
+    """
+
+    summary: PerfSummary
+    modules: tuple[ModuleImport, ...]
 
 
 class CommandRunner(Protocol):
@@ -88,6 +107,34 @@ def probe_version(
     return time_command(
         "cli.version", ("version",), runner, clock, runs, warmup
     )
+
+
+def probe_imports(
+    runner: CommandRunner,
+    clock: Callable[[], float],
+    top: int,
+    python: str = "python",
+) -> ImportProbeResult:
+    """
+    Run `python -X importtime` once and keep the slowest modules.
+
+    :param CommandRunner runner: Runs the child process.
+    :param Callable[[], float] clock: Returns the time in seconds.
+    :param int top: How many modules to keep, 1 or greater.
+    :param str python: The interpreter of the project environment.
+    :returns: The one-run summary `cli.imports` and the top modules.
+    :rtype: ImportProbeResult
+    """
+    command = (python, "-X", "importtime", "-c", IMPORT_TARGET)
+    results: list[CommandResult] = []
+    sample = time_once(lambda: results.append(runner.run(command)), clock)
+    probe = PerfProbe("cli.imports", CLI_GROUP, needs_gpu=False)
+    if results[0].returncode != 0:
+        note = f"exit code {results[0].returncode}"
+        summary = summarize(probe, [sample], 0, status="failed", note=note)
+        return ImportProbeResult(summary, ())
+    modules = parse_importtime(results[0].stderr, top)
+    return ImportProbeResult(summarize(probe, [sample], 0), modules)
 
 
 def time_command(

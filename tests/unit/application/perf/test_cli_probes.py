@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from crisol.application.perf.cli_probes import (
     CommandResult,
     probe_help,
+    probe_imports,
     probe_version,
 )
 
@@ -115,3 +116,51 @@ def test_nonzero_exit_makes_the_summary_partial_with_a_note() -> None:
     summary = probe_help(runner, TickClock(), RUNS, WARMUP)
     assert summary.status == "partial"
     assert "2" in summary.note
+
+
+IMPORT_STDERR = (
+    "import time: self [us] | cumulative | imported package\n"
+    "import time:       100 |        100 |   small\n"
+    "import time:       900 |       1500 |   big\n"
+)
+
+
+def test_import_probe_parses_the_slowest_modules_from_stderr() -> None:
+    """
+    Check the import probe keeps the modules with the most own time.
+
+    :returns: None. A pass means `big` comes before `small` and the command
+        is `python -X importtime -c ...`.
+    :rtype: None
+    """
+    runner = FakeRunner(CommandResult(returncode=0, stderr=IMPORT_STDERR))
+    result = probe_imports(runner, TickClock(), top=1)
+    assert [m.module for m in result.modules] == ["big"]
+    assert runner.calls[0][1:4] == ("-X", "importtime", "-c")
+
+
+def test_import_probe_is_one_run_with_no_warmup() -> None:
+    """
+    Check the import probe runs the child once and times it.
+
+    :returns: None. A pass means one command, n of 1 and warmup of 0.
+    :rtype: None
+    """
+    runner = FakeRunner(CommandResult(returncode=0, stderr=IMPORT_STDERR))
+    result = probe_imports(runner, TickClock(), top=15)
+    assert len(runner.calls) == 1
+    assert (result.summary.n, result.summary.warmup) == (1, 0)
+    assert result.summary.probe == "cli.imports"
+
+
+def test_import_probe_failed_exit_is_a_failed_summary() -> None:
+    """
+    Check a crashing child is reported as failed with no modules.
+
+    :returns: None. A pass means status failed and an empty module tuple.
+    :rtype: None
+    """
+    runner = FakeRunner(CommandResult(returncode=1, stderr=""))
+    result = probe_imports(runner, TickClock(), top=15)
+    assert result.summary.status == "failed"
+    assert result.modules == ()
