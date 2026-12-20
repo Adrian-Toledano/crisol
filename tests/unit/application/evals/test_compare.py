@@ -457,3 +457,15 @@ def test_nothing_in_common_gives_the_exact_line() -> None:
     """
     line = summary_line(compare_paired([], []))
     assert line == "no items in common; nothing to compare"
+
+
+def test_a_skewed_wilson_interval_of_one_in_three_is_pinned() -> None:
+    """
+    Check an interval that is not symmetric around the rate.
+
+    :returns: None; a pass means 1 of 3 gives (0.0615, 0.7923).
+    :rtype: None
+    """
+    rate = pass_rate(make_run([True, False, False]))
+    assert rate.low == pytest.approx(0.06149, abs=1e-4)
+    assert rate.high == pytest.approx(0.79235, abs=1e-4)

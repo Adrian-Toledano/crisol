@@ -393,3 +393,57 @@ def test_last_build_is_the_last_known_one() -> None:
     assert last_build([first, second, third]) == "b3"
     assert last_build([second, first]) == "b1"
     assert last_build(run) == ""
+
+
+def test_the_base_is_the_last_of_the_runs_not_later_than_the_preset() -> None:
+    """
+    With two earlier base runs the second one is the base; a third one
+    that finished later is left out.
+
+    :returns: Nothing. Passes when the difference is against the second.
+    :rtype: None
+    """
+    first = make_run(passes=2, minutes=0)
+    second = make_run(passes=4, minutes=5)
+    late = make_run(passes=9, minutes=30)
+    preset = make_run(preset="fast", passes=7, minutes=10)
+    rows = build_eval_report([*first, *second, *preset, *late])
+    fast = next(row for row in rows if row.preset == "fast")
+    assert fast.delta_points == pytest.approx(30.0)
+
+
+def test_the_date_of_a_run_is_its_latest_result_time() -> None:
+    """
+    The time of a run is the maximum of its results, whatever the order.
+
+    :returns: Nothing. Passes when the row has the latest time.
+    :rtype: None
+    """
+    run = make_run(n=3)
+    later = NOW + timedelta(minutes=9)
+    shuffled = [replace(run[0], at=later), run[1], run[2]]
+    assert build_eval_report(shuffled)[0].at == later
+
+
+def test_rows_are_ordered_by_model_preset_suite_then_think() -> None:
+    """
+    Models first, then the base before its presets, then suites.
+
+    :returns: Nothing. Passes when the rows come in that order.
+    :rtype: None
+    """
+    results = [
+        *make_run(model="beta", suite="gsm8k"),
+        *make_run(model="alpha", preset="fast", suite="gsm8k"),
+        *make_run(model="alpha", suite="ifeval"),
+        *make_run(model="alpha", suite="gsm8k"),
+        *make_run(model="alpha", preset="fast", suite="bfcl"),
+    ]
+    rows = build_eval_report(results)
+    assert [(r.model, r.preset, r.suite) for r in rows] == [
+        ("alpha", "", "gsm8k"),
+        ("alpha", "", "ifeval"),
+        ("alpha", "fast", "bfcl"),
+        ("alpha", "fast", "gsm8k"),
+        ("beta", "", "gsm8k"),
+    ]
