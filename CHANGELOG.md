@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `crisol tune confirm` keeps the numbering of its own runs once they are
+  on record, so a second call resumes the block instead of repeating it,
+  and the time estimate no longer counts finished runs as pending.
+
 ## [0.7.0] - 2026-12-20
 
 Phase 7: `crisol tune` finds good server settings by measurement, with

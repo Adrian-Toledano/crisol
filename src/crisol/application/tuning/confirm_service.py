@@ -101,6 +101,8 @@ def plan_confirmation(
 
     The noise runs sit in `runs.csv` after the design's runs; if the
     confirmation reused their numbers, resume would think it was done.
+    The confirmation's own records are left out of the count, so the plan
+    keeps its numbers and a second call resumes the block.
 
     :param TuneParts parts: Gives the recorded runs.
     :param Experiment experiment: The experiment.
@@ -111,7 +113,9 @@ def plan_confirmation(
     """
     design = build_design(experiment)
     recorded = tuple(
-        record.planned for record in read_records(parts.source, experiment)
+        record.planned
+        for record in read_records(parts.source, experiment)
+        if record.planned.block <= design.blocks
     )
     after_all = replace(design, runs=(*design.runs, *recorded))
     return confirmation_plan(experiment, after_all, candidate.coded)

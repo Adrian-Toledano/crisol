@@ -54,6 +54,7 @@ BASELINE_ON_DISK = RunSetting((), BASE_CONTEXT)
 BEST = RunSetting(
     ("--cache-type-k q8_0", "--cache-type-v q8_0"), context_length=8192
 )
+GUARD_PROBES = 2
 GUARD_MINUTES = 2 * GUARD_COUNT * 20 / 60
 NOTHING = {
     ChoiceOutcome.NO_GAIN: (
@@ -476,3 +477,42 @@ def test_the_estimate_counts_the_runs_and_the_guard(
     runs_minutes = estimate_minutes(harness.rig.deps.experiment, 4)
     assert (estimate.runs, estimate.block) == (4, 3)
     assert estimate.minutes == pytest.approx(runs_minutes + GUARD_MINUTES)
+
+
+def test_a_finished_confirmation_has_no_runs_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Keep the numbering of the confirmation block stable once it has runs.
+
+    :param Path tmp_path: The results root.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means that after a confirmation the estimate
+        has no runs left and only the guard's minutes.
+    :rtype: None
+    """
+    harness = make_harness(tmp_path, monkeypatch)
+    confirm_experiment(harness.parts, harness.path, sink)
+    estimate = estimate_confirmation(harness.parts, harness.path)
+    assert (estimate.runs, estimate.block) == (0, 3)
+    assert estimate.minutes == pytest.approx(GUARD_MINUTES)
+
+
+def test_confirming_again_does_not_repeat_the_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Resume the confirmation block instead of running it twice.
+
+    :param Path tmp_path: The results root.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means the second call reports the same four
+        runs and the provider got no extra measurement request.
+    :rtype: None
+    """
+    harness = make_harness(tmp_path, monkeypatch)
+    first = confirm_experiment(harness.parts, harness.path, sink)
+    asked = len(harness.rig.provider.requests)
+    again = confirm_experiment(harness.parts, harness.path, sink)
+    assert again.records == first.records
+    assert len(harness.rig.provider.requests) == asked + GUARD_PROBES

@@ -239,6 +239,7 @@ def make_harness(
     provider = FollowingProvider(
         rig.clock, 0.1, rig.provider.chunks, disk=rig.disk, trace=trace
     )
+    rig.provider = provider
     rig.deps = replace(
         rig.deps, provider=provider, runtime=runtime, reloaded=reloaded
     )
