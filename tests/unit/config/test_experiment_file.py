@@ -5,8 +5,12 @@ The file is ordered constants, functions, then tests.
 
 from pathlib import Path
 
+import pytest
+
 from crisol.config.experiment_file import load_experiment
+from crisol.config.settings import ConfigError
 from crisol.domain.tuning import (
+    Comparator,
     DesignType,
     FactorKind,
     Goal,
@@ -90,3 +94,43 @@ def test_loads_every_section(tmp_path: Path) -> None:
     assert experiment.measurement.cooldown_timeout_s == 60
     assert experiment.guard.suite == "ifeval"
     assert experiment.baseline is None
+
+
+def test_limits_are_parsed_from_text(tmp_path: Path) -> None:
+    """
+    Check "<= 7000" and ">= 20" become comparator and bound.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means both limits were parsed.
+    :rtype: None
+    """
+    text = EXAMPLE.replace(
+        "  maximize: gen_tps\n",
+        '  maximize: gen_tps\n  limits: {vram_used_mb: "<= 7000.5",'
+        ' gen_tps: ">=20"}\n',
+    )
+    limits = load_experiment(write(tmp_path, text)).objective.limits
+    assert [(x.response, x.comparator, x.bound) for x in limits] == [
+        ("vram_used_mb", Comparator.LE, 7000.5),
+        ("gen_tps", Comparator.GE, 20.0),
+    ]
+
+
+@pytest.mark.parametrize("bad", ["< 7000", "7000", "<= abc", "<= ", ">= 1 2"])
+def test_a_malformed_limit_names_the_response(
+    tmp_path: Path, bad: str
+) -> None:
+    """
+    Check a limit text that is not "<= number" is refused.
+
+    :param Path tmp_path: A temporary directory.
+    :param str bad: A malformed limit text.
+    :returns: None; a pass means ConfigError names the response.
+    :rtype: None
+    """
+    text = EXAMPLE.replace(
+        "  maximize: gen_tps\n",
+        f'  maximize: gen_tps\n  limits: {{vram_used_mb: "{bad}"}}\n',
+    )
+    with pytest.raises(ConfigError, match="vram_used_mb"):
+        load_experiment(write(tmp_path, text))

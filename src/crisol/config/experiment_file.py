@@ -6,6 +6,7 @@ helpers follow in the order it calls them.
 """
 
 import hashlib
+import math
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ import yaml
 
 from crisol.config.settings import ConfigError
 from crisol.domain.tuning import (
+    Comparator,
     Design,
     DesignType,
     Experiment,
@@ -21,6 +23,7 @@ from crisol.domain.tuning import (
     Goal,
     Guard,
     Level,
+    Limit,
     Measurement,
     Objective,
     Scale,
@@ -137,15 +140,60 @@ def build_factor(item: dict[str, Any]) -> Factor:
 
 def build_objective(item: dict[str, Any]) -> Objective:
     """
-    Build the objective from `maximize:` or `minimize:`.
+    Build the objective from `maximize:` or `minimize:` and `limits:`.
 
     :param dict[str, Any] item: The `objective` mapping.
     :returns: The objective.
     :rtype: Objective
     """
+    limits = tuple(
+        parse_limit(response, text)
+        for response, text in item.get("limits", {}).items()
+    )
     if "maximize" in item:
-        return Objective(item["maximize"], Goal.MAXIMIZE)
-    return Objective(item["minimize"], Goal.MINIMIZE)
+        return Objective(item["maximize"], Goal.MAXIMIZE, limits)
+    return Objective(item["minimize"], Goal.MINIMIZE, limits)
+
+
+def parse_limit(response: str, text: Any) -> Limit:
+    """
+    Parse a limit text such as `"<= 7000"`.
+
+    :param str response: The response the limit is on.
+    :param Any text: The text: a comparator and a number.
+    :returns: The limit.
+    :rtype: Limit
+    :raises ValueError: If the text is not a comparator and a number.
+        The message names the response.
+    """
+    message = f"limit on {response}: expected '<= number' or '>= number'"
+    if not isinstance(text, str):
+        raise ValueError(message)
+    for comparator in Comparator:
+        if text.strip().startswith(comparator.value):
+            start = len(comparator.value)
+            number = text.strip()[start:]
+            return Limit(response, comparator, parse_bound(number, message))
+    raise ValueError(message)
+
+
+def parse_bound(number: str, message: str) -> float:
+    """
+    Parse the number of a limit text.
+
+    :param str number: The text after the comparator.
+    :param str message: The error message to raise.
+    :returns: The bound.
+    :rtype: float
+    :raises ValueError: With `message` if it is not a number.
+    """
+    try:
+        bound = float(number)
+    except ValueError:
+        raise ValueError(message) from None
+    if not math.isfinite(bound):
+        raise ValueError(message)
+    return bound
 
 
 def build_design(item: dict[str, Any]) -> Design:
