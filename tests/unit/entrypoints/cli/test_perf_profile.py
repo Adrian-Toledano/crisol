@@ -349,3 +349,74 @@ def test_report_refuses_an_unknown_command() -> None:
     with pytest.raises(typer.Exit) as stop:
         report_it(make_rows(), ("nope",))
     assert stop.value.exit_code == 1
+
+
+def test_the_printed_tables_are_laid_out_exactly() -> None:
+    """
+    Check the whole output of one profiled command.
+
+    :returns: None. A pass means the blank line, the heading, both
+        titles and both tables are exact: the function column is left
+        aligned, the others right aligned, and each share header names
+        its total.
+    :rtype: None
+    """
+    assert profile_it(make_tools(Calls()), ("tune plan",)) == [
+        "",
+        "tune plan (1.45x overhead; ranks functions, not seconds)",
+        "by own time (total 4.000 profiler s)",
+        "function        ncalls   tottime s   cumtime s   share of time",
+        "m/a.py:slow:3        2      3.0000      3.5000           75.0%",
+        "m/b.py:busy:9       90      1.0000      1.0000           25.0%",
+        "by call count",
+        "function        ncalls   tottime s   cumtime s   share of calls",
+        "m/b.py:busy:9       90      1.0000      1.0000            97.8%",
+        "m/a.py:slow:3        2      3.0000      3.5000             2.2%",
+    ]
+
+
+def test_the_messages_of_the_profile_errors(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    Check the text of each error and of the empty report hint.
+
+    :param pytest.CaptureFixture[str] capsys: The captured output.
+    :returns: None. A pass means the tool message is shown for the
+        profile and the report, the unknown name is named, and the empty
+        report says what to run.
+    :rtype: None
+    """
+    with pytest.raises(typer.Exit):
+        profile_it(make_tools(Calls(), fail=True), ("doctor",))
+    assert "error: could not profile" in capsys.readouterr().err
+
+    def broken(sha: str | None) -> tuple[ProfileCsvRow, ...]:
+        del sha
+        raise PerfToolError("profile.csv is not readable")
+
+    console = Console(file=StringIO(), width=200, highlight=False)
+    with pytest.raises(typer.Exit):
+        perf_profile.report_profile_command(
+            console, PerfProfileReportTools(broken)
+        )
+    assert "error: profile.csv is not readable" in capsys.readouterr().err
+    with pytest.raises(typer.Exit):
+        report_it(make_rows(), ("nope",))
+    assert "error: unknown command nope; use" in capsys.readouterr().err
+    assert report_it(()) == [
+        "no profile rows; run `crisol perf profile` first"
+    ]
+
+
+def test_an_unknown_overhead_heading_is_exact() -> None:
+    """
+    Check the heading when the profiler overhead is not known.
+
+    :returns: None. A pass means the heading is the exact line.
+    :rtype: None
+    """
+    lines = profile_it(make_tools(Calls(), overhead=None), ("doctor",))
+    assert lines[1] == (
+        "doctor (overhead unknown; ranks functions, not seconds)"
+    )
