@@ -1,4 +1,4 @@
-.PHONY: check lint format typecheck imports test mutate setup docker-setup
+.PHONY: check lint format typecheck imports test mutate setup docker-setup perf-tooling
 
 # Single quality gate shared by local runs and CI (plan §11).
 check: lint typecheck imports test
@@ -37,6 +37,12 @@ mutate:
 	echo; echo "List the survivors with: $(MUTMUT) results"; \
 	echo "Show one mutant with: $(MUTMUT) show <name>"; \
 	exit $$status
+
+# Time the developer's tools into perf.csv (plan Phase 10, piece W). It says
+# its length and asks first. ARGS="check", "mutate", "ci" or "all".
+# Not part of check or CI.
+perf-tooling:
+	python3 scripts/perf_tooling.py $(ARGS)
 
 # Python dependencies only (no sudo).
 setup:
