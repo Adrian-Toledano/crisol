@@ -745,3 +745,15 @@ def test_remainder_cut_depends_on_the_size_of_the_column() -> None:
     basis = [[1.0, 0.0]]
     assert remainder([1.5, 1.8e-9], basis) is not None
     assert remainder([1e-9, 0.0], []) is None
+
+
+def test_a_fitted_model_carries_the_response_name() -> None:
+    """
+    The described model names the response it was fitted for.
+
+    :returns: None. A pass means the name is the one asked for.
+    :rtype: None
+    """
+    records = make_records(corners(2), VALUES_AB)
+    model = fit_model(make_plan(NAMES_AB, records), records, "tps")
+    assert model.response == "tps"
