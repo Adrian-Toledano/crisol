@@ -12,7 +12,7 @@ import pytest
 import typer
 from rich.console import Console
 
-from crisol.domain.perf import PerfSummary
+from crisol.domain.perf import PROBE_GROUPS, PerfSummary
 from crisol.entrypoints.cli import perf_compare
 from crisol.entrypoints.cli.perf_compare import PerfCompareTools, ProbeChange
 from crisol.entrypoints.cli.perf_run import PerfToolError
@@ -271,3 +271,62 @@ def test_the_speed_probe_names_its_unit() -> None:
     change = ProbeChange("stack.tokens_per_s", "stack", speed, speed, False)
     lines = compare_it(make_tools([], (change,)))
     assert "(s per token)" in row_of(lines, "stack.tokens_per_s")
+
+
+def test_the_whole_output_is_laid_out_exactly() -> None:
+    """
+    :returns: None. A pass means the heading, each group name, the
+        aligned tables (the probe to the left, the rest to the right),
+        the four verdict words and the count are written as shown, one
+        blank line before each group and before the count.
+    :rtype: None
+    """
+    flat = make_summary("cli.flat", "cli", 1.0, 1.0, 1.0)
+    changes = (
+        *CHANGES,
+        ProbeChange("cli.flat", "cli", flat, flat, False, False),
+    )
+    lines = [line.rstrip() for line in compare_it(make_tools([], changes))]
+    assert lines == [
+        "Comparing aaa (before) with bbb (after).",
+        "",
+        "cli",
+        "probe                  before              after   ratio",
+        "cli.help     0.5 (0.4 to 0.6)     1 (0.9 to 1.1)   x2.00   changed",
+        "cli.doctor     2 (1.8 to 2.4)   2.1 (1.9 to 2.5)   x1.05"
+        "   within the range",
+        "cli.new                     -   2.1 (1.9 to 2.5)       -"
+        "   only in bbb",
+        "cli.flat           1 (1 to 1)         1 (1 to 1)   x1.00"
+        "   not comparable",
+        "",
+        "stack",
+        "probe            before   after   ratio",
+        "stack.load   8 (7 to 9)       -       -   only in aaa",
+        "",
+        "1 of 5 probes changed",
+    ]
+
+
+def test_the_error_texts_of_compare(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    :param pytest.CaptureFixture[str] capsys: Captures standard error.
+    :returns: None. A pass means an unknown group lists the choices and a
+        tool failure prints its own message.
+    :rtype: None
+    """
+    with pytest.raises(typer.Exit):
+        compare_it(make_tools([]), groups=("nope",))
+    assert capsys.readouterr().err == (
+        f"error: unknown group nope; use {PROBE_GROUPS}\n"
+    )
+
+    def broken(before: str, after: str) -> tuple[ProbeChange, ...]:
+        del before, after
+        raise PerfToolError("no rows for abc1234")
+
+    with pytest.raises(typer.Exit):
+        compare_it(PerfCompareTools(broken))
+    assert capsys.readouterr().err == "error: no rows for abc1234\n"
