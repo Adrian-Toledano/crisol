@@ -388,3 +388,24 @@ def test_a_failed_upgrade_leaves_the_old_file_and_appends_nothing(
         append_rows(path, [make_row()], fail)
 
     assert path.read_bytes().decode("utf-8") == older_text()
+
+
+def test_append_to_an_empty_existing_file_writes_the_header(
+    tmp_path: Path,
+) -> None:
+    """
+    A zero-byte file is a new file: it gets the header, no migration.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means the header is the first line and the
+        row follows, with no error about an unknown header.
+    :rtype: None
+    """
+    path = tmp_path / "perf.csv"
+    path.touch()
+
+    append_rows(path, [make_row("a")])
+
+    cells = read_cells(path)
+    assert tuple(cells[0]) == COLUMNS
+    assert len(cells) == 2
