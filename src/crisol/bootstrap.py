@@ -6,14 +6,17 @@ nowhere else.
 The file is ordered classes, then functions.
 """
 
+import shutil
+import sys
 import time
 import webbrowser
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 
+import crisol
 from crisol.application.doctor.deep_checks import DeepProbes
 from crisol.application.doctor.editor_checks import ServedSource
 from crisol.application.doctor.model_checks import EnvSource, FilesSource
@@ -33,6 +36,16 @@ from crisol.application.model_edit import (
 )
 from crisol.application.model_pull import HeaderParser
 from crisol.application.model_remove import RemoveTools
+from crisol.application.perf.perf_parts import (
+    BenchSetup,
+    PerfFacts,
+    PerfFiles,
+    PerfParts,
+)
+from crisol.application.perf.perf_runners import ExecCommands
+from crisol.application.perf.perf_store import describe_machine
+from crisol.application.perf.resource_probes import foreign_gpu_blocker
+from crisol.application.perf.stack_probes import GpuGuard, StackTools
 from crisol.application.runtime_control import RuntimeTools
 from crisol.application.safe_write import SafeWriter
 from crisol.application.tuning.guard_items import load_guard_items
@@ -72,6 +85,7 @@ from crisol.domain.ports import (
     ModelStore,
 )
 from crisol.domain.tuning import Experiment, RunSetting
+from crisol.entrypoints.cli.perf_tools import PerfTools, assemble_perf_tools
 from crisol.infrastructure.compose.commands import (
     capture_stdout,
     port_in_use,
@@ -116,6 +130,13 @@ from crisol.infrastructure.llamaswap.validate import (
 from crisol.infrastructure.modelstore.http_store import HttpModelStore
 from crisol.infrastructure.modelstore.hub_store import HubModelStore
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
+from crisol.infrastructure.perf.system import (
+    FileStateGuard,
+    read_cpu_name,
+    read_git_sha,
+    run_exec,
+    run_peak_kb,
+)
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 from crisol.infrastructure.registry.yaml_writer import (
     delete_entry,
@@ -127,6 +148,10 @@ from crisol.infrastructure.sensors.nvidia_smi_sensor import NvidiaSmiSensor
 FAKE_RUNTIME_MODEL_ID = "fake-model"
 LLAMA_SWAP_SERVICE = "llama-swap"
 FALLBACK_CONTEXT = 4096
+PERF_FOREIGN_GPU_MB = 1000
+PERF_GPU_SETTLE_S = 2.0
+PERF_FIXTURES = Path("tests/fixtures/perf")
+PERF_BASELINE_DOC = Path("docs/perf-baseline.md")
 
 
 @dataclass(frozen=True, slots=True)
@@ -879,4 +904,108 @@ def read_prompt(settings: Settings, case: str) -> str:
             return found.prompt
     raise TuneError(
         f"bench case '{case}' not found in {settings.bench_prompts}"
+    )
+
+
+def build_perf_tools(
+    settings: Settings,
+    entry: Callable[[Sequence[str], Mapping[str, str]], object],
+) -> PerfTools:
+    """
+    Join the perf pieces into the tools `crisol perf` calls.
+
+    :param Settings settings: Supplies the perf folder, the models and
+        llama-swap files, the runtime, the provider and the hardware.
+    :param Callable[[Sequence[str], Mapping[str, str]], object] entry:
+        Runs a `crisol` command line in this process with some
+        environment values added (the command group supplies it).
+    :returns: The tools. Nothing is measured until a command calls them.
+    :rtype: PerfTools
+    """
+    return assemble_perf_tools(build_perf_parts(settings, entry))
+
+
+def build_perf_parts(
+    settings: Settings,
+    entry: Callable[[Sequence[str], Mapping[str, str]], object],
+) -> PerfParts:
+    """
+    Build the adapters and files the perf tools need.
+
+    :param Settings settings: The user settings.
+    :param Callable[[Sequence[str], Mapping[str, str]], object] entry:
+        Runs a `crisol` command line in this process.
+    :returns: The parts.
+    :rtype: PerfParts
+    """
+    hardware = build_hardware(settings)
+    stack = StackTools(
+        build_runtime(settings),
+        build_provider(settings),
+        hardware,
+        time.perf_counter,
+        time.sleep,
+    )
+    return PerfParts(
+        commands=ExecCommands(run_exec),
+        stack=stack,
+        guard=GpuGuard(max_foreign_mb=PERF_FOREIGN_GPU_MB),
+        bench=BenchSetup(
+            build_model_config_source(settings),
+            lambda: load_bench_cases(settings.bench_prompts),
+            None if settings.think else False,
+        ),
+        registry=build_registry(settings),
+        default_model=settings.default_model,
+        state_guard=FileStateGuard(
+            (settings.models_file, settings.llama_swap_config)
+        ),
+        port_taken=lambda: port_in_use(UI_HOST, UI_PORT),
+        peak_kb=run_peak_kb,
+        gpu_blocker=partial(
+            foreign_gpu_blocker,
+            hardware,
+            PERF_FOREIGN_GPU_MB,
+            PERF_GPU_SETTLE_S,
+            time.sleep,
+        ),
+        python=sys.executable,
+        crisol_script=shutil.which("crisol") or "crisol",
+        entry=entry,
+        facts=build_perf_facts(settings, hardware),
+        files=PerfFiles(
+            settings.perf_dir / "perf.csv",
+            settings.perf_dir / "profile.csv",
+            PERF_BASELINE_DOC,
+            PERF_FIXTURES,
+            write_if_changed,
+        ),
+    )
+
+
+def build_perf_facts(
+    settings: Settings, hardware: HardwareDetector
+) -> PerfFacts:
+    """
+    Create what every perf row records about where it was measured.
+
+    Each fact is read once, the first time a row needs it.
+
+    :param Settings settings: Supplies the llama-swap config folder.
+    :param HardwareDetector hardware: Describes the machine.
+    :returns: The facts.
+    :rtype: PerfFacts
+    """
+    env_file = settings.llama_swap_config.parent / ".env"
+
+    def swap_build() -> str:
+        values = read_env_file(env_file) or {}
+        return values.get("LLAMA_SWAP_TAG", "")
+
+    return PerfFacts(
+        now=lambda: datetime.now(UTC),
+        git_sha=cache(partial(read_git_sha, Path.cwd())),
+        version=crisol.__version__,
+        machine=cache(lambda: describe_machine(read_cpu_name(), hardware)),
+        llama_swap_build=cache(swap_build),
     )

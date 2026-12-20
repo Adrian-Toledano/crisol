@@ -20,7 +20,6 @@ from crisol.application.perf.perf_parts import (
     PerfFiles,
     PerfParts,
 )
-from crisol.application.perf.profile import OutputResult
 from crisol.application.perf.stack_probes import GpuGuard, StackTools
 from crisol.domain.bench import BenchCase
 from crisol.domain.chat import ChatChunk, ChatRequest, ChatResult, Timings
@@ -189,37 +188,6 @@ class ScriptedCommands:
         return self._result
 
 
-class ScriptedOutputs:
-    """
-    An `OutputRunner` that returns a canned output and records the calls.
-
-    :ivar list[tuple[str, ...]] calls: Every command line, in order.
-    """
-
-    def __init__(self, stdout: str = "", exit_code: int = 0) -> None:
-        """
-        Build the runner.
-
-        :param str stdout: What every command printed.
-        :param int exit_code: The exit code of every command.
-        :returns: Nothing.
-        :rtype: None
-        """
-        self._result = OutputResult(exit_code, stdout)
-        self.calls: list[tuple[str, ...]] = []
-
-    def run(self, command: Sequence[str]) -> OutputResult:
-        """
-        Record the command and answer.
-
-        :param Sequence[str] command: The command line.
-        :returns: The canned output.
-        :rtype: OutputResult
-        """
-        self.calls.append(tuple(command))
-        return self._result
-
-
 class RecordingGuard:
     """
     A `StateGuard` that counts its calls.
@@ -262,7 +230,6 @@ class Rig:
 
     :ivar PerfParts parts: The parts.
     :ivar ScriptedCommands commands: The command runner.
-    :ivar ScriptedOutputs outputs: The output runner.
     :ivar SpeedProvider provider: The provider.
     :ivar FakeRuntime runtime: The runtime.
     :ivar RecordingGuard guard: The state guard.
@@ -273,7 +240,6 @@ class Rig:
 
     parts: PerfParts
     commands: ScriptedCommands
-    outputs: ScriptedOutputs
     provider: SpeedProvider
     runtime: FakeRuntime
     guard: RecordingGuard
@@ -338,7 +304,6 @@ def make_rig(
     hardware = ScriptedHardware(used)
     stack = StackTools(runtime, provider, hardware, clock, lambda _: None)
     commands = ScriptedCommands()
-    outputs = ScriptedOutputs()
     guard = RecordingGuard()
     entries: list[tuple[tuple[str, ...], dict[str, str]]] = []
     peaks: list[Sequence[str]] = []
@@ -373,7 +338,6 @@ def make_rig(
     )
     parts = PerfParts(
         commands=commands,
-        outputs=outputs,
         stack=stack,
         guard=GpuGuard(max_foreign_mb=1000, settle_s=0.0),
         bench=bench,
@@ -389,6 +353,4 @@ def make_rig(
         facts=facts,
         files=files,
     )
-    return Rig(
-        parts, commands, outputs, provider, runtime, guard, entries, peaks
-    )
+    return Rig(parts, commands, provider, runtime, guard, entries, peaks)

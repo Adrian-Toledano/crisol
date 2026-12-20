@@ -14,7 +14,6 @@ from pathlib import Path
 
 from crisol.application.perf.cli_probes import CommandRunner, StateGuard
 from crisol.application.perf.perf_csv import Rewrite
-from crisol.application.perf.profile import OutputRunner
 from crisol.application.perf.stack_probes import GpuGuard, StackTools
 from crisol.domain.bench import BenchCase
 from crisol.domain.ports import ModelConfigSource, ModelRegistry
@@ -92,7 +91,6 @@ class PerfParts:
     What the perf tools need from outside.
 
     :ivar CommandRunner commands: Runs `crisol` and other commands.
-    :ivar OutputRunner outputs: Runs a command and returns its output.
     :ivar StackTools stack: The engine, provider, hardware and clock.
     :ivar GpuGuard guard: When a GPU probe refuses.
     :ivar BenchSetup bench: What the speed probes run.
@@ -117,7 +115,6 @@ class PerfParts:
     """
 
     commands: CommandRunner
-    outputs: OutputRunner
     stack: StackTools
     guard: GpuGuard
     bench: BenchSetup
