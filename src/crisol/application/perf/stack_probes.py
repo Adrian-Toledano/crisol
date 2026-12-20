@@ -1,0 +1,283 @@
+"""Time the model stack: load, unload, swap and the bench speeds.
+
+The probes talk to the engine only through ports. A load is the first
+chat request after everything was unloaded: llama-swap loads a model on
+demand, so there is no separate load call. A probe that needs the GPU
+refuses, with status `refused` and a note, when other programs hold GPU
+memory (plan, Phase 10 DoD); a short wait lets that memory settle first.
+
+The file is ordered constants, classes, then functions.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from crisol.application.perf.stats import summarize
+from crisol.application.perf.timer import time_once
+from crisol.domain.chat import (
+    ChatRequest,
+    GenerationOptions,
+    Message,
+    Role,
+)
+from crisol.domain.errors import ProviderError
+from crisol.domain.perf import PerfProbe, PerfSample, PerfSummary
+from crisol.domain.ports import HardwareDetector, LLMProvider, ModelRuntime
+
+Clock = Callable[[], float]
+Sleep = Callable[[float], None]
+Cycle = Callable[[], tuple[PerfSample, ...]]
+
+LOAD_PROBE = PerfProbe("stack.load", "stack", needs_gpu=True)
+TINY_PROMPT = "Reply with one word."
+TINY_TOKENS = 8
+WARM_CACHE_NOTE = "warm page cache"
+NO_GPU_NOTE = "no GPU found, foreign GPU memory not judged"
+
+
+@dataclass(frozen=True, slots=True)
+class StackTools:
+    """
+    What the stack probes need.
+
+    :ivar ModelRuntime runtime: The inference engine.
+    :ivar LLMProvider provider: Answers the tiny chat request.
+    :ivar HardwareDetector hardware: Reads the VRAM in use.
+    :ivar Clock clock: A monotonic clock in seconds.
+    :ivar Sleep sleep: Waits that many seconds.
+    """
+
+    runtime: ModelRuntime
+    provider: LLMProvider
+    hardware: HardwareDetector
+    clock: Clock
+    sleep: Sleep
+
+
+@dataclass(frozen=True, slots=True)
+class GpuGuard:
+    """
+    When a GPU probe refuses to run.
+
+    :ivar int max_foreign_mb: Largest VRAM in MiB that other programs may
+        hold. The default is the 300 MiB of the tuning limit
+        (`abort_if_foreign_gpu_mb_over`).
+    :ivar float settle_s: How long to wait for that memory to drop, in
+        seconds, zero or greater.
+    :ivar float poll_s: Seconds between two reads while waiting, above 0.
+    """
+
+    max_foreign_mb: int = 300
+    settle_s: float = 10.0
+    poll_s: float = 2.0
+
+
+@dataclass(frozen=True, slots=True)
+class StackRuns:
+    """
+    How often a stack probe repeats.
+
+    :ivar int runs: Measured runs, 1 or greater. The spike found a swap
+        takes 1.5 to 4.5 s, so 3 is cheap.
+    :ivar int warmup: Runs discarded first, zero or greater.
+    """
+
+    runs: int = 3
+    warmup: int = 1
+
+
+DEFAULT_GUARD = GpuGuard()
+DEFAULT_RUNS = StackRuns()
+
+
+def probe_load(
+    tools: StackTools,
+    model: str,
+    guard: GpuGuard = DEFAULT_GUARD,
+    runs: StackRuns = DEFAULT_RUNS,
+) -> PerfSummary:
+    """
+    Time loading a model: one tiny chat request with nothing loaded.
+
+    :param StackTools tools: The runtime, provider, hardware and clock.
+    :param str model: The runtime model id to load.
+    :param GpuGuard guard: When to refuse.
+    :param StackRuns runs: How often to repeat.
+    :returns: The summary of `stack.load`; status `refused` when other
+        programs hold GPU memory, `failed` when the engine errors.
+    :rtype: PerfSummary
+    """
+
+    def cycle() -> tuple[PerfSample, ...]:
+        tools.runtime.unload_all()
+        return (time_once(lambda: tiny_chat(tools, model), tools.clock),)
+
+    return run_guarded(tools, (LOAD_PROBE,), guard, runs, cycle)[0]
+
+
+def run_guarded(
+    tools: StackTools,
+    probes: tuple[PerfProbe, ...],
+    guard: GpuGuard,
+    runs: StackRuns,
+    cycle: Cycle,
+) -> tuple[PerfSummary, ...]:
+    """
+    Check the GPU, repeat the cycle and summarize one probe per sample.
+
+    :param StackTools tools: The engine and clock.
+    :param tuple[PerfProbe, ...] probes: One probe per sample of a cycle.
+    :param GpuGuard guard: When to refuse.
+    :param StackRuns runs: How often to repeat.
+    :param Cycle cycle: Sets up untimed, then returns one sample per probe.
+    :returns: One summary per probe.
+    :rtype: tuple[PerfSummary, ...]
+    """
+    try:
+        foreign = check_foreign_use(tools, guard)
+        if isinstance(foreign, str):
+            return tuple(refused(p, foreign) for p in probes)
+        rows = collect(cycle, runs)
+    except ProviderError as error:
+        return tuple(failed(p, str(error)) for p in probes)
+    note = WARM_CACHE_NOTE
+    if foreign is None:
+        note = f"{note}; {NO_GPU_NOTE}"
+    return tuple(
+        summarize(probe, [row[i] for row in rows], runs.warmup, note=note)
+        for i, probe in enumerate(probes)
+    )
+
+
+def check_foreign_use(tools: StackTools, guard: GpuGuard) -> int | str | None:
+    """
+    Unload everything, wait for the VRAM to settle and judge it.
+
+    :param StackTools tools: The engine, hardware and clock.
+    :param GpuGuard guard: The limit and the wait.
+    :returns: The refusal note when the use stays over the limit, the MiB
+        in use when it is within it, or None when no GPU was found.
+    :rtype: int | str | None
+    :raises ProviderError: If the engine cannot be asked.
+    """
+    tools.runtime.unload_all()
+    started = tools.clock()
+    used = used_vram_mb(tools.hardware)
+    while used is not None and used > guard.max_foreign_mb:
+        if tools.clock() - started + guard.poll_s > guard.settle_s:
+            return refusal_note(used, guard)
+        tools.sleep(guard.poll_s)
+        used = used_vram_mb(tools.hardware)
+    return used
+
+
+def used_vram_mb(hardware: HardwareDetector) -> int | None:
+    """
+    Read the VRAM in use on the first GPU.
+
+    :param HardwareDetector hardware: Describes the machine.
+    :returns: The MiB in use, or None when no GPU was found.
+    :rtype: int | None
+    """
+    gpus = hardware.detect().gpus
+    return gpus[0].vram_used_mb if gpus else None
+
+
+def refusal_note(used: int, guard: GpuGuard) -> str:
+    """
+    Say why the probe refused.
+
+    :param int used: The VRAM in MiB that stayed in use.
+    :param GpuGuard guard: The limit and the wait.
+    :returns: The note.
+    :rtype: str
+    """
+    return (
+        f"other programs hold {used} MiB of GPU memory, over the "
+        f"{guard.max_foreign_mb} MiB limit after waiting "
+        f"{guard.settle_s:g} s"
+    )
+
+
+def collect(cycle: Cycle, runs: StackRuns) -> list[tuple[PerfSample, ...]]:
+    """
+    Run the cycle for the warmup, discard it, then keep the measured runs.
+
+    :param Cycle cycle: One setup and measurement.
+    :param StackRuns runs: How often to repeat.
+    :returns: The samples of each measured run.
+    :rtype: list[tuple[PerfSample, ...]]
+    :raises ValueError: If a count is invalid.
+    """
+    if runs.runs < 1:
+        raise ValueError("runs must be at least 1")
+    if runs.warmup < 0:
+        raise ValueError("warmup must be zero or greater")
+    for _ in range(runs.warmup):
+        cycle()
+    return [cycle() for _ in range(runs.runs)]
+
+
+def tiny_chat(tools: StackTools, model: str) -> None:
+    """
+    Send one very short chat request and wait for the reply.
+
+    :param StackTools tools: Holds the provider.
+    :param str model: The runtime model id.
+    :returns: Nothing.
+    :rtype: None
+    :raises ProviderError: If the engine cannot answer.
+    """
+    request = ChatRequest(
+        model=model,
+        messages=(Message(Role.USER, TINY_PROMPT),),
+        options=GenerationOptions(temperature=0.0, max_tokens=TINY_TOKENS),
+    )
+    tools.provider.chat(request)
+
+
+def refused(probe: PerfProbe, note: str) -> PerfSummary:
+    """
+    Build the summary of a probe that did not run because of the GPU.
+
+    :param PerfProbe probe: The probe.
+    :param str note: Why it refused.
+    :returns: A summary with status `refused` and no timing.
+    :rtype: PerfSummary
+    """
+    return empty_summary(probe, "refused", note)
+
+
+def failed(probe: PerfProbe, note: str) -> PerfSummary:
+    """
+    Build the summary of a probe whose engine call failed.
+
+    :param PerfProbe probe: The probe.
+    :param str note: The error message.
+    :returns: A summary with status `failed` and no timing.
+    :rtype: PerfSummary
+    """
+    return empty_summary(probe, "failed", note)
+
+
+def empty_summary(probe: PerfProbe, status: str, note: str) -> PerfSummary:
+    """
+    Build a summary with zero times for a probe that measured nothing.
+
+    :param PerfProbe probe: The probe.
+    :param str status: One of the summary statuses.
+    :param str note: Free text.
+    :returns: The summary, with n 1 and every time 0.
+    :rtype: PerfSummary
+    """
+    return PerfSummary(
+        probe=probe.name,
+        group=probe.group,
+        n=1,
+        warmup=0,
+        min_s=0.0,
+        median_s=0.0,
+        max_s=0.0,
+        status=status,
+        note=note,
+    )
