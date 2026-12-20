@@ -195,15 +195,16 @@ def test_format_duration_is_short_and_readable() -> None:
     assert script.format_duration(3700) == "1h01m"
 
 
-def test_each_file_is_run_once_through_make_mutate() -> None:
+def test_each_file_is_run_once_through_make_mutate(tmp_path: Path) -> None:
     """
     One `make mutate` per file, so modules are counted exactly.
 
+    :param Path tmp_path: A temporary folder.
     :returns: None. A pass means two commands, one per file, in order.
     :rtype: None
     """
     world = Scripted({})
-    script.run(FILES, Path("unused"), world.environment())
+    script.run(FILES, tmp_path / "log.csv", world.environment())
     assert world.commands == [
         ("make", "mutate", "FILES=src/a.py"),
         ("make", "mutate", "FILES=src/b.py"),
