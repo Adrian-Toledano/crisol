@@ -359,6 +359,29 @@ Timeline (dates from the git log and the ADRs):
   the AI tells the user afterwards. Code, releases and tags still need the
   user's word. The AI reports progress by itself.
 
+### 2.23 Mutation checks find missing tests; a real server finds what they cannot
+
+- Lesson: a mutation check breaks the code on purpose and lists the breaks
+  the tests do not notice. It finds missing tests, not bugs. Run it per
+  piece on code where a mistake costs something: anything that asks before
+  using the GPU, writes a preset or config, vetoes a result or decides one.
+  For display-only code (table layout, message wording) the cheap
+  `make mutate` pass at the end is enough. Keep a test against the real
+  server as a gate for anything that talks to it.
+- What happened: in Phase 7 the checks found that the `--yes` flag could be
+  ignored, that the quality guard could score the baseline twice, that
+  `tune apply` could write the baseline as the tuned setting, and that the
+  llama-swap config sync had no test. None was a bug in the code, but
+  nothing would have caught a later change. The one real bug, a reload
+  check that never matched a context size the server rounds up, came from
+  the live test on the real server, which no fake or mutation could show.
+- How we learned it: on 2026-12-20 the author asked whether the mutation
+  check was necessary and whether to run it more often.
+- Next time: ask each coder to break its own code before it commits, which
+  makes the later rounds smaller. Run the mutation-checker per piece on the
+  risky modules. Do not chase survivors that only change wording, layout or
+  behavior that is the same.
+
 ## 3. Planning gate checklist
 
 Answer at the start of a project and of each phase.
