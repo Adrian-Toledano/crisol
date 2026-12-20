@@ -31,6 +31,7 @@ from crisol.bootstrap import Container, build_container
 from crisol.config.settings import ConfigError, Settings, load_settings
 from crisol.domain.errors import ModelConfigError, ProviderError
 from crisol.domain.evals import EvalItem, EvalResult
+from crisol.entrypoints.cli.bench_eval_compare import compare_command
 from crisol.entrypoints.cli.bench_eval_report import report_command
 from crisol.entrypoints.cli.bench_models import (
     announce,
@@ -103,6 +104,10 @@ eval_app.command(
     name="report",
     help="Show the eval CSV as a table with ranges, read only.",
 )(report_command)
+eval_app.command(
+    name="compare",
+    help="Compare two runs item by item, with a 95% range, read only.",
+)(compare_command)
 
 
 @eval_app.callback(invoke_without_command=True)

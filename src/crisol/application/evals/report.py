@@ -286,8 +286,53 @@ def keeps(
         return False
     if not models:
         return True
-    full = row.model + (PRESET_SEPARATOR + row.preset if row.preset else "")
-    return row.model in models or full in models
+    return row.model in models or full_id(row.model, row.preset) in models
+
+
+def full_id(model: str, preset: str) -> str:
+    """
+    Write the id a user types for a model and preset.
+
+    :param str model: The base model id.
+    :param str preset: The preset name, empty for a base model.
+    :returns: `model`, or `model:preset`.
+    :rtype: str
+    """
+    return model + (PRESET_SEPARATOR + preset if preset else "")
+
+
+def eval_ids(results: Sequence[EvalResult]) -> tuple[str, ...]:
+    """
+    List the ids that have rows, `model` or `model:preset`.
+
+    :param Sequence[EvalResult] results: Every CSV row.
+    :returns: Each id once, sorted.
+    :rtype: tuple[str, ...]
+    """
+    return tuple(sorted({full_id(r.model, r.preset) for r in results}))
+
+
+def find_run(
+    results: Sequence[EvalResult], run_id: str, suite: str
+) -> EvalRun | None:
+    """
+    Find the newest run of an id on a suite.
+
+    The newest is the last one in file order, whatever its think switch.
+    Every run is complete: rows are appended only when a model finishes.
+
+    :param Sequence[EvalResult] results: Every CSV row, in file order.
+    :param str run_id: `model` or `model:preset`.
+    :param str suite: The suite.
+    :returns: The run, or None when the id has none on that suite.
+    :rtype: EvalRun | None
+    """
+    matching = [
+        run
+        for run in split_runs(results)
+        if full_id(run.key[0], run.key[1]) == run_id and run.key[3] == suite
+    ]
+    return matching[-1] if matching else None
 
 
 def sort_key(row: EvalReportRow) -> tuple[str, str, str, str, datetime]:

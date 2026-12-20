@@ -13,6 +13,8 @@ from crisol.application.evals.compare import pass_rate
 from crisol.application.evals.report import (
     SMALL_RUN_ITEMS,
     build_eval_report,
+    eval_ids,
+    find_run,
 )
 from crisol.domain.evals import EvalResult
 
@@ -249,3 +251,41 @@ def test_small_runs_are_marked() -> None:
     assert small.small is True
     assert enough.small is False
     assert SMALL_RUN_ITEMS == 30
+
+
+def test_eval_ids_lists_each_full_id_once_sorted() -> None:
+    """
+    The ids are `model` or `model:preset`, once each, in sorted order.
+
+    :returns: Nothing. Passes when repeats and suites are folded together.
+    :rtype: None
+    """
+    results = [
+        *make_run("beta"),
+        *make_run("alpha", preset="fast"),
+        *make_run("alpha", suite="ifeval"),
+        *make_run("alpha", preset="fast", minutes=3),
+    ]
+    assert eval_ids(results) == ("alpha", "alpha:fast", "beta")
+
+
+def test_find_run_takes_the_newest_run_of_an_id_and_suite() -> None:
+    """
+    The newest run in file order wins, whatever its think switch; a base id
+    does not match its presets, and another suite does not match.
+
+    :returns: Nothing. Passes for the run found and for the misses.
+    :rtype: None
+    """
+    old = make_run(passes=2)
+    new = make_run(passes=9, think=None, minutes=1)
+    preset = make_run(preset="fast", passes=5, minutes=2)
+    results = [*old, *new, *preset]
+    found = find_run(results, "alpha", "gsm8k")
+    assert found is not None
+    assert found.results == tuple(new)
+    other = find_run(results, "alpha:fast", "gsm8k")
+    assert other is not None
+    assert other.results == tuple(preset)
+    assert find_run(results, "alpha", "ifeval") is None
+    assert find_run(results, "beta", "gsm8k") is None
