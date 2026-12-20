@@ -7,7 +7,7 @@ import math
 
 import pytest
 
-from crisol.application.tuning.predict import predict
+from crisol.application.tuning.predict import predict, term_value
 from crisol.domain.tuning_runs import Coefficient, FittedModel
 
 FACTORS = ("a", "b", "c")
@@ -148,4 +148,70 @@ def test_interval_uses_the_exact_t_value() -> None:
     """
     result = predict(model(df=11), FACTORS, (0.0, 0.0, 0.0))
     half = 2.201 * math.sqrt(0.5**2 + 0.1**2)
+    assert result.high - result.value == pytest.approx(half)
+
+
+def test_intercept_term_is_one_at_any_point() -> None:
+    """
+    The intercept column is 1 whatever the factors are.
+
+    :returns: None. A pass means 1 for the intercept and the product for
+        an interaction.
+    :rtype: None
+    """
+    point = {"a": 2.0, "b": -3.0}
+    assert term_value("intercept", point) == 1.0
+    assert term_value("a*b", point) == -6.0
+    assert term_value("b", point) == -3.0
+
+
+def test_interval_at_a_known_point_matches_the_hand_value() -> None:
+    """
+    Check value and interval at (1, -1, 0).
+
+    :returns: None. A pass means 10 + 2 + 1 - 0.5 = 12.5 and a half width
+        of 2.776 * sqrt(0.25 + 4 * 0.01) from the four terms at 1.
+    :rtype: None
+    """
+    result = predict(model(), FACTORS, (1.0, -1.0, 0.0))
+    half = 2.776 * math.sqrt(0.5**2 + 4 * 0.1**2)
+    assert result.value == pytest.approx(12.5)
+    assert result.low == pytest.approx(12.5 - half)
+    assert result.high == pytest.approx(12.5 + half)
+
+
+def test_interval_without_degrees_is_unbounded_even_with_a_sd() -> None:
+    """
+    A pure error sd with no degrees of freedom gives no bound.
+
+    :returns: None. A pass means infinite ends for 0 degrees and a finite
+        interval for 1.
+    :rtype: None
+    """
+    open_ = predict(model(df=0), FACTORS, (1.0, 1.0, 1.0))
+    closed = predict(model(df=1), FACTORS, (1.0, 1.0, 1.0))
+    assert open_.high == math.inf
+    assert closed.high < math.inf
+    assert closed.high - closed.value == pytest.approx(
+        12.706 * math.sqrt(0.25 + 4 * 0.01)
+    )
+
+
+@pytest.mark.parametrize(
+    ("df", "t_value"),
+    [(2, 4.303), (12, 2.179), (30, 2.042), (60, 2.000), (120, 1.980)],
+)
+def test_interval_follows_the_table_row_of_the_degrees(
+    df: int, t_value: float
+) -> None:
+    """
+    One half width per table row, checked at a center point.
+
+    :param int df: The pure error degrees.
+    :param float t_value: The table value.
+    :returns: None. A pass means t times root(sd squared + 0.01).
+    :rtype: None
+    """
+    result = predict(model(df=df), FACTORS, (0.0, 0.0, 0.0))
+    half = t_value * math.sqrt(0.25 + 0.01)
     assert result.high - result.value == pytest.approx(half)
