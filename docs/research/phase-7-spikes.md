@@ -1,10 +1,10 @@
-# Phase 7 spikes (S1, S2, S2b, S3, S4, S7)
+# Phase 7 spikes (S1 to S7)
 
 Run on 2026-12-20 on the owner's GPU, with a throwaway llama-swap
 container (same image as the stack, `v280-cuda-b13119`) on port 18081, a
 copy of the config in a scratch folder, the models directory read-only and
-only the 1.7B Q8_0 model. The container was removed afterwards. S5 and S6
-were not run. S7 is inferred, not recorded (see its section). After the
+only the 1.7B Q8_0 model. The container was removed afterwards. S5, S6
+and S7 were run later the same day (see their sections). After the
 reload fix (50c3283) the slow live test passed on the real GPU in 16 s.
 
 `nvidia-smi` shows `power.draw` as `[N/A]` on this machine. Fields that
@@ -152,29 +152,33 @@ short request is biased low; the runner's warm-up samples reduce this.
 requests (it does: a request shorter than the 2.4 s window never shows its
 own full power).
 
-## S7 Context size that `/props` reports (inferred, not recorded)
+## S7 Context size that `/props` reports
 
-The reload check (`reload_check.py`) accepts a `/props` `n_ctx` equal to
-the asked `--ctx-size` or to that size rounded up to a multiple of 256.
-This is **inferred, not recorded**:
+**Done (recorded 2026-12-20, 12:20 to 12:22).** A throwaway container
+(image of the stack, `--entrypoint /app/llama-server`, port 18090, models
+read-only, 1.7B Q8_0, `--n-gpu-layers 99 --parallel 1 --jinja`, K and V
+f16) was started once per row, `n_ctx` read from
+`default_generation_settings.n_ctx` of `/props`, then the container was
+removed. The log line `llama_context: flash_attn = disabled` confirmed
+that `--flash-attn off` took effect.
 
-- What was recorded: S1 and S3 read `n_ctx` 2048, 4096 and 8192, all
-  multiples of 256, so they cannot tell a padded value from an exact one.
-  No `/props` body for a size that is not a multiple of 256 is saved in
-  `tests/fixtures`. The 2896 to 3072 case that led to the rounding is
-  stated in the commit that added it (50c3283); no capture of it is in
-  the repository.
-- What is inferred, from llama.cpp's source as remembered (the source was
-  not available here and the GPU was not used): the context is created
-  with `n_ctx` rounded up by `GGML_PAD` to the padding of the KV cache,
-  which is 256 when flash attention is on and 32 otherwise, and `/props`
-  reports the value of the created context, not the flag.
-- Consequence: the stack runs with `--flash-attn on`, so 256 holds there.
-  A preset that turns flash attention off would report sizes rounded to
-  32, and a size such as 2896 (2912 when padded to 32) would fail the
-  check and time out the run instead of being accepted.
+| `--ctx-size` asked | `/props` n_ctx, fa on | `/props` n_ctx, fa off |
+|---|---|---|
+| 2048 | 2048 | 2048 |
+| 2896 | 3072 | 3072 |
+| 3000 | 3072 | 3072 |
+| 4096 | 4096 | 4096 |
+| 4100 | 4352 | 4352 |
+| 8000 | 8192 | 8192 |
 
-To turn this into a record, with the GPU: start a scratch preset with
-`--ctx-size 2896`, save the `/props` body and the `/running` entry to
-`tests/fixtures`, and repeat with `--flash-attn off`. Until then the check
-is a guess that matches one observation.
+**Conclusion:** the server rounds up to a multiple of **256** with flash
+attention on **and** off. The earlier inference (32 with flash attention
+off) was wrong: 2896 gives 3072, not 2912. `context_matches` in
+`reload_check.py` accepts the asked size or the size rounded up to 256, so
+it accepts every value in the table. No change to `src/` is needed for
+this. (The KV cache is allocated for the rounded size: the log said 3072
+cells for 2896.)
+
+**Not verified:** the rounding with `--parallel` above 1 (the server may
+split the context per slot and report a different `n_ctx`); the 8B model
+(the padding comes from the llama.cpp context, not the model).

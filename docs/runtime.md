@@ -884,8 +884,9 @@ What the numbers mean:
 
 Measured: the slow test that runs one block against a throwaway
 llama-swap passed on the real GPU in 16 s, after the reload fix 50c3283
-(the check accepts a context size rounded up to a multiple of 256; that
-padding is inferred, not recorded, spike S7).
+(the check accepts a context size rounded up to a multiple of 256; the
+server does round to 256 with flash attention on and off, recorded in
+spike S7).
 
 Not measured yet: the run-to-run noise of this machine (spike S6) and the KV
 formula against the load log (S5). Until they run, the example numbers are
