@@ -1,0 +1,253 @@
+"""Tests for the comparison of two commits.
+
+The file is ordered constants, functions, then tests.
+"""
+
+from crisol.application.perf.compare import (
+    ABOVE,
+    BELOW,
+    ONLY_A,
+    ONLY_B,
+    OVERLAP,
+    compare_commits,
+    ranges_overlap,
+    render_comparison,
+)
+from crisol.application.perf.perf_csv import PerfRow
+from crisol.domain.perf import PerfSummary
+
+SHA_A = "aaaa1111"
+SHA_B = "bbbb2222"
+
+
+def row(
+    sha: str,
+    probe: str,
+    low: float,
+    median: float,
+    high: float,
+    group: str = "cli",
+) -> PerfRow:
+    """
+    Build a row of a commit with a hand-chosen range.
+
+    :param str sha: The commit.
+    :param str probe: The probe name.
+    :param float low: The minimum in seconds.
+    :param float median: The median in seconds.
+    :param float high: The maximum in seconds.
+    :param str group: The probe group.
+    :returns: The row.
+    :rtype: PerfRow
+    """
+    summary = PerfSummary(
+        probe=probe,
+        group=group,
+        n=7,
+        warmup=1,
+        min_s=low,
+        median_s=median,
+        max_s=high,
+    )
+    return PerfRow(summary=summary, git_sha=sha)
+
+
+def verdict_of(*rows: PerfRow) -> str:
+    """
+    Compare the commits and return the verdict of the first probe.
+
+    :param PerfRow rows: The rows of both commits.
+    :returns: The verdict.
+    :rtype: str
+    """
+    return compare_commits(rows, SHA_A, SHA_B)[0].verdict
+
+
+def test_disjoint_ranges_above_are_marked_above() -> None:
+    """
+    :returns: None. A pass means B's range wholly over A's is a change.
+    :rtype: None
+    """
+    got = verdict_of(
+        row(SHA_A, "cli.help", 0.4, 0.5, 0.6),
+        row(SHA_B, "cli.help", 0.7, 0.8, 0.9),
+    )
+    assert got == ABOVE
+
+
+def test_disjoint_ranges_below_are_marked_below() -> None:
+    """
+    :returns: None. A pass means B's range wholly under A's is a change.
+    :rtype: None
+    """
+    got = verdict_of(
+        row(SHA_A, "cli.help", 0.7, 0.8, 0.9),
+        row(SHA_B, "cli.help", 0.4, 0.5, 0.6),
+    )
+    assert got == BELOW
+
+
+def test_overlapping_ranges_are_not_a_change() -> None:
+    """
+    :returns: None. A pass means a bigger median with overlapping ranges
+        is not marked.
+    :rtype: None
+    """
+    got = verdict_of(
+        row(SHA_A, "cli.help", 0.4, 0.5, 0.7),
+        row(SHA_B, "cli.help", 0.6, 0.8, 0.9),
+    )
+    assert got == OVERLAP
+
+
+def test_touching_ranges_count_as_overlap() -> None:
+    """
+    :returns: None. A pass means ranges sharing one value overlap.
+    :rtype: None
+    """
+    assert ranges_overlap(0.4, 0.6, 0.6, 0.9)
+    assert ranges_overlap(0.6, 0.9, 0.4, 0.6)
+    assert not ranges_overlap(0.4, 0.59, 0.6, 0.9)
+
+
+def test_probe_in_one_commit_only_is_named() -> None:
+    """
+    :returns: None. A pass means a probe measured in only one commit is
+        marked only A or only B, never a change.
+    :rtype: None
+    """
+    result = compare_commits(
+        (
+            row(SHA_A, "cli.old", 1, 1, 1),
+            row(SHA_B, "cli.new", 1, 1, 1),
+        ),
+        SHA_A,
+        SHA_B,
+    )
+    by_probe = {c.probe: c.verdict for c in result}
+    assert by_probe == {"cli.old": ONLY_A, "cli.new": ONLY_B}
+
+
+def test_other_commits_are_ignored() -> None:
+    """
+    :returns: None. A pass means rows of a third commit do not count.
+    :rtype: None
+    """
+    result = compare_commits(
+        (
+            row("cccc3333", "cli.help", 9, 9, 9),
+            row(SHA_A, "cli.help", 0.4, 0.5, 0.6),
+            row(SHA_B, "cli.help", 0.4, 0.5, 0.6),
+        ),
+        SHA_A,
+        SHA_B,
+    )
+    assert [c.verdict for c in result] == [OVERLAP]
+
+
+def test_a_short_sha_matches_the_start_of_a_full_one() -> None:
+    """
+    :returns: None. A pass means "aaaa" finds rows tagged "aaaa1111".
+    :rtype: None
+    """
+    result = compare_commits(
+        (
+            row(SHA_A, "cli.help", 0.4, 0.5, 0.6),
+            row(SHA_B, "cli.help", 0.7, 0.8, 0.9),
+        ),
+        "aaaa",
+        "bbbb",
+    )
+    assert [c.verdict for c in result] == [ABOVE]
+
+
+def test_last_row_of_a_probe_in_a_commit_wins() -> None:
+    """
+    :returns: None. A pass means a repeated probe uses its later row.
+    :rtype: None
+    """
+    got = verdict_of(
+        row(SHA_A, "cli.help", 0.4, 0.5, 0.6),
+        row(SHA_A, "cli.help", 0.1, 0.2, 0.3),
+        row(SHA_B, "cli.help", 0.4, 0.5, 0.6),
+    )
+    assert got == ABOVE
+
+
+def test_comparisons_follow_group_order_then_name() -> None:
+    """
+    :returns: None. A pass means stack comes after cli, names sorted.
+    :rtype: None
+    """
+    rows = (
+        row(SHA_A, "stack.load", 1, 1, 1, group="stack"),
+        row(SHA_A, "cli.b", 1, 1, 1),
+        row(SHA_A, "cli.a", 1, 1, 1),
+    )
+    names = [c.probe for c in compare_commits(rows, SHA_A, SHA_B)]
+    assert names == ["cli.a", "cli.b", "stack.load"]
+
+
+def test_rendering_shows_median_range_ratio_and_verdict() -> None:
+    """
+    :returns: None. A pass means one line holds both medians, both
+        ranges, the ratio and the marker.
+    :rtype: None
+    """
+    result = compare_commits(
+        (
+            row(SHA_A, "cli.help", 0.4, 0.5, 0.6),
+            row(SHA_B, "cli.help", 0.7, 0.75, 0.9),
+        ),
+        SHA_A,
+        SHA_B,
+    )
+    text = render_comparison(SHA_A, SHA_B, result)
+    line = next(x for x in text.splitlines() if "cli.help" in x)
+    assert "0.500 (0.400 to 0.600)" in line
+    assert "0.750 (0.700 to 0.900)" in line
+    assert "1.50x" in line
+    assert ABOVE in line
+    assert SHA_A in text
+    assert SHA_B in text
+
+
+def test_rendering_a_missing_side_uses_dashes() -> None:
+    """
+    :returns: None. A pass means an absent side prints "-" and no ratio.
+    :rtype: None
+    """
+    result = compare_commits((row(SHA_A, "cli.old", 1, 1, 1),), SHA_A, SHA_B)
+    line = next(
+        x
+        for x in render_comparison(SHA_A, SHA_B, result).splitlines()
+        if "cli.old" in x
+    )
+    assert "| - | - |" in line
+
+
+def test_rendering_never_uses_judging_words() -> None:
+    """
+    :returns: None. A pass means no "slow" or "fast" in the text.
+    :rtype: None
+    """
+    result = compare_commits(
+        (
+            row(SHA_A, "cli.help", 0.4, 0.5, 0.6),
+            row(SHA_B, "cli.help", 0.7, 0.8, 0.9),
+        ),
+        SHA_A,
+        SHA_B,
+    )
+    text = render_comparison(SHA_A, SHA_B, result).lower()
+    assert "slow" not in text
+    assert "fast" not in text
+
+
+def test_rendering_nothing_gives_a_plain_message() -> None:
+    """
+    :returns: None. A pass means no matching rows give one line.
+    :rtype: None
+    """
+    text = render_comparison(SHA_A, SHA_B, ())
+    assert "No measurements" in text
