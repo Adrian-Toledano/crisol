@@ -332,3 +332,75 @@ def test_a_speed_label_without_a_median_names_only_the_unit() -> None:
     """
     label = probe_label("stack.tokens_per_s")
     assert label == "stack.tokens_per_s (s per token)"
+
+
+def headings(text: str) -> list[str]:
+    """
+    List the table headings of a report.
+
+    :param str text: The report.
+    :returns: The `## ` lines.
+    :rtype: list[str]
+    """
+    return [line for line in text.splitlines() if line.startswith("## ")]
+
+
+def test_a_name_needs_the_swap_mark_and_the_suffix_to_be_a_swap_call() -> None:
+    """
+    :returns: None. A pass means `cli.first` (a suffix without the mark)
+        and `stack.swap.other` (the mark without a suffix) stay in the
+        table of their group, and no swap table is made.
+    :rtype: None
+    """
+    rows = (
+        row("cli.first", "cli", 0.5),
+        row("stack.swap.other", "stack", 1.0),
+    )
+    assert headings(render_report(rows)) == ["## cli", "## stack"]
+
+
+def test_a_swap_only_group_prints_no_empty_plain_table() -> None:
+    """
+    :returns: None. A pass means a stack group with only the two swap
+        calls has the swap table and no `## stack` heading.
+    :rtype: None
+    """
+    rows = (
+        row("stack.swap.second", "stack", 0.5),
+        row("stack.swap.first", "stack", 1.0),
+    )
+    text = render_report(rows)
+    assert headings(text) == ["## stack, swap first and second call"]
+    assert text.index("swap.first") < text.index("swap.second")
+
+
+def test_the_speed_label_with_a_zero_median_does_not_divide() -> None:
+    """
+    :returns: None. A pass means a zero median gives the unit alone.
+    :rtype: None
+    """
+    label = probe_label("stack.tokens_per_s", 0.0)
+    assert label == "stack.tokens_per_s (s per token)"
+
+
+def test_the_baseline_doc_of_an_empty_sha_says_there_are_no_rows() -> None:
+    """
+    :returns: None. A pass means "" matches no commit, not every one.
+    :rtype: None
+    """
+    rows = (stamped(row("cli.help", "cli", 0.5)),)
+    assert "No measurements" in render_baseline_doc(rows, "")
+
+
+def test_the_baseline_doc_lists_values_in_first_seen_order() -> None:
+    """
+    :returns: None. A pass means two machines are written in the order
+        they first appear, not sorted, with a repeat once.
+    :rtype: None
+    """
+    rows = (
+        stamped(row("cli.a", "cli", 0.5), machine="zeta"),
+        stamped(row("cli.b", "cli", 0.4), machine="alpha"),
+        stamped(row("cli.c", "cli", 0.3), machine="zeta"),
+    )
+    assert "- Machine: zeta; alpha\n" in render_baseline_doc(rows, "abc")
