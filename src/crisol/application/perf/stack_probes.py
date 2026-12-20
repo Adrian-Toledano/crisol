@@ -247,7 +247,8 @@ def repeated(
     :param float seconds: The median figure.
     :param int repeats: How many repeats it summarizes.
     :param str note: Free text.
-    :returns: The summary with n equal to `repeats`.
+    :returns: The summary with n equal to `repeats`; min, median and max
+        are equal, so a compare reads it as not comparable.
     :rtype: PerfSummary
     """
     samples = [PerfSample(seconds)] * repeats

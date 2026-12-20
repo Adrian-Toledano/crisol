@@ -6,6 +6,7 @@ The file is ordered constants, functions, then tests.
 from crisol.application.perf.compare import (
     ABOVE,
     BELOW,
+    NOT_COMPARABLE,
     ONLY_A,
     ONLY_B,
     OVERLAP,
@@ -27,6 +28,8 @@ def row(
     median: float,
     high: float,
     group: str = "cli",
+    n: int = 7,
+    status: str = "ok",
 ) -> PerfRow:
     """
     Build a row of a commit with a hand-chosen range.
@@ -37,17 +40,20 @@ def row(
     :param float median: The median in seconds.
     :param float high: The maximum in seconds.
     :param str group: The probe group.
+    :param int n: How many runs the row stands for.
+    :param str status: The status of the row.
     :returns: The row.
     :rtype: PerfRow
     """
     summary = PerfSummary(
         probe=probe,
         group=group,
-        n=7,
+        n=n,
         warmup=1,
         min_s=low,
         median_s=median,
         max_s=high,
+        status=status,
     )
     return PerfRow(summary=summary, git_sha=sha)
 
@@ -108,6 +114,61 @@ def test_touching_ranges_count_as_overlap() -> None:
     assert ranges_overlap(0.4, 0.6, 0.6, 0.9)
     assert ranges_overlap(0.6, 0.9, 0.4, 0.6)
     assert not ranges_overlap(0.4, 0.59, 0.6, 0.9)
+
+
+def test_a_single_run_is_not_comparable() -> None:
+    """
+    :returns: None. A pass means disjoint figures of one run each are not
+        called a change: one run has no range to overlap or not.
+    :rtype: None
+    """
+    got = verdict_of(
+        row(SHA_A, "cli.imports", 0.4, 0.4, 0.4, n=1),
+        row(SHA_B, "cli.imports", 0.9, 0.9, 0.9, n=1),
+    )
+    assert got == NOT_COMPARABLE
+
+
+def test_a_zero_width_range_is_not_comparable_on_either_side() -> None:
+    """
+    :returns: None. A pass means a side whose min equals its max (a
+        median stored as three equal runs) is not comparable, whichever
+        side it is.
+    :rtype: None
+    """
+    narrow = row(SHA_A, "stack.first_token", 0.4, 0.4, 0.4)
+    wide = row(SHA_B, "stack.first_token", 0.7, 0.8, 0.9)
+    assert verdict_of(narrow, wide) == NOT_COMPARABLE
+    other = row(SHA_A, "stack.first_token", 0.7, 0.8, 0.9)
+    flat = row(SHA_B, "stack.first_token", 0.4, 0.4, 0.4)
+    assert verdict_of(other, flat) == NOT_COMPARABLE
+
+
+def test_a_row_that_is_not_ok_is_not_comparable() -> None:
+    """
+    :returns: None. A pass means a refused or failed side (zero times) is
+        not compared, so it cannot show as a change.
+    :rtype: None
+    """
+    for status in ("refused", "failed", "partial"):
+        got = verdict_of(
+            row(SHA_A, "stack.load", 1.0, 2.0, 3.0),
+            row(SHA_B, "stack.load", 0.0, 0.0, 0.0, status=status),
+        )
+        assert got == NOT_COMPARABLE
+
+
+def test_the_text_says_a_probe_is_not_comparable() -> None:
+    """
+    :returns: None. A pass means the table line carries the verdict text.
+    :rtype: None
+    """
+    rows = (
+        row(SHA_A, "cli.imports", 0.4, 0.4, 0.4, n=1),
+        row(SHA_B, "cli.imports", 0.9, 0.9, 0.9, n=1),
+    )
+    text = render_comparison(SHA_A, SHA_B, compare_commits(rows, SHA_A, SHA_B))
+    assert "not comparable" in text
 
 
 def test_probe_in_one_commit_only_is_named() -> None:

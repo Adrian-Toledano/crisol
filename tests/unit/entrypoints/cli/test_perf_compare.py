@@ -150,6 +150,24 @@ def test_only_non_overlapping_ranges_are_marked_changed() -> None:
     assert "changed" not in row_of(lines, "cli.doctor")
 
 
+def test_a_probe_without_a_range_says_not_comparable() -> None:
+    """
+    Check the words for a probe that has no range to compare.
+
+    :returns: None; a pass means the line says "not comparable" and never
+        "changed" or "within the range".
+    :rtype: None
+    """
+    flat = make_summary("cli.imports", "cli", 1.0, 1.0, 1.0)
+    other = make_summary("cli.imports", "cli", 2.0, 2.0, 2.0)
+    change = ProbeChange("cli.imports", "cli", flat, other, False, False)
+    lines = compare_it(make_tools([], (change,)))
+    text = row_of(lines, "cli.imports")
+    assert "not comparable" in text
+    assert "within the range" not in text
+    assert "changed" not in text
+
+
 def test_a_probe_in_one_run_only_is_named() -> None:
     """
     Check probes that exist in only one of the runs.

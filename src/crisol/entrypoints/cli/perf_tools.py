@@ -13,7 +13,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 
-from crisol.application.perf.compare import ABOVE, BELOW, Comparison
+from crisol.application.perf.compare import (
+    ABOVE,
+    BELOW,
+    NOT_COMPARABLE,
+    Comparison,
+)
 from crisol.application.perf.perf_catalog import (
     estimate_minutes,
     select_probes,
@@ -140,7 +145,7 @@ def compare_changes(
     :param str before: The first commit.
     :param str after: The second commit.
     :returns: One change per probe; `changed` only when the ranges do
-        not overlap.
+        not overlap, `comparable` False when a side has no range.
     :rtype: tuple[ProbeChange, ...]
     """
     found = compare_summaries(parts, before, after)
@@ -156,7 +161,10 @@ def to_change(item: Comparison) -> ProbeChange:
     :rtype: ProbeChange
     """
     changed = item.verdict in CHANGED_VERDICTS
-    return ProbeChange(item.probe, item.group, item.a, item.b, changed)
+    comparable = item.verdict != NOT_COMPARABLE
+    return ProbeChange(
+        item.probe, item.group, item.a, item.b, changed, comparable
+    )
 
 
 def profile_one(

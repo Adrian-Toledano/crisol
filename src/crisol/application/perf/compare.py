@@ -3,8 +3,10 @@
 Pure functions over `PerfRow` tuples. A probe shows its median and range
 in each commit and the ratio of the medians. A change is marked ONLY when
 the two ranges (min to max) do not overlap; a bigger median inside an
-overlapping range is noise as far as these runs can tell. The text gives
-numbers and never judges them.
+overlapping range is noise as far as these runs can tell. A probe whose
+row is not ok, has one run or has a zero-width range (min equals max)
+has no range to overlap, so it is "not comparable", never a change. The
+text gives numbers and never judges them.
 
 The file is ordered constants, classes, then functions.
 """
@@ -19,6 +21,7 @@ from crisol.domain.perf import PROBE_GROUPS, PerfSummary
 ABOVE = "B above A"
 BELOW = "B below A"
 OVERLAP = "ranges overlap"
+NOT_COMPARABLE = "not comparable"
 ONLY_A = "only in A"
 ONLY_B = "only in B"
 NO_ROWS = "No measurements for these commits.\n"
@@ -38,7 +41,8 @@ class Comparison:
     :ivar str probe: The probe name.
     :ivar PerfSummary | None a: The summary in commit A, None if absent.
     :ivar PerfSummary | None b: The summary in commit B, None if absent.
-    :ivar str verdict: `ABOVE`, `BELOW`, `OVERLAP`, `ONLY_A` or `ONLY_B`.
+    :ivar str verdict: `ABOVE`, `BELOW`, `OVERLAP`, `NOT_COMPARABLE`,
+        `ONLY_A` or `ONLY_B`.
     """
 
     group: str
@@ -113,16 +117,35 @@ def verdict_of(a: PerfSummary | None, b: PerfSummary | None) -> str:
 
     :param PerfSummary | None a: The summary in commit A.
     :param PerfSummary | None b: The summary in commit B.
-    :returns: One of the verdict constants.
+    :returns: One of the verdict constants; `NOT_COMPARABLE` when a side
+        is not ok, has one run or has no width.
     :rtype: str
     """
     if a is None:
         return ONLY_B
     if b is None:
         return ONLY_A
+    if not (has_range(a) and has_range(b)):
+        return NOT_COMPARABLE
     if ranges_overlap(a.min_s, a.max_s, b.min_s, b.max_s):
         return OVERLAP
     return ABOVE if b.min_s > a.max_s else BELOW
+
+
+def has_range(summary: PerfSummary) -> bool:
+    """
+    Say whether a summary has a range worth comparing.
+
+    :param PerfSummary summary: The summary.
+    :returns: True when the row is ok, stands for at least two runs and
+        its minimum is below its maximum.
+    :rtype: bool
+    """
+    return (
+        summary.status == "ok"
+        and summary.n > 1
+        and summary.min_s < summary.max_s
+    )
 
 
 def ranges_overlap(

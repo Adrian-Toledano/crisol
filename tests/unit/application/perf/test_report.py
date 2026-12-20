@@ -8,6 +8,7 @@ from datetime import datetime
 
 from crisol.application.perf.perf_csv import PerfRow
 from crisol.application.perf.report import (
+    latest_rows,
     probe_label,
     render_baseline_doc,
     render_report,
@@ -140,6 +141,30 @@ def test_last_row_of_a_probe_wins() -> None:
     text = render_report(rows)
     assert text.count("cli.help") == 1
     assert "0.900" in text
+
+
+def test_a_later_refused_row_does_not_replace_a_good_one() -> None:
+    """
+    :returns: None. A pass means the table shows the last ok row of a
+        probe when a later row was refused or failed.
+    :rtype: None
+    """
+    good = row("stack.load", "stack", 2.0)
+    bad = row("stack.load", "stack", 0.0, status="refused")
+    latest = latest_rows([good, bad])
+    assert latest[("stack", "stack.load")] is good
+
+
+def test_a_refusal_is_shown_when_the_probe_never_ran_ok() -> None:
+    """
+    :returns: None. A pass means with no ok row the last row (the
+        refusal) is the one shown.
+    :rtype: None
+    """
+    first = row("stack.load", "stack", 0.0, status="failed")
+    last = row("stack.load", "stack", 0.0, status="refused")
+    latest = latest_rows([first, last])
+    assert latest[("stack", "stack.load")] is last
 
 
 def test_status_is_shown_when_not_ok() -> None:

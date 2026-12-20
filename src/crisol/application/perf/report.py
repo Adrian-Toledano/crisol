@@ -39,7 +39,7 @@ def render_report(
     """
     Print one table per group, largest median first.
 
-    A probe that appears more than once is shown by its last row.
+    A probe that appears more than once is shown by its last ok row.
 
     :param Sequence[PerfRow] rows: The measurements to show.
     :param Sequence[PerfRow] baseline: The measurements to compare with,
@@ -116,7 +116,11 @@ def distinct(values: Iterable[str]) -> str:
 
 def latest_rows(rows: Sequence[PerfRow]) -> dict[ProbeKey, PerfRow]:
     """
-    Keep the last row of each probe, in file order.
+    Keep the last ok row of each probe, in file order.
+
+    A later row that is refused, failed or partial does not replace an ok
+    one, so a refusal never hides a good measurement. A probe with no ok
+    row shows its last row, which says why.
 
     :param Sequence[PerfRow] rows: The rows.
     :returns: The rows by (group, probe).
@@ -125,8 +129,22 @@ def latest_rows(rows: Sequence[PerfRow]) -> dict[ProbeKey, PerfRow]:
     latest: dict[ProbeKey, PerfRow] = {}
     for item in rows:
         summary = item.summary
-        latest[(summary.group, summary.probe)] = item
+        key = (summary.group, summary.probe)
+        kept = latest.get(key)
+        if kept is None or summary.status == "ok" or not is_ok(kept):
+            latest[key] = item
     return latest
+
+
+def is_ok(row: PerfRow) -> bool:
+    """
+    Say whether a row measured what it should.
+
+    :param PerfRow row: The row.
+    :returns: True when its status is ok.
+    :rtype: bool
+    """
+    return row.summary.status == "ok"
 
 
 def sections(

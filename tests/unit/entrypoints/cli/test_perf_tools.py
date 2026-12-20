@@ -30,6 +30,18 @@ def tools_for(folder: Path, sha: str = "abc1234") -> PerfTools:
     return assemble_perf_tools(replace(parts, facts=facts))
 
 
+def spread(probe: str, median: float) -> PerfSummary:
+    """
+    Build a three-run cli summary with a narrow range.
+
+    :param str probe: The probe name.
+    :param float median: The time in seconds.
+    :returns: The summary.
+    :rtype: PerfSummary
+    """
+    return PerfSummary(probe, "cli", 3, 0, median * 0.9, median, median * 1.1)
+
+
 def one(probe: str, median: float) -> PerfSummary:
     """
     Build a one-run cli summary.
@@ -96,13 +108,17 @@ def test_compare_marks_a_change_the_way_the_cli_expects(
     folder = tmp_path
     for sha, slow in (("aaa1", 0.5), ("bbb2", 2.0)):
         tools = tools_for(folder, sha)
-        tools.run.save(one("cli.help", slow))
-        tools.run.save(one("cli.same", 1.0))
+        tools.run.save(spread("cli.help", slow))
+        tools.run.save(spread("cli.same", 1.0))
+        tools.run.save(one("cli.once", slow))
     only_b = tools_for(folder, "bbb2")
-    only_b.run.save(one("cli.new", 1.0))
+    only_b.run.save(spread("cli.new", 1.0))
     changes = {c.probe: c for c in only_b.compare.compare("aaa", "bbb")}
     assert changes["cli.help"].changed
     assert not changes["cli.same"].changed
+    assert changes["cli.once"].comparable is False
+    assert not changes["cli.once"].changed
+    assert changes["cli.help"].comparable
     assert changes["cli.new"].before is None
     assert changes["cli.new"].after is not None
     assert changes["cli.help"].group == "cli"

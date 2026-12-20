@@ -37,6 +37,20 @@ def summary(probe: str, median: float, group: str = "cli") -> PerfSummary:
     return PerfSummary(probe, group, 1, 0, median, median, median)
 
 
+def ranged(probe: str, low: float, high: float) -> PerfSummary:
+    """
+    Build a three-run summary with a range.
+
+    :param str probe: The probe name.
+    :param float low: The fastest run in seconds.
+    :param float high: The slowest run in seconds.
+    :returns: The summary, its median in the middle.
+    :rtype: PerfSummary
+    """
+    middle = (low + high) / 2
+    return PerfSummary(probe, "cli", 3, 0, low, middle, high)
+
+
 def with_sha(parts: PerfParts, sha: str) -> PerfParts:
     """
     Copy the parts with another commit in the facts.
@@ -137,8 +151,8 @@ def test_compare_marks_a_change_only_when_ranges_do_not_overlap(
     :rtype: None
     """
     parts = make_rig(tmp_path).parts
-    save_summary(with_sha(parts, "aaa1"), summary("cli.help", 0.5))
-    save_summary(with_sha(parts, "bbb2"), summary("cli.help", 2.0))
+    save_summary(with_sha(parts, "aaa1"), ranged("cli.help", 0.4, 0.6))
+    save_summary(with_sha(parts, "bbb2"), ranged("cli.help", 1.8, 2.2))
     save_summary(with_sha(parts, "bbb2"), summary("cli.version", 2.0))
     found = {
         c.probe: c.verdict for c in compare_summaries(parts, "aaa", "bbb")

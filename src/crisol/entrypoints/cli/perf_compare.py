@@ -40,6 +40,9 @@ class ProbeChange:
         probe is not in it.
     :ivar bool changed: True only when both runs have the probe and
         their min-to-max ranges do not overlap.
+    :ivar bool comparable: False when both runs have the probe but one
+        has no range to compare (a row that is not ok, one run or a
+        range of zero width).
     """
 
     probe: str
@@ -47,6 +50,7 @@ class ProbeChange:
     before: PerfSummary | None
     after: PerfSummary | None
     changed: bool
+    comparable: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,11 +191,14 @@ def verdict_text(change: ProbeChange, shas: tuple[str, str]) -> str:
     :param ProbeChange change: The probe in the two runs.
     :param tuple[str, str] shas: The two git shas, before then after.
     :returns: "changed" when the ranges do not overlap, "within the
-        range" when they do, or which run lacks the probe.
+        range" when they do, "not comparable" when a run has no range, or
+        which run lacks the probe.
     :rtype: str
     """
     if change.after is None:
         return f"only in {shas[0]}"
     if change.before is None:
         return f"only in {shas[1]}"
+    if not change.comparable:
+        return "not comparable"
     return "changed" if change.changed else "within the range"
