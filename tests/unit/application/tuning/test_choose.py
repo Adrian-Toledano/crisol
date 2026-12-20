@@ -8,6 +8,7 @@ import pytest
 from crisol.application.tuning.choose import (
     allowed,
     best_candidate,
+    build_candidate,
     choose_best,
     conclude,
     crosses,
@@ -557,3 +558,74 @@ def test_edge_notes_need_a_kept_push_at_an_edge() -> None:
     assert (
         edge_notes(candidate((1.0, 1.0), ()), names, zero, Goal.MAXIMIZE) == ()
     )
+
+
+def test_a_candidate_is_built_with_its_predictions_not_tight() -> None:
+    """
+    Predictions and changes are filled in; tightness is decided later.
+
+    :returns: None. A pass means one prediction per model, the changes
+        counted against the baseline and tight False.
+    :rtype: None
+    """
+    built = build_candidate(models(), FACTORS, (1.0, -1.0), BASELINE)
+    assert [p.response for p in built.predictions] == ["tps", "vram"]
+    assert built.changes == 1
+    assert built.tight is False
+    assert built.coded == (1.0, -1.0)
+
+
+def test_warnings_are_kept_when_nothing_is_feasible_or_no_gain() -> None:
+    """
+    The notes reach the answer in both of the no-pick outcomes.
+
+    :returns: None. A pass means the curvature note is in both results.
+    :rtype: None
+    """
+    curve = CurvatureTest("tps", 1.0, 2.0, -1.0, 9.0, True, False)
+    none = choose_best(
+        models(), FACTORS, objective(1.0), CORNERS, BASELINE, 16.0, (curve,)
+    )
+    assert none.outcome is ChoiceOutcome.NONE_FEASIBLE
+    assert len(none.warnings) == 1
+    flat = choose_best(
+        models(), FACTORS, objective(), CORNERS, BASELINE, 99.0, (curve,)
+    )
+    assert flat.outcome is ChoiceOutcome.NO_GAIN
+    assert flat.warnings[0].startswith("curvature detected in tps")
+
+
+def test_the_notes_read_in_full() -> None:
+    """
+    The three warning texts are the ones the report shows.
+
+    :returns: None. A pass means each note equals its exact text.
+    :rtype: None
+    """
+    curve = CurvatureTest("tps", 1.0, 2.0, -1.0, 9.0, True, False)
+    drift = Residuals("tps", (), 1.0, True)
+    notes = warning_notes((curve,), (drift,))
+    assert notes == (
+        "curvature detected in tps: a straight line may miss the best "
+        "setting inside the range",
+        "drift with run order in tps: the GPU may have warmed up during "
+        "the experiment",
+    )
+    model = fitted("tps", (coef("a", 3.0),))
+    edge = edge_notes(candidate((1.0,), ()), ("a",), model, Goal.MAXIMIZE)
+    assert edge == (
+        "factor a is at the edge of its range: a better value may lie "
+        "beyond it",
+    )
+
+
+def test_a_missing_objective_prediction_is_named() -> None:
+    """
+    Reading the objective from a candidate without it is refused.
+
+    :returns: None. A pass means ValueError names the response.
+    :rtype: None
+    """
+    bare = candidate((1.0,), (prediction("vram", 1.0),))
+    with pytest.raises(ValueError, match="'tps'"):
+        best_candidate((bare,), Objective("tps", Goal.MAXIMIZE))

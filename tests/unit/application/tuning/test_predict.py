@@ -215,3 +215,47 @@ def test_interval_follows_the_table_row_of_the_degrees(
     result = predict(model(df=df), FACTORS, (0.0, 0.0, 0.0))
     half = t_value * math.sqrt(0.25 + 0.01)
     assert result.high - result.value == pytest.approx(half)
+
+
+def test_a_dropped_term_does_not_stop_the_later_ones() -> None:
+    """
+    Terms after a dropped one still count.
+
+    :returns: None; a pass means 10 + 3 even though a dropped term comes
+        first.
+    :rtype: None
+    """
+    terms = (
+        term("intercept", 10.0),
+        term("c", 100.0, kept=False),
+        term("block", 5.0),
+        term("a", 3.0),
+    )
+    fitted = FittedModel("gen_tps", terms, 0.5, 4, 3, 12, 0.4)
+    assert predict(fitted, FACTORS, (1.0, 0.0, 0.0)).value == 13.0
+
+
+def test_a_term_without_an_error_adds_no_variance() -> None:
+    """
+    A missing standard error counts as zero, not as one.
+
+    :returns: None; a pass means the half width is t times the pure error
+        alone.
+    :rtype: None
+    """
+    fitted = FittedModel(
+        "gen_tps", (term("intercept", 10.0, se=None),), 0.5, 4, 3, 12, 0.4
+    )
+    result = predict(fitted, FACTORS, (0.0, 0.0, 0.0))
+    assert result.high - result.value == pytest.approx(2.776 * 0.5)
+
+
+def test_the_point_length_message_is_exact() -> None:
+    """
+    The refusal says what is wrong.
+
+    :returns: None; a pass means the whole message matches.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=r"^coded must have one value per"):
+        predict(model(), FACTORS, (1.0,))

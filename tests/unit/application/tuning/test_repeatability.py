@@ -150,3 +150,15 @@ def test_a_negative_mean_gives_a_positive_cv() -> None:
     result = repeatability(baselines([-98.0, -102.0]), "tps", DESIGN_RUNS)
     assert result.cv_pct == pytest.approx(result.sd / 100.0 * 100.0)
     assert result.cv_pct > 0
+
+
+def test_one_design_run_is_allowed_and_zero_is_not() -> None:
+    """
+    The design size floor is 1, with the whole message.
+
+    :returns: None; a pass means 1 works and 0 raises the exact text.
+    :rtype: None
+    """
+    assert repeatability(baselines([1.0, 3.0]), "tps", 1).runs == 2
+    with pytest.raises(ValueError, match=r"^design_runs must be at least 1$"):
+        repeatability(baselines([1.0, 3.0]), "tps", 0)

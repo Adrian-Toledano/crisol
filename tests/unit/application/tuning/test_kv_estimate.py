@@ -154,3 +154,16 @@ def test_unknown_cache_type_is_named_in_the_error() -> None:
         kv_bytes(ODD_HEADER, "f16", "q9", 7)
     with pytest.raises(ValueError, match="at least 1"):
         kv_bytes(ODD_HEADER, "f16", "f16", 0)
+
+
+def test_context_message_reads_in_full() -> None:
+    """
+    The refusal says what is expected.
+
+    :returns: None; a pass means the whole message.
+    :rtype: None
+    """
+    with pytest.raises(
+        ValueError, match=r"^context_length must be at least 1$"
+    ):
+        kv_bytes(ODD_HEADER, "f16", "f16", 0)

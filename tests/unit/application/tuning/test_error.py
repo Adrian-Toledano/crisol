@@ -303,3 +303,54 @@ def test_curvature_below_the_corners_is_significant() -> None:
     assert result.t_ratio is not None
     assert result.t_ratio < 0
     assert result.significant
+
+
+def test_curvature_ratio_divides_by_the_error_of_the_difference() -> None:
+    """
+    The ratio is the difference over sd times sqrt(1/centers + 1/corners).
+
+    :returns: None. A pass means the ratio matches the formula for a
+        noise whose standard deviation is not 1.
+    :rtype: None
+    """
+    values = [10.0, 20.0, 14.0, 30.0, 14.0, 24.0, 18.0, 34.0]
+    records = make_records(corners(2) + corners(2), values)
+    records += centers(40.0, 44.0)
+    noise = pure_error(records, "tps")
+    result = curvature_test(records, "tps", noise, approximate=False)
+    assert result is not None
+    assert noise.sd is not None
+    assert noise.sd != pytest.approx(1.0)
+    error = noise.sd * math.sqrt(1 / 2 + 1 / 8)
+    assert result.t_ratio == pytest.approx(result.difference / error)
+    assert result.response == "tps"
+
+
+def test_zero_noise_and_zero_difference_is_not_significant() -> None:
+    """
+    A deterministic response whose centers sit on the corner mean is flat.
+
+    :returns: None. A pass means t is None and significant is False.
+    :rtype: None
+    """
+    records = make_records(corners(2) * 2, [10.0, 20.0, 14.0, 30.0] * 2)
+    records += centers(18.5, 18.5)
+    noise = pure_error(records, "tps")
+    result = curvature_test(records, "tps", noise, approximate=False)
+    assert result is not None
+    assert result.difference == pytest.approx(0.0)
+    assert result.t_ratio is None
+    assert not result.significant
+
+
+def test_zero_degrees_message_reads_in_full() -> None:
+    """
+    The refusal says what is expected.
+
+    :returns: None; a pass means the whole message.
+    :rtype: None
+    """
+    with pytest.raises(
+        ValueError, match=r"^degrees of freedom must be at least 1$"
+    ):
+        t_critical(0)

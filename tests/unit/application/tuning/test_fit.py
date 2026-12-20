@@ -8,6 +8,7 @@ import pytest
 from crisol.application.tuning.error import PureError
 from crisol.application.tuning.fit import (
     LinearFit,
+    block_column,
     coefficients_of,
     effect_bar,
     fit_linear,
@@ -685,3 +686,62 @@ def test_terms_come_from_the_corners_when_centers_are_present() -> None:
     both = [*records, centre]
     mixed = fit_linear(make_plan(NAMES_AB, both), both, "tps")
     assert mixed.terms == plain.terms == ("intercept", "a", "b", "a*b")
+
+
+def test_a_linear_fit_carries_the_response_name() -> None:
+    """
+    The raw fit names the response it was made for.
+
+    :returns: None. A pass means the name is the one asked for.
+    :rtype: None
+    """
+    records = make_records(corners(2), VALUES_AB)
+    detail = fit_linear(make_plan(NAMES_AB, records), records, "tps")
+    assert detail.response == "tps"
+
+
+def test_three_blocks_are_coded_from_minus_one_to_one() -> None:
+    """
+    The block column spreads the blocks evenly over -1 to +1.
+
+    :returns: None. A pass means blocks 1, 2, 3 give -1, 0, +1 and 2, 4
+        give -1, +1.
+    :rtype: None
+    """
+    three = [
+        make_record(i + 1, (1.0, 1.0), 1.0, block=i + 1) for i in range(3)
+    ]
+    assert block_column(three) == [-1.0, 0.0, 1.0]
+    two = [
+        make_record(1, (1.0, 1.0), 1.0, block=2),
+        make_record(2, (1.0, 1.0), 1.0, block=4),
+    ]
+    assert block_column(two) == [-1.0, 1.0]
+
+
+def test_a_pivot_exactly_at_the_floor_is_accepted() -> None:
+    """
+    The singular cut is strictly below 1e-9, and the message is exact.
+
+    :returns: None. A pass means 1e-9 inverts and 1e-10 raises with the
+        whole message.
+    :rtype: None
+    """
+    assert invert([[1e-9, 0.0], [0.0, 1.0]])[0][0] == pytest.approx(1e9)
+    with pytest.raises(ValueError, match=r"^the matrix is singular$"):
+        invert([[1e-10, 0.0], [0.0, 1.0]])
+
+
+def test_remainder_cut_depends_on_the_size_of_the_column() -> None:
+    """
+    A column is cut only when what is left is at most 1e-9 of its size
+    (or of 1 for a small column).
+
+    :returns: None. A pass means a remainder of 1.8e-9 on a column of
+        size 1.5 is kept, and one of exactly 1e-9 on a small column is
+        cut.
+    :rtype: None
+    """
+    basis = [[1.0, 0.0]]
+    assert remainder([1.5, 1.8e-9], basis) is not None
+    assert remainder([1e-9, 0.0], []) is None

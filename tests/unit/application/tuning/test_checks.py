@@ -12,6 +12,7 @@ from crisol.application.tuning.checks import (
     check_design,
     design_warnings,
     estimate_minutes,
+    flag_values,
     invalid_reasons,
 )
 from crisol.application.tuning.design import build_design
@@ -405,3 +406,72 @@ def test_a_block_exactly_at_the_sitting_does_not_warn() -> None:
     assert not any("block" in line for line in at_limit)
     assert any(line.startswith("block 2 takes about") for line in over)
     assert any(f"over the {sitting} min sitting" in line for line in over)
+
+
+def test_replicates_do_not_hide_the_later_invalid_corners() -> None:
+    """
+    A repeated corner is skipped, and the lines after it still come.
+
+    :returns: None; a pass means two replicates give the same three lines
+        as one.
+    :rtype: None
+    """
+    batch = Factor(
+        name="batch",
+        kind=FactorKind.NUMERIC,
+        flag="--batch-size",
+        low=8,
+        high=64,
+        scale=Scale.LOG,
+    )
+    ubatch = Factor(
+        name="ubatch",
+        kind=FactorKind.NUMERIC,
+        flag="--ubatch-size",
+        low=16,
+        high=64,
+    )
+    experiment = make_experiment(
+        (batch, ubatch), Design(DesignType.FULL, 1, 2)
+    )
+    plan = build_design(experiment)
+    ranked = sorted(plan.runs, key=lambda r: (r.std_order, r.replicate))
+    runs = tuple(replace(run, order=i + 1) for i, run in enumerate(ranked))
+    lines = check_design(experiment, replace(plan, runs=runs)).invalid_corners
+    assert len(lines) == 3
+
+
+def test_a_flag_value_may_hold_spaces() -> None:
+    """
+    The value is everything after the first space.
+
+    :returns: None; a pass means "--a b c" gives the name and "b c".
+    :rtype: None
+    """
+    setting = RunSetting(("--a b c", "  --d  e ", "--bare"))
+    assert flag_values(setting) == {"--a": "b c", "--d": "e", "--bare": ""}
+
+
+def test_the_quantized_cache_reason_reads_in_full() -> None:
+    """
+    The sentence names the cache type and says flash attention is off.
+
+    :returns: None; a pass means the whole sentence matches.
+    :rtype: None
+    """
+    setting = RunSetting(("--flash-attn off", "--cache-type-v q8_0"))
+    assert invalid_reasons(setting) == [
+        "a quantized V cache (q8_0) needs flash attention, which is off"
+    ]
+
+
+def test_the_no_center_warning_reads_in_full() -> None:
+    """
+    The warning says why centers matter.
+
+    :returns: None; a pass means the whole sentence matches.
+    :rtype: None
+    """
+    experiment = make_experiment((numeric("a"), CTX), SMALL)
+    warnings = check_design(experiment, build_design(experiment)).warnings
+    assert "no center points: curvature cannot be tested" in warnings

@@ -331,3 +331,27 @@ def test_a_gain_equal_to_the_bar_fails() -> None:
     assert verdict(good(), base=base_equal, bar=None).passed is False
     above = (run(RunKind.BASELINE, 19.5, 5000),)
     assert verdict(good(), base=above, bar=None).passed is True
+
+
+def test_failure_messages_read_in_full() -> None:
+    """
+    Each failure line is the sentence the report shows.
+
+    :returns: None; a pass means the exact text of the no-run, guard and
+        gain lines.
+    :rtype: None
+    """
+    broken = (run(RunKind.BASELINE, 16.0, 5000, RunStatus.FAILED),)
+    assert verdict(good(), base=broken).failures == (
+        "no usable confirmation or baseline run",
+    )
+    assert verdict(good(), guard_loss=None).failures == (
+        "the quality guard did not run",
+    )
+    assert verdict(good(), guard_loss=True).failures == (
+        "the quality guard found a loss",
+    )
+    gain = verdict(good(), bar=4.0).failures
+    assert gain == (
+        "tps gain over the baseline is 4, not above the noise bar",
+    )

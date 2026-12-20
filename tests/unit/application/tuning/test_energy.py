@@ -118,3 +118,18 @@ def test_energy_error_messages_name_the_bad_number() -> None:
         energy_per_token(SAMPLES, 1.0, 0)
     with pytest.raises(ValueError, match="decode_time_s"):
         energy_per_token(SAMPLES, -0.1, 1)
+
+
+def test_energy_messages_read_in_full() -> None:
+    """
+    Each refusal names the number and the rule.
+
+    :returns: None; a pass means the whole message of both.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=r"^tokens must be at least 1$"):
+        energy_per_token(SAMPLES, 1.0, 0)
+    with pytest.raises(
+        ValueError, match=r"^decode_time_s must be zero or more$"
+    ):
+        energy_per_token(SAMPLES, -1.0, 1)

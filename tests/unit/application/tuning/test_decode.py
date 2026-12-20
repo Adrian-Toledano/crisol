@@ -232,3 +232,16 @@ def test_numbers_are_written_short(value: float, text: str) -> None:
     :rtype: None
     """
     assert format_number(value) == text
+
+
+def test_wrong_length_message_reads_in_full() -> None:
+    """
+    The refusal says what is expected.
+
+    :returns: None; a pass means the whole message.
+    :rtype: None
+    """
+    with pytest.raises(
+        ValueError, match=r"^coded needs one value per factor$"
+    ):
+        decode_run(make_experiment(), (0.0,))

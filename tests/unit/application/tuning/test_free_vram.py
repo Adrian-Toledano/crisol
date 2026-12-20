@@ -101,3 +101,16 @@ def test_a_reserve_equal_to_the_free_memory_leaves_no_tokens() -> None:
     """
     assert extra_context_tokens(500, HEADER, "f16", "f16", 500) == 0
     assert extra_context_tokens(501, HEADER, "f16", "f16", 500) > 0
+
+
+def test_negative_memory_messages_read_in_full() -> None:
+    """
+    Each refusal names the number and the rule.
+
+    :returns: None; a pass means the whole message of both.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=r"^free_mb must be zero or more$"):
+        extra_context_tokens(-1, HEADER, "f16", "f16", 0)
+    with pytest.raises(ValueError, match=r"^reserve_mb must be zero or more$"):
+        extra_context_tokens(1, HEADER, "f16", "f16", -1)

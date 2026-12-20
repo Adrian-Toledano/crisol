@@ -3,6 +3,8 @@
 The file is ordered constants, helpers, then tests.
 """
 
+import re
+
 import pytest
 
 from crisol.application.tuning.design import build_design
@@ -514,3 +516,26 @@ def test_all_factors_generated_is_refused() -> None:
     """
     with pytest.raises(ValueError, match="base"):
         build_fraction(2, ("A=B", "B=A"))
+
+
+def test_generator_errors_read_in_full() -> None:
+    """
+    Each refusal says exactly what is wrong.
+
+    :returns: None; a pass means the whole message of each case.
+    :rtype: None
+    """
+    cases = [
+        (4, ("D=AB", "D=AC"), "a generator target is used twice"),
+        (5, ("D=AB", "E=AD"), "a source must be a base factor, not generated"),
+        (2, ("A=B", "B=A"), "a source must be a base factor, not generated"),
+        (4, ("DE=AB",), "generator must have the form D=ABC: 'DE=AB'"),
+        (4, ("D=A=B",), "unknown factor letter '=' in 'D=A=B'"),
+    ]
+    for count, words, message in cases:
+        with pytest.raises(ValueError, match=re.escape(message)):
+            build_fraction(count, words)
+    with pytest.raises(
+        ValueError, match=r"list the generators in the design$"
+    ):
+        build_fraction(2)

@@ -279,3 +279,16 @@ def test_best_measured_skips_a_point_without_the_objective() -> None:
     real = point(5, 6000, (1.0,))
     assert best_measured((blank, real), OBJECTIVE) == real
     assert best_measured((blank,), OBJECTIVE) is None
+
+
+def test_best_measured_maximize_takes_the_higher_value() -> None:
+    """
+    A maximize objective picks the larger mean among eligible points.
+
+    :returns: None; a pass means the faster point wins in either order.
+    :rtype: None
+    """
+    slow = point(5, 6000, (1.0,))
+    fast = point(9, 6100, (-1.0,))
+    assert best_measured((slow, fast), OBJECTIVE) == fast
+    assert best_measured((fast, slow), OBJECTIVE) == fast

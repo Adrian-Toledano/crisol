@@ -177,3 +177,34 @@ def test_points_are_sorted_by_run_order() -> None:
     result = residuals_against_order(shuffled)
     assert result is not None
     assert result.points == ((1, -0.5), (2, 0.0), (3, 0.5))
+
+
+def test_line_slope_matches_the_hand_computation() -> None:
+    """
+    Slope and its error for four points that do not average to zero.
+
+    :returns: None. A pass means slope 0.6, standard error sqrt(0.32) and
+        2 degrees for orders 1 to 4 and values 2, 1, 4, 3.
+    :rtype: None
+    """
+    slope, (error, df) = residuals_module.line_slope(
+        [1.0, 2.0, 3.0, 4.0], [2.0, 1.0, 4.0, 3.0]
+    )
+    assert slope == pytest.approx(0.6)
+    assert error == pytest.approx(0.32**0.5)
+    assert df == 2
+
+
+def test_the_flat_cut_is_exact_at_the_floor() -> None:
+    """
+    A line with no scatter is a trend only when its slope exceeds 1e-12.
+
+    :returns: None. A pass means a slope of exactly 1e-12 is no trend, a
+        slope of 2e-12 with an error of exactly 1e-12 is one, and a
+        slope that is large against a real error needs the table value.
+    :rtype: None
+    """
+    assert not residuals_module.is_trend(1e-12, (1e-13, 3))
+    assert residuals_module.is_trend(2e-12, (1e-12, 3))
+    assert residuals_module.is_trend(2.0, (1e-13, 3))
+    assert not residuals_module.is_trend(2.0, (1.0, 3))
