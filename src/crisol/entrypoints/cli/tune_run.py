@@ -106,7 +106,23 @@ def run_block(
         options.max_minutes,
         lambda record: print_record(console, record),
     )
+    if result.feasibility is not None:
+        say(console, feasibility_text(result.feasibility))
     say(console, summary(result))
+
+
+def feasibility_text(record: RunRecord) -> str:
+    """
+    Name the run that checked the worst corner of the design.
+
+    :param RunRecord record: The run.
+    :returns: Text such as "worst corner checked first: run 3 ok".
+    :rtype: str
+    """
+    return (
+        f"worst corner checked first: run {record.planned.order} "
+        f"{record.status.value}"
+    )
 
 
 def confirmed(

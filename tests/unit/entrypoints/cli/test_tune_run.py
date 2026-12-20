@@ -435,3 +435,25 @@ def test_record_line_shows_the_status_word() -> None:
     failed = tune_run.record_line(make_record(4, RunStatus.FAILED))
     assert ok == "  run 3 ok: gen_tps 42.5"
     assert failed == "  run 4 failed: server died"
+
+
+@pytest.mark.usefixtures("terminal")
+def test_the_worst_corner_check_is_named_before_the_summary() -> None:
+    """
+    Say which run was the check of the worst corner.
+
+    :returns: None; a pass means the line names the run and its status
+        and comes before the "block is done" line, and a result without
+        the check has no such line.
+    :rtype: None
+    """
+    records = (make_record(1), make_record(2))
+    checked = BlockResult(
+        1, records, 0, StopReason.FINISHED, feasibility=make_record(9)
+    )
+    lines = run_it(make_tools(Calls(), checked)).splitlines()
+    assert "worst corner checked first: run 9 ok" in lines
+    assert lines[-1] == "block 1 is done: 2 runs recorded"
+    assert lines[-2] == "worst corner checked first: run 9 ok"
+    plain = run_it(make_tools(Calls())).splitlines()
+    assert not any("worst corner" in line for line in plain)

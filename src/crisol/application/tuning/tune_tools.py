@@ -12,6 +12,7 @@ end leaves no trace and only a crash does (`tune plan` reports that).
 The file is ordered constants, then functions.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 from crisol.application.tuning.apply_service import (
@@ -27,8 +28,10 @@ from crisol.application.tuning.confirm_service import (
 )
 from crisol.application.tuning.design import build_design
 from crisol.application.tuning.noise_run import (
+    run_feasibility,
     run_noise,
     usable_baselines,
+    worst_corner,
 )
 from crisol.application.tuning.plan_service import (
     load_experiment_file,
@@ -37,6 +40,7 @@ from crisol.application.tuning.plan_service import (
 )
 from crisol.application.tuning.report_service import report_experiment
 from crisol.application.tuning.resume import remaining_runs
+from crisol.application.tuning.run_one import RunDeps
 from crisol.application.tuning.scratch_preset import find_leftovers
 from crisol.application.tuning.store import RunStoreError
 from crisol.application.tuning.tools import (
@@ -54,7 +58,7 @@ from crisol.application.tuning.tune_parts import (
     remove_scratch,
 )
 from crisol.config.settings import ConfigError
-from crisol.domain.tuning_runs import DesignPlan, RunRecord
+from crisol.domain.tuning_runs import DesignPlan, RunRecord, RunStatus
 
 NOISE_RUNS = 5
 
@@ -179,11 +183,50 @@ def run_block_tool(
         )
     deps = deps_for(parts, experiment)
     try:
-        return run_block(deps, plan, chosen, max_minutes, on_progress)
+        first = check_worst_corner(deps, plan, records, on_progress)
+        result = run_block(deps, plan, chosen, max_minutes, on_progress)
+        return replace(result, feasibility=first)
     except (RunStoreError, OSError) as error:
         raise TuneError(str(error)) from error
     finally:
         remove_scratch(deps)
+
+
+def check_worst_corner(
+    deps: RunDeps,
+    plan: DesignPlan,
+    records: tuple[RunRecord, ...],
+    on_progress: ProgressFn,
+) -> RunRecord | None:
+    """
+    Run the worst corner first when it has no record yet.
+
+    A corner that cannot load then fails in one run, not in the middle of
+    a block. The run is the design's own, so resume does not repeat it.
+
+    :param RunDeps deps: What a run needs.
+    :param DesignPlan plan: The design.
+    :param tuple[RunRecord, ...] records: The runs already recorded.
+    :param ProgressFn on_progress: Called with the record.
+    :returns: The record, or None when the corner already has one.
+    :rtype: RunRecord | None
+    :raises TuneError: If no corner can be run, or the corner failed (the
+        message names the cause).
+    :raises RunStoreError: If the results folder is another experiment's.
+    :raises OSError: If a file cannot be written.
+    """
+    worst = worst_corner(deps, plan)
+    if worst.order in {record.planned.order for record in records}:
+        return None
+    record = run_feasibility(deps, plan)
+    on_progress(record)
+    if record.status is RunStatus.FAILED:
+        raise TuneError(
+            f"the worst corner of the design (run {record.planned.order}) "
+            f"could not run: {record.error}. It is recorded; run the same "
+            "command to go on without it, or change the design."
+        )
+    return record
 
 
 def estimate_noise(parts: TuneParts, path: Path) -> RunEstimate:

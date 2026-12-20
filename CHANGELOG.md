@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `crisol tune run` first runs the corner of the design that is most likely
+  not to fit, when it has no record yet, and prints it as "worst corner
+  checked first". A corner that cannot load now stops the command in one run
+  instead of failing in the middle of a block.
+
 ### Fixed
 
 - `crisol tune confirm` keeps the numbering of its own runs once they are

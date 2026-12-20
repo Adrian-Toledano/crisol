@@ -15,6 +15,7 @@ import pytest
 
 from crisol.application.model_edit import ModelEditError
 from crisol.application.tuning import tune_parts, tune_tools
+from crisol.application.tuning.noise_run import worst_corner
 from crisol.application.tuning.scratch_preset import find_leftovers
 from crisol.application.tuning.store import RunStoreError
 from crisol.application.tuning.tools import (
@@ -24,6 +25,7 @@ from crisol.application.tuning.tools import (
 )
 from crisol.application.tuning.tune_tools import NOISE_RUNS
 from crisol.config.settings import ConfigError
+from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.tuning_runs import RunRecord
 from tests.unit.application.tuning.tune_tools_support import (
     make_tools_over_rig,
@@ -93,10 +95,12 @@ def test_run_block_records_runs_and_removes_the_scratch_preset(
     seen: list[RunRecord] = []
     result = tools.run_block(path, None, None, seen.append)
     assert result.stopped_by is StopReason.FINISHED
-    assert len(seen) == len(result.done) > 0
+    assert result.feasibility is not None
+    assert seen == [result.feasibility, *result.done]
+    assert len(result.done) > 0
     assert tools.estimate_run(path, result.block).runs == 0
     assert find_leftovers(rig.deps.edit.edit) == ()
-    assert tools.plan(path).runs_done == len(result.done)
+    assert tools.plan(path).runs_done == len(seen)
 
 
 def test_run_block_with_nothing_left_is_an_error(tmp_path: Path) -> None:
@@ -374,3 +378,73 @@ def test_a_scratch_that_cannot_be_removed_keeps_the_run_result(
     assert result.stopped_by is StopReason.FINISHED
     assert len(result.done) > 0
     assert tools.run_noise(path, sink).runs == NOISE_RUNS
+
+
+def test_the_first_block_starts_with_the_worst_corner(tmp_path: Path) -> None:
+    """
+    Run the corner most likely not to fit before the rest of the block.
+
+    :param Path tmp_path: The results root.
+    :returns: None. A pass means the worst corner is the first record
+        shown, it is named in the result apart from the block's runs, and
+        no run was done twice.
+    :rtype: None
+    """
+    tools, rig, path = make_tools_over_rig(tmp_path)
+    plan = tools.plan(path).plan
+    worst = worst_corner(rig.deps, plan)
+    seen: list[RunRecord] = []
+    result = tools.run_block(path, None, None, seen.append)
+    assert seen[0].planned == worst
+    assert result.feasibility is not None
+    assert result.feasibility.planned == worst
+    assert result.feasibility not in result.done
+    orders = [record.planned.order for record in seen]
+    assert len(orders) == len(set(orders))
+    assert result.stopped_by is StopReason.FINISHED
+    assert result.remaining == 0
+
+
+def test_the_worst_corner_is_run_once_for_the_whole_experiment(
+    tmp_path: Path,
+) -> None:
+    """
+    Skip the check once the worst corner has a record.
+
+    :param Path tmp_path: The results root.
+    :returns: None. A pass means only the first call checks it, and after
+        every block each planned run has exactly one record.
+    :rtype: None
+    """
+    tools, _rig, path = make_tools_over_rig(tmp_path)
+    plan = tools.plan(path).plan
+    results = [
+        tools.run_block(path, None, None, sink) for _ in range(plan.blocks)
+    ]
+    assert [r.feasibility is not None for r in results] == [
+        True,
+        *[False] * (plan.blocks - 1),
+    ]
+    assert tools.plan(path).runs_done == len(plan.runs)
+
+
+def test_a_worst_corner_that_cannot_run_stops_before_the_block(
+    tmp_path: Path,
+) -> None:
+    """
+    Fail in one run, not in the middle of a block.
+
+    :param Path tmp_path: The results root.
+    :returns: None. A pass means a TuneError names the worst corner and
+        the cause, only that run was recorded and shown, and the scratch
+        preset is gone.
+    :rtype: None
+    """
+    tools, rig, path = make_tools_over_rig(tmp_path)
+    rig.provider.error = ProviderUnavailable("out of memory")
+    seen: list[RunRecord] = []
+    with pytest.raises(TuneError, match=r"worst corner.*out of memory"):
+        tools.run_block(path, None, None, seen.append)
+    assert len(seen) == 1
+    assert tools.plan(path).runs_done == 1
+    assert find_leftovers(rig.deps.edit.edit) == ()

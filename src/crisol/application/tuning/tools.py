@@ -123,12 +123,17 @@ class BlockResult:
     :ivar tuple[RunRecord, ...] done: The runs recorded in this call.
     :ivar int remaining: Runs of the block still to do, zero or more.
     :ivar StopReason stopped_by: Why the call ended.
+    :ivar RunRecord | None feasibility: The worst-corner run made first in
+        this call, because it had no record yet; it is one of the
+        design's own runs and is not in `done`. None when it was not
+        needed.
     """
 
     block: int
     done: tuple[RunRecord, ...]
     remaining: int
     stopped_by: StopReason
+    feasibility: RunRecord | None = None
 
     def __post_init__(self) -> None:
         """
