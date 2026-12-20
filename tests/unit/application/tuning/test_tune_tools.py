@@ -7,13 +7,23 @@ so these tests check the wiring, never the quality of a choice.
 The file is ordered functions, then tests.
 """
 
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from crisol.application.model_edit import ModelEditError
+from crisol.application.tuning import tune_parts, tune_tools
 from crisol.application.tuning.scratch_preset import find_leftovers
-from crisol.application.tuning.tools import StopReason, TuneError
+from crisol.application.tuning.store import RunStoreError
+from crisol.application.tuning.tools import (
+    RunEstimate,
+    StopReason,
+    TuneError,
+)
 from crisol.application.tuning.tune_tools import NOISE_RUNS
+from crisol.config.settings import ConfigError
 from crisol.domain.tuning_runs import RunRecord
 from tests.unit.application.tuning.tune_tools_support import (
     make_tools_over_rig,
@@ -165,3 +175,202 @@ def test_apply_without_a_confirmation_is_refused(tmp_path: Path) -> None:
     with pytest.raises(TuneError, match="tune confirm"):
         tools.apply(path, "fast")
     assert rig.disk.writes == 0
+
+
+def raiser(error: Exception) -> Callable[..., Any]:
+    """
+    Build a function that raises an error whatever it is called with.
+
+    :param Exception error: The error.
+    :returns: The function.
+    :rtype: Callable[..., Any]
+    """
+
+    def fail(*arguments: object) -> Any:
+        del arguments
+        raise error
+
+    return fail
+
+
+def test_an_explicit_block_runs_even_when_it_is_not_the_next(
+    tmp_path: Path,
+) -> None:
+    """
+    Run the block that was named, not the first one with runs left.
+
+    :param Path tmp_path: The results root.
+    :returns: None. A pass means block 2 ran first and block 1 is still to
+        do.
+    :rtype: None
+    """
+    tools, _rig, path = make_tools_over_rig(tmp_path)
+    result = tools.run_block(path, 2, None, sink)
+    assert result.block == 2
+    assert {record.planned.block for record in result.done} == {2}
+    assert tools.estimate_run(path, None).block == 1
+    assert tools.estimate_run(path, 1).runs > 0
+
+
+def test_estimate_with_every_block_done_is_empty(tmp_path: Path) -> None:
+    """
+    Report no runs, no minutes and no block once everything ran.
+
+    :param Path tmp_path: The results root.
+    :returns: None. A pass means the estimate is zero for the next block.
+    :rtype: None
+    """
+    tools, _rig, path = make_tools_over_rig(tmp_path)
+    for _ in range(tools.plan(path).plan.blocks):
+        tools.run_block(path, None, None, sink)
+    assert tools.estimate_run(path, None) == RunEstimate(0, 0.0, None)
+
+
+def test_estimate_confirm_counts_the_confirmation_not_the_noise(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Wire `estimate_confirm` to the confirmation estimate.
+
+    :param Path tmp_path: The results root.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means the confirmation estimate answers and the
+        noise estimate is not asked.
+    :rtype: None
+    """
+    tools, _rig, path = make_tools_over_rig(tmp_path)
+    sentinel = RunEstimate(3, 4.5, 9)
+    seen: list[Path] = []
+
+    def confirmation(parts: object, given: Path) -> RunEstimate:
+        del parts
+        seen.append(given)
+        return sentinel
+
+    monkeypatch.setattr(tune_tools, "estimate_confirmation", confirmation)
+    monkeypatch.setattr(tune_tools, "estimate_noise", raiser(KeyError("no")))
+    assert tools.estimate_confirm(path) == sentinel
+    assert seen == [path]
+
+
+@pytest.mark.parametrize("error", [OSError("disk"), RunStoreError("other")])
+def test_a_failing_block_becomes_a_tune_error_and_cleans_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    """
+    Map a file error of a block run to a message and remove the preset.
+
+    :param Path tmp_path: The results root.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Exception error: What the run raises.
+    :returns: None. A pass means a TuneError with the error text, and the
+        scratch preset was cleaned.
+    :rtype: None
+    """
+    tools, _rig, path = make_tools_over_rig(tmp_path)
+    cleaned: list[object] = []
+    monkeypatch.setattr(tune_tools, "run_block", raiser(error))
+    monkeypatch.setattr(tune_tools, "remove_scratch", cleaned.append)
+    with pytest.raises(TuneError) as caught:
+        tools.run_block(path, None, None, sink)
+    assert str(caught.value) == str(error)
+    assert len(cleaned) == 1
+
+
+@pytest.mark.parametrize("error", [OSError("disk"), RunStoreError("other")])
+def test_a_failing_noise_run_becomes_a_tune_error_and_cleans_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    """
+    Map a file error of a noise run to a message and remove the preset.
+
+    :param Path tmp_path: The results root.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Exception error: What the run raises.
+    :returns: None. A pass means a TuneError with the error text, and the
+        scratch preset was cleaned.
+    :rtype: None
+    """
+    tools, _rig, path = make_tools_over_rig(tmp_path)
+    cleaned: list[object] = []
+    monkeypatch.setattr(tune_tools, "run_noise", raiser(error))
+    monkeypatch.setattr(tune_tools, "remove_scratch", cleaned.append)
+    with pytest.raises(TuneError) as caught:
+        tools.run_noise(path, sink)
+    assert str(caught.value) == str(error)
+    assert len(cleaned) == 1
+
+
+def test_more_usable_baselines_than_needed_leave_nothing_to_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Never report a negative count of missing noise runs.
+
+    :param Path tmp_path: The results root.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means 9 baselines give 0 runs and 0 minutes.
+    :rtype: None
+    """
+    tools, _rig, path = make_tools_over_rig(tmp_path)
+    monkeypatch.setattr(tune_tools, "usable_baselines", lambda _r: 9)
+    assert tools.estimate_noise(path) == RunEstimate(0, 0.0, None)
+
+
+@pytest.mark.parametrize("error", [ConfigError("bad"), OSError("disk")])
+def test_plan_ignores_a_leftover_search_that_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    """
+    Plan without a leftover when `models.yaml` cannot be searched.
+
+    :param Path tmp_path: The results root.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Exception error: What the search raises.
+    :returns: None. A pass means the plan has no leftover preset.
+    :rtype: None
+    """
+    tools, _rig, path = make_tools_over_rig(tmp_path)
+    monkeypatch.setattr(tune_tools, "find_leftovers", raiser(error))
+    assert tools.plan(path).leftover_preset is None
+
+
+def test_plan_names_the_first_leftover_preset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Report the first scratch preset a crash left behind.
+
+    :param Path tmp_path: The results root.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means the first of two leftovers is named.
+    :rtype: None
+    """
+    tools, _rig, path = make_tools_over_rig(tmp_path)
+    found = ("a:tune", "b:tune")
+    monkeypatch.setattr(tune_tools, "find_leftovers", lambda _edit: found)
+    assert tools.plan(path).leftover_preset == "a:tune"
+
+
+@pytest.mark.parametrize(
+    "error", [ModelEditError("x"), ConfigError("y"), OSError("z")]
+)
+def test_a_scratch_that_cannot_be_removed_keeps_the_run_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    """
+    Return what a run did even when the cleanup fails.
+
+    :param Path tmp_path: The results root.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Exception error: What the cleanup raises.
+    :returns: None. A pass means the block finished with its runs, and
+        the noise run gave its five runs.
+    :rtype: None
+    """
+    tools, _rig, path = make_tools_over_rig(tmp_path)
+    monkeypatch.setattr(tune_parts, "clean_scratch", raiser(error))
+    result = tools.run_block(path, 1, None, sink)
+    assert result.stopped_by is StopReason.FINISHED
+    assert len(result.done) > 0
+    assert tools.run_noise(path, sink).runs == NOISE_RUNS
