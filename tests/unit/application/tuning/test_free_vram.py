@@ -74,3 +74,30 @@ def test_negative_numbers_raise() -> None:
         extra_context_tokens(-1, HEADER, "f16", "f16", 0)
     with pytest.raises(ValueError, match="reserve_mb"):
         extra_context_tokens(1, HEADER, "f16", "f16", -1)
+
+
+def test_zero_free_memory_and_zero_reserve_are_valid() -> None:
+    """
+    Zero is a fine amount; only negative numbers are refused.
+
+    :returns: None; a pass means no error and zero tokens for zero free
+        memory, and the named error for -1 of either number.
+    :rtype: None
+    """
+    assert extra_context_tokens(0, HEADER, "f16", "f16", 0) == 0
+    with pytest.raises(ValueError, match="free_mb"):
+        extra_context_tokens(-1, HEADER, "f16", "f16", 0)
+    with pytest.raises(ValueError, match="reserve_mb"):
+        extra_context_tokens(10, HEADER, "f16", "f16", -1)
+
+
+def test_a_reserve_equal_to_the_free_memory_leaves_no_tokens() -> None:
+    """
+    Free memory equal to the reserve gives zero, and one MiB more fits.
+
+    :returns: None; a pass means 0 at equality and a positive count one
+        MiB above.
+    :rtype: None
+    """
+    assert extra_context_tokens(500, HEADER, "f16", "f16", 500) == 0
+    assert extra_context_tokens(501, HEADER, "f16", "f16", 500) > 0

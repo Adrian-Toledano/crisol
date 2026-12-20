@@ -95,3 +95,26 @@ def test_energy_per_token_rejects_bad_numbers() -> None:
         energy_per_token(SAMPLES, 4.0, 0)
     with pytest.raises(ValueError, match="decode_time_s"):
         energy_per_token(SAMPLES, -1.0, 10)
+
+
+def test_zero_decode_time_gives_zero_joules() -> None:
+    """
+    No time spent decoding costs no energy, and is not an error.
+
+    :returns: None; a pass means 0.0, and a one-token minimum is accepted.
+    :rtype: None
+    """
+    assert energy_per_token(SAMPLES, 0.0, 1) == 0.0
+
+
+def test_energy_error_messages_name_the_bad_number() -> None:
+    """
+    Each bad input is refused with its own message.
+
+    :returns: None; a pass means the message names tokens or the time.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="tokens"):
+        energy_per_token(SAMPLES, 1.0, 0)
+    with pytest.raises(ValueError, match="decode_time_s"):
+        energy_per_token(SAMPLES, -0.1, 1)

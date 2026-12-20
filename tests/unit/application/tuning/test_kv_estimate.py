@@ -80,3 +80,77 @@ def test_bad_input_raises() -> None:
         kv_bytes_per_token(header(), "q9_9", "f16")
     with pytest.raises(ValueError, match="context_length"):
         kv_bytes(header(), "f16", "f16", 0)
+
+
+ODD_HEADER = GgufHeader("odd", 1, 1, (1,), 3, 5, 100, 1)
+# K has 3 * 7 = 21 elements and V has 5 * 7 = 35 at context 7. Expected
+# whole bytes of 21 and 35 elements, worked by hand and rounded down.
+K_BYTES = {
+    "f32": 84,
+    "f16": 42,
+    "bf16": 42,
+    "q8_0": 22,
+    "q5_1": 15,
+    "q5_0": 14,
+    "q4_1": 13,
+    "q4_0": 11,
+    "iq4_nl": 11,
+}
+V_BYTES = {
+    "f32": 140,
+    "f16": 70,
+    "bf16": 70,
+    "q8_0": 37,
+    "q5_1": 26,
+    "q5_0": 24,
+    "q4_1": 21,
+    "q4_0": 19,
+    "iq4_nl": 19,
+}
+
+
+@pytest.mark.parametrize("cache_type", sorted(K_BYTES))
+def test_each_cache_type_has_its_hand_computed_k_size(
+    cache_type: str,
+) -> None:
+    """
+    The K side of every known type, with a V side of f32.
+
+    :param str cache_type: The K cache type.
+    :returns: None; a pass means 21 elements round down to the table
+        value, K and V having different lengths.
+    :rtype: None
+    """
+    total = kv_bytes(ODD_HEADER, cache_type, "f32", 7)
+    assert total == K_BYTES[cache_type] + V_BYTES["f32"]
+
+
+@pytest.mark.parametrize("cache_type", sorted(V_BYTES))
+def test_each_cache_type_has_its_hand_computed_v_size(
+    cache_type: str,
+) -> None:
+    """
+    The V side of every known type, with a K side of f32.
+
+    :param str cache_type: The V cache type.
+    :returns: None; a pass means 35 elements round down to the table
+        value, so a swap of K and V lengths would show.
+    :rtype: None
+    """
+    total = kv_bytes(ODD_HEADER, "f32", cache_type, 7)
+    assert total == K_BYTES["f32"] + V_BYTES[cache_type]
+
+
+def test_unknown_cache_type_is_named_in_the_error() -> None:
+    """
+    An unknown type is refused on either side.
+
+    :returns: None; a pass means ValueError names the type.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="q9"):
+        kv_bytes(ODD_HEADER, "q9", "f16", 7)
+    with pytest.raises(ValueError, match="q9"):
+        kv_bytes(ODD_HEADER, "f16", "q9", 7)
+    with pytest.raises(ValueError, match="at least 1"):
+        kv_bytes(ODD_HEADER, "f16", "f16", 0)
