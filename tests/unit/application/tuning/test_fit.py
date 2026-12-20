@@ -5,9 +5,18 @@ The file is ordered constants, then tests.
 
 import pytest
 
+from crisol.application.tuning.error import PureError
 from crisol.application.tuning.fit import (
+    LinearFit,
+    coefficients_of,
+    effect_bar,
     fit_linear,
     fit_model,
+    independent,
+    invert,
+    is_strong,
+    kept_terms,
+    remainder,
     solve_least_squares,
 )
 from crisol.domain.tuning_runs import (
@@ -355,3 +364,324 @@ def test_zero_noise_keeps_only_nonzero_terms_without_a_t_ratio() -> None:
     assert by_name["a"].t_ratio is None
     assert by_name["a"].kept
     assert not by_name["b"].kept
+
+
+def bare_fit(
+    terms: tuple[str, ...],
+    inverse_diag: tuple[float, ...],
+    runs: int = 0,
+) -> LinearFit:
+    """
+    Build a fit that only carries terms and the inverse diagonal.
+
+    :param tuple[str, ...] terms: The term names.
+    :param tuple[float, ...] inverse_diag: One value per term.
+    :param int runs: How many records `used` holds.
+    :returns: The fit.
+    :rtype: LinearFit
+    """
+    used = tuple(make_record(i + 1, (1.0, 1.0), 1.0) for i in range(runs))
+    return LinearFit(
+        response="tps",
+        terms=terms,
+        estimates=tuple(1.0 for _ in terms),
+        inverse_diag=inverse_diag,
+        residuals=(),
+        used=used,
+    )
+
+
+@pytest.mark.parametrize(
+    ("ratio", "expected"),
+    [(1.99, False), (2.0, True), (2.01, True), (-2.0, True), (-1.99, False)],
+)
+def test_keep_rule_cuts_at_exactly_two(ratio: float, expected: bool) -> None:
+    """
+    A term stays when the size of its t ratio reaches 2.
+
+    :param float ratio: The t ratio.
+    :param bool expected: Whether the term is strong.
+    :returns: None. A pass means 2 and -2 stay, 1.99 does not.
+    :rtype: None
+    """
+    assert is_strong(1.0, ratio, PureError(sd=1.0, df=4)) is expected
+
+
+@pytest.mark.parametrize(
+    ("estimate", "expected"),
+    [
+        (0.0, False),
+        (1e-13, False),
+        (1e-12, False),
+        (-1e-13, False),
+        (1e-11, True),
+        (-1e-11, True),
+    ],
+)
+def test_zero_noise_keeps_a_term_only_above_the_zero_floor(
+    estimate: float, expected: bool
+) -> None:
+    """
+    With exactly zero noise the estimate itself is judged.
+
+    :param float estimate: The coefficient.
+    :param bool expected: Whether the term is strong.
+    :returns: None. A pass means 1e-11 stays and 1e-13 does not.
+    :rtype: None
+    """
+    assert is_strong(estimate, None, PureError(sd=0.0, df=3)) is expected
+
+
+def test_without_noise_every_term_is_strong() -> None:
+    """
+    No noise estimate means nothing can be dropped.
+
+    :returns: None. A pass means a zero estimate with no ratio is kept.
+    :rtype: None
+    """
+    assert is_strong(0.0, None, PureError(sd=None, df=0))
+
+
+def test_kept_terms_add_the_mains_of_a_kept_interaction() -> None:
+    """
+    A weak main stays when its interaction is strong; a weak term goes.
+
+    :returns: None. A pass means a, b and a*b stay and c goes.
+    :rtype: None
+    """
+    judged: list[tuple[str, float, float | None, float | None]] = [
+        ("intercept", 1.0, 0.1, 10.0),
+        ("a", 0.1, 0.1, 1.0),
+        ("b", 0.1, 0.1, 1.0),
+        ("c", 0.1, 0.1, 1.0),
+        ("a*b", 5.0, 0.1, 50.0),
+    ]
+    kept = kept_terms(judged, PureError(sd=1.0, df=4))
+    assert kept == {"intercept", "a", "b", "a*b"}
+
+
+def test_kept_terms_always_keep_the_intercept_and_the_block() -> None:
+    """
+    The intercept and the block stay whatever their ratio.
+
+    :returns: None. A pass means both stay with a ratio of zero.
+    :rtype: None
+    """
+    judged: list[tuple[str, float, float | None, float | None]] = [
+        ("intercept", 0.0, 1.0, 0.0),
+        ("block", 0.0, 1.0, 0.0),
+        ("a", 0.0, 1.0, 0.0),
+    ]
+    kept = kept_terms(judged, PureError(sd=1.0, df=4))
+    assert kept == {"intercept", "block"}
+
+
+def test_a_fit_without_replicates_keeps_every_term_including_the_block() -> (
+    None
+):
+    """
+    A single run per corner has no pure error, so no term is dropped.
+
+    :returns: None. A pass means no noise, a block term and all kept.
+    :rtype: None
+    """
+    points = corners(3)
+    values = [3.0, 9.0, 4.0, 1.0, 7.0, 2.0, 8.0, 5.0]
+    records = [
+        make_record(i + 1, point, value, block=1 if i < 4 else 2)
+        for i, (point, value) in enumerate(zip(points, values, strict=True))
+    ]
+    model = fit_model(make_plan(("a", "b", "c"), records, 2), records, "tps")
+    terms = [c.term for c in model.coefficients]
+    assert model.pure_error_sd is None
+    assert "block" in terms
+    assert "intercept" in terms
+    assert all(c.kept for c in model.coefficients)
+
+
+def test_coefficients_carry_error_ratio_and_aliases() -> None:
+    """
+    Each coefficient gets sd times the root of its inverse diagonal.
+
+    :returns: None. A pass means errors 2 and 1, ratios 1.5 and 4, and
+        the alias list of the term that has one.
+    :rtype: None
+    """
+    detail = LinearFit(
+        response="tps",
+        terms=("intercept", "a"),
+        estimates=(3.0, 4.0),
+        inverse_diag=(4.0, 1.0),
+        residuals=(),
+        used=(),
+    )
+    found = coefficients_of(detail, {"a": ("b*c",)}, PureError(sd=1.0, df=3))
+    assert [c.std_error for c in found] == [2.0, 1.0]
+    assert [c.t_ratio for c in found] == [1.5, 4.0]
+    assert [c.kept for c in found] == [True, True]
+    assert found[1].aliases == ("b*c",)
+    assert found[0].aliases == ()
+
+
+def test_a_zero_noise_fit_has_no_ratio_and_drops_a_zero_estimate() -> None:
+    """
+    Zero noise gives a zero error and no ratio; zero estimates are cut.
+
+    :returns: None. A pass means a is kept at 1e-11 and b is not at 1e-13.
+    :rtype: None
+    """
+    detail = LinearFit(
+        response="tps",
+        terms=("intercept", "a", "b"),
+        estimates=(5.0, 1e-11, 1e-13),
+        inverse_diag=(1.0, 1.0, 1.0),
+        residuals=(),
+        used=(),
+    )
+    found = coefficients_of(detail, {}, PureError(sd=0.0, df=3))
+    assert [c.t_ratio for c in found] == [None, None, None]
+    assert [c.kept for c in found] == [True, True, False]
+
+
+def test_effect_bar_uses_the_least_precise_factor_term() -> None:
+    """
+    The bar takes the largest inverse diagonal among factor terms only.
+
+    :returns: None. A pass means t(4) * 2 * sd * sqrt(0.2) with the
+        intercept and block diagonals (large) ignored.
+    :rtype: None
+    """
+    detail = bare_fit(
+        ("intercept", "block", "a", "b", "a*b"), (9.0, 8.0, 0.1, 0.2, 0.05)
+    )
+    bar = effect_bar(detail, PureError(sd=3.0, df=4))
+    assert bar == pytest.approx(2.776 * 2 * 3.0 * 0.2**0.5)
+
+
+def test_effect_bar_is_unknown_without_noise_or_factor_terms() -> None:
+    """
+    No noise, or only the intercept and block, gives no bar.
+
+    :returns: None. A pass means None in both cases.
+    :rtype: None
+    """
+    full = bare_fit(("intercept", "a"), (1.0, 1.0))
+    only = bare_fit(("intercept", "block"), (1.0, 1.0))
+    assert effect_bar(full, PureError(sd=None, df=0)) is None
+    assert effect_bar(only, PureError(sd=1.0, df=3)) is None
+
+
+def test_residual_df_is_runs_minus_terms_and_never_negative() -> None:
+    """
+    The residual degrees of freedom are floored at zero.
+
+    :returns: None. A pass means 5 runs and 3 terms give 2, 2 and 3 give 0.
+    :rtype: None
+    """
+    assert bare_fit(("a", "b", "c"), (1.0, 1.0, 1.0), runs=5).residual_df == 2
+    assert bare_fit(("a", "b", "c"), (1.0, 1.0, 1.0), runs=3).residual_df == 0
+    assert bare_fit(("a", "b", "c"), (1.0, 1.0, 1.0), runs=2).residual_df == 0
+
+
+def test_independent_stops_at_the_number_of_runs() -> None:
+    """
+    With fewer runs than terms the later columns are cut.
+
+    :returns: None. A pass means two of three independent columns stay for
+        a limit of 2, and all three for a limit of 3.
+    :rtype: None
+    """
+    names = ["x", "y", "z"]
+    columns = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    assert independent(names, columns, 2)[0] == ["x", "y"]
+    assert independent(names, columns, 3)[0] == ["x", "y", "z"]
+
+
+def test_independent_skips_a_repeated_column() -> None:
+    """
+    A column equal to an earlier one is left out, not counted.
+
+    :returns: None. A pass means the repeat is skipped and the next stays.
+    :rtype: None
+    """
+    names = ["x", "same", "z"]
+    columns = [[1.0, 0.0], [2.0, 0.0], [0.0, 1.0]]
+    assert independent(names, columns, 5)[0] == ["x", "z"]
+
+
+@pytest.mark.parametrize(
+    ("column", "kept"),
+    [
+        ([1e-10, 0.0], False),
+        ([1e-8, 0.0], True),
+        ([0.0, 0.0], False),
+        ([1e6, 1e-4], False),
+        ([1e6, 1e-1], True),
+    ],
+)
+def test_remainder_drops_a_column_with_nothing_left(
+    column: list[float], kept: bool
+) -> None:
+    """
+    A column is dropped when what is left is under 1e-9 of its size.
+
+    :param list[float] column: The column.
+    :param bool kept: Whether a remainder is returned.
+    :returns: None. A pass means tiny columns go and large ones stay.
+    :rtype: None
+    """
+    basis = [[1.0, 0.0]] if column[0] == 1e6 else []
+    assert (remainder(column, basis) is not None) is kept
+
+
+def test_remainder_returns_a_unit_vector_without_the_basis() -> None:
+    """
+    What the basis explains is removed and the rest is scaled to 1.
+
+    :returns: None. A pass means [3, 4] less the x axis gives [0, 1].
+    :rtype: None
+    """
+    assert remainder([3.0, 4.0], [[1.0, 0.0]]) == pytest.approx([0.0, 1.0])
+    assert remainder([3.0, 4.0], []) == pytest.approx([0.6, 0.8])
+
+
+def test_invert_finds_the_inverse_with_a_zero_first_pivot() -> None:
+    """
+    Partial pivoting handles a zero on the diagonal.
+
+    :returns: None. A pass means the known inverses of two matrices.
+    :rtype: None
+    """
+    swap = invert([[0.0, 1.0], [1.0, 0.0]])
+    plain = invert([[1.0, 2.0], [3.0, 4.0]])
+    assert swap[0] + swap[1] == pytest.approx([0.0, 1.0, 1.0, 0.0])
+    assert plain[0] + plain[1] == pytest.approx([-2.0, 1.0, 1.5, -0.5])
+
+
+def test_invert_accepts_a_small_pivot_and_refuses_a_tiny_one() -> None:
+    """
+    The singular cut sits at 1e-9.
+
+    :returns: None. A pass means 1e-8 inverts and 1e-10 raises.
+    :rtype: None
+    """
+    assert invert([[1e-8, 0.0], [0.0, 1.0]])[0][0] == pytest.approx(1e8)
+    with pytest.raises(ValueError, match="singular"):
+        invert([[1e-10, 0.0], [0.0, 1.0]])
+    with pytest.raises(ValueError, match="singular"):
+        invert([[1.0, 0.0], [0.0, 0.0]])
+
+
+def test_terms_come_from_the_corners_when_centers_are_present() -> None:
+    """
+    Center runs add no terms of their own.
+
+    :returns: None. A pass means the same terms with and without centers.
+    :rtype: None
+    """
+    records = make_records(corners(2), VALUES_AB)
+    plain = fit_linear(make_plan(NAMES_AB, records), records, "tps")
+    centre = make_record(5, (0.0, 0.0), 18.5, kind=RunKind.CENTER)
+    both = [*records, centre]
+    mixed = fit_linear(make_plan(NAMES_AB, both), both, "tps")
+    assert mixed.terms == plain.terms == ("intercept", "a", "b", "a*b")
