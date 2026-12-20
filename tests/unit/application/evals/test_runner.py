@@ -7,6 +7,7 @@ The file is ordered constants, classes, functions, then tests.
 """
 
 import json
+from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -19,7 +20,13 @@ from crisol.application.evals.runner import (
     EvalRunner,
     utc_now,
 )
-from crisol.domain.chat import ChatRequest, ChatResult, Role, ToolCall
+from crisol.domain.chat import (
+    ChatChunk,
+    ChatRequest,
+    ChatResult,
+    Role,
+    ToolCall,
+)
 from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.evals import (
     EvalItem,
@@ -510,3 +517,51 @@ def test_a_failed_release_is_added_as_a_note_to_the_run_error() -> None:
         runner.run("m1", (GSM8K,))
     assert str(error.value) == "the fake provider is unavailable"
     assert error.value.__notes__ == ["unload_all also failed: gone"]
+
+
+class MiddleFingerprintProvider(FakeLLMProvider):
+    """
+    A fake whose stream carries the build in an earlier final chunk only.
+    """
+
+    def stream_chat(self, request: ChatRequest) -> Iterator[ChatChunk]:
+        """
+        Stream a final chunk with a build, then another with none.
+
+        :param ChatRequest request: The request.
+        :returns: The chunks.
+        :rtype: Iterator[ChatChunk]
+        """
+        super().stream_chat(request)
+        return iter(
+            (
+                ChatChunk(delta="", done=True, server_fingerprint="b1-mid"),
+                ChatChunk(delta="", done=True, server_fingerprint=""),
+            )
+        )
+
+
+def test_a_build_seen_in_a_middle_chunk_survives_an_empty_last_one() -> None:
+    """
+    The last chunk without a fingerprint does not erase the one seen
+    before it.
+
+    :returns: Nothing. Passes when the build is the middle chunk's.
+    :rtype: None
+    """
+    provider = MiddleFingerprintProvider(known_models=["m1"])
+    result = make_runner(provider).run("m1", (GSM8K,))[0]
+    assert result.server_build == "b1-mid"
+
+
+def test_a_think_off_request_asks_for_exactly_1024_tokens() -> None:
+    """
+    The no-think budget is the documented 1024, not only whatever the
+    constant holds.
+
+    :returns: Nothing. Passes when the sent budget is 1024.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(known_models=["m1"])
+    make_runner(provider, think=False).run("m1", (GSM8K,))
+    assert item_requests(provider)[0].options.max_tokens == 1024
