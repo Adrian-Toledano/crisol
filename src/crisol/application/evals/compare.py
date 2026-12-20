@@ -1,7 +1,11 @@
 """Pass rates and the paired comparison of two eval runs.
 
-Pure functions over `EvalResult` lists, standard library only. The file is
-ordered constants, classes, functions.
+Pure functions over `EvalResult` lists, standard library only. The range
+of the difference is a normal approximation and is only reported; whether
+two runs can be told apart is decided by the exact two-sided sign test on
+the items where exactly one run passed, because the approximation calls a
+handful of one-way items a difference. The file is ordered constants,
+classes, functions.
 """
 
 import math
@@ -11,6 +15,8 @@ from dataclasses import dataclass
 from crisol.domain.evals import EvalResult
 
 Z_95 = 1.96
+ALPHA = 0.05
+EVEN_ODDS = 0.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +53,10 @@ class PairedComparison:
         0.0 when n is 0.
     :ivar float low: Lower end of the 95 percent range of the difference.
     :ivar float high: Upper end of the 95 percent range of the difference.
-    :ivar bool distinguishable: True only when the range excludes 0.
+    :ivar float p_value: Exact two-sided sign test on the items where only
+        one run passed; 1.0 when there are none.
+    :ivar bool distinguishable: True only when `p_value` is below 0.05 and
+        the range excludes 0.
     :ivar tuple[str, ...] missing_in_a: Ids only B has, sorted.
     :ivar tuple[str, ...] missing_in_b: Ids only A has, sorted.
     """
@@ -60,6 +69,7 @@ class PairedComparison:
     difference: float
     low: float
     high: float
+    p_value: float
     distinguishable: bool
     missing_in_a: tuple[str, ...]
     missing_in_b: tuple[str, ...]
@@ -133,6 +143,7 @@ def compare_paired(
     both_pass = sum(1 for i in shared if by_a[i] and by_b[i])
     n = len(shared)
     difference, low, high = _difference_range(only_a, only_b, n)
+    p_value = sign_test_p(only_a, only_b)
     return PairedComparison(
         n=n,
         both_pass=both_pass,
@@ -142,7 +153,8 @@ def compare_paired(
         difference=difference,
         low=low,
         high=high,
-        distinguishable=low > 0.0 or high < 0.0,
+        p_value=p_value,
+        distinguishable=p_value < ALPHA and (low > 0.0 or high < 0.0),
         missing_in_a=tuple(sorted(by_b.keys() - by_a.keys())),
         missing_in_b=tuple(sorted(by_a.keys() - by_b.keys())),
     )
@@ -189,6 +201,22 @@ def _difference_range(
     return difference, difference - half, difference + half
 
 
+def sign_test_p(only_a: int, only_b: int) -> float:
+    """
+    Compute the exact two-sided sign test on the discordant items.
+
+    :param int only_a: Items only A passed.
+    :param int only_b: Items only B passed.
+    :returns: Twice the chance of a split at least this uneven under even
+        odds, at most 1.0; 1.0 when there are no such items.
+    :rtype: float
+    """
+    total = only_a + only_b
+    smaller = min(only_a, only_b)
+    tail = sum(math.comb(total, k) for k in range(smaller + 1))
+    return min(1.0, 2 * tail * EVEN_ODDS**total)
+
+
 def summary_line(comparison: PairedComparison) -> str:
     """
     Describe a comparison in one plain line.
@@ -210,7 +238,8 @@ def summary_line(comparison: PairedComparison) -> str:
         f"B {comparison.passes_b}/{comparison.n}; "
         f"difference {_points(comparison.difference)} points "
         f"(95% range {_points(comparison.low)} to "
-        f"{_points(comparison.high)}); {verdict}"
+        f"{_points(comparison.high)}); "
+        f"sign test p {comparison.p_value:.3f}; {verdict}"
     )
 
 

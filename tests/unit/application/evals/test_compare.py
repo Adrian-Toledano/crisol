@@ -198,6 +198,63 @@ def test_paired_small_difference_is_noise() -> None:
     assert result.distinguishable is False
 
 
+def test_paired_few_discordant_pairs_are_not_distinguishable() -> None:
+    """
+    Check 4 wins for A and none for B is not enough (exact p is 0.125).
+
+    :returns: None; a pass means not distinguishable, with p of 0.125.
+    :rtype: None
+    """
+    a = make_run([True] * 4 + [False] * 96)
+    b = make_run([False] * 100)
+    result = compare_paired(a, b)
+    assert (result.only_a, result.only_b) == (4, 0)
+    assert result.p_value == pytest.approx(0.125)
+    assert result.distinguishable is False
+
+
+def test_paired_ten_discordant_pairs_one_way_are_distinguishable() -> None:
+    """
+    Check 10 wins for A and none for B is a real difference.
+
+    :returns: None; a pass means distinguishable, with p below 0.05.
+    :rtype: None
+    """
+    a = make_run([True] * 10 + [False] * 90)
+    b = make_run([False] * 100)
+    result = compare_paired(a, b)
+    assert result.p_value == pytest.approx(2 / 1024)
+    assert result.distinguishable is True
+
+
+def test_paired_p_value_is_one_when_the_sides_split_evenly() -> None:
+    """
+    Check an even split of the discordant pairs gives p of 1, and that no
+    discordant pair gives p of 1 too.
+
+    :returns: None; a pass means p is capped at 1.
+    :rtype: None
+    """
+    split = compare_paired(
+        make_run([True] * 3 + [False] * 3), make_run([False] * 3 + [True] * 3)
+    )
+    assert split.p_value == 1.0
+    assert compare_paired(make_run([True]), make_run([True])).p_value == 1.0
+
+
+def test_paired_p_value_at_the_threshold_is_not_distinguishable() -> None:
+    """
+    Check 6 against 0 (p 0.03125) passes and 5 against 0 (p 0.0625) fails.
+
+    :returns: None; a pass means the cut is strictly below 0.05.
+    :rtype: None
+    """
+    six = compare_paired(make_run([True] * 6), make_run([False] * 6))
+    five = compare_paired(make_run([True] * 5), make_run([False] * 5))
+    assert six.distinguishable is True
+    assert five.distinguishable is False
+
+
 def test_paired_interval_follows_the_formula() -> None:
     """
     Check the half-width is 1.96 times the paired standard error.
@@ -280,6 +337,7 @@ def test_summary_line_for_noise() -> None:
     assert "\n" not in line
     assert line.startswith("A 10/20, B 9/20; difference +5.0 points")
     assert "(95% range -" in line
+    assert "sign test p 1.000" in line
     assert line.endswith("not distinguishable from noise")
 
 
