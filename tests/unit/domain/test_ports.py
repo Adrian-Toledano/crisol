@@ -16,12 +16,14 @@ import crisol.domain
 from crisol.domain.chat import ChatChunk, ChatRequest, ChatResult
 from crisol.domain.models import ModelRole, ModelSpec
 from crisol.domain.ports import (
+    GpuSensor,
     LLMProvider,
     ModelConfigSource,
     ModelRegistry,
     ModelRuntime,
     ModelStore,
 )
+from crisol.domain.tuning_runs import GpuReading
 
 
 class CompleteProvider:
@@ -134,6 +136,22 @@ class PartialRegistry:
         raise NotImplementedError
 
 
+class ReadingSensor:
+    """
+    A class with `read` and no relation to the GpuSensor port.
+    """
+
+    def read(self) -> GpuReading | None:
+        """
+        Not implemented, only the shape matters here.
+
+        :returns: Never returns.
+        :rtype: GpuReading | None
+        :raises NotImplementedError: Always.
+        """
+        raise NotImplementedError
+
+
 def test_class_with_chat_and_stream_chat_is_an_llm_provider() -> None:
     """
     Any class with the two methods satisfies the port, with no inheritance.
@@ -156,7 +174,14 @@ def test_class_missing_stream_chat_is_not_an_llm_provider() -> None:
 
 @pytest.mark.parametrize(
     "port",
-    [LLMProvider, ModelRegistry, ModelRuntime, ModelConfigSource, ModelStore],
+    [
+        LLMProvider,
+        ModelRegistry,
+        ModelRuntime,
+        ModelConfigSource,
+        ModelStore,
+        GpuSensor,
+    ],
 )
 @pytest.mark.parametrize("required_text", ["Invariants", "Since:"])
 def test_port_documents_its_invariants_and_version(
@@ -236,3 +261,15 @@ def test_model_store_requires_its_five_methods() -> None:
 
     assert isinstance(Full(), ModelStore)
     assert not isinstance(NoReadHead(), ModelStore)
+
+
+def test_class_with_read_is_a_gpu_sensor() -> None:
+    """
+    Any class with `read` satisfies the GpuSensor port.
+
+    :returns: Nothing. Passes when isinstance accepts it and rejects an
+        object without `read`.
+    :rtype: None
+    """
+    assert isinstance(ReadingSensor(), GpuSensor)
+    assert not isinstance(object(), GpuSensor)

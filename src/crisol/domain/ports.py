@@ -23,6 +23,7 @@ from crisol.domain.models import (
     ModelSpec,
     RunningModel,
 )
+from crisol.domain.tuning_runs import GpuReading
 
 
 @runtime_checkable
@@ -156,6 +157,35 @@ class HardwareDetector(Protocol):
         :returns: The GPUs found (possibly none) and the total RAM (0 if it
             cannot be read).
         :rtype: HardwareProfile
+        """
+        ...
+
+
+@runtime_checkable
+class GpuSensor(Protocol):
+    """
+    Read the live state of the GPU once. Since: 0.7.
+
+    Invariants:
+
+    - It never raises because `nvidia-smi` or the driver is missing or
+      fails: it returns `None` instead.
+    - A read takes under 1 second.
+    - Every number in a reading is zero or more, and the memory in use is
+      at most the total.
+    - A read is read-only: it changes nothing on the machine.
+    - It describes the first GPU only (Crisol supports one GPU).
+    - It is separate from `HardwareDetector`, which describes the machine
+      once; this one is called many times during a run.
+    """
+
+    def read(self) -> GpuReading | None:
+        """
+        Read power, temperature, clocks, utilization, throttle reasons and
+        memory now.
+
+        :returns: The reading, or None when no GPU answered.
+        :rtype: GpuReading | None
         """
         ...
 
