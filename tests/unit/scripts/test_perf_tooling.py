@@ -7,18 +7,36 @@ not a package.
 The file is ordered constants, functions, then tests.
 """
 
+import ast
 import csv
 import dataclasses
 import importlib.util
 import json
+import os
 import sys
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
+from crisol.application.perf.perf_store import describe_machine
+from crisol.application.perf.profile import parse_durations
+from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.perf import PerfSummary
 
-SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "perf_tooling.py"
+ROOT = Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "scripts" / "perf_tooling.py"
+PERF_CSV_SOURCE = ROOT / "src/crisol/application/perf/perf_csv.py"
+NICE = ("nice", "-n", "19")
+PYTEST_SAMPLE = """\
+============ slowest 3 durations ============
+2.50s call     tests/unit/test_a.py::test_slow
+1.25s setup    tests/unit/test_b.py::test_fixture
+0.50s call     tests/unit/test_c.py::test_other
+=========== 10 passed, 1 skipped in 12.34s ===========
+"""
 CHECK_STEPS = ("lint", "typecheck", "imports", "test")
 OLD_HEADER = ("timestamp", "git_sha", "group", "probe", "median_s")
 
@@ -232,7 +250,8 @@ def test_check_times_each_step_three_times() -> None:
     durations = [1, 2, 3, 4, 5, 6, 7, 8, 3, 4, 5, 6]
     rows = tooling.time_check(runner, scripted_clock(durations))
     commands = [call[0] for call in runner.calls]
-    assert commands[:4] == [("make", step) for step in CHECK_STEPS]
+    expected = [(*NICE, "make", step) for step in CHECK_STEPS]
+    assert commands[:4] == expected
     assert len(commands) == 12
     lint = row_for(rows, "tooling.check.lint")
     assert (lint["min_s"], lint["median_s"], lint["max_s"]) == (
@@ -267,7 +286,7 @@ def test_check_marks_a_failing_step_failed() -> None:
     :returns: Nothing; a pass means the failure is not hidden.
     :rtype: None
     """
-    runner = FakeRunner({"make lint": tooling.RunResult(1, "")})
+    runner = FakeRunner({"nice -n 19 make lint": tooling.RunResult(1, "")})
     rows = tooling.time_check(runner, scripted_clock([1] * 12))
     lint = row_for(rows, "tooling.check.lint")
     assert lint["status"] == "failed"
@@ -337,7 +356,7 @@ def test_main_runs_check_after_yes_and_writes_rows(tmp_path: Path) -> None:
     :rtype: None
     """
     runner = FakeRunner(
-        {"git rev-parse --short HEAD": tooling.RunResult(0, "abc1234\n")}
+        {"git rev-parse HEAD": tooling.RunResult(0, "abc1234\n")}
     )
     csv_path = tmp_path / "perf.csv"
     code = run_main(["check", "--csv", str(csv_path)], runner, "y")
@@ -531,3 +550,308 @@ def test_main_ci_writes_rows_with_gh(tmp_path: Path) -> None:
         "tooling.ci.check",
         "tooling.ci.docs",
     ]
+
+
+def test_stamp_writes_the_full_sha() -> None:
+    """
+    The stamp asks git for the whole commit, as `crisol perf` does.
+
+    :returns: Nothing; a pass means `git rev-parse HEAD` without `--short`.
+    :rtype: None
+    """
+    full = "a" * 40
+    runner = FakeRunner({"git rev-parse HEAD": tooling.RunResult(0, full)})
+    environment = tooling.Environment(
+        runner=runner,
+        clock=lambda: 0.0,
+        ask=lambda _p: "y",
+        which=lambda name: name,
+        say=lambda _t: None,
+        now=lambda: "t",
+        version="1",
+        machine="m",
+    )
+    rows = tooling.stamp_rows([{"probe": "p"}], environment)
+    assert rows[0]["git_sha"] == full
+
+
+def test_runner_kills_the_whole_group_on_timeout(tmp_path: Path) -> None:
+    """
+    A timeout kills the grandchildren too, not only the child.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means the background `sleep` is gone and the
+        code is 124.
+    :rtype: None
+    """
+    pidfile = tmp_path / "pid"
+    script = f"sleep 60 & echo $! > {pidfile}; wait"
+    result = tooling.subprocess_runner(("sh", "-c", script), 0.5)
+    assert result.returncode == tooling.TIMEOUT_CODE
+    pid = int(pidfile.read_text())
+    for _ in range(40):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.05)
+    os.kill(pid, 9)
+    raise AssertionError("the grandchild survived the timeout")
+
+
+def test_check_runs_are_niced_and_capped_at_ten_minutes() -> None:
+    """
+    Every step runs niced, with the rest of a 600 s budget as its cap.
+
+    :returns: Nothing; a pass means the first step gets 600 and the next
+        gets 600 minus what the first took.
+    :rtype: None
+    """
+    runner = FakeRunner()
+    tooling.time_check(runner, scripted_clock([100] * 12))
+    caps = [call[1] for call in runner.calls[:4]]
+    assert caps == [600, 500, 400, 300]
+    assert runner.calls[4][1] == 600
+
+
+def test_check_run_cut_by_the_cap_is_partial() -> None:
+    """
+    A step cut by the cap is `partial` and the later steps of that run are
+    skipped.
+
+    :returns: Nothing; a pass means the cut is named and not read as ok.
+    :rtype: None
+    """
+    runner = FakeRunner(
+        {"nice -n 19 make typecheck": tooling.RunResult(124, "")}
+    )
+    durations = [1, 600] * 3
+    rows = tooling.time_check(runner, scripted_clock(durations))
+    assert row_for(rows, "tooling.check.typecheck")["status"] == "partial"
+    assert row_for(rows, "tooling.check.total")["status"] == "partial"
+    assert row_for(rows, "tooling.check.lint")["status"] == "ok"
+    assert len(runner.calls) == 6
+
+
+def test_append_is_atomic_and_leaves_no_temp_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A failed replace leaves the old file whole and no temp file behind.
+
+    :param Path tmp_path: A temporary folder.
+    :param pytest.MonkeyPatch monkeypatch: Breaks `os.replace`.
+    :returns: Nothing; a pass means the original text is unchanged.
+    :rtype: None
+    """
+    path = tmp_path / "perf.csv"
+    original = "probe,median_s\ncli.help,0.5\n"
+    path.write_text(original)
+
+    def broken(*_args: object) -> None:
+        raise OSError("disk")
+
+    monkeypatch.setattr(tooling.os, "replace", broken)
+    with pytest.raises(OSError, match="disk"):
+        tooling.append_rows(path, [{"probe": "x"}])
+    assert path.read_text() == original
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_upgrade_keeps_columns_it_does_not_know(tmp_path: Path) -> None:
+    """
+    A column from a newer schema is kept, after the known ones.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means the extra cell survives the rewrite.
+    :rtype: None
+    """
+    path = tmp_path / "perf.csv"
+    path.write_text("probe,future,median_s\ncli.help,keep,0.5\n")
+    tooling.append_rows(path, [{"probe": "x"}])
+    with path.open(newline="") as handle:
+        reader = csv.DictReader(handle)
+        read = list(reader)
+    assert tuple(reader.fieldnames or ())[-1] == "future"
+    assert read[0]["future"] == "keep"
+    assert read[1]["future"] == ""
+
+
+def test_default_csv_honors_crisol_perf_dir(tmp_path: Path) -> None:
+    """
+    `CRISOL_PERF_DIR` moves the file; without it the home folder is used.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means both paths are right.
+    :rtype: None
+    """
+    moved = tooling.default_csv({"CRISOL_PERF_DIR": str(tmp_path)})
+    assert moved == tmp_path / "perf.csv"
+    home = tooling.default_csv({})
+    assert home == Path.home() / ".local/share/crisol/perf/perf.csv"
+
+
+def test_columns_equal_the_package_columns_by_source_text() -> None:
+    """
+    The script's `COLUMNS` and `perf_csv.COLUMNS` are the same tuple.
+
+    :returns: Nothing; a pass means the two source files agree.
+    :rtype: None
+    """
+    assert literal_columns(PERF_CSV_SOURCE) == tooling.COLUMNS
+    assert literal_columns(SCRIPT) == literal_columns(PERF_CSV_SOURCE)
+
+
+def literal_columns(path: Path) -> tuple[str, ...]:
+    """
+    Read the `COLUMNS` tuple of a source file without importing it.
+
+    :param Path path: The Python file.
+    :returns: The tuple of names.
+    :rtype: tuple[str, ...]
+    """
+    tree = ast.parse(path.read_text())
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and node.targets[0].id == "COLUMNS":  # type: ignore[attr-defined]
+            value: tuple[str, ...] = ast.literal_eval(node.value)
+            return value
+    raise AssertionError("no COLUMNS")
+
+
+def test_machine_text_matches_the_package_format() -> None:
+    """
+    The script's machine text equals `describe_machine` for the same facts.
+
+    :returns: Nothing; a pass means one format in the whole file.
+    :rtype: None
+    """
+    gpu = GpuInfo(0, "RTX 3090", 24576, 0, "550.1", ())
+    profile = HardwareProfile((gpu,), 32000)
+
+    class Detector:
+        def detect(self) -> HardwareProfile:
+            return profile
+
+    expected = describe_machine("Ryzen 9", Detector())
+    text = tooling.machine_text("Ryzen 9", 32000, "RTX 3090, 24576, 550.1")
+    assert text == expected
+
+
+def test_machine_text_without_gpu_or_cpu() -> None:
+    """
+    Unknown facts are left out and a missing GPU says `no GPU`.
+
+    :returns: Nothing; a pass means the same rules as the package.
+    :rtype: None
+    """
+    assert tooling.machine_text("", 0, "") == "no GPU"
+    assert tooling.machine_text("X", 8, "") == "X; 8 MiB RAM; no GPU"
+
+
+def test_cpu_and_ram_are_read_from_proc_text() -> None:
+    """
+    The processor name and the RAM come out of the `/proc` texts.
+
+    :returns: Nothing; a pass means the first name and kB become MiB.
+    :rtype: None
+    """
+    cpuinfo = "processor : 0\nmodel name\t: Ryzen 9\nmodel name : other\n"
+    assert tooling.parse_cpu_name(cpuinfo) == "Ryzen 9"
+    assert tooling.parse_ram_mb("MemTotal:  2048000 kB\n") == 2000
+    assert tooling.parse_ram_mb("nothing") == 0
+
+
+def test_tests_target_runs_pytest_niced_and_capped() -> None:
+    """
+    `tests` runs the fast suite once with durations, niced, 600 s cap.
+
+    :returns: Nothing; a pass means the command and cap are right.
+    :rtype: None
+    """
+    out = tooling.RunResult(0, PYTEST_SAMPLE)
+    command = tooling.TESTS_COMMAND
+    runner = FakeRunner({" ".join(command): out})
+    tooling.time_tests(runner)
+    assert runner.calls == [(command, 600)]
+    assert command[:3] == NICE
+    assert "--durations=20" in command
+
+
+def test_tests_rows_are_named_like_the_package_probe() -> None:
+    """
+    The suite row and one row per slow test, as `probe_durations` names.
+
+    :returns: Nothing; a pass means the names and the total agree.
+    :rtype: None
+    """
+    out = tooling.RunResult(0, PYTEST_SAMPLE)
+    runner = FakeRunner({" ".join(tooling.TESTS_COMMAND): out})
+    rows = tooling.time_tests(runner)
+    suite = row_for(rows, "tooling.suite.fast")
+    assert (suite["median_s"], suite["status"]) == ("12.340", "ok")
+    assert suite["note"] == "10 passed"
+    first = "tooling.test.call.tests/unit/test_a.py::test_slow"
+    assert row_for(rows, first)["median_s"] == "2.500"
+    assert len(rows) == 4
+
+
+def test_tests_nonzero_exit_is_partial() -> None:
+    """
+    A failing or cut pytest gives status `partial` on every row.
+
+    :returns: Nothing; a pass means the exit code is in the note.
+    :rtype: None
+    """
+    out = tooling.RunResult(1, PYTEST_SAMPLE)
+    runner = FakeRunner({" ".join(tooling.TESTS_COMMAND): out})
+    rows = tooling.time_tests(runner)
+    assert {r["status"] for r in rows} == {"partial"}
+    assert row_for(rows, "tooling.suite.fast")["note"] == "exit code 1"
+
+
+def test_tests_unreadable_output_is_one_failed_row() -> None:
+    """
+    Output with no summary line gives one failed suite row.
+
+    :returns: Nothing; a pass means no crash and the failure is visible.
+    :rtype: None
+    """
+    runner = FakeRunner(
+        {" ".join(tooling.TESTS_COMMAND): tooling.RunResult(0, "garbage")}
+    )
+    rows = tooling.time_tests(runner)
+    assert [(r["probe"], r["status"]) for r in rows] == [
+        ("tooling.suite.fast", "failed")
+    ]
+
+
+def test_duration_parser_agrees_with_the_package() -> None:
+    """
+    The script's parser reads the sample like `parse_durations`.
+
+    :returns: Nothing; a pass means the same tests, total and pass count.
+    :rtype: None
+    """
+    mine = tooling.parse_durations(PYTEST_SAMPLE)
+    theirs = parse_durations(PYTEST_SAMPLE)
+    assert mine[1] == theirs.total_s
+    assert mine[2] == theirs.passed
+    assert mine[0] == [(t.seconds, t.phase, t.test_id) for t in theirs.tests]
+
+
+def test_main_tests_target_writes_rows(tmp_path: Path) -> None:
+    """
+    The `tests` target asks first, then writes the suite and test rows.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means four rows are in the file.
+    :rtype: None
+    """
+    out = tooling.RunResult(0, PYTEST_SAMPLE)
+    runner = FakeRunner({" ".join(tooling.TESTS_COMMAND): out})
+    csv_path = tmp_path / "perf.csv"
+    code = run_main(["tests", "--csv", str(csv_path)], runner, "y")
+    with csv_path.open(newline="") as handle:
+        read = list(csv.DictReader(handle))
+    assert code == 0
+    assert len(read) == 4
