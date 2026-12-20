@@ -6,8 +6,26 @@ GPU or waits.
 
 import resource
 from collections.abc import Callable
+from dataclasses import dataclass
+
+from crisol.domain.ports import HardwareDetector
 
 KIB_PER_MIB = 1024
+
+
+@dataclass(frozen=True, slots=True)
+class VramStages:
+    """
+    VRAM in use around one model load, in MiB.
+
+    :ivar int | None before_load: Before the model loaded.
+    :ivar int | None after_load: With the model loaded.
+    :ivar int | None after_unload: After the model unloaded.
+    """
+
+    before_load: int | None
+    after_load: int | None
+    after_unload: int | None
 
 
 def peak_child_rss_mb(
@@ -39,3 +57,41 @@ def children_peak_kb() -> int:
     :rtype: int
     """
     return resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+
+
+def measure_vram_stages(
+    detector: HardwareDetector,
+    load: Callable[[], object],
+    unload: Callable[[], object],
+) -> VramStages:
+    """
+    Read VRAM before a load, after it and after the unload.
+
+    The reads sit outside the load and unload calls, so a read (about
+    20 ms) never counts in a timed region.
+
+    :param HardwareDetector detector: Reads the GPU memory in use.
+    :param Callable[[], object] load: Loads the model and waits.
+    :param Callable[[], object] unload: Unloads the model and waits.
+    :returns: The three readings; each is None when no GPU answers.
+    :rtype: VramStages
+    """
+    before = vram_used_mb(detector)
+    load()
+    loaded = vram_used_mb(detector)
+    unload()
+    return VramStages(before, loaded, vram_used_mb(detector))
+
+
+def vram_used_mb(detector: HardwareDetector) -> int | None:
+    """
+    Read the VRAM in use on the first GPU.
+
+    :param HardwareDetector detector: Reads the GPU memory in use.
+    :returns: MiB in use, or None when no GPU was found.
+    :rtype: int | None
+    """
+    gpus = detector.detect().gpus
+    if not gpus:
+        return None
+    return gpus[0].vram_used_mb
