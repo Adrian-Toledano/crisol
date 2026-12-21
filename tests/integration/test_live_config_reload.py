@@ -16,7 +16,6 @@ The file is ordered constants, functions, then tests.
 
 import re
 import shutil
-import subprocess
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -25,6 +24,7 @@ import pytest
 
 from crisol.infrastructure.compose.probes import read_env_file
 from crisol.infrastructure.files.atomic_write import write_if_changed
+from tests.integration.docker_support import docker
 
 pytestmark = pytest.mark.slow
 
@@ -43,23 +43,6 @@ models:
 """
 WAIT_SECONDS = 10.0
 POLL_SECONDS = 0.5
-
-
-def docker(*args: str) -> subprocess.CompletedProcess[str]:
-    """
-    Run the docker CLI and capture its text output.
-
-    :param str args: The arguments after `docker`.
-    :returns: The finished process.
-    :rtype: subprocess.CompletedProcess[str]
-    """
-    return subprocess.run(
-        ("docker", *args),
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=60,
-    )
 
 
 def pinned_image() -> str:
