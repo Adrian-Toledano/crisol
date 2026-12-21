@@ -20,13 +20,6 @@ from crisol.application.model_remove import RemoveTools
 from crisol.application.safe_write import SafeWriter
 from crisol.bootstrap.ports import build_fake_registry, build_runtime
 from crisol.config.settings import Settings
-from crisol.domain.hardware import HardwareProfile as HardwareProfile
-from crisol.domain.models import (
-    ConfiguredModel as ConfiguredModel,
-)
-from crisol.domain.models import (
-    ModelRole as ModelRole,
-)
 from crisol.domain.models import (
     SharedSettings,
 )
@@ -39,35 +32,11 @@ from crisol.infrastructure.compose.commands import (
 )
 from crisol.infrastructure.editors.continue_editor import ContinueIntegration
 from crisol.infrastructure.editors.copilot_editor import CopilotIntegration
-from crisol.infrastructure.fakes import (
-    FakeHardware as FakeHardware,
-)
-from crisol.infrastructure.fakes import (
-    FakeLLMProvider as FakeLLMProvider,
-)
-from crisol.infrastructure.fakes import (
-    FakeModelConfigSource as FakeModelConfigSource,
-)
-from crisol.infrastructure.fakes import (
-    FakeRuntime as FakeRuntime,
-)
-from crisol.infrastructure.fakes import (
-    InMemoryRegistry as InMemoryRegistry,
-)
 from crisol.infrastructure.fakes.model_store import FakeModelStore
 from crisol.infrastructure.files.atomic_write import write_if_changed
 from crisol.infrastructure.files.safe_write import safe_write
 from crisol.infrastructure.gguf.reader import (
     parse_gguf_head,
-)
-from crisol.infrastructure.hardware.nvidia_smi import (
-    NvidiaSmiDetector as NvidiaSmiDetector,
-)
-from crisol.infrastructure.llamaswap.config_reader import (
-    LlamaSwapConfigReader as LlamaSwapConfigReader,
-)
-from crisol.infrastructure.llamaswap.runtime import (
-    LlamaSwapRuntime as LlamaSwapRuntime,
 )
 from crisol.infrastructure.llamaswap.validate import (
     ConfigInvalid,
@@ -77,9 +46,6 @@ from crisol.infrastructure.llamaswap.validate import (
 )
 from crisol.infrastructure.modelstore.http_store import HttpModelStore
 from crisol.infrastructure.modelstore.hub_store import HubModelStore
-from crisol.infrastructure.openai_compat.provider import (
-    OpenAICompatProvider as OpenAICompatProvider,
-)
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 from crisol.infrastructure.registry.yaml_writer import (
     delete_entry,
