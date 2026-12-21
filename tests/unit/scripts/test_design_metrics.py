@@ -488,3 +488,15 @@ def test_compare_resolves_short_shas_and_rejects_unknown_ones(
     argv = ["compare", "cccc", "bbbb", "--csv", str(target)]
     assert metrics.main(argv, bad) == 1
     assert "cccc" in out[-1]
+
+
+def test_metrics_doc_lists_every_reference_change() -> None:
+    """
+    The method doc names each reference change the script counts.
+
+    :returns: None; a pass means every name is in the doc.
+    :rtype: None
+    """
+    text = METRICS_DOC.read_text()
+    for _kind, name in metrics.REFERENCE_CHANGES:
+        assert name in text
