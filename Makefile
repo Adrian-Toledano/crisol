@@ -1,4 +1,4 @@
-.PHONY: check lint format typecheck imports test mutate mutate-progress setup docker-setup perf-tooling
+.PHONY: check lint format typecheck imports test mutate mutate-progress setup docker-setup perf-tooling design-metrics
 
 # Single quality gate shared by local runs and CI (plan §11).
 check: lint typecheck imports test
@@ -56,6 +56,14 @@ mutate-progress:
 # Not part of check or CI.
 perf-tooling:
 	python3 scripts/perf_tooling.py $(ARGS)
+
+# Design metrics (plan Phase 9, piece M): size, churn, coupling and files per
+# change into design.csv, tagged with the git sha. ARGS="measure" (add
+# --mutants FILE or --coverage-json FILE) or ARGS="compare <sha_a> <sha_b>".
+# Takes seconds, never asks. The file is $$CRISOL_PERF_DIR/design.csv
+# (default ~/.local/share/crisol/perf). Not part of check or CI.
+design-metrics:
+	python3 scripts/design_metrics.py $(ARGS)
 
 # Python dependencies only (no sudo).
 setup:
