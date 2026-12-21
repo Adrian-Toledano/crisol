@@ -337,13 +337,15 @@ def returned_call(call: ToolCall) -> ReturnedCall:
     """
     Turn a tool call into what the BFCL check reads.
 
-    :param ToolCall call: The call, with its raw JSON arguments.
+    :param ToolCall call: The call, with its raw JSON arguments. An empty or
+        blank text means no arguments, as servers send for a call without any.
     :returns: The call with parsed arguments.
     :rtype: ReturnedCall
     :raises ValueError: If the arguments are not a JSON object.
     """
+    text = call.arguments_json.strip() or "{}"
     try:
-        arguments = json.loads(call.arguments_json)
+        arguments = json.loads(text)
     except json.JSONDecodeError as error:
         raise ValueError(f"arguments are not JSON ({error.msg})") from error
     if not isinstance(arguments, dict):
