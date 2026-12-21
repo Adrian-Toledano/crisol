@@ -1,0 +1,33 @@
+name: flow-test
+model: qwen3-1.7b-q8_0
+task: chat
+seed: 11
+factors:
+  - name: ctx
+    kind: numeric
+    key: context_length
+    low: 2048
+    high: 4096
+    scale: log
+  - name: kv_type
+    kind: categorical
+    levels:
+      f16: ["--cache-type-k f16", "--cache-type-v f16"]
+      q8_0: ["--cache-type-k q8_0", "--cache-type-v q8_0"]
+responses: [gen_tps, vram_used_mb, power_w]
+objective:
+  maximize: gen_tps
+  limits: {vram_used_mb: "<= 7000"}
+design: {type: full, center_points: 2, replicates: 2, block: replicate}
+measurement:
+  case: long
+  max_tokens: 16
+  requests: 2
+  warmup_requests: 1
+  sample_every_s: 0.001
+  cooldown: {gpu_temp_c: 70, timeout_s: 5}
+  abort_if_foreign_gpu_mb_over: 5000
+  block_minutes: 20
+guard:
+  eval: ifeval
+  test: sign

@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     :ivar Path tune_dir: The folder `crisol tune` keeps its results in, one
         folder per experiment (`runs.csv`, `samples.csv`, `confirm.json`,
         `applied.csv`). A leading `~` means the home directory.
+    :ivar Path perf_dir: The folder `crisol perf` keeps `perf.csv` and
+        `profile.csv` in. A leading `~` means the home directory.
     :ivar str model_download: Which `ModelStore` bootstrap builds: "http"
         (plain HTTP, the default), "hub" (`huggingface_hub`, needs `pip
         install 'crisol-ai[hf]'`) or "fake" (in memory, for tests). The
@@ -101,6 +103,10 @@ class Settings(BaseSettings):
         default=Path("~/.local/share/crisol/tune"),
         validate_default=True,
     )
+    perf_dir: Path = Field(
+        default=Path("~/.local/share/crisol/perf"),
+        validate_default=True,
+    )
     model_download: Literal["http", "hub", "fake"] = "http"
     models_dir: Path = Field(
         default=Path("~/models"),
@@ -116,7 +122,12 @@ class Settings(BaseSettings):
     think: bool = True
 
     @field_validator(
-        "bench_csv", "eval_csv", "tune_dir", "models_file", "models_dir"
+        "bench_csv",
+        "eval_csv",
+        "tune_dir",
+        "perf_dir",
+        "models_file",
+        "models_dir",
     )
     @classmethod
     def expand_home(cls, value: Path) -> Path:

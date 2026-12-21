@@ -279,6 +279,18 @@ def test_the_shipped_example_file_loads() -> None:
     assert experiment.model == "qwen3-1.7b-q8_0"
 
 
+def test_the_shipped_limit_clears_a_desktop_session() -> None:
+    """
+    Check the shipped foreign-memory limit is above a desktop's use.
+
+    :returns: None; a pass means the limit is at least 1000 MiB, so a
+        desktop session holding 300 to 700 MiB does not mark runs dirty.
+    :rtype: None
+    """
+    experiment = load_experiment(SHIPPED)
+    assert experiment.measurement.abort_if_foreign_gpu_mb_over >= 1000
+
+
 MINIMAL = """\
 name: tiny
 model: qwen3-1.7b-q8_0

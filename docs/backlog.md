@@ -39,7 +39,13 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   `llama-swap.yaml`.
 - **Execution-time measurement.** Time the calls of the runtime, the hardware
   detector, the provider and the `doctor` checks to find bottlenecks later;
-  `bench` measures inference only.
+  `bench` measures inference only. Done in v0.8.0: `crisol perf run|report|
+  compare|profile` and `make perf-tooling`; first baseline in
+  `docs/perf-baseline.md` (RTX 4060, N 1 to 7): `crisol --help`
+  0.48 s, `doctor` 0.70 s, `doctor --deep` 4.3 s, load 1.4 s, unload 0.14 s,
+  first token 39 ms, 107.8 tokens/s, first call after a swap 2.63 s and the
+  second 0.18 s, fast suite 36 s. Still open: `cli.ui_start` has no row, and
+  the timings of `make check`, `make mutate` and the CI jobs are not taken.
 - **Recovery for degraded hardware detection.** If
   `nvidia-smi --query-compute-apps` fails, the whole detection returns
   `gpus=()` today. Improve it: retry, keep the GPUs and mark compute processes
@@ -55,7 +61,11 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   a `doctor` check. The existence of that setting in v280 was named by the
   reviewer and not verified in the source.
 - **Per-call timeouts.** List calls 5 s and unload 60 s (decided now); revisit
-  with the timing data.
+  with the timing data. Data (v0.8.0, `docs/perf-baseline.md`): `model list`
+  0.52 s (limit 5 s), unload 0.14 s (limit 60 s), a swap 2.6 s; both limits
+  are far above the measured times, so they cost nothing today. Not yet
+  changed: the decision to lower them waits for a slower disk or a larger
+  model, and for more than N 3.
 - **Bench CSV column for the think switch.** `bench` honors `think` but the
   CSV does not record it, so runs with and without thinking look alike.
 - **A real MoE model.** The `code-moe` placeholder was removed from the
@@ -242,6 +252,9 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   own design; quality is too noisy at 20 items), response-surface and
   steepest-ascent designs, a weighted desirability score, more models than
   `qwen3-1.7b-q8_0`, and the power limit by hand (needs root, out of scope).
+
+- Make the foreign-memory limit relative to the reading at the start of the
+  sitting, instead of a fixed number (needs a plan decision).
 
 ## Done
 
