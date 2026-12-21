@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- BFCL scoring reads an empty or blank arguments text as no arguments (`{}`)
+  instead of failing it as invalid JSON.
+
 ## [0.9.0] - 2026-12-20
 
 ### Performance
