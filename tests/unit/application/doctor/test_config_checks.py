@@ -188,3 +188,17 @@ def test_macros_are_listed_before_models(tmp_path: Path) -> None:
     )
     result = CmdCommentCheck(write(tmp_path, text)).run()
     assert result.message == ("a # line inside: macros.base, models.alpha.cmd")
+
+
+def test_pass_message_and_non_mapping_model_entry(tmp_path: Path) -> None:
+    """
+    The PASS text is exact and a model entry that is no mapping is skipped.
+
+    :param Path tmp_path: The test folder.
+    :returns: None. A pass means PASS with the documented message.
+    :rtype: None
+    """
+    text = "models:\n  alpha: 5\n  beta:\n    cmd: run\n"
+    result = CmdCommentCheck(write(tmp_path, text)).run()
+    assert result.status is Status.PASS
+    assert result.message == "no # line inside cmd blocks"
