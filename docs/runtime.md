@@ -489,25 +489,25 @@ whether the server needs a key at all; how well each local model calls tools.
 
 ## How `doctor` relates
 
-`crisol doctor` checks the policy above. The fourteen checks that exist today, in the order they run:
+`crisol doctor` checks the policy above. This is the one table of its checks (what each looks at, what a bad result is, and the fix); the README, the editor guide and the plan link here. The fifteen checks that run without `--deep`, in the order they run (an orphaned-GPU check that finds no GPU says "skipped: no GPU detected"):
 
-| Check | Looks at | Result |
-|---|---|---|
-| Server reachable | the server's model list | FAIL if it does not answer |
-| Default model configured | the registry and the server | FAIL if the alias is unknown or not served |
-| Model files present | the registered models and `models_dir` | WARN for each model whose GGUF is not in the folder (a `file` in a subfolder is "not checked") |
-| Models folder matches the .env | `CRISOL_MODELS_DIR` and `MODELS_DIR` in the `.env` | WARN if they differ; "not checked" when it cannot tell |
-| TTL policy | the llama-swap YAML | WARN if a model has no ttl or `ttl: 0` |
-| Multiple models running | running models | WARN if more than one |
-| Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs |
-| Open WebUI reachable | `GET http://127.0.0.1:3001` (2 s) | WARN if it does not answer 2xx (the UI is optional) |
-| Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) |
-| Editor endpoint answers | `GET /v1/models` | FAIL if it does not answer (a 401 counts as an answer) |
-| Editor key consistent | `GET /v1/models` without a key | FAIL on a 401 (a key problem); WARN when nothing answers |
-| Editor models listed | the generated config and `/v1/models` | FAIL naming each generated id (presets too) that is not listed |
-| Editor tool calling advertised | models generated with tool use | WARN if `function_calling` is not advertised (key name unverified) |
-| Editor context length | the `--ctx-size` and `context_length` | FAIL below the window, WARN when none is advertised |
-| Editor agent context | the generated models (no request) | WARN only when no tool-capable entry (model or preset) has a window of 40000 tokens (VS Code agent mode sends about 36k before you type); PASS names what works |
+| Check | Looks at | Result | Fix |
+|---|---|---|---|
+| Server reachable | the server's model list | FAIL if it does not answer | `docker compose -f deploy/runtime/compose.yaml up -d` |
+| Default model configured | the registry and the server | FAIL if the alias is unknown or not served | Set `default_model` to a registered alias; add it to `llama-swap.yaml` or start the server |
+| Model files present | the registered models and `models_dir` | WARN for each model whose GGUF is not in the folder (a `file` in a subfolder is "not checked") | `crisol model pull <id>`, or `crisol model remove <id> --all` if abandoned |
+| Models folder matches the .env | `CRISOL_MODELS_DIR` and `MODELS_DIR` in the `.env` | WARN if they differ; "not checked" when it cannot tell | Set both to the same folder, then `crisol ui start` |
+| TTL policy | the llama-swap YAML | WARN if a model has no ttl or `ttl: 0` | Set a `ttl` on the model ([ADR-0005](adr/0005-finite-ttl-one-resident-model.md)); set `llama_swap_config` if the file cannot be read |
+| Multiple models running | running models | WARN if more than one | Remove llama-swap groups or matrix entries |
+| Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs | `crisol runtime unload --all`, then recreate the container if it stays held |
+| Open WebUI reachable | `GET http://127.0.0.1:3001` (2 s) | WARN if it does not answer 2xx (the UI is optional) | `crisol ui start`; on the first start wait a minute or two |
+| Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) | Pin a versioned tag in `deploy/runtime/.env` ([ADR-0015](adr/0015-runtime-stack-in-pinned-docker-compose.md)); run from the checkout root |
+| Editor endpoint answers | `GET /v1/models` | FAIL if it does not answer (a 401 counts as an answer) | `docker compose -f deploy/runtime/compose.yaml up -d` |
+| Editor key consistent | `GET /v1/models` without a key | FAIL on a 401 (a key problem); WARN when nothing answers | Remove `apiKeys` from the llama-swap config (crisol sends no key) |
+| Editor models listed | the generated config and `/v1/models` | FAIL naming each generated id (presets too) that is not listed | `crisol model apply`, then check that llama-swap loaded it |
+| Editor tool calling advertised | models generated with tool use | WARN if `function_calling` is not advertised (key name unverified) | Informational: llama-swap may not advertise it |
+| Editor context length | the `--ctx-size` and `context_length` | FAIL below the window, WARN when none is advertised | Compare `--ctx-size` with the entry; `crisol model apply` |
+| Editor agent context | the generated models (no request) | WARN only when no tool-capable entry (model or preset) has a window of 40000 tokens (VS Code agent mode sends about 36k before you type); PASS names what works | `crisol model add <id>:agent --ctx-size 40960`, then `crisol model apply`; a model that does not fit 8 GB at that size cannot do agent work |
 
 `crisol doctor --deep` adds five editor checks that send real requests and
 load a model (the first registry model with a preset, else the first one),
@@ -525,8 +525,7 @@ Checks that depend on a running server are reported as skipped when the
 server is down. `doctor` exits with 1 when a check is a FAIL.
 Open WebUI is optional, so its check is never a FAIL. On the first start
 the container can take a minute or two to answer (it downloads an embedding
-model): wait, then run `crisol doctor` again. The planned VRAM headroom check from
-the plan is not implemented yet, so check it by hand when you tune.
+model): wait, then run `crisol doctor` again. There is no VRAM headroom check, so check the headroom by hand when you tune.
 
 ## Thinking models (Qwen3)
 

@@ -347,28 +347,10 @@ WebUI background requests are in [docs/runtime.md](docs/runtime.md).
 
 ## Troubleshooting
 
-Each current `crisol doctor` WARN or FAIL and its fix:
-
-| Check | Status | Meaning | Fix |
-|---|---|---|---|
-| Server reachable | FAIL | The server does not answer. | `docker compose -f deploy/runtime/compose.yaml up -d` |
-| Default model configured | FAIL | The `default_model` alias is not registered. | Set `default_model` to a registered alias. |
-| Default model configured | FAIL | The server does not list the model, or the list cannot be read. | Add it to `llama-swap.yaml` (or start the server). |
-| Model files present | WARN | A registered model's GGUF is not in the models folder. | `crisol model pull <id>`, or `crisol model remove <id> --all` if abandoned. |
-| Models folder matches the .env | WARN | `CRISOL_MODELS_DIR` differs from `MODELS_DIR` in `deploy/runtime/.env`, or it cannot be compared. | Set both to the same folder, then `crisol ui start` to recreate the container. |
-| TTL policy | WARN | A model has no ttl or `ttl: 0`. | Set a `ttl` on it ([ADR-0005](docs/adr/0005-finite-ttl-one-resident-model.md)). |
-| TTL policy | WARN | The llama-swap file cannot be read. | Set `llama_swap_config` to the file in use. |
-| Multiple models running | WARN | More than one model is loaded. | Remove llama-swap groups or matrix entries. |
-| Orphaned GPU process | WARN | The GPU is held while no model runs. | `crisol runtime unload --all`, then recreate the container if it stays held |
-| Open WebUI reachable | WARN | Open WebUI does not answer on port 3001 (it is optional). | `crisol ui start`; on the first start wait a minute or two. |
-| Image pinned | WARN | `LLAMA_SWAP_TAG` or `OPEN_WEBUI_TAG` is missing or floating, or `.env` cannot be read. | Pin a versioned tag in `deploy/runtime/.env` ([ADR-0015](docs/adr/0015-runtime-stack-in-pinned-docker-compose.md)); run from the checkout root. |
-| Editor endpoint answers | FAIL | `/v1/models` does not answer or is not a model list. | `docker compose -f deploy/runtime/compose.yaml up -d` |
-| Editor key consistent | FAIL | `/v1/models` answers 401: the server wants a key and crisol sends none. | Remove `apiKeys` from the llama-swap config. |
-| Editor models listed | FAIL | A generated id (base or preset) is not listed by `/v1/models`. | `crisol model apply`, then check that llama-swap loaded it. |
-| Editor tool calling advertised | WARN | A model generated with tool use does not show `function_calling` (the key name is unverified). | Informational: llama-swap may not advertise it. |
-| Editor context length | FAIL / WARN | FAIL: advertised `context_length` is below the configured window. WARN: none advertised. | Compare `--ctx-size` with the entry; `crisol model apply`. |
-| Editor agent context | WARN | No tool-capable entry (a model or a preset) has a window of 40000 tokens, so agent mode is impossible; VS Code agent mode sends about 36k tokens before you type. | `crisol model add <id>:agent --ctx-size 40960`, then `crisol model apply`. A model that does not fit 8 GB at that size cannot do agent work. |
-| Any | WARN | "skipped: server not reachable" or "no GPU detected". | Fix the server first; set `hardware: nvidia-smi` and check the driver. |
+Run `crisol doctor`. Every WARN or FAIL, what it means and its fix are in one table:
+[docs/runtime.md, "How `doctor` relates"](docs/runtime.md#how-doctor-relates).
+A check reported as "skipped: server not reachable" or "no GPU detected": fix the
+server first, and set `hardware: nvidia-smi` and check the driver.
 
 ## Extending
 

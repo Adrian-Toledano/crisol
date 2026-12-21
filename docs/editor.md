@@ -180,16 +180,12 @@ uv run crisol doctor --deep
 
 The editor group (headed "Editor"; `group: editor` in `--json`) reads
 `GET /v1/models`, loads no model, and judges only status codes and JSON
-shape:
-
-| Check | Result |
-|---|---|
-| Editor endpoint answers | FAIL if nothing answers (a 401 counts as an answer) |
-| Editor key consistent | FAIL on a 401: this stack sets no key |
-| Editor models listed | FAIL naming each generated id (presets too) that is not listed |
-| Editor tool calling advertised | WARN if `function_calling` is missing for a tool-use model (key name UNVERIFIED) |
-| Editor context length | FAIL below the window, WARN when none is advertised |
-| Editor agent context | WARN only when no tool-use entry (model or preset) has a window of 40000 tokens, so agent mode is impossible (it sends about 36k before you type); PASS names the entries that work and the tool-use models below it; reads the generated models, not the server |
+shape. Its six checks (endpoint answers, key consistent, models listed, tool
+calling advertised, context length, agent context), with their results and
+fixes, are in the one `doctor` table in
+[runtime.md](runtime.md#how-doctor-relates). One detail that lives only here:
+"Editor agent context" reads the generated models, not the server, and its
+PASS names the entries that work and the tool-use models below 40000 tokens.
 
 With the fake runtime these are skipped with a WARN.
 

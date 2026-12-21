@@ -1519,7 +1519,7 @@ Specific models are deliberately left open: pick two candidates per slot and let
 The systemd user unit for `crisol server` is deferred with the server (ADR-0022); no file exists in `deploy/linux/`.
 
 ### `doctor` checks
-The check table (name, what it looks at, status, fix hint) lives in one place: [runtime.md, "How `doctor` relates to the runtime"](runtime.md). Rules that stay here: every check is read-only except `--deep`, which loads models; exit code 0 if no FAIL, 1 otherwise; `--json` for scripts. Checks once planned and never built (VRAM headroom, GPU visible, idle state) are not in the code.
+The check table (name, what it looks at, status, fix hint) lives in one place: [runtime.md, "How `doctor` relates"](runtime.md). Rules that stay here: every check is read-only except `--deep`, which loads models; exit code 0 if no FAIL, 1 otherwise; `--json` for scripts. Checks once planned and never built (VRAM headroom, GPU visible, idle state) are not in the code.
 
 ---|---|---|---|---|
 | Server reachable | llama-swap health / `/v1/models` | non-2xx or timeout 2 s | FAIL | `docker compose -f deploy/runtime/compose.yaml up -d` |
