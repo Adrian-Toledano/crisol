@@ -43,8 +43,8 @@ the layers so `config` and `infrastructure` can both use it.
 
 1. [docs/research/phase-9-method.md](../research/phase-9-method.md): the
    review rules (principles 1-5, including "code or tests, never both").
-2. [docs/adr/0037-bootstrap-as-a-package.md](../adr/0037-bootstrap-as-a-package.md) (
-   ): why and how `bootstrap` was split.
+2. [docs/adr/0037-bootstrap-as-a-package.md](../adr/0037-bootstrap-as-a-package.md):
+   why and how `bootstrap` was split.
 3. [bootstrap/__init__.py](../../src/crisol/bootstrap/__init__.py):
    `HOME_OF_NAME` and `__getattr__`, the lazy facade. Then one group, for
    example [bootstrap/runtime.py](../../src/crisol/bootstrap/runtime.py)
