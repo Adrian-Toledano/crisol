@@ -45,11 +45,11 @@ def make_analysis(
     return ResponseAnalysis(model, None, None)
 
 
-def tools_with(report: AnalysisReport | TuneError) -> TuneTools:
+def tools_with(report: AnalysisReport | Exception) -> TuneTools:
     """
     Build tools whose report is scripted.
 
-    :param AnalysisReport | TuneError report: What `report` returns, or
+    :param AnalysisReport | Exception report: What `report` returns, or
         the error it raises.
     :returns: The tools.
     :rtype: TuneTools
@@ -57,7 +57,7 @@ def tools_with(report: AnalysisReport | TuneError) -> TuneTools:
 
     def scripted(path: Path) -> AnalysisReport:
         del path
-        if isinstance(report, TuneError):
+        if isinstance(report, Exception):
             raise report
         return report
 
@@ -83,9 +83,10 @@ def test_one_line_per_response_with_effects_and_bar() -> None:
     )
     lines = estimate_lines(tools_with(report), EXPERIMENT)
     assert lines == [
-        "estimate gen_tps: flash_attn +3.2, batch -0.5; effect bar 1.25 "
+        "estimate gen_tps: flash_attn +3.20, batch -0.50; effect bar 1.25 "
         "(8 runs)",
-        "estimate power_w: flash_attn +3.2, batch -0.5; effect bar 2 (8 runs)",
+        "estimate power_w: flash_attn +3.20, batch -0.50; effect bar 2 "
+        "(8 runs)",
     ]
 
 
@@ -102,7 +103,7 @@ def test_no_effect_bar_says_no_repeats() -> None:
     )
     lines = estimate_lines(tools_with(report), EXPERIMENT)
     assert lines == [
-        "estimate gen_tps: flash_attn +3.2, batch -0.5; effect bar "
+        "estimate gen_tps: flash_attn +3.20, batch -0.50; effect bar "
         "unknown, no repeated runs (8 runs)"
     ]
 
@@ -121,3 +122,41 @@ def test_not_computable_yet_is_one_plain_line() -> None:
         "estimates not available yet: no usable runs yet: run `crisol "
         "tune run` first"
     ]
+
+
+def test_a_response_without_main_effects_says_so() -> None:
+    """
+    Check the line of a response whose terms are all hidden.
+
+    :returns: None; a pass means the line says there are no main effects
+        instead of printing an empty list.
+    :rtype: None
+    """
+    model = FittedModel(
+        "gen_tps",
+        (Coefficient("intercept", 40.0, 0.1, 400.0, True),),
+        0.4,
+        3,
+        2,
+        8,
+        1.25,
+    )
+    report = AnalysisReport(
+        "exp", None, 8, 0, (ResponseAnalysis(model, None, None),), ()
+    )
+    lines = estimate_lines(tools_with(report), EXPERIMENT)
+    assert lines == [
+        "estimate gen_tps: no main effects; effect bar 1.25 (8 runs)"
+    ]
+
+
+def test_a_file_error_is_one_plain_line() -> None:
+    """
+    Check that an unreadable file does not fail the command.
+
+    :returns: None; a pass means one line says the estimates are not
+        available and gives the reason, and nothing is raised.
+    :rtype: None
+    """
+    lines = estimate_lines(tools_with(OSError("disk gone")), EXPERIMENT)
+    assert lines == ["estimates not available yet: disk gone"]

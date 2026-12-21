@@ -33,7 +33,7 @@ SMALLEST_MODEL = "qwen3-1.7b-q8_0"
 AGENT_PRESET_ID = f"{SMALLEST_MODEL}:agent"
 CONNECT_SECONDS = 5.0
 READ_SECONDS = 300.0
-DONE_LINE = "data: [DONE]"
+DONE_PAYLOAD = "[DONE]"
 DATA_PREFIX = "data: "
 NO_THINKING = {"enable_thinking": False}
 MAX_TOKENS = 8
@@ -187,7 +187,7 @@ def test_streaming_ends_with_done_after_json_events(
     """
     body = chat_body(SMALLEST_MODEL, stream=True)
     payloads = stream_events(client, body)
-    assert payloads[-1] == DONE_LINE.removeprefix(DATA_PREFIX)
+    assert payloads[-1] == DONE_PAYLOAD
     events = [json.loads(payload) for payload in payloads[:-1]]
     assert events
     assert all("choices" in event or "usage" in event for event in events)

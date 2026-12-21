@@ -365,6 +365,19 @@ def test_blocker_without_process_names_says_unknown_programs() -> None:
     assert reason.endswith(": unknown programs")
 
 
+def test_blocker_with_unknown_compute_says_list_unreadable() -> None:
+    """
+    :returns: None. A pass means a failed compute query gives "could not
+        read the process list" as the holder, not "unknown programs".
+    :rtype: None
+    """
+    gpu = GpuInfo(0, "gpu", 12000, 4000, None, (), False)
+    hardware = FakeHardware(HardwareProfile((gpu,), 0))
+    reason = foreign_gpu_blocker(hardware, 300, 0.0, lambda _s: None)
+    assert reason is not None
+    assert reason.endswith(": could not read the process list")
+
+
 def test_vram_used_is_the_first_gpu_of_two() -> None:
     """
     :returns: None. A pass means 111 from GPU 0, not 222 from GPU 1.

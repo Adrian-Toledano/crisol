@@ -84,3 +84,20 @@ def test_unknown_compute_processes_are_never_listed(
     """
     for gpu in hardware_harness.detector.detect().gpus:
         assert gpu.compute_known or gpu.compute_processes == ()
+
+
+def test_compute_known_matches_the_implementation(
+    hardware_harness: HardwareHarness,
+) -> None:
+    """
+    Each GPU reports compute_known as the harness says.
+
+    :param HardwareHarness hardware_harness: The implementation under test.
+    :returns: Nothing. Passes when the GPU is kept and compute_known is
+        False exactly for the implementations whose compute query fails.
+    :rtype: None
+    """
+    gpus = hardware_harness.detector.detect().gpus
+    assert len(gpus) == hardware_harness.gpu_count
+    for gpu in gpus:
+        assert gpu.compute_known is hardware_harness.compute_known

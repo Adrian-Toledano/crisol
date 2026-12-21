@@ -37,10 +37,13 @@ class HardwareHarness:
 
     :ivar HardwareDetector detector: The detector under test.
     :ivar int gpu_count: How many GPUs it must report.
+    :ivar bool compute_known: What every reported GPU must say about its
+        compute processes (False when that query fails).
     """
 
     detector: HardwareDetector
     gpu_count: int
+    compute_known: bool = True
 
 
 def build_fake_harness() -> HardwareHarness:
@@ -98,7 +101,8 @@ def build_fake_unknown_harness() -> HardwareHarness:
     :rtype: HardwareHarness
     """
     gpu = GpuInfo(0, "Fake GPU", 8192, 1024, None, (), compute_known=False)
-    return HardwareHarness(FakeHardware(HardwareProfile((gpu,), RAM_MB)), 1)
+    profile = HardwareProfile((gpu,), RAM_MB)
+    return HardwareHarness(FakeHardware(profile), 1, False)
 
 
 def build_nvidia_smi_apps_failing_harness() -> HardwareHarness:
@@ -115,7 +119,8 @@ def build_nvidia_smi_apps_failing_harness() -> HardwareHarness:
             return gpus_text
         raise OSError("apps query failed")
 
-    return HardwareHarness(NvidiaSmiDetector(runner, lambda: RAM_MB), 1)
+    detector = NvidiaSmiDetector(runner, lambda: RAM_MB)
+    return HardwareHarness(detector, 1, False)
 
 
 def replay_runner(

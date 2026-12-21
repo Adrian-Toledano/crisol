@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from crisol.domain.errors import ProviderError
+from crisol.domain.hardware import GpuInfo
 from crisol.domain.ports import HardwareDetector, ModelRuntime
 
 KIB_PER_MIB = 1024
@@ -133,7 +134,7 @@ def foreign_gpu_blocker(
     gpu = gpus[0]
     if gpu.vram_used_mb <= threshold_mb:
         return None
-    holders = ", ".join(gpu.compute_processes) or "unknown programs"
+    holders = holder_text(gpu)
     reason = (
         f"other programs hold {gpu.vram_used_mb} MiB of GPU memory "
         f"(limit {threshold_mb} MiB): {holders}"
@@ -141,6 +142,19 @@ def foreign_gpu_blocker(
     if model_is_loaded(runtime):
         return f"{reason}; {LOADED_HINT}"
     return reason
+
+
+def holder_text(gpu: GpuInfo) -> str:
+    """
+    Name what holds the GPU memory.
+
+    :param GpuInfo gpu: The GPU.
+    :returns: The compute processes, or why they are not listed.
+    :rtype: str
+    """
+    if not gpu.compute_known:
+        return "could not read the process list"
+    return ", ".join(gpu.compute_processes) or "unknown programs"
 
 
 def model_is_loaded(runtime: ModelRuntime | None) -> bool:

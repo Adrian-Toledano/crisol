@@ -30,7 +30,7 @@ def estimate_lines(tools: TuneTools, path: Path) -> list[str]:
     """
     try:
         report = tools.report(path)
-    except TuneError as error:
+    except (TuneError, OSError) as error:
         return [f"estimates not available yet: {error}"]
     return [estimate_line(item) for item in report.analyses]
 
@@ -40,16 +40,17 @@ def estimate_line(item: ResponseAnalysis) -> str:
     Describe the estimates of one response on one line.
 
     :param ResponseAnalysis item: The analysis.
-    :returns: Text such as "estimate gen_tps: flash_attn +3.2; effect bar
+    :returns: Text such as "estimate gen_tps: flash_attn +3.20; effect bar
         1.25 (8 runs)"; an effect is twice its coefficient.
     :rtype: str
     """
     model = item.model
     effects = ", ".join(
-        f"{c.term} {c.estimate * 2:+.1f}"
+        f"{c.term} {c.estimate * 2:+.2f}"
         for c in model.coefficients
         if c.term not in HIDDEN_TERMS and INTERACTION_MARK not in c.term
     )
+    effects = effects or "no main effects"
     return (
         f"estimate {model.response}: {effects}; "
         f"{bar_text(model.effect_bar)} ({model.run_count} runs)"
