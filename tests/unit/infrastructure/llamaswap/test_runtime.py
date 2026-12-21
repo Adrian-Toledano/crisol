@@ -703,3 +703,110 @@ def test_server_root_drops_v1_and_slashes(base_url: str) -> None:
     :rtype: None
     """
     assert server_root(base_url) == "http://h:1"
+
+
+def test_server_root_keeps_a_trailing_x_in_the_host() -> None:
+    """
+    Only "/" is stripped around "/v1", never other characters.
+
+    :returns: Nothing. Passes when a host ending in "X" is kept whole.
+    :rtype: None
+    """
+    for base_url in ("http://hostX/v1", "http://hostX/v1/", "http://hostX/"):
+        assert server_root(base_url) == "http://hostX"
+
+
+def test_gateway_error_message_names_the_status() -> None:
+    """
+    A 502 message says llama-swap is unavailable and gives the status.
+
+    :returns: Nothing. Passes when the message is exactly the expected one.
+    :rtype: None
+    """
+    runtime = build_runtime(answer(httpx.Response(502, text="down")))
+    with pytest.raises(ProviderUnavailable) as caught:
+        runtime.available()
+    assert str(caught.value) == "llama-swap unavailable (502)"
+
+
+def test_non_json_reply_message_says_so() -> None:
+    """
+    The message for a body that is not JSON is the documented one.
+
+    :returns: Nothing. Passes when the message is exactly the expected one.
+    :rtype: None
+    """
+    runtime = build_runtime(answer(httpx.Response(200, text="<html>")))
+    with pytest.raises(ProviderError) as caught:
+        runtime.running()
+    assert str(caught.value) == "llama-swap reply is not valid JSON"
+
+
+def test_missing_list_message_names_the_key() -> None:
+    """
+    The message for a reply without the list names the key.
+
+    :returns: Nothing. Passes when the message is exactly the expected one.
+    :rtype: None
+    """
+    runtime = build_runtime(answer(httpx.Response(200, json={"data": 1})))
+    with pytest.raises(ProviderError) as caught:
+        runtime.available()
+    assert str(caught.value) == "llama-swap reply has no 'data' list"
+
+
+def test_missing_text_message_names_the_key() -> None:
+    """
+    The message for an entry without text names the field.
+
+    :returns: Nothing. Passes when the message is exactly the expected one.
+    :rtype: None
+    """
+    body = {"data": [{"id": 5}]}
+    runtime = build_runtime(answer(httpx.Response(200, json=body)))
+    with pytest.raises(ProviderError) as caught:
+        runtime.available()
+    assert str(caught.value) == "llama-swap entry has no text 'id'"
+
+
+def test_invalid_ttl_message_is_the_documented_one() -> None:
+    """
+    The message for a bad ttl names the field.
+
+    :returns: Nothing. Passes when the message is exactly the expected one.
+    :rtype: None
+    """
+    reply = running_reply({"model": "a", "state": "ready", "ttl": -1})
+    with pytest.raises(ProviderError) as caught:
+        build_runtime(answer(reply)).running()
+    assert str(caught.value) == "llama-swap entry has an invalid 'ttl'"
+
+
+def test_domain_refusal_message_has_the_entry_prefix() -> None:
+    """
+    A value the domain refuses keeps the "entry is invalid" prefix.
+
+    :returns: Nothing. Passes when the message starts with that prefix.
+    :rtype: None
+    """
+    reply = running_reply({"model": "", "state": "ready"})
+    with pytest.raises(ProviderError) as caught:
+        build_runtime(answer(reply)).running()
+    assert str(caught.value).startswith("llama-swap entry is invalid: ")
+
+
+@pytest.mark.parametrize("model_id", ["", "  ", ".", ".."])
+def test_unload_of_an_unusable_id_names_it_in_the_error(
+    model_id: str,
+) -> None:
+    """
+    The ModelNotFound for an unusable id carries that id.
+
+    :param str model_id: The id, from the parametrize table.
+    :returns: Nothing. Passes when the error's model is the given id.
+    :rtype: None
+    """
+    runtime = build_runtime(answer(httpx.Response(200)))
+    with pytest.raises(ModelNotFound) as caught:
+        runtime.unload(model_id)
+    assert caught.value.model == model_id

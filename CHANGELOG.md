@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Tests
+
+- Tests for the mutation survivors of `llamaswap/runtime.py` (20 to 5) and
+  `modelstore/http_store.py` (52 to 15); the rest change nothing observable.
+
 ## [0.9.2] - 2026-12-21
 
 Documentation and version only: the full thinking-on eval of the `agent`
