@@ -56,7 +56,7 @@ function).
    `latest_runs`, `make_row`, `find_base`, `is_noisy`.
 7. [bench_report.py](../../src/crisol/entrypoints/cli/bench_report.py):
    `report_command`, `COLUMNS`, `make_table`, `print_notes`.
-8. [bootstrap.py](../../src/crisol/bootstrap.py): `Container.write_file`.
+8. [bootstrap/container.py](../../src/crisol/bootstrap/container.py) (a package since 0.9.0, ADR-0037): `Container.write_file`.
 9. [test_live_bench.py](../../tests/integration/test_live_bench.py): the
    `slow` test against a throwaway llama-swap.
 

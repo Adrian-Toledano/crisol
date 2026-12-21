@@ -81,7 +81,7 @@ Dotted means "implements". The CLI never builds an adapter: it calls
    `print_result`. Shared helpers in
    [cli/common.py](../../src/crisol/entrypoints/cli/common.py):
    `apply_provider`, `exit_with_error`.
-9. [bootstrap.py](../../src/crisol/bootstrap.py): `Container`,
+9. [bootstrap/container.py](../../src/crisol/bootstrap/container.py) (a package since 0.9.0, ADR-0037): `Container`,
    `build_hardware`, `build_model_config_source`. Settings:
    `hardware`, `llama_swap_config` in
    [config/settings.py](../../src/crisol/config/settings.py).

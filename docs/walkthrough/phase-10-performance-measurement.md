@@ -80,7 +80,7 @@ No new port. Probes use ports that exist. The developer tools stay in
     (`run_command`, `require_free_gpu`), then `perf_report.py`,
     `perf_compare.py`, `perf_profile.py` and
     [perf.py](../../src/crisol/entrypoints/cli/perf.py).
-17. [bootstrap.py](../../src/crisol/bootstrap.py): `build_perf_parts`,
+17. [bootstrap/perf.py](../../src/crisol/bootstrap/perf.py) (a package since 0.9.0, ADR-0037): `build_perf_parts`,
     `build_perf_facts`.
 18. [scripts/perf_tooling.py](../../scripts/perf_tooling.py) and
     [scripts/mutate_progress.py](../../scripts/mutate_progress.py), the

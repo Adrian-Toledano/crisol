@@ -76,7 +76,7 @@ into exit code 1. `bootstrap.py` builds the tools (`build_apply_tools`,
 5. [application/doctor/model_checks.py](../../src/crisol/application/doctor/model_checks.py)
    `ModelFilesCheck`, `scan_files`, `describe_scan`, `fix_clause`, then
    `ModelsFolderCheck` and `normalize`. Wiring: `build_compose_env` in
-   [bootstrap.py](../../src/crisol/bootstrap.py).
+   [bootstrap/doctor_sources.py](../../src/crisol/bootstrap/doctor_sources.py) (a package since 0.9.0, ADR-0037).
 6. [application/doctor/residency_checks.py](../../src/crisol/application/doctor/residency_checks.py):
    the orphaned GPU process hint (now names `crisol runtime unload --all`).
 7. Small ones: `default_first` in

@@ -67,7 +67,7 @@ them behind the port. The text below says where each piece is now.
    each `model_item`.
 7. [connect.py](../../src/crisol/entrypoints/cli/connect.py): `rendered`,
    `invalid_hint`, `build_entries`; and `build_editor_source` and
-   `build_editors` in [bootstrap.py](../../src/crisol/bootstrap.py).
+   `build_editors` in [bootstrap/models.py](../../src/crisol/bootstrap/models.py) (a package since 0.9.0, ADR-0037).
 8. The golden files in `tests/unit/infrastructure/editors/golden/`
    (`continue_config.yaml`, `copilot_config.json`) show the exact output.
 
