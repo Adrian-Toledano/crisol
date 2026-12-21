@@ -2,9 +2,22 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 
-EVAL_SUITES = ("ifeval", "gsm8k", "bfcl")
 MAX_DETAIL_CHARS = 200
+
+
+class EvalSuite(StrEnum):
+    """
+    The eval suites, spelled as in `--suite` and `eval.csv`.
+    """
+
+    IFEVAL = "ifeval"
+    GSM8K = "gsm8k"
+    BFCL = "bfcl"
+
+
+EVAL_SUITES = tuple(EvalSuite)
 
 type AnswerValue = str | int | float | bool | tuple[AnswerValue, ...] | None
 
@@ -116,13 +129,13 @@ class EvalItem:
         :rtype: None
         :raises ValueError: If the suite's answer data is missing.
         """
-        if self.suite == "ifeval" and not self.instructions:
+        if self.suite == EvalSuite.IFEVAL and not self.instructions:
             raise ValueError("instructions must not be empty for ifeval")
-        if self.suite == "gsm8k" and self.final_number is None:
+        if self.suite == EvalSuite.GSM8K and self.final_number is None:
             raise ValueError("final_number is required for gsm8k")
-        if self.suite == "bfcl" and not self.calls:
+        if self.suite == EvalSuite.BFCL and not self.calls:
             raise ValueError("calls must not be empty for bfcl")
-        if self.suite == "bfcl" and not self.tools:
+        if self.suite == EvalSuite.BFCL and not self.tools:
             raise ValueError("tools must not be empty for bfcl")
 
 

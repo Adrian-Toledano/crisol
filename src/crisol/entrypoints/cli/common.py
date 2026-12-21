@@ -11,6 +11,7 @@ from typing import NoReturn
 import typer
 
 from crisol.config.settings import Settings
+from crisol.domain.evals import EvalSuite
 
 
 class ProviderChoice(StrEnum):
@@ -22,14 +23,8 @@ class ProviderChoice(StrEnum):
     OPENAI_COMPAT = "openai_compat"
 
 
-class SuiteChoice(StrEnum):
-    """
-    The values `--suite` accepts, as in `EVAL_SUITES`.
-    """
-
-    IFEVAL = "ifeval"
-    GSM8K = "gsm8k"
-    BFCL = "bfcl"
+SuiteChoice = EvalSuite
+"""The values `--suite` accepts: the domain `EvalSuite`."""
 
 
 def apply_provider(

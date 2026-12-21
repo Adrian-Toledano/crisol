@@ -13,7 +13,7 @@ from pathlib import Path
 from crisol.application.evals.bfcl import load_bfcl_items
 from crisol.application.evals.gsm8k import load_gsm8k_items
 from crisol.application.evals.ifeval import load_ifeval_items
-from crisol.domain.evals import EvalItem
+from crisol.domain.evals import EvalItem, EvalSuite
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +32,9 @@ class SuiteSource:
 
 
 SUITE_SOURCES = {
-    "ifeval": SuiteSource("ifeval", "prompts.jsonl", load_ifeval_items),
-    "gsm8k": SuiteSource("gsm8k", "problems.jsonl", load_gsm8k_items),
-    "bfcl": SuiteSource("bfcl", "items.jsonl", load_bfcl_items),
+    EvalSuite.IFEVAL: SuiteSource(
+        "ifeval", "prompts.jsonl", load_ifeval_items
+    ),
+    EvalSuite.GSM8K: SuiteSource("gsm8k", "problems.jsonl", load_gsm8k_items),
+    EvalSuite.BFCL: SuiteSource("bfcl", "items.jsonl", load_bfcl_items),
 }
