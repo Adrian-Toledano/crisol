@@ -23,8 +23,8 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
-from crisol.config.yaml_file import read_yaml_file
 from crisol.domain.errors import ConfigError
+from crisol.yaml_file import read_yaml_file
 
 __all__ = ["ConfigError"]
 
