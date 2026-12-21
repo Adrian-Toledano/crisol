@@ -1,0 +1,24 @@
+# Status: what was checked and what was not
+
+Last reviewed: 2026-12-21.
+
+Checked by hand: Phase 3 on an RTX 4060 (8 GB) with llama-swap v280, Qwen3-1.7B
+and Qwen3-8B, and Open WebUI v0.14.0; Phase 4 on a throwaway llama-swap with
+Qwen3-0.6B (2026-12-18); Copilot Chat in a real VS Code session (2026-12-19,
+Agent mode answers with `Qwen3 1.7B · agent`). Continue is not installed and
+untested, and tool-call quality is unverified.
+
+Not verified or not done yet:
+
+- On a real server, not yet run: `model_download: hub`, a gated repo with a
+  token, `model pull --force`, larger models and a ttl expiring (see
+  `docs/backlog.md`).
+- The onboarding has not been timed on a clean machine yet. The goal is the
+  setup excluding downloads (under 2 minutes), with downloads reported and
+  not capped (ADR-0023); that definition-of-done item stays open, see
+  "Quickstart" in [install.md](install.md#quickstart).
+- `crisol ui stop` was run once but its result was not checked in detail, and
+  the effect of Open WebUI's background-task switches on the ttl is unmeasured.
+- `ttl: 0` and model ids containing "/" have not been checked against a live
+  server.
+- The demo GIF is deferred.
