@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.9.0] - 2026-12-20
 
+### Performance
+
+Interleaved old/new runs, 15 each, medians, v0.8.1 (tree 9eb0cc2) against
+Phase 9, on a machine under background load:
+
+- `crisol --version`: 0.256 s to 0.259 s (same).
+- `crisol --help`: 0.266 s to 0.272 s (same).
+- `crisol perf --help`: 0.477 s to 0.422 s (12% faster).
+- `crisol model --help`: 0.481 s to 0.415 s (14% faster).
+- `crisol runtime --help`: 0.472 s to 0.363 s (23% faster).
+- `import crisol.bootstrap`: 344 ms to 8.6 ms (about 40 times faster,
+  measured with `-X importtime`).
+- Fast test suite: about 23 s in `make check` (22.9 s at v0.8.1, same
+  within noise).
+
+The full numbers are in the PR #48 description.
+
 ### Added
 
 - `make review-hints` and `make design-metrics`. The second runs
