@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-20
+
+Cheap time savings found by the Phase 10 baseline. No behavior change.
+
+### Changed
+
+- CLI start-up is faster: each command module loads only when that command
+  runs (`src/crisol/entrypoints/cli/lazy.py`). Measured with `crisol perf
+  run`: `cli.help` 0.51 s to 0.26 s, `cli.version` 0.44 s to 0.20 s. The
+  help text of all 40 command paths is identical.
+- The fast test suite is faster: the tune-flow test goes from 10.1 s to
+  0.46 s because it no longer really sleeps, and the real timeouts in four
+  process-kill tests are shorter. The whole fast suite goes from about 38 s
+  to about 25-30 s.
+
 ## [0.8.0] - 2026-12-20
 
 Phase 10: where the time and memory go, with numbers. The first baseline is
