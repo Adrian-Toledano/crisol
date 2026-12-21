@@ -1744,7 +1744,7 @@ It is not scheduled; see the backlog entry "Remote / client-server access".
 
 ### Phase 9: Consolidation review → `v0.9.0` (provisional)
 
-Status: **DRAFT for the user's review, nothing built (2026-12-20).** Execution order
+Status: **APPROVED, build started (2026-12-20); v0.8.1 (cheap time savings) was released first.** Execution order
 (user, 2026-12-20): Phase 10 runs first after Phase 7 and is tagged `v0.8.0`; this phase
 runs after it and is tagged `v0.9.0`. Build starts only after Phase 7 is merged AND the
 Phase 10 baseline `perf.csv` exists, because the review reads the whole codebase and the
@@ -1788,6 +1788,18 @@ consolidation is a number, not a belief.
 3. CLI only, sync code, no new dependency without an ADR.
 4. Findings first, fixes after; the user reads `docs/research/phase-9-findings.md` before
    any refactor commit.
+
+5. **Speed (user, 2026-12-20):** the cheap time savings went out first as `v0.8.1`. This
+   phase still wants performance gains, as a result of a better structure; every finding
+   that affects speed carries its before and after number (`crisol perf compare`), and the
+   user is told about each gain.
+6. **Gate (decided by the coordinator, to be revised on request):** the user reads the
+   findings that change the public surface (commands, options, `--help` text, settings
+   keys, CSV headers, config formats) or remove features; the coordinator approves
+   internal findings and lists them in the report.
+7. **Readers:** the review is split into about ten read-only readers (the list below), plus
+   R8 for agents and rules.
+8. **Start:** at once, after the `v0.8.1` tag; the review needs no GPU.
 
 #### Principles of the consolidation (user, 2026-12-20; proposed, to be confirmed)
 
@@ -1927,10 +1939,12 @@ piece named for them, or to Z.
 | Piece | Commits | Files (owned) | Depends on | Can run with |
 |---|---|---|---|---|
 | F Foundation | 176 | `docs/research/phase-9-method.md`, `docs/research/phase-9-findings/README.md` (template), `Makefile` target `review-hints` (external `vulture`, coverage, duplicate hints; prints, writes nothing under `src/`) | Phase 7 merged and the Phase 10 baseline `perf.csv` | nothing (first) |
-| M Design metrics | 176a-176b | `scripts/design_metrics.py`, `Makefile` target `design-metrics`, `tests/unit/scripts/test_design_metrics.py`, `docs/research/phase-9-method.md` (metric definitions and the reference changes) | F | R1-R8 (baseline taken before any X piece) |
+| M Design metrics | 176a-176b | `scripts/design_metrics.py`, `Makefile` target `design-metrics`, `tests/unit/scripts/test_design_metrics.py`, `docs/research/phase-9-metrics.md` (metric definitions and the reference changes) | F | R1-R8 (baseline taken before any X piece) |
 | R1 Domain and ports | 177 | `docs/research/phase-9-findings/domain.md` | F | R2-R7 |
-| R2 Application, models and runtime | 178 | `.../application-models.md` | F | R1, R3-R7 |
-| R3 Application, bench, evals, tuning | 179 | `.../application-measure.md` | F | R1, R2, R4-R7 |
+| R2a Application, models | 178 | `.../application-models.md` | F | all other R |
+| R2b Application, runtime, ui, connect, editor | 178a | `.../application-runtime.md` | F | all other R |
+| R3a Application, bench and evals | 179 | `.../application-bench-evals.md` | F | all other R |
+| R3b Application, tuning and perf | 179a | `.../application-tuning-perf.md` | F | all other R |
 | R4 Infrastructure and fakes | 180 | `.../infrastructure.md` | F | R1-R3, R5-R7 |
 | R5 Entrypoints and bootstrap | 181 | `.../entrypoints.md` | F | R1-R4, R6, R7 |
 | R6 Tests | 182 | `.../tests.md` | F | R1-R5, R7 |
@@ -2053,8 +2067,8 @@ The template in `docs/dod.md`, plus:
 
 #### Out of scope
 
-New features, new ports, new dependencies, performance optimization (Phase 10 finds the
-bottlenecks; this phase only re-measures), the server (Phase 8), renaming public commands or settings, rewriting
+New features, new ports, new dependencies, performance work as a goal on its own (speed
+gains that come out of a better structure are welcome and measured), the server (Phase 8), renaming public commands or settings, rewriting
 modules for taste, changing the model or the presets, and any run that needs the GPU.
 
 #### Open questions for the user
