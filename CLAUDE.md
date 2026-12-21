@@ -30,7 +30,9 @@ and stop instead of improvising.
   Create tags only on `main`, after the merge, and only when the user asks.
   Standing rule (user, 2026-12-20): a PR that changes only documentation (no `src/`, `tests/`,
   `config/`, `deploy/`, version or release change) is squash-merged by the coordinator when CI is
-  green, without asking; tell the user afterwards.
+  green, without asking; tell the user afterwards. A PR whose files are all `*.md` skips CI
+  (`paths-ignore` in `.github/workflows/ci.yml`; the code reads no `.md` file), so it has no
+  checks to wait for.
 - Run `make check` before every commit. Do not commit if it fails.
 - Once the code works and `make check` passes, commit it on the work branch, then tell the user so they can review.
   Present, in this order:
