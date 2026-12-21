@@ -18,6 +18,7 @@ from crisol.application.tuning.tools import TuneTools
 from crisol.bootstrap import build_tune_tools
 from crisol.config.settings import ConfigError, load_settings
 from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.help_texts import TUNE_HELP
 from crisol.entrypoints.cli.tune_apply import apply_command
 from crisol.entrypoints.cli.tune_choose import choose_command
 from crisol.entrypoints.cli.tune_confirm import confirm_command
@@ -26,10 +27,6 @@ from crisol.entrypoints.cli.tune_plan import show_plan
 from crisol.entrypoints.cli.tune_report import report_command
 from crisol.entrypoints.cli.tune_run import run_command
 
-TUNE_HELP = (
-    "Tune a model's server settings with designed experiments: plan, "
-    "measure, choose, confirm, apply."
-)
 FILE_HELP = "The experiment file (see config/tune/ctx-kv-batch.yaml)."
 
 tune_app = typer.Typer(no_args_is_help=True, help=TUNE_HELP)

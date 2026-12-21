@@ -586,7 +586,7 @@ def test_runner_kills_the_whole_group_on_timeout(tmp_path: Path) -> None:
     """
     pidfile = tmp_path / "pid"
     script = f"sleep 60 & echo $! > {pidfile}; wait"
-    result = tooling.subprocess_runner(("sh", "-c", script), 0.5)
+    result = tooling.subprocess_runner(("sh", "-c", script), 0.15)
     assert result.returncode == tooling.TIMEOUT_CODE
     pid = int(pidfile.read_text())
     for _ in range(40):

@@ -35,10 +35,8 @@ from crisol.domain.ports import EditorIntegration
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.completion import complete_model
 from crisol.entrypoints.cli.editor_write import write_editor_config
+from crisol.entrypoints.cli.help_texts import CONNECT_HELP
 
-CONNECT_HELP = (
-    "Print the settings that connect other programs to the local models."
-)
 CONTINUE_HELP = (
     "Print a Continue config.yaml for the local models (VS Code). Nothing "
     "is written unless you pass --write: redirect or paste it. With --write "

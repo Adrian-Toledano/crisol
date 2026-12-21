@@ -68,8 +68,8 @@ def test_run_exec_stops_a_child_that_runs_too_long() -> None:
         reported with the timeout code.
     :rtype: None
     """
-    sleeper = [sys.executable, "-c", "import time; time.sleep(30)"]
-    code, _, error = run_exec(sleeper, timeout_s=0.2)
+    sleeper = ["sleep", "30"]
+    code, _, error = run_exec(sleeper, timeout_s=0.05)
     assert code == TIMEOUT_CODE
     assert "timed out" in error
 
@@ -234,10 +234,10 @@ def test_run_exec_failures_have_empty_output_and_name_the_program() -> None:
     """
     _, out, err = run_exec(["no-such-program-crisol", "arg"])
     assert (out, err) == ("", "no-such-program-crisol: command not found")
-    sleeper = [sys.executable, "-c", "import time; time.sleep(30)"]
-    _, out, err = run_exec(sleeper, timeout_s=0.2)
+    sleeper = ["sleep", "30"]
+    _, out, err = run_exec(sleeper, timeout_s=0.05)
     assert out == ""
-    assert err.startswith(sys.executable + ": timed out after 0.2 s")
+    assert err.startswith("sleep: timed out after 0.05 s")
 
 
 def test_run_peak_kb_is_zero_unless_the_helper_gives_a_number(

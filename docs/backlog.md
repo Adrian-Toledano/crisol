@@ -281,8 +281,16 @@ test that proves it. Phase 9 candidate (test review).
 
 ## Speed-up candidates from the Phase 10 baseline
 
-`tests/integration/test_tune_flow.py::test_the_whole_tune_flow_on_fakes` takes about 10 s of
-the 38 s fast suite (fake waits or real settle sleeps?); every CLI command pays about 0.45 s
-of start-up (imports and the Typer tree: lazy imports); tests with real short sleeps could
-use a fake clock. Measure with `crisol perf profile tests` and compare with
-`crisol perf compare`.
+Done in v0.8.1: the tune-flow test (10.1 s to 0.46 s, it no longer really sleeps) and the
+start-up lazy import (`cli.help` 0.51 s to 0.26 s, `cli.version` 0.44 s to 0.20 s). The
+remaining start-up (about 0.2 s) is typer, rich and click themselves. Still open: tests with
+real short sleeps could use a fake clock. Measure with `crisol perf profile tests` and
+compare with `crisol perf compare`.
+
+## A process-kill test that does not prove the group kill
+
+Found by a coder during v0.8.1:
+`test_runner_kills_the_whole_group_on_timeout` (`tests/unit/scripts/test_perf_tooling.py`)
+still passes when `killpg` is replaced by `process.kill()`, because `communicate()` waits for
+the orphan anyway. Strengthen it: a test that asserts the grandchild is dead without waiting
+for it.
