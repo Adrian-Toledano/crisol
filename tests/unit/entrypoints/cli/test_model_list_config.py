@@ -12,9 +12,9 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from crisol import bootstrap
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes.runtime import FakeRuntime
+from tests.unit.bootstrap_support import patch_bootstrap
 from tests.unit.entrypoints.cli.docker_support import Docker, forbid_docker
 
 RUNNER = CliRunner()
@@ -55,9 +55,9 @@ def files(
     monkeypatch.setenv("CRISOL_MODELS_FILE", str(models))
     monkeypatch.setenv("CRISOL_LLAMA_SWAP_CONFIG", str(config))
     monkeypatch.setenv("CRISOL_MODELS_DIR", str(tmp_path / "gguf"))
-    monkeypatch.setattr(bootstrap, "run_captured", forbid_docker)
-    monkeypatch.setattr(
-        bootstrap, "build_runtime", lambda _s: FakeRuntime(available=[])
+    patch_bootstrap(monkeypatch, "run_captured", forbid_docker)
+    patch_bootstrap(
+        monkeypatch, "build_runtime", lambda _s: FakeRuntime(available=[])
     )
     return models, config
 
@@ -133,7 +133,7 @@ def test_list_says_nothing_when_the_config_is_up_to_date(
         is still printed.
     :rtype: None
     """
-    monkeypatch.setattr(bootstrap, "run_captured", Docker("absent"))
+    patch_bootstrap(monkeypatch, "run_captured", Docker("absent"))
     applied = RUNNER.invoke(app, ["model", "apply"])
     assert applied.exit_code == 0, applied.output
     result = RUNNER.invoke(app, ["model", "list"])

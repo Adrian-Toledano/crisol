@@ -6,7 +6,7 @@ quick and must never print or raise: any error gives no candidates.
 The file is ordered constants, then functions.
 """
 
-from crisol.bootstrap import build_registry
+from crisol.bootstrap.ports import build_registry
 from crisol.config.settings import load_settings
 from crisol.domain.models import PRESET_SEPARATOR, ModelSpec
 

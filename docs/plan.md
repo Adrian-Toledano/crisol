@@ -91,7 +91,16 @@ crisol/
 ├── (deferred, no files yet: the OpenAI-compatible server, ADR-0022; dropped: the reflection loop, ADR-0034)
 ├── src/crisol/
 │   ├── __init__.py                     [P0] __version__
-│   ├── bootstrap.py                    [P0] composition root: the only module that instantiates adapters
+│   ├── bootstrap/                      [P0] composition root: the only package that instantiates adapters (ADR-0037)
+│   │   ├── __init__.py                 lazy facade: names load from their group module
+│   │   ├── ports.py                    provider, registry, runtime, hardware, model config choosers
+│   │   ├── container.py                `Container` and `build_container`
+│   │   ├── models.py                   model store, catalog, editors, edit/remove/apply tools
+│   │   ├── runtime.py                  `crisol runtime` tools
+│   │   ├── ui.py                       `crisol ui` controller and readiness
+│   │   ├── doctor_sources.py           optional sources the doctor reads
+│   │   ├── tune.py                     `crisol tune` parts, run deps, scratch tools
+│   │   └── perf.py                     `crisol perf` parts and facts
 │   ├── domain/                         (stdlib only; imports nothing from crisol outside domain)
 │   │   ├── __init__.py                 [P0] package marker (no re-exports; import from the submodules)
 │   │   ├── chat.py                     [P0] Role, Message, GenerationOptions, ChatRequest, ChatChunk, ChatResult, Usage, Timings
@@ -783,7 +792,7 @@ Unused slots are skipped, not filled.
 #### ADRs
 
 None by default. A decision that changes a layer rule, removes a dependency the plan
-names, or splits `bootstrap.py` into a package gets an ADR first (stop and ask).
+names, or splits `bootstrap.py` into a package gets an ADR first (stop and ask). The split was approved by the owner: ADR-0037.
 
 #### Phase 9 DoD
 
@@ -797,7 +806,7 @@ The template in `docs/dod.md`, plus:
 - [ ] No new dependency; the removed ones are gone from `pyproject.toml` and `uv.lock`
 - [ ] `crisol perf run` and `crisol perf compare` against the Phase 10 baseline are re-run
       and the result is recorded (walkthrough and CHANGELOG)
-- [ ] `bootstrap.py` is still the only place that instantiates adapters (import-linter)
+- [ ] `bootstrap` (now a package, ADR-0037) is still the only place that instantiates adapters (import-linter)
 - [ ] `make check` green, CI green on GitHub
 - [ ] Backlog updated with every deferred finding
 
@@ -935,7 +944,7 @@ The file itself is the home: [`pyproject.toml`](../pyproject.toml). The plan no 
 - The distribution is `crisol-ai`; the import package and the CLI stay `crisol` (ADR-0017).
 - ruff: line length 79, `E203` enforced, relative imports banned, `max-complexity = 8` (forces small functions). mypy: `strict`.
 - pytest: `-m 'not slow'` by default; `pytest -m slow` overrides. Markers: `slow`, `contract`.
-- import-linter contracts (§0 and CLAUDE.md): domain is stdlib only; application depends only on domain and does not import `crisol.config`; infrastructure does not import application, entrypoints, bootstrap or `crisol.config`; entrypoints reach infrastructure only through `bootstrap.py`.
+- import-linter contracts (§0 and CLAUDE.md): domain is stdlib only; application depends only on domain and does not import `crisol.config`; infrastructure does not import application, entrypoints, bootstrap or `crisol.config`; entrypoints reach infrastructure only through `bootstrap` (the package).
 
 ---
 

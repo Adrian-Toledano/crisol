@@ -14,7 +14,7 @@ from crisol.application.runtime_control import (
     run_status,
     run_unload,
 )
-from crisol.bootstrap import build_runtime_tools
+from crisol.bootstrap.runtime import build_runtime_tools
 from crisol.config.settings import ConfigError, load_settings
 from crisol.domain.errors import ProviderError
 from crisol.entrypoints.cli.common import exit_with_error

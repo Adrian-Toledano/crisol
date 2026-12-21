@@ -54,15 +54,15 @@ from crisol.application.model_remove import (
     run_remove,
 )
 from crisol.application.model_show import render_show
-from crisol.bootstrap import (
+from crisol.bootstrap.models import (
     build_apply_tools,
     build_edit_tools,
-    build_hardware,
     build_header_parser,
     build_model_catalog,
     build_model_store,
     build_remove_tools,
 )
+from crisol.bootstrap.ports import build_hardware
 from crisol.config.settings import ConfigError, Settings, load_settings
 from crisol.domain.errors import InvalidGguf, ModelNotFound, ModelStoreError
 from crisol.domain.model_files import ModelSource, Progress

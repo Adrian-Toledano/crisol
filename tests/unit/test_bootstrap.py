@@ -69,6 +69,7 @@ from crisol.infrastructure.modelstore.http_store import HttpModelStore
 from crisol.infrastructure.modelstore.hub_store import HubModelStore
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
+from tests.unit.bootstrap_support import patch_bootstrap
 
 
 def build_default_container() -> Container:
@@ -382,7 +383,7 @@ def test_ui_controller_probes_loopback_port_3001(
         calls.append((host, port))
         return True
 
-    monkeypatch.setattr(bootstrap, "port_in_use", record)
+    patch_bootstrap(monkeypatch, "port_in_use", record)
     controller = build_ui_controller(Path("compose.yaml"))
     assert controller.port_busy() is True
     assert calls == [("127.0.0.1", 3001)]
@@ -697,7 +698,7 @@ def test_config_writer_validates_through_the_compose_file_next_to_it(
         seen.append(target)
         return WriteOutcome(True, Validation.VALID)
 
-    monkeypatch.setattr(bootstrap, "write_validated", record)
+    patch_bootstrap(monkeypatch, "write_validated", record)
     write = bootstrap.build_config_writer(runtime / "llama-swap.yaml")
     assert write("text") == ConfigWrite(written=True, validated=True)
     assert str(runtime / "compose.yaml") in seen[0].probe
@@ -724,8 +725,8 @@ def test_both_real_stores_get_the_hf_token(
 
         return build
 
-    monkeypatch.setattr(bootstrap, "HttpModelStore", recorder("http"))
-    monkeypatch.setattr(bootstrap, "HubModelStore", recorder("hub"))
+    patch_bootstrap(monkeypatch, "HttpModelStore", recorder("http"))
+    patch_bootstrap(monkeypatch, "HubModelStore", recorder("hub"))
     monkeypatch.setenv("HF_TOKEN", "hf_secret_value")
     for choice in ("http", "hub"):
         build_model_store(Settings(model_download=choice, models_dir=tmp_path))
@@ -787,7 +788,7 @@ def test_running_ids_lists_every_loaded_model(
     loaded = [RunningModel("model-a", "ready", None)]
     loaded.append(RunningModel("model-b", "ready", None))
     runtime = FakeRuntime(available=["model-a", "model-b"], running=loaded)
-    monkeypatch.setattr(bootstrap, "build_runtime", lambda _s: runtime)
+    patch_bootstrap(monkeypatch, "build_runtime", lambda _s: runtime)
     assert bootstrap.build_running_ids(Settings())() == ["model-a", "model-b"]
 
 
@@ -872,7 +873,7 @@ def test_the_model_list_reader_uses_the_configured_base_url(
         calls.append(args)
         return []
 
-    monkeypatch.setattr(bootstrap, "read_served_models", reader)
+    patch_bootstrap(monkeypatch, "read_served_models", reader)
     settings = Settings(runtime="llamaswap", base_url="http://x.test:9/v1")
     container = build_container(settings)
     assert container.served_models is not None
@@ -903,7 +904,7 @@ def test_the_deep_runner_is_bound_to_the_base_url_and_the_timeout(
         """
         return ()
 
-    monkeypatch.setattr(bootstrap, "run_deep_probes", runner)
+    patch_bootstrap(monkeypatch, "run_deep_probes", runner)
     settings = Settings(runtime="llamaswap", base_url="http://x.test:9/v1")
     probes = build_container(settings).deep_probes
     assert isinstance(probes, functools.partial)

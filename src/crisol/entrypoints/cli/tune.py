@@ -15,7 +15,7 @@ import typer
 from rich.console import Console
 
 from crisol.application.tuning.tools import TuneTools
-from crisol.bootstrap import build_tune_tools
+from crisol.bootstrap.tune import build_tune_tools
 from crisol.config.settings import ConfigError, load_settings
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.help_texts import TUNE_HELP

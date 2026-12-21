@@ -30,7 +30,7 @@ from crisol.application.evals.runner import (
     ItemProgress,
 )
 from crisol.application.evals.suites import SUITE_SOURCES, SuiteSource
-from crisol.bootstrap import Container, build_container
+from crisol.bootstrap.container import Container, build_container
 from crisol.config.settings import ConfigError, Settings, load_settings
 from crisol.domain.errors import ModelConfigError, ProviderError
 from crisol.domain.evals import EvalItem, EvalResult

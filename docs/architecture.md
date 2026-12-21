@@ -9,7 +9,7 @@ ADR-0002.
 ```mermaid
 flowchart LR
     entrypoints["entrypoints (CLI)"]
-    bootstrap["bootstrap.py"]
+    bootstrap["bootstrap (package)"]
     application["application"]
     infrastructure["infrastructure"]
     domain["domain"]
@@ -36,7 +36,7 @@ Only the arrows that carry the rule are drawn: `entrypoints` and
   ports (`compose`, `files`, `gguf`) and the fakes.
 - `entrypoints`: the CLI. Reaches adapters only through `bootstrap`.
 - `config`: reads the user's settings (`Settings`, `load_settings`).
-- `bootstrap.py`: the one module that instantiates adapters.
+- `bootstrap/`: the one package that instantiates adapters, one module per command group (ADR-0037).
 
 `import-linter` enforces this in CI (`make check`). A forbidden import fails
 the build; it is not left to discipline.
@@ -66,7 +66,7 @@ the build; it is not left to discipline.
 | Fakes for every port | `src/crisol/infrastructure/fakes/` |
 | `Settings` | `src/crisol/config/settings.py` |
 | The one shared YAML reader and dumper, which every layer may use | `src/crisol/yaml_file.py` |
-| `Container`, `build_container` | `src/crisol/bootstrap.py` |
+| `Container`, `build_container` | `src/crisol/bootstrap/container.py` |
 | CLI root and `version` | `src/crisol/entrypoints/cli/main.py` |
 | `crisol chat` | `src/crisol/entrypoints/cli/chat.py` |
 | `crisol doctor` | `src/crisol/entrypoints/cli/doctor.py` |
@@ -382,13 +382,13 @@ and the items of `docs/dod.md` that apply are ticked.
 2. Implement the adapter under `src/crisol/infrastructure/<name>/`. It may
    import `domain` and third-party libraries, never `application`,
    `entrypoints` or `bootstrap`.
-3. Add one branch for it in `build_container` (`src/crisol/bootstrap.py`) and
+3. Add one branch for it in `build_container` (`src/crisol/bootstrap/container.py`) and
    its name to the `provider` values in `Settings`.
 4. Tests that need a server, a GPU or Docker are marked `slow`.
 
 ### A new model store (a `ModelStore` adapter)
 Same as a provider, using `tests/contracts/model_store_harness.py` and
-`test_model_store.py`, one branch in `build_model_store` (`bootstrap.py`) and
+`test_model_store.py`, one branch in `build_model_store` (`bootstrap/models.py`) and
 a value for the `model_download` setting.
 
 ### A new model registry implementation

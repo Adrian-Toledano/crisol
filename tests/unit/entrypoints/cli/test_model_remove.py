@@ -13,10 +13,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from crisol import bootstrap
 from crisol.domain.models import RunningModel
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes.runtime import FakeRuntime
+from tests.unit.bootstrap_support import patch_bootstrap
 from tests.unit.entrypoints.cli.docker_support import forbid_docker
 
 RUNNER = CliRunner()
@@ -97,7 +97,7 @@ def use_runtime(
     """
     loaded = [RunningModel(name, "ready", None) for name in running]
     fake = FakeRuntime(available=running, running=loaded, reachable=reachable)
-    monkeypatch.setattr(bootstrap, "build_runtime", lambda _s: fake)
+    patch_bootstrap(monkeypatch, "build_runtime", lambda _s: fake)
 
 
 @pytest.fixture
@@ -116,7 +116,7 @@ def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Project:
     monkeypatch.setenv("CRISOL_MODELS_FILE", str(made.models))
     monkeypatch.setenv("CRISOL_LLAMA_SWAP_CONFIG", str(made.config))
     monkeypatch.setenv("CRISOL_MODELS_DIR", str(made.directory))
-    monkeypatch.setattr(bootstrap, "run_captured", forbid_docker)
+    patch_bootstrap(monkeypatch, "run_captured", forbid_docker)
     use_runtime(monkeypatch)
     return made
 
