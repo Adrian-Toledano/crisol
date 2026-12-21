@@ -9,7 +9,7 @@ The file is ordered constants, then functions.
 from pathlib import Path
 
 from crisol.application.safe_write import Check, Edit, Written
-from crisol.bootstrap import build_safe_writer
+from crisol.bootstrap.models import build_safe_writer
 from crisol.domain.editors import InvalidEditorConfig
 from crisol.entrypoints.cli.common import exit_with_error
 

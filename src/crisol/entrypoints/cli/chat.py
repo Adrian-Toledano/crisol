@@ -13,7 +13,7 @@ import typer
 from rich.console import Console
 
 from crisol.application.chat_session import ChatSession
-from crisol.bootstrap import build_container
+from crisol.bootstrap.container import build_container
 from crisol.config.settings import ConfigError, load_settings
 from crisol.domain.chat import ChatChunk, GenerationOptions, Timings, Usage
 from crisol.domain.errors import (

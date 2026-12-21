@@ -21,7 +21,7 @@ from crisol.application.ui import (
     UiController,
     UiError,
 )
-from crisol.bootstrap import build_ui_controller, build_ui_readiness
+from crisol.bootstrap.ui import build_ui_controller, build_ui_readiness
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.help_texts import UI_HELP
 

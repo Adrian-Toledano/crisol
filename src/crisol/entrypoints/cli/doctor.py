@@ -48,7 +48,7 @@ from crisol.application.doctor.ui_checks import (
     OpenWebUiReachableCheck,
 )
 from crisol.application.editor_entries import EditorSource
-from crisol.bootstrap import Container, build_container
+from crisol.bootstrap.container import Container, build_container
 from crisol.config.settings import ConfigError, Settings, load_settings
 from crisol.domain.models import SharedSettings
 from crisol.entrypoints.cli.common import (
