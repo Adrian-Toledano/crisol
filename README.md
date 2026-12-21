@@ -341,6 +341,7 @@ in [docs/architecture.md](docs/architecture.md#how-to-add-a-new-x).
 
 ## Roadmap and changelog
 
+- Endpoint contract for other tools: [docs/endpoint-contract.md](docs/endpoint-contract.md).
 - Roadmap: deferred ideas are in [docs/backlog.md](docs/backlog.md) and the
   phases in [docs/plan.md](docs/plan.md).
 - Changelog: [CHANGELOG.md](CHANGELOG.md).
