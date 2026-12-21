@@ -1,6 +1,6 @@
 [project]
 name = "crisol-ai"
-version = "0.7.1"
+version = "0.8.0"
 description = "Local LLM platform: chat, reflection loop, OpenAI-compatible surface over llama.cpp."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -84,7 +84,7 @@ markers = [
 
 [tool.mutmut]
 source_paths = ["src"]
-also_copy = ["src", "tests", "config", "deploy", "docs"]
+also_copy = ["src", "tests", "config", "deploy", "docs", "scripts", "pyproject.toml"]
 pytest_add_cli_args = ["-p", "no:cacheprovider"]
 
 [tool.coverage.run]
@@ -130,6 +130,12 @@ ignore_imports = ["crisol.bootstrap -> crisol.infrastructure.**"]
 # The ignore above matches only while bootstrap imports infrastructure; do
 # not fail the contract if it ever stops matching.
 unmatched_ignore_imports_alerting = "none"
+
+[[tool.importlinter.contracts]]
+name = "Bootstrap does not import entrypoints"
+type = "forbidden"
+source_modules = ["crisol.bootstrap"]
+forbidden_modules = ["crisol.entrypoints"]
 
 [[tool.importlinter.contracts]]
 name = "No ML training stacks in crisol"

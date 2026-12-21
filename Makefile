@@ -1,4 +1,4 @@
-.PHONY: check lint format typecheck imports test mutate setup docker-setup
+.PHONY: check lint format typecheck imports test mutate mutate-progress setup docker-setup perf-tooling
 
 # Single quality gate shared by local runs and CI (plan §11).
 check: lint typecheck imports test
@@ -37,6 +37,25 @@ mutate:
 	echo; echo "List the survivors with: $(MUTMUT) results"; \
 	echo "Show one mutant with: $(MUTMUT) show <name>"; \
 	exit $$status
+
+# `make mutate` module by module, with a progress line and the time left
+# (scripts/mutate_progress.py). Same FILES as `make mutate`; the timing log
+# goes to ~/.local/share/crisol/perf/mutate_progress.csv. Not part of check.
+mutate-progress:
+	@if [ -z "$(strip $(FILES))" ]; then \
+		echo "make mutate-progress: set FILES, e.g. make mutate-progress FILES=src/crisol/application/runtime_control.py"; \
+		exit 2; \
+	fi
+	python3 scripts/mutate_progress.py $(subst $(comma), ,$(FILES))
+
+# Time the developer's tools into perf.csv (plan Phase 10, piece W). It says
+# its length and asks first. ARGS="check" (3 niced runs, 10 min cap each),
+# "mutate" (one module, 10 min cap), "tests" (slowest tests and suite totals,
+# 10 min cap), "ci" (read only) or "all"; add --yes to skip the question.
+# The file is $$CRISOL_PERF_DIR/perf.csv (default ~/.local/share/crisol/perf).
+# Not part of check or CI.
+perf-tooling:
+	python3 scripts/perf_tooling.py $(ARGS)
 
 # Python dependencies only (no sudo).
 setup:
