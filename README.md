@@ -307,28 +307,18 @@ uv run crisol doctor --provider fake
 
 | Command | What it does |
 |---|---|
-| `crisol chat [PROMPT] [--model ALIAS] [--provider P] [--think/--no-think]` | Streams a reply; without a prompt it starts a conversation. A model that thinks shows it dimmed first; `--no-think` (or `think: false` in the config) turns it off; `--think` cancels that setting and sends nothing. |
-| `crisol doctor [--json] [--deep] [--provider P]` | Checks the setup; exit 1 on a FAIL. `--deep` is opt-in: it also sends the requests an editor sends, which loads a model and can swap the one that is loaded. |
-| `crisol bench [-m M]... [--presets] [--repeat N] [--think/--no-think] [--provider P]` | Runs the fixed prompts (one warmup, then N repeats, median), appends rows to `~/.local/share/crisol/bench.csv`. |
-| `crisol bench report [--csv F] [-m M]... [--all]` | Shows the bench CSV as a table, read only. |
-| `crisol bench eval [-m M]... [--presets] [--suite S]... [--limit N] [--think/--no-think] [--provider P] [--csv F] [--yes]` | Scores models on IFEval, GSM8K and BFCL (BFCL needs `llama-server --jinja`); appends one row per item to `~/.local/share/crisol/eval.csv` (`CRISOL_EVAL_CSV`), prints a line per finished item and pass counts with a 95 percent range. A run with thinking on takes very long, so one of more than 60 items per model asks first; `--yes` skips the question (needed without a terminal). |
-| `crisol bench eval report [--csv F] [-m M]... [--suite S]... [--all] [--wide]` | Shows the eval CSV as a table, read only. |
-| `crisol bench eval compare A B --suite S [--csv F]` | Compares the newest runs of two ids item by item with an exact sign test. |
-| `crisol perf run [--group cli\|stack\|memory]... [--repeats N] [--yes]` | Times the probes of the chosen groups (with no `--group`, only the probes that need neither the stack nor the GPU: `cli.help`, `cli.version`, `cli.imports`, `memory.rss_help`, `memory.rss_tune_plan`) and appends rows to `~/.local/share/crisol/perf/perf.csv` (`CRISOL_PERF_DIR`); asks first. `perf report`, `perf compare BEFORE AFTER` and `perf profile [COMMAND]...` read or extend it. See `docs/runtime.md`, "Measuring performance". |
-| `crisol tune plan\|noise\|run\|report\|choose\|confirm\|apply FILE` | Finds good server settings (context size, KV cache type, batch sizes) with a small designed experiment, in short resumable sittings of about 20 minutes; `apply` writes a preset only after a passing confirmation. Needs the GPU free. See `docs/runtime.md`, "Tuning server settings with `crisol tune`", and `config/tune/ctx-kv-batch.yaml`. |
-| `crisol ui` | Runs `ui start` (which waits up to 30 s for Open WebUI) and then `ui open`; does not open the browser if the start fails or Open WebUI is still starting. |
-| `crisol ui start` | Starts llama-swap and Open WebUI (`docker compose up -d`), waits until Open WebUI answers, then prints the URL. If it is still starting after 30 s it says so and exits 0. |
-| `crisol ui stop` | Stops and removes only the Open WebUI container; llama-swap and the chat volume stay. |
-| `crisol ui open` | Opens `http://127.0.0.1:3001` in the browser and prints it; does not wait. |
-| `crisol model list` / `show <id>` | Lists every model and preset and whether its file is on disk (and whether `llama-swap.yaml` is out of date); shows one model's parameters and bench numbers. |
-| `crisol model add\|set <id> [options]` | Registers or changes a base model or a `<base>:<preset>` in `config/models.yaml`. Does not touch llama-swap. |
-| `crisol model pull <id> [--force] [--dry-run] [--vram SIZE]` | Checks that the model fits the VRAM, then downloads its GGUF. |
-| `crisol model remove <id> [--file\|--presets\|--all]` | Deletes the file, the presets or the entry; a loaded model's file is refused. |
-| `crisol model apply [--yes\|-y]` | Generates `deploy/runtime/llama-swap.yaml` from `models.yaml`; asks first when a model is running, because the change unloads it. |
-| `crisol connect continue [--model M]... [--presets] [--write [--path P] [--yes]]` | Prints a Continue (VS Code) `config.yaml` for the local models to standard output. With `--write` it instead merges the models into `~/.continue/config.yaml` (or `--path`): other keys and models stay, same-name models are skipped (`--yes` replaces them), and the old file is saved first as `config.yaml.bak-<time>`; rewriting drops the file's YAML comments (the backup keeps them). Reads `config/models.yaml`, so it needs `CRISOL_REGISTRY=yaml` (or `registry: yaml` in settings). `--model` keeps the named models (alias, runtime id or `base:preset`); `--presets` adds the presets. |
-| `crisol connect copilot [--model M]... [--presets] [--write [--editor code\|insiders\|vscodium] [--path P] [--yes]]` | Prints a Copilot Chat `chatLanguageModels.json` group (a `customendpoint` group named Crisol, in the array VS Code keeps) to standard output and where to paste it to standard error; with `--write` it writes the file instead. Reads `config/models.yaml` (needs `CRISOL_REGISTRY=yaml`). Same `--model` and `--presets` as `continue`. With `--write` it merges the group into VS Code's `chatLanguageModels.json` (`--editor` picks the build, `--path` overrides, profiles need `--path`): other groups stay, same-id models are skipped (`--yes` replaces them), empty placeholder models are dropped; it saves `chatLanguageModels.json.bak-<time>`, checks a temp file and swaps it in atomically, and refuses JSONC (a file with `//` comments), a file that is not UTF-8 or a non-array file untouched. No key is written; `maxOutputTokens`, the key and tool-calling quality are UNVERIFIED. |
-| `crisol runtime status` | Shows the loaded models, their state and ttl, and the GPU memory. |
-| `crisol runtime unload <id>` / `--all` | Unloads one model or all of them; with neither it unloads nothing and exits 1. |
+| `crisol chat [PROMPT]` | Streams a reply; without a prompt it starts a conversation. `--think/--no-think` is the thinking switch. |
+| `crisol doctor [--deep]` | Checks the setup; exit 1 on a FAIL. `--deep` loads a model ([table](docs/runtime.md#how-doctor-relates)). |
+| `crisol bench` / `bench report` | Times the fixed prompts and appends to `bench.csv`; shows the CSV ([runtime.md](docs/runtime.md)). |
+| `crisol bench eval` / `eval report` / `eval compare` | Scores models on IFEval, GSM8K and BFCL, shows and compares the results ([runtime.md](docs/runtime.md)). |
+| `crisol perf run\|report\|compare\|profile` | Times the CLI, stack and memory probes ([runtime.md](docs/runtime.md#measuring-performance)). |
+| `crisol tune plan\|noise\|run\|report\|choose\|confirm\|apply` | Finds server settings with a designed experiment ([runtime.md](docs/runtime.md)). |
+| `crisol ui` / `ui start\|stop\|open` | Starts or stops Open WebUI on llama-swap and opens the browser. |
+| `crisol model list\|show\|add\|set\|pull\|remove\|apply` | Manages the models in `config/models.yaml` and generates `llama-swap.yaml` ([runtime.md](docs/runtime.md)). |
+| `crisol connect continue\|copilot [--write]` | Prints or writes the VS Code settings for the local models ([docs/editor.md](docs/editor.md)). |
+| `crisol runtime status` / `unload <id>\|--all` | Shows the loaded models and the GPU memory; unloads models. |
+
+Every command has `--help` with its options.
 
 Deferred (ADR-0022): `crisol server`. Dropped (ADR-0034): `crisol loop run`, `crisol loop eval`.
 Tab completion: `crisol --install-completion` installs it for your shell (restart the shell). Then
