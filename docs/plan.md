@@ -1840,6 +1840,26 @@ consolidation is a number, not a belief.
     permissions) and proposes rule changes; the user decides.
 12. **A budget and a stop rule.** Stop when the next finding costs more than it saves.
 
+13. **Design metrics, measured the same way every time.** A small script
+    (`scripts/design_metrics.py`, `make design-metrics`, standard library only, like
+    `perf_tooling.py`) writes one row per metric and per module to `design.csv` next to
+    `perf.csv`, tagged with the git sha, with the header as schema. A compare command
+    prints two shas side by side, so the effect of each change is a number. It is taken
+    BEFORE any refactor (the Phase 9 baseline) and after each stage-2 group. Metrics:
+    - **Files per change:** for a fixed list of reference changes (three or four past
+      commits that added a CLI option, a probe, a setting; listed in the method file), how
+      many `src/` and `tests/` files a change of that kind touches today. Because history
+      cannot be re-run, the figure is taken by a scripted dry run: the files that import
+      or name the thing the reference change touched (a count of references, not an
+      edit). It is a proxy and the method file says so.
+    - **Churn:** commits per file over the last N commits, with file size, to find the
+      large files that change often.
+    - **Coupling:** fan-in and fan-out per module and the import cycles, from `ast`.
+    - **Size:** lines, files, ports, settings keys, CLI options, dependencies, doc pages.
+    - **Robustness:** mutation survivors per module (from `make mutate`, entered by hand
+      or by the script's `--mutants` option) and line coverage (external run).
+    - **Time:** the Phase 10 numbers (`crisol perf compare`); not repeated here.
+
 Each finding in the template has: rule, cost, benefit, churn, proof of absence or
 sameness, and the proposed commit.
 
@@ -1907,6 +1927,7 @@ piece named for them, or to Z.
 | Piece | Commits | Files (owned) | Depends on | Can run with |
 |---|---|---|---|---|
 | F Foundation | 176 | `docs/research/phase-9-method.md`, `docs/research/phase-9-findings/README.md` (template), `Makefile` target `review-hints` (external `vulture`, coverage, duplicate hints; prints, writes nothing under `src/`) | Phase 7 merged and the Phase 10 baseline `perf.csv` | nothing (first) |
+| M Design metrics | 176a-176b | `scripts/design_metrics.py`, `Makefile` target `design-metrics`, `tests/unit/scripts/test_design_metrics.py`, `docs/research/phase-9-method.md` (metric definitions and the reference changes) | F | R1-R8 (baseline taken before any X piece) |
 | R1 Domain and ports | 177 | `docs/research/phase-9-findings/domain.md` | F | R2-R7 |
 | R2 Application, models and runtime | 178 | `.../application-models.md` | F | R1, R3-R7 |
 | R3 Application, bench, evals, tuning | 179 | `.../application-measure.md` | F | R1, R2, R4-R7 |
