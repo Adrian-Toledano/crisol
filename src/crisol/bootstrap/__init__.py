@@ -12,7 +12,7 @@ import time
 import webbrowser
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from functools import cache, partial
 from pathlib import Path
 
@@ -61,16 +61,41 @@ from crisol.application.ui import (
     UiController,
     UiReadiness,
 )
+from crisol.bootstrap.ports import (
+    FAKE_RUNTIME_MODEL_ID as FAKE_RUNTIME_MODEL_ID,
+)
+from crisol.bootstrap.ports import (
+    build_fake_registry as build_fake_registry,
+)
+from crisol.bootstrap.ports import (
+    build_hardware as build_hardware,
+)
+from crisol.bootstrap.ports import (
+    build_model_config_source as build_model_config_source,
+)
+from crisol.bootstrap.ports import (
+    build_provider as build_provider,
+)
+from crisol.bootstrap.ports import (
+    build_registry as build_registry,
+)
+from crisol.bootstrap.ports import (
+    build_runtime as build_runtime,
+)
 from crisol.config.bench_cases import load_bench_cases
 from crisol.config.experiment_file import load_experiment
 from crisol.config.settings import ConfigError, Settings
 from crisol.domain.errors import InvalidGguf
 from crisol.domain.gguf import GgufHeader
-from crisol.domain.hardware import HardwareProfile
+from crisol.domain.hardware import HardwareProfile as HardwareProfile
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import (
-    ConfiguredModel,
-    ModelRole,
+    ConfiguredModel as ConfiguredModel,
+)
+from crisol.domain.models import (
+    ModelRole as ModelRole,
+)
+from crisol.domain.models import (
     ModelSpec,
     SharedSettings,
 )
@@ -96,11 +121,21 @@ from crisol.infrastructure.editors.continue_editor import ContinueIntegration
 from crisol.infrastructure.editors.copilot_editor import CopilotIntegration
 from crisol.infrastructure.fakes import (
     FakeGpuSensor,
-    FakeHardware,
-    FakeLLMProvider,
-    FakeModelConfigSource,
-    FakeRuntime,
-    InMemoryRegistry,
+)
+from crisol.infrastructure.fakes import (
+    FakeHardware as FakeHardware,
+)
+from crisol.infrastructure.fakes import (
+    FakeLLMProvider as FakeLLMProvider,
+)
+from crisol.infrastructure.fakes import (
+    FakeModelConfigSource as FakeModelConfigSource,
+)
+from crisol.infrastructure.fakes import (
+    FakeRuntime as FakeRuntime,
+)
+from crisol.infrastructure.fakes import (
+    InMemoryRegistry as InMemoryRegistry,
 )
 from crisol.infrastructure.fakes.model_store import FakeModelStore
 from crisol.infrastructure.files.atomic_write import write_if_changed
@@ -109,15 +144,19 @@ from crisol.infrastructure.gguf.reader import (
     parse_gguf_head,
     read_gguf_header,
 )
-from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
+from crisol.infrastructure.hardware.nvidia_smi import (
+    NvidiaSmiDetector as NvidiaSmiDetector,
+)
 from crisol.infrastructure.llamaswap.config_reader import (
-    LlamaSwapConfigReader,
+    LlamaSwapConfigReader as LlamaSwapConfigReader,
 )
 from crisol.infrastructure.llamaswap.deep_probes import (
     DEFAULT_TIMEOUT_SECONDS,
     run_deep_probes,
 )
-from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
+from crisol.infrastructure.llamaswap.runtime import (
+    LlamaSwapRuntime as LlamaSwapRuntime,
+)
 from crisol.infrastructure.llamaswap.served_models import read_served_models
 from crisol.infrastructure.llamaswap.server_state import read_server_state
 from crisol.infrastructure.llamaswap.validate import (
@@ -128,7 +167,9 @@ from crisol.infrastructure.llamaswap.validate import (
 )
 from crisol.infrastructure.modelstore.http_store import HttpModelStore
 from crisol.infrastructure.modelstore.hub_store import HubModelStore
-from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
+from crisol.infrastructure.openai_compat.provider import (
+    OpenAICompatProvider as OpenAICompatProvider,
+)
 from crisol.infrastructure.perf.system import (
     FileStateGuard,
     read_cpu_name,
@@ -145,7 +186,6 @@ from crisol.infrastructure.registry.yaml_writer import (
 )
 from crisol.infrastructure.sensors.nvidia_smi_sensor import NvidiaSmiSensor
 
-FAKE_RUNTIME_MODEL_ID = "fake-model"
 LLAMA_SWAP_SERVICE = "llama-swap"
 FALLBACK_CONTEXT = 4096
 PERF_FOREIGN_GPU_MB = 1000
@@ -227,88 +267,6 @@ def build_container(settings: Settings) -> Container:
     )
 
 
-def build_provider(settings: Settings) -> LLMProvider:
-    """
-    Create the `LLMProvider` the settings ask for.
-
-    :param Settings settings: Supplies `provider` and `base_url`.
-    :returns: The HTTP provider for "openai_compat", else the fake.
-    :rtype: LLMProvider
-    """
-    if settings.provider == "openai_compat":
-        return OpenAICompatProvider(base_url=settings.base_url)
-    return FakeLLMProvider(known_models=[FAKE_RUNTIME_MODEL_ID])
-
-
-def build_registry(settings: Settings) -> ModelRegistry:
-    """
-    Create the `ModelRegistry` the settings ask for.
-
-    :param Settings settings: Supplies `registry`, `models_file` and what
-        `build_fake_registry` needs.
-    :returns: The registry read from `models_file` for "yaml", else the
-        single-model fake one.
-    :rtype: ModelRegistry
-    :raises ConfigError: If `registry` is "yaml" and the file is missing or
-        invalid.
-    """
-    if settings.registry == "yaml":
-        return YamlModelRegistry(settings.models_file)
-    return build_fake_registry(settings)
-
-
-def build_fake_registry(settings: Settings) -> ModelRegistry:
-    """
-    Build a registry with one model that covers every role.
-
-    The model's alias is `settings.default_model`, so the configured default
-    always resolves. Its runtime id is the fake id, unless a real server is
-    used: llama-swap names a model by its alias, so the alias is the id.
-
-    :param Settings settings: Supplies the alias and the provider choice.
-    :returns: A registry with that single model.
-    :rtype: ModelRegistry
-    """
-    uses_real_server = settings.provider == "openai_compat"
-    runtime_id = (
-        settings.default_model if uses_real_server else FAKE_RUNTIME_MODEL_ID
-    )
-    spec = ModelSpec(
-        alias=settings.default_model,
-        runtime_id=runtime_id,
-        roles=frozenset(ModelRole),
-        context_length=None,
-    )
-    return InMemoryRegistry([spec])
-
-
-def build_runtime(settings: Settings) -> ModelRuntime:
-    """
-    Create the `ModelRuntime` the settings ask for.
-
-    :param Settings settings: Supplies `runtime` and `base_url`.
-    :returns: The llama-swap adapter for "llamaswap", else the fake.
-    :rtype: ModelRuntime
-    """
-    if settings.runtime == "llamaswap":
-        return LlamaSwapRuntime(base_url=settings.base_url)
-    return FakeRuntime(available=[FAKE_RUNTIME_MODEL_ID])
-
-
-def build_hardware(settings: Settings) -> HardwareDetector:
-    """
-    Create the `HardwareDetector` the settings ask for.
-
-    :param Settings settings: Supplies `hardware`.
-    :returns: The nvidia-smi detector for "nvidia-smi", else a fake that
-        sees no GPU.
-    :rtype: HardwareDetector
-    """
-    if settings.hardware == "nvidia-smi":
-        return NvidiaSmiDetector()
-    return FakeHardware(HardwareProfile((), 0))
-
-
 def build_runtime_tools(settings: Settings) -> RuntimeTools:
     """
     Create what `crisol runtime` needs: the runtime and the hardware.
@@ -318,25 +276,6 @@ def build_runtime_tools(settings: Settings) -> RuntimeTools:
     :rtype: RuntimeTools
     """
     return RuntimeTools(build_runtime(settings), build_hardware(settings))
-
-
-def build_model_config_source(settings: Settings) -> ModelConfigSource:
-    """
-    Create the `ModelConfigSource` the settings ask for.
-
-    The reader is built even when the file does not exist: the error
-    surfaces when `models()` is called, so `doctor` can report it.
-
-    :param Settings settings: Supplies `runtime` and `llama_swap_config`.
-    :returns: The llama-swap file reader for "llamaswap", else a fake that
-        holds the fake model with a finite ttl.
-    :rtype: ModelConfigSource
-    """
-    if settings.runtime == "llamaswap":
-        return LlamaSwapConfigReader(settings.llama_swap_config)
-    fake_ttl = timedelta(seconds=900)
-    fake_model = ConfiguredModel(FAKE_RUNTIME_MODEL_ID, fake_ttl)
-    return FakeModelConfigSource([fake_model])
 
 
 def build_model_store(settings: Settings) -> ModelStore:
