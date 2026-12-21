@@ -44,6 +44,7 @@ from crisol.domain.tuning_runs import (
     RunRecord,
     RunStatus,
 )
+from tests.unit.application.tuning.loader_support import recording_loader
 from tests.unit.application.tuning.store_support import (
     CLEAN_START,
     NOW,
@@ -416,16 +417,7 @@ def test_the_loader_receives_the_given_path(tmp_path: Path) -> None:
     """
     seen: list[Path] = []
 
-    def load(path: Path) -> Experiment:
-        """
-        Record the path and return the fixed experiment.
-
-        :param Path path: The file.
-        :returns: The experiment.
-        :rtype: Experiment
-        """
-        seen.append(path)
-        return make_experiment()
+    load = recording_loader(make_experiment(), seen)
 
     with pytest.raises(TuneError) as caught:
         choose_experiment(ExperimentSource(load, tmp_path), FILE)
