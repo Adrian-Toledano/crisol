@@ -912,3 +912,18 @@ def test_the_deep_runner_is_bound_to_the_base_url_and_the_timeout(
     assert probes.args == ("http://x.test:9/v1",)
     assert probes.keywords == {"timeout_seconds": DEFAULT_TIMEOUT_SECONDS}
     assert DEFAULT_TIMEOUT_SECONDS == 300.0
+
+
+def test_recover_tools_use_the_compose_file_next_to_the_config() -> None:
+    """
+    The recover tools get the real docker runner and the sibling file.
+
+    :returns: None. A pass means the Compose file sits next to the
+        llama-swap config, the runner is `run_command` and nothing ran.
+    :rtype: None
+    """
+    settings = Settings(llama_swap_config=Path("/srv/crisol/llama-swap.yaml"))
+    tools = bootstrap.build_recover_tools(settings)
+    assert tools.compose_file == Path("/srv/crisol/compose.yaml")
+    assert tools.run is run_command
+    assert tools.file_exists is Path.is_file

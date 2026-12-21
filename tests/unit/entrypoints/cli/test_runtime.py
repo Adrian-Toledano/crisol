@@ -6,15 +6,18 @@ The file is ordered constants, functions, then tests.
 """
 
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 import typer
 from typer.testing import CliRunner
 
+from crisol.application.runtime_recover import RecoverTools
 from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.models import RunningModel
 from crisol.entrypoints.cli import runtime as runtime_module
 from crisol.entrypoints.cli.main import app
+from crisol.infrastructure.fakes import RecordingRunner
 from crisol.infrastructure.fakes.hardware import FakeHardware
 from crisol.infrastructure.fakes.runtime import FakeRuntime
 from tests.unit.bootstrap_support import patch_bootstrap
@@ -48,17 +51,17 @@ def use_runtime(
     return fake
 
 
-def test_runtime_help_lists_status_and_unload_only() -> None:
+def test_runtime_help_lists_status_unload_and_recover() -> None:
     """
-    The group has `status` and `unload` and no `restart`.
+    The group has `status`, `unload` and `recover`, and no `restart`.
 
-    :returns: None; a pass means exit 0 and exactly those two commands.
+    :returns: None; a pass means exit 0 and exactly those three commands.
     :rtype: None
     """
     result = RUNNER.invoke(app, ["runtime", "--help"])
     assert result.exit_code == 0
     group = typer.main.get_group(runtime_module.runtime_app)
-    assert sorted(group.commands) == ["status", "unload"]
+    assert sorted(group.commands) == ["recover", "status", "unload"]
 
 
 def test_status_prints_model_ttl_and_gpu(
@@ -190,5 +193,125 @@ def test_unload_all_with_the_runtime_down_is_an_error(
     """
     use_runtime(monkeypatch, reachable=False)
     result = RUNNER.invoke(app, ["runtime", "unload", "--all"])
+    assert result.exit_code == 1
+    assert "error:" in result.output
+
+
+def use_recover(
+    monkeypatch: pytest.MonkeyPatch,
+    runtime: FakeRuntime,
+    runner: RecordingRunner,
+) -> None:
+    """
+    Replace the tools `runtime recover` builds with fakes.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param FakeRuntime runtime: The runtime to unload.
+    :param RecordingRunner runner: Stands in for docker.
+    :returns: Nothing.
+    :rtype: None
+    """
+    tools = RecoverTools(
+        runtime, runner, Path("compose.yaml"), lambda _path: True
+    )
+    monkeypatch.setattr(
+        runtime_module, "build_recover_tools", lambda _s: tools
+    )
+
+
+def test_recover_with_yes_unloads_and_recreates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `recover --yes` does both steps without asking.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means exit 0, nothing loaded and one recreate.
+    :rtype: None
+    """
+    fake = FakeRuntime(("alpha",), (LOADED,))
+    runner = RecordingRunner()
+    use_recover(monkeypatch, fake, runner)
+    result = RUNNER.invoke(app, ["runtime", "recover", "--yes"])
+    assert result.exit_code == 0, result.output
+    assert fake.running() == []
+    assert len(runner.calls) == 1
+
+
+def test_recover_asks_and_runs_on_yes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    On a terminal, answering yes runs it.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means exit 0 and one recreate.
+    :rtype: None
+    """
+    runner = RecordingRunner()
+    use_recover(monkeypatch, FakeRuntime(("alpha",), (LOADED,)), runner)
+    monkeypatch.setattr(runtime_module, "stdin_is_tty", lambda: True)
+    result = RUNNER.invoke(app, ["runtime", "recover"], input="y\n")
+    assert result.exit_code == 0, result.output
+    assert len(runner.calls) == 1
+
+
+def test_recover_does_nothing_on_no(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    On a terminal, answering no changes nothing.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means exit 0, the model still loaded, no docker
+        call and "nothing was changed" said.
+    :rtype: None
+    """
+    fake = FakeRuntime(("alpha",), (LOADED,))
+    runner = RecordingRunner()
+    use_recover(monkeypatch, fake, runner)
+    monkeypatch.setattr(runtime_module, "stdin_is_tty", lambda: True)
+    result = RUNNER.invoke(app, ["runtime", "recover"], input="n\n")
+    assert result.exit_code == 0, result.output
+    assert "nothing was changed" in result.output
+    assert len(fake.running()) == 1
+    assert runner.calls == []
+
+
+def test_recover_without_terminal_or_yes_refuses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    No terminal and no `--yes` is an error and changes nothing.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means exit 1, "--yes" in the message, the model
+        still loaded and no docker call.
+    :rtype: None
+    """
+    fake = FakeRuntime(("alpha",), (LOADED,))
+    runner = RecordingRunner()
+    use_recover(monkeypatch, fake, runner)
+    monkeypatch.setattr(runtime_module, "stdin_is_tty", lambda: False)
+    result = RUNNER.invoke(app, ["runtime", "recover"])
+    assert result.exit_code == 1
+    assert "--yes" in result.output
+    assert len(fake.running()) == 1
+    assert runner.calls == []
+
+
+def test_recover_failure_exits_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A failed recreate is `error: ...` with exit 1.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means exit 1 and "error:" in the output.
+    :rtype: None
+    """
+    runner = RecordingRunner(exit_code=1)
+    use_recover(monkeypatch, FakeRuntime(("alpha",), ()), runner)
+    result = RUNNER.invoke(app, ["runtime", "recover", "--yes"])
     assert result.exit_code == 1
     assert "error:" in result.output

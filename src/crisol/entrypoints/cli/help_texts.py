@@ -16,6 +16,10 @@ MODEL_HELP = (
 )
 PERF_HELP = "Time Crisol's own commands, the stack and the memory it uses."
 RUNTIME_HELP = "Show and unload the models llama-swap has loaded."
+RECOVER_HELP = (
+    "Free a GPU that stays held: unload every model, then recreate the "
+    "llama-swap container. Asks first; --yes skips the question."
+)
 TUNE_HELP = (
     "Tune a model's server settings with designed experiments: plan, "
     "measure, choose, confirm, apply."

@@ -182,17 +182,19 @@ def orphan_hint(config_file: Path) -> str:
     """
     Tell how to free a GPU held while no model runs.
 
-    The second step recreates the container, which frees a GPU that the
-    unload did not.
+    `crisol runtime recover` does both steps. The manual commands follow:
+    the second recreates the container, which frees a GPU that the unload
+    did not.
 
     :param Path config_file: The llama-swap config file; the Compose file
         sits next to it.
-    :returns: The hint, with both commands.
+    :returns: The hint, with the command and the manual steps.
     :rtype: str
     """
     compose_file = config_file.with_name(COMPOSE_FILE_NAME)
     return (
-        "Run 'crisol runtime unload --all'; if the GPU stays held, "
+        "Run 'crisol runtime recover', or by hand "
+        "'crisol runtime unload --all'; if the GPU stays held, "
         f"run 'docker compose -f {compose_file} up -d --force-recreate "
         "llama-swap'"
     )
