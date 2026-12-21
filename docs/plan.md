@@ -924,6 +924,38 @@ the foreign-memory limit relative to the start of a sitting (needs a plan decisi
 Continue `maxTokens` hand test (needs the user's VS Code); the license and the README rework
 (need the user).
 
+### v0.9.4: license and README rework (approved 2026-12-21)
+
+Status: **approved by the user 2026-12-21** (license Apache-2.0, copyright "Adrian Toledano";
+"not verified" lists move to `docs/status.md`). Both are priority items of `docs/backlog.md`.
+Commit slots are not numbered; titles are proposals. Each piece is one agent in its own
+worktree and branch. The release commit and the merge wait for the user's word.
+
+#### Planning gate
+
+- **Objective served:** a public-ready repository (backlog, blocks v1.0.0): a license and a
+  front page a visitor can read in two minutes.
+- **Use case or feature:** none; no code changes except the `pyproject.toml` license field and
+  the version.
+- **Existing tools considered:** none replaces a license text or a README. The license
+  is the Apache License 2.0 text unchanged; third-party material stays under its own licenses
+  as listed in `NOTICE`.
+- **Checked (2026-12-21):** installed dependencies are MIT, BSD-3-Clause or Apache-2.0. The
+  license of the Open WebUI image is not checked (Crisol runs it in a container and does not
+  ship it); check it before v1.0.0.
+
+#### Pieces
+
+| Piece | Commits | Files it may touch | Notes |
+|---|---|---|---|
+| L license | `docs: add the Apache-2.0 license` ; `chore: declare the license in pyproject` | new `LICENSE` (Apache-2.0 text, "Copyright 2026 Adrian Toledano"), `NOTICE` (one line saying Crisol is Apache-2.0 and the rest is third-party), `pyproject.toml` (`license = "Apache-2.0"`, `license-files`), `uv.lock` if it changes | No README edit here. |
+| S status | `docs: move the verified and not-verified lists to docs/status.md` | new `docs/status.md`, `README.md` lines 1-71 only | The "Checked by hand" and "Not verified" lists move word for word; the README keeps one line and a link. |
+| R install | `docs: move the install and quickstart detail out of the README` | new `docs/install.md`, `README.md` from "Requirements" down | README keeps Requirements in 3 lines, a 5-command quickstart, the command table and links. Detail (system software, upgrade to the 8B, add a model, no GPU, GPU idle policy) moves unchanged to `docs/install.md`. Fix links. |
+| Z close | `docs: README license section and links` ; `chore: release 0.9.4` | `README.md` (License section at the end), `CHANGELOG.md`, version files | After S, R, L; docs-auditor checks the links. |
+
+Merge order: L, S, R, Z. S and R edit different parts of `README.md`; the coordinator resolves
+conflicts. The README must keep every command and fact it has today, somewhere in `docs/`.
+
 ### Phase 11: Long GPU measurement runs on a separate computer → provisional
 
 Status: placeholder (2026-12-20). No commits, no code, no version yet (the next free minor
