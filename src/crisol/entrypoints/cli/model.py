@@ -72,11 +72,7 @@ from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.domain.ports import ModelStore
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.completion import complete_model
-
-MODEL_HELP = (
-    "List, show, pull, add, set, remove and apply the models of "
-    "config/models.yaml."
-)
+from crisol.entrypoints.cli.help_texts import MODEL_HELP
 
 model_app = typer.Typer(no_args_is_help=True, help=MODEL_HELP)
 

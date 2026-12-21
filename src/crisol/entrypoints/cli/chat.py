@@ -29,7 +29,6 @@ from crisol.entrypoints.cli.common import (
 )
 from crisol.entrypoints.cli.completion import complete_model
 
-CHAT_HELP = "Chat with a model. Without a prompt, start a conversation."
 THOUGHT_STYLE = "dim italic"
 
 

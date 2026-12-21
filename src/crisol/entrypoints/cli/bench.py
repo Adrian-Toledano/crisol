@@ -43,8 +43,7 @@ from crisol.entrypoints.cli.common import (
     think_option,
 )
 from crisol.entrypoints.cli.completion import complete_model
-
-BENCH_HELP = "Measure a model's speed and VRAM with fixed prompts."
+from crisol.entrypoints.cli.help_texts import BENCH_HELP
 
 bench_app = typer.Typer(help=BENCH_HELP)
 bench_app.command(
