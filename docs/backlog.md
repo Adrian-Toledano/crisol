@@ -208,19 +208,6 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
     single-observation interval; the block is a numeric column.
   - Mutation survivors left after the final round:
     `docs/research/phase-7-mutation-backlog.md`.
-- **Progress and time estimate for mutation runs (asked 2026-12-20).**
-  `make mutate` and the `mutation-checker` agent give no progress indicator
-  and no duration estimate: one run took over an hour, and a stalled agent
-  could not be told from a slow one. Wanted: a progress line (modules done
-  of total, mutants tested of total, elapsed time, and the time left
-  estimated from the rate so far), a per-module timing log, and a documented
-  typical duration per module size (for example: a small module takes under
-  a minute, the 58-module first pass over an hour). Decided (user,
-  2026-12-20): it goes in Phase 10 (performance measurement), together with a
-  probe of the slowest tests and the suite totals, because tests are a
-  first-class part of the project and their speed sets how fast we can
-  iterate (see the candidate additions in the plan, Phase 10). Not
-  implemented yet.
 - **Energy of short requests reads low (phase-7b-checks.md, section 3).** The
   power reading is smoothed over about 2.4 s, so a decode under 10 s misses
   part of the power rise. `tune plan` warns about it; the value is not
@@ -271,6 +258,7 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 
 Done in v0.8.1: the tune-flow test (10.1 s to 0.46 s, it no longer really sleeps) and the
 start-up lazy import (`cli.help` 0.51 s to 0.26 s, `cli.version` 0.44 s to 0.20 s). The
-remaining start-up (about 0.2 s) is typer, rich and click themselves. Still open: tests with
-real short sleeps could use a fake clock. Measure with `crisol perf profile tests` and
+remaining start-up (about 0.2 s) is typer, rich and click themselves. Checked 2026-12-21: no test
+really sleeps any more (the slowest takes 1.0 s, the suite 23 s), so a fake clock
+is not needed. Measure with `crisol perf profile tests` and
 compare with `crisol perf compare`.
