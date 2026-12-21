@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `docs/endpoint-contract.md`: what other tools can rely on at
+  `http://127.0.0.1:8080/v1` (paths, model ids and presets, streaming,
+  thinking, tool calls, key, timeouts, and what is not guaranteed).
+
 ### Fixed
 
 - `connect --write`: a target file deleted while the check runs is now refused
