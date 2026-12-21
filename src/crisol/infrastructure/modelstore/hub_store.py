@@ -31,7 +31,6 @@ from typing import Any
 import httpx
 
 from crisol.domain.errors import (
-    ModelFileNotFound,
     ModelStoreError,
     SourceUnavailable,
 )
@@ -40,16 +39,18 @@ from crisol.domain.model_files import (
     ModelSource,
     Progress,
     RemoteFile,
-    is_plain_file_name,
     require_length,
 )
 from crisol.infrastructure.modelstore.http_store import (
-    MODEL_SUFFIX,
     auth_headers,
+    default_client,
     done_progress,
     is_complete,
+    list_model_files,
+    masked_error,
     raise_for_status,
     read_prefix,
+    remove_model_file,
     verify,
     verify_part,
 )
@@ -116,9 +117,7 @@ class HubModelStore:
         self._token = token
         self._poll_seconds = poll_seconds
         self._load = hub_loader or load_hub
-        self._client = client or httpx.Client(
-            timeout=httpx.Timeout(60.0, connect=10.0)
-        )
+        self._client = client or default_client()
 
     def files(self) -> tuple[ModelFile, ...]:
         """
@@ -129,14 +128,7 @@ class HubModelStore:
         :returns: The files, empty when the directory is missing.
         :rtype: tuple[ModelFile, ...]
         """
-        if not self.directory.is_dir():
-            return ()
-        paths = sorted(self.directory.glob(f"*{MODEL_SUFFIX}"))
-        return tuple(
-            ModelFile(path.name, path.stat().st_size)
-            for path in paths
-            if path.is_file() and not path.name.startswith(".")
-        )
+        return list_model_files(self.directory)
 
     def inspect(self, source: ModelSource) -> RemoteFile:
         """
@@ -216,13 +208,7 @@ class HubModelStore:
         :raises ModelFileNotFound: If no listed file has that name.
         :raises ModelStoreError: If the deletion fails.
         """
-        listed = {file.name for file in self.files()}
-        if not is_plain_file_name(name) or name not in listed:
-            raise ModelFileNotFound(name)
-        try:
-            (self.directory / name).unlink()
-        except OSError as error:
-            raise ModelStoreError(f"cannot remove {name}: {error}") from error
+        remove_model_file(self.directory, name)
 
 
 def load_hub() -> ModuleType:
@@ -314,9 +300,7 @@ def hub_failure(token: str | None, error: Exception) -> SourceUnavailable:
     :returns: The domain error.
     :rtype: SourceUnavailable
     """
-    text = f"{type(error).__name__}: {error}"
-    if token:
-        text = text.replace(token, "***")
+    text = masked_error(token, error)
     return SourceUnavailable(f"the hub failed ({text})")
 
 
