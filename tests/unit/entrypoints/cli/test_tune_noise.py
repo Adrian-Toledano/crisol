@@ -19,10 +19,10 @@ from crisol.application.tuning.tools import (
     RunEstimate,
     TuneError,
     TuneTools,
-    unavailable_tools,
 )
 from crisol.domain.tuning_runs import Repeatability
 from crisol.entrypoints.cli import tune_noise, tune_run
+from tests.unit.application.tuning.tool_support import unavailable_tools
 from tests.unit.entrypoints.cli.test_tune_run import make_record
 
 EXPERIMENT = Path("exp.yaml")

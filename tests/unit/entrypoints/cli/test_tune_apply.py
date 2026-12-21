@@ -17,10 +17,10 @@ from crisol.application.tuning.tools import (
     ApplyResult,
     TuneError,
     TuneTools,
-    unavailable_tools,
 )
 from crisol.domain.tuning import RunSetting
 from crisol.entrypoints.cli.tune_apply import apply_command
+from tests.unit.application.tuning.tool_support import unavailable_tools
 
 FILE = Path("experiment.yaml")
 CSV = Path("results/applied.csv")

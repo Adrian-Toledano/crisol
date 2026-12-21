@@ -11,7 +11,6 @@ from rich.console import Console
 
 from crisol.application.tuning.tools import (
     ChooseReport,
-    unavailable_tools,
 )
 from crisol.domain.tuning_runs import (
     Choice,
@@ -19,6 +18,7 @@ from crisol.domain.tuning_runs import (
     MeasuredPoint,
 )
 from crisol.entrypoints.cli.tune_choose import choose_command
+from tests.unit.application.tuning.tool_support import unavailable_tools
 
 FILE = Path("experiment.yaml")
 POINT = MeasuredPoint((1.0, -1.0), (("gen_tps", 100.0),), 2, True)
