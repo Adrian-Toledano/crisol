@@ -211,6 +211,53 @@ def test_orphaned_process_warns_when_nothing_runs() -> None:
     assert "deploy/runtime" not in result.fix_hint
 
 
+def unknown_hardware() -> FakeHardware:
+    """
+    Build a detector whose GPU compute processes could not be read.
+
+    :returns: The detector.
+    :rtype: FakeHardware
+    """
+    gpu = GpuInfo(0, "GPU", 8192, 100, None, (), compute_known=False)
+    return FakeHardware(HardwareProfile((gpu,), 1000))
+
+
+def test_orphaned_process_warns_it_cannot_tell_when_unknown() -> None:
+    """
+    With no model running and unknown processes, no idle verdict is given.
+
+    :returns: None. A pass means a WARN that says it could not tell and
+        hints at the unload command and the container restart.
+    :rtype: None
+    """
+    check = OrphanedGpuProcessCheck(
+        runtime_with(0), unknown_hardware(), CONFIG_FILE
+    )
+
+    result = check.run()
+
+    assert result.status is Status.WARN
+    assert "could not tell" in result.message
+    assert "no orphaned" not in result.message
+    assert result.fix_hint is not None
+    assert "crisol runtime unload --all" in result.fix_hint
+    assert "--force-recreate llama-swap" in result.fix_hint
+
+
+def test_orphaned_process_passes_when_unknown_but_a_model_runs() -> None:
+    """
+    A running model explains a held GPU, so unknown processes do not matter.
+
+    :returns: None. A pass means PASS.
+    :rtype: None
+    """
+    check = OrphanedGpuProcessCheck(
+        runtime_with(1), unknown_hardware(), CONFIG_FILE
+    )
+
+    assert check.run().status is Status.PASS
+
+
 def test_orphaned_process_passes_when_a_model_is_running() -> None:
     """
     GPU processes are expected while a model runs, so no warning.
