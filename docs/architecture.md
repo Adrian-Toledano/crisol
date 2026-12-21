@@ -1,9 +1,8 @@
 # Architecture
 
-This describes what exists today: v0.6.1 is prepared (Phase 6, `bench eval`) and v0.6.0 is released (Phase 6, bench hardening; before it Phase 5a, released as v0.5.0, the editor
-connect commands, see docs/editor.md; before it Phase 4, model
-management, v0.4.0, plus the Open WebUI start wait fix in v0.4.1). The target design is in `docs/plan.md`; the
-rules are ADR-0002. Parts that arrive in later phases are marked.
+This describes what exists today, at v0.8.1 (each release is in
+`CHANGELOG.md`). The target design is in `docs/plan.md`; the rules are
+ADR-0002.
 
 ## Layers
 
@@ -101,6 +100,9 @@ the build; it is not left to discipline.
 | Tuning package: design, effects, fit and residuals, choose, confirm, apply gate, run store | `src/crisol/application/tuning/` |
 | `crisol tune plan\|noise\|run\|report\|choose\|confirm\|apply` | `src/crisol/entrypoints/cli/tune*.py` |
 | Example experiment | `config/tune/ctx-kv-batch.yaml` |
+| Performance measurement: probes, catalog, `perf.csv`, compare and profiles (Phase 10, v0.8.0) | `src/crisol/application/perf/` |
+| `crisol perf run\|report\|compare\|profile` | `src/crisol/entrypoints/cli/perf*.py` |
+| The tooling timing script (check, mutate, CI timings) | `scripts/perf_tooling.py` |
 
 Not built: the reflection loop and the SQLite run store (dropped,
 ADR-0034) and the HTTP server (deferred, ADR-0022). See the phases in the plan.
@@ -406,6 +408,9 @@ Only in the phase that first uses it (plan rule P4). Add the `Protocol` to
 harness and contract test in `tests/contracts/`, and a fake in
 `src/crisol/infrastructure/fakes/`. Export it from `crisol.domain`.
 
-### Later phases
-A new loop stage, a new stop policy and a new doctor check get
-their recipes when their extension points exist (Phases 1 and 2).
+### A new doctor check
+A new doctor check follows the checks in `src/crisol/application/doctor/`:
+a class with `run()`, added to the list built in
+`src/crisol/entrypoints/cli/doctor.py`, and a row in the one table in
+`docs/runtime.md`. The reflection loop (and its stages) is dropped
+(ADR-0034).
