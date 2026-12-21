@@ -50,15 +50,12 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   Still open: `cli.ui_start` has no measured row (the probe refuses without
   the stack), and the timings of `make check`, `make mutate` and the CI jobs
   are not taken.
-- **Recovery for degraded hardware detection.** If
-  `nvidia-smi --query-compute-apps` fails, the whole detection returns
-  `gpus=()` today. Improve it: retry, keep the GPUs and mark compute processes
-  as unknown (not empty) so the orphaned-process check cannot report a false
-  "GPU idle", and add a recovery routine (for example
-  `crisol runtime unload-all` or a container restart hint) when a leak is
-  suspected. Partly done in v0.4.0: `crisol runtime unload --all` exists and
-  the orphaned-process hint names it; the retry and the "unknown" state are
-  still open.
+- **Recovery routine for a suspected GPU leak.** The retry and the "unknown"
+  compute-process state are done (`GpuInfo.compute_known`, the orphaned-process
+  doctor check warns that it could not tell). Open: a single command that
+  unloads everything and, if the GPU stays held, recreates the container.
+  Today the doctor hint names `crisol runtime unload --all` and the
+  `docker compose ... --force-recreate llama-swap` command.
 - **Hidden (unlisted) llama-swap models.** A model hidden from `/v1/models`
   but running would break `running() ⊆ available()`. Do not use them in
   `llama-swap.yaml`; document it in `docs/runtime.md` (commit 27) and consider

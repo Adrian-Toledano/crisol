@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Hardware detection no longer drops the GPU when `nvidia-smi
+  --query-compute-apps` fails: the query is retried once, and if it still
+  fails the GPU is kept with its compute processes marked unknown
+  (`GpuInfo.compute_known`).
+- `crisol doctor` no longer reports a false "no orphaned GPU process" when
+  the compute processes are unknown: it warns that it could not tell and
+  points to `crisol runtime unload --all` or a container restart.
+
 ## [0.9.5] - 2026-12-21
 
 Documentation and images only: no behavior change.

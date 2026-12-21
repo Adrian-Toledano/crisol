@@ -149,7 +149,9 @@ class OrphanedGpuProcessCheck:
 
         :returns: PASS when a model is running or the GPU is free. WARN
             listing the processes when nothing runs but the GPU is held.
-            A "skipped" WARN when the server or the GPU is missing.
+            A WARN saying it could not tell when nothing runs and the
+            compute processes are unknown. A "skipped" WARN when the
+            server or the GPU is missing.
         :rtype: CheckResult
         """
         running = read_running(self._runtime)
@@ -158,6 +160,13 @@ class OrphanedGpuProcessCheck:
         gpus = self._hardware.detect().gpus
         if not gpus:
             return CheckResult(Status.WARN, "skipped: no GPU detected", None)
+        if not gpus[0].compute_known and not running:
+            return CheckResult(
+                Status.WARN,
+                "could not tell whether a process holds the GPU: the "
+                "compute-process query failed",
+                orphan_hint(self._config_file),
+            )
         processes = gpus[0].compute_processes
         if processes and not running:
             return CheckResult(

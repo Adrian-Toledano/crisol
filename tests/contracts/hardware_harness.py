@@ -90,6 +90,34 @@ def build_nvidia_smi_missing_binary_harness() -> HardwareHarness:
     return HardwareHarness(NvidiaSmiDetector(runner, lambda: RAM_MB), 0)
 
 
+def build_fake_unknown_harness() -> HardwareHarness:
+    """
+    Describe FakeHardware with compute processes marked unknown.
+
+    :returns: A harness whose fake reports one GPU with unknown processes.
+    :rtype: HardwareHarness
+    """
+    gpu = GpuInfo(0, "Fake GPU", 8192, 1024, None, (), compute_known=False)
+    return HardwareHarness(FakeHardware(HardwareProfile((gpu,), RAM_MB)), 1)
+
+
+def build_nvidia_smi_apps_failing_harness() -> HardwareHarness:
+    """
+    Describe NvidiaSmiDetector whose compute-apps query always fails.
+
+    :returns: A harness that still reports the one GPU.
+    :rtype: HardwareHarness
+    """
+    gpus_text = (FIXTURES / "nvidia_smi_gpus.csv").read_text()
+
+    def runner(command: Sequence[str], _timeout: float) -> str:
+        if tuple(command) == GPU_COMMAND:
+            return gpus_text
+        raise OSError("apps query failed")
+
+    return HardwareHarness(NvidiaSmiDetector(runner, lambda: RAM_MB), 1)
+
+
 def replay_runner(
     gpus_file: str, apps_file: str
 ) -> Callable[[Sequence[str], float], str]:
@@ -134,7 +162,9 @@ def text_runner(
 HARDWARE_FACTORIES: list[Factory[HardwareHarness]] = [
     Factory("fake", build_fake_harness),
     Factory("fake-empty", build_fake_empty_harness),
+    Factory("fake-unknown", build_fake_unknown_harness),
     Factory("nvidia-smi-fixture", build_nvidia_smi_harness),
+    Factory("nvidia-smi-apps-failing", build_nvidia_smi_apps_failing_harness),
     Factory(
         "nvidia-smi-missing-binary", build_nvidia_smi_missing_binary_harness
     ),

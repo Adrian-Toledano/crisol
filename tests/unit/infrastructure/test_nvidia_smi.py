@@ -191,9 +191,10 @@ def test_the_two_calls_share_one_two_second_budget() -> None:
 
 def test_no_second_call_once_the_budget_is_used_up() -> None:
     """
-    When the first call used all the time, detection stops with no GPUs.
+    When the first call used all the time, the GPUs are kept but their
+    compute processes are unknown, and the apps query never runs.
 
-    :returns: Nothing. Passes when one command ran and gpus is empty.
+    :returns: Nothing. Passes when one command ran and the GPU is unknown.
     :rtype: None
     """
     seen: list[tuple[str, ...]] = []
@@ -202,9 +203,78 @@ def test_no_second_call_once_the_budget_is_used_up() -> None:
         seen.append(tuple(command))
         return GPU_ROW
 
-    clock = fixed_clock(10.0, 10.0, 12.0)
+    clock = fixed_clock(10.0, 10.0, 12.0, 12.0)
     profile = NvidiaSmiDetector(runner, lambda: RAM_MB, clock).detect()
-    assert (seen, profile.gpus) == ([GPU_COMMAND], ())
+    assert seen == [GPU_COMMAND]
+    assert [gpu.compute_known for gpu in profile.gpus] == [False]
+
+
+def flaky_apps_runner(
+    failures: int,
+) -> tuple[Callable[[Sequence[str], float], str], list[tuple[str, ...]]]:
+    """
+    Build a runner whose apps query fails a number of times, then works.
+
+    :param int failures: How many apps queries fail before one succeeds.
+    :returns: The runner and the list of commands it saw.
+    :rtype: tuple[Callable[[Sequence[str], float], str], list[tuple[str, ...]]]
+    """
+    seen: list[tuple[str, ...]] = []
+    left = [failures]
+
+    def runner(command: Sequence[str], _timeout: float) -> str:
+        seen.append(tuple(command))
+        if tuple(command) == GPU_COMMAND:
+            return GPU_ROW
+        if left[0] > 0:
+            left[0] -= 1
+            raise subprocess.CalledProcessError(9, "nvidia-smi")
+        return "GPU-aa, 4242, /app/llama-server"
+
+    return runner, seen
+
+
+def test_a_failed_apps_query_is_retried_once() -> None:
+    """
+    One failure of the apps query is retried and the processes are known.
+
+    :returns: Nothing. Passes when the apps query ran twice and the
+        process is listed as known.
+    :rtype: None
+    """
+    runner, seen = flaky_apps_runner(1)
+    gpu = NvidiaSmiDetector(runner, lambda: RAM_MB).detect().gpus[0]
+    assert seen == [GPU_COMMAND, APPS_COMMAND, APPS_COMMAND]
+    assert gpu.compute_known is True
+    assert gpu.compute_processes == ("4242:/app/llama-server",)
+
+
+def test_two_failed_apps_queries_leave_processes_unknown() -> None:
+    """
+    When the retry fails too, the GPU stays and processes are unknown.
+
+    :returns: Nothing. Passes when the GPU is kept, unknown, and the apps
+        query ran exactly twice.
+    :rtype: None
+    """
+    runner, seen = flaky_apps_runner(5)
+    profile = NvidiaSmiDetector(runner, lambda: RAM_MB).detect()
+    gpu = profile.gpus[0]
+    assert seen == [GPU_COMMAND, APPS_COMMAND, APPS_COMMAND]
+    assert gpu.compute_known is False
+    assert gpu.compute_processes == ()
+    assert gpu.vram_total_mb == 8188
+
+
+def test_a_successful_apps_query_marks_processes_as_known() -> None:
+    """
+    The normal path reports known compute processes, even when none.
+
+    :returns: Nothing. Passes when compute_known is True.
+    :rtype: None
+    """
+    gpu = detect_text(GPU_ROW).gpus[0]
+    assert gpu.compute_known is True
 
 
 def test_a_ram_failure_gives_zero_and_keeps_the_gpus() -> None:
@@ -336,23 +406,6 @@ def test_an_apps_row_with_too_few_fields_gives_no_gpus() -> None:
     :rtype: None
     """
     assert detect_text(GPU_ROW, "GPU-aa, 42").gpus == ()
-
-
-def test_a_failing_apps_query_gives_no_gpus() -> None:
-    """
-    Documented behaviour: if the apps query fails, no GPU is reported.
-
-    :returns: Nothing. Passes when the GPU query worked but gpus is empty.
-    :rtype: None
-    """
-    good = text_runner(GPU_ROW, "")
-
-    def runner(command: Sequence[str], timeout: float) -> str:
-        if tuple(command) == APPS_COMMAND:
-            raise subprocess.CalledProcessError(1, "nvidia-smi")
-        return good(command, timeout)
-
-    assert NvidiaSmiDetector(runner, lambda: RAM_MB).detect().gpus == ()
 
 
 def test_a_malformed_number_gives_no_gpus() -> None:
