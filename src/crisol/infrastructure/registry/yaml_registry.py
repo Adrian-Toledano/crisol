@@ -29,9 +29,8 @@ The file is ordered classes, then functions.
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from crisol.config.settings import ConfigError
+from crisol.config.yaml_file import read_yaml_file
 from crisol.domain.errors import ModelNotFound, NoModelForRole
 from crisol.domain.model_ids import ModelId, join_id
 from crisol.domain.models import ModelRole, ModelSpec
@@ -240,12 +239,7 @@ def read_document(path: Path) -> dict[str, Any]:
     :raises ConfigError: If the file cannot be read, is not YAML, is not a
         mapping or has an unknown top-level key.
     """
-    try:
-        document = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError) as error:
-        raise ConfigError(f"{path}: cannot read: {error}") from error
-    except yaml.YAMLError as error:
-        raise ConfigError(f"{path}: invalid YAML: {error}") from error
+    document = read_yaml_file(path, ConfigError)
     if not isinstance(document, dict):
         raise ConfigError(f"{path}: 'models' must be a non-empty list")
     check_keys(str(path), document, TOP_KEYS)
