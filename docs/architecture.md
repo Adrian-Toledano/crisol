@@ -195,7 +195,7 @@ The browser opener is `webbrowser.open` from the standard library.
 when `registry` is "yaml" (default "fake"), and the model store named by
 `model_download` ("http", "hub" or "fake"). The model files, the generated
 `llama-swap.yaml` and the runtime commands are drawn in
-[docs/architecture.md](docs/architecture.md#phase-4-how-models-are-managed).
+[Phase 4 section below](#phase-4-how-models-are-managed).
 
 ### One `crisol chat` call
 
