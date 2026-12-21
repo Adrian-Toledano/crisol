@@ -154,7 +154,7 @@ prompt), 3432 to 3436 MiB VRAM used; `qwen3-8b-q4_k_m` 49.6 and 47.4 tok/s,
 6444 to 6452 MiB. The VRAM figure is the whole GPU, so it includes about
 500 to 650 MiB used by the desktop; after the ttl or `crisol runtime unload --all` it
 returned to 506 MiB. On that day `doctor` was 7 PASS with the 1.7B as the default (it had 7
-checks then; it has 16 without `--deep`, see "How `doctor` relates").
+checks then; it has 17 without `--deep`, see "How `doctor` relates").
 
 ## Hardware tuning notes (RTX 4060 8 GB, i7-8700)
 
@@ -372,9 +372,17 @@ The `doctor` editor checks are in the table of "How `doctor` relates", below.
   llama-swap on the same host: both want the same port. Stop the other one
   or change the port in both the Compose file and `CRISOL_BASE_URL`.
 
+### Do not use `unlisted` in `llama-swap.yaml`
+
+A model with `unlisted: true` is hidden from `/v1/models` in llama-swap
+v280, but `/running` still lists it once loaded. Crisol expects the running
+models to be a subset of the available ones, so a hidden model breaks that.
+Leave `unlisted` out of the generated config; `crisol doctor` warns ("No
+unlisted models") when a model sets it.
+
 ## How `doctor` relates
 
-`crisol doctor` checks the policy above. This is the one table of its checks (what each looks at, what a bad result is, and the fix); the README, the editor guide and the plan link here. The sixteen checks that run without `--deep`, in the order they run (an orphaned-GPU check that finds no GPU says "skipped: no GPU detected"):
+`crisol doctor` checks the policy above. This is the one table of its checks (what each looks at, what a bad result is, and the fix); the README, the editor guide and the plan link here. The seventeen checks that run without `--deep`, in the order they run (an orphaned-GPU check that finds no GPU says "skipped: no GPU detected"):
 
 | Check | Looks at | Result | Fix |
 |---|---|---|---|
@@ -388,6 +396,7 @@ The `doctor` editor checks are in the table of "How `doctor` relates", below.
 | Open WebUI reachable | `GET http://127.0.0.1:3001` (2 s) | WARN if it does not answer 2xx (the UI is optional) | `crisol ui start`; on the first start wait a minute or two |
 | Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) | Pin a versioned tag in `deploy/runtime/.env` ([ADR-0015](adr/0015-runtime-stack-in-pinned-docker-compose.md)); run from the checkout root |
 | No # in cmd blocks | the `models.*.cmd` and `macros.*` text in the llama-swap config | WARN naming each model or macro with a line that starts with `#` (the config cannot be read is also a WARN) | Remove the `#` line in `config/models.yaml`, then `crisol model apply` |
+| No unlisted models | the `models.*.unlisted` keys in the llama-swap config | WARN naming each model with `unlisted: true` (the config cannot be read is also a WARN) | Remove `unlisted: true` in `config/models.yaml`, then `crisol model apply` (see "Do not use `unlisted` in `llama-swap.yaml`") |
 | Editor endpoint answers | `GET /v1/models` | FAIL if it does not answer (a 401 counts as an answer) | `docker compose -f deploy/runtime/compose.yaml up -d` |
 | Editor key consistent | `GET /v1/models` without a key | FAIL on a 401 (a key problem); WARN when nothing answers | Remove `apiKeys` from the llama-swap config (crisol sends no key) |
 | Editor models listed | the generated config and `/v1/models` | FAIL naming each generated id (presets too) that is not listed | `crisol model apply`, then check that llama-swap loaded it |
