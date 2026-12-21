@@ -231,3 +231,24 @@ def test_an_unknown_header_is_refused_with_the_file_named(
         migrate_header(path, COLUMNS, older_only, rewrite, StoreError)
     assert str(caught.value) == f"{path}: unknown header ['x', 'y']"
     assert rewrite.calls == []
+
+
+def test_a_blank_file_is_refused_with_an_empty_header(
+    tmp_path: Path,
+) -> None:
+    """
+    Migrate a file with no bytes and one with only a line break.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means each error lists an empty header `[]`
+        and nothing was rewritten.
+    :rtype: None
+    """
+    for name, text in (("zero.csv", ""), ("break.csv", "\n")):
+        path = tmp_path / name
+        path.write_text(text)
+        rewrite = RecordingRewrite()
+        with pytest.raises(StoreError) as caught:
+            migrate_header(path, COLUMNS, older_only, rewrite, StoreError)
+        assert str(caught.value) == f"{path}: unknown header []"
+        assert rewrite.calls == []
