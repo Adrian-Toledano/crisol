@@ -149,8 +149,11 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   generic `crisol connect env` covers any other client (see Done).
   Roo Code is skipped (its repository is archived, `docs/research/phase-5-editor-integration.md`).
 - **Live test of the endpoint contract (2026-12-21).** The contract is written
-  (`docs/endpoint-contract.md`, v0.9.1); a test against a real llama-swap that checks what
-  it promises (model ids, presets, tool calls, streaming) is still open and needs the GPU.
+  (`docs/endpoint-contract.md`, v0.9.1). The test exists
+  (`tests/integration/test_live_endpoint_contract.py`, marked `slow`) and awaits its first
+  live run in a GPU window: `uv run pytest -m slow tests/integration/test_live_endpoint_contract.py`
+  (`CRISOL_BASE_URL` optional, default `http://127.0.0.1:8080/v1`). After it passes, mark the
+  "not verified live" lines of the contract and remove this entry.
 - **Tool-selection eval, remaining part.** `crisol bench eval --suite bfcl`
   scores 40 copied BFCL items (Apache-2.0, `config/bench/bfcl/`). The 1.7B and
   its `agent` preset are measured (38/40 each, `docs/runtime.md`). Still open:
