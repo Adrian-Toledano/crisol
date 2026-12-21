@@ -3,6 +3,27 @@
 Ideas that were deferred, each with one line saying why. Nothing here is
 scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 
+## Priority (user, 2026-12-21)
+
+Do these before the other items. Each needs a plan agreed with the owner first.
+
+- **PRIORITY: a model router (asked 2026-12-21).** Choose the right model for
+  the task automatically (for example a small model for short chat and
+  autocomplete, a larger one for code or long answers). Open questions for the
+  plan: where the choice is made (a Crisol layer in front of the endpoint, or
+  llama-swap), what decides it (a rule on request size, the preset, a tag, or a
+  small classifier model), how it stays inside the connector line of ADR-0031
+  (the router picks a model for a request, it never lets model output act on the
+  machine), the VRAM cost of swaps (a swap takes 2.6 s) and how to measure that
+  it picks well (the eval harness). Not to be confused with "llama-server
+  router mode" below, which is about replacing llama-swap.
+- **PRIORITY: README rework.** The entry below, moved up. Plan it with the
+  owner first.
+- **PRIORITY: choose a license.** The entry below, moved up. It blocks the
+  public release at v1.0.0.
+
+## Other items
+
 - **Consider `qwen3-1.7b-q4_k_m` (Unsloth) as the first-run default.** It is
   documented in `docs/runtime.md` but not configured. Deciding needs a
   measured comparison with the Q8_0 (tok/s, VRAM, answer quality) and a check
