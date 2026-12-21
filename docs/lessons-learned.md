@@ -139,14 +139,16 @@ Timeline (dates from the git log and the ADRs):
 
 - Lesson: a large, fast suite is what lets you accept fast AI-written
   changes with confidence.
-- What happened: 2463 tests run in the default check, with a contract test
+- What happened: thousands of tests run in the default check (the count is in
+  the CI log), with a contract test
   for every port ([tests/contracts/](../tests/contracts/)), fakes kept in
   the repository, and tests written before the code. This is the author's
   own observation.
 - How we learned it: the author reports that the suite helped greatly. It
   let fast AI-written changes be accepted with confidence.
-- Next time: write the test first, give every port a contract test, keep
-  fakes in the source tree, and keep the suite fast.
+- Next time: follow the Workflow rules in [CLAUDE.md](../CLAUDE.md) (test
+  first, a contract test per port, fakes in the source tree) and keep the
+  suite fast.
 
 ### 2.8 Mutation testing works
 
@@ -160,8 +162,9 @@ Timeline (dates from the git log and the ADRs):
 - How we learned it: the author stopped reading the tests closely, so the
   assistant suggested mutation testing as a second check. The author tried
   it and says it works great.
-- Next time: add it once the suite is large enough to trust, and review
-  the surviving mutants at each checkpoint.
+- Next time: add it once the suite is large enough to trust. The rule is in
+  the checkpoint section of [CLAUDE.md](../CLAUDE.md); review the surviving
+  mutants at each checkpoint.
 
 ### 2.9 Small commits, a draft PR, green CI before merge
 
@@ -353,11 +356,9 @@ Timeline (dates from the git log and the ADRs):
   parallel setting, where many pieces wait on one person.
 - How we learned it: on 2026-12-20 the author said that as a human he has
   to try to avoid being the bottleneck.
-- Next time: offer standing rules. A rule is not applied until the user says
-  so. The first one was approved on 2026-12-20: a PR that changes only
-  documentation is squash-merged by the AI when CI is green, without asking;
-  the AI tells the user afterwards. Code, releases and tags still need the
-  user's word. The AI reports progress by itself.
+- Next time: offer standing rules; a rule is not applied until the user says
+  so. The first one (docs-only PRs) is written in [CLAUDE.md](../CLAUDE.md),
+  Workflow. The AI reports progress by itself.
 
 ### 2.23 Mutation checks find missing tests; a real server finds what they cannot
 

@@ -205,8 +205,7 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   runs after Phase 10 so its effect is measured against the Phase 10 baseline.
 - **Phase 10: performance measurement of the project.** Find the bottlenecks
   (CLI timings, model load and swap, tokens/s, VRAM, test and CI time) before
-  optimizing. Draft plan in `docs/plan.md` (Phase 10, commits 207-239, `v0.8.0`);
-  runs first after Phase 7, reuses Phase 6's harness.
+  optimizing. Draft plan in `docs/plan.md` (Phase 10, commits 207-246, released as `v0.8.0`).
 - **Phase 7 open points (2026-12-20).** Built and tested on fakes; the slow
   live test passed on the real GPU in 16 s (after the reload fix 50c3283).
   - `run_feasibility` (the fit estimate of the worst corner) is built but
