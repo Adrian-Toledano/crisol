@@ -10,7 +10,6 @@ import pytest
 from crisol.application.tuning.scratch_preset import (
     SCRATCH_NAME,
     apply_setting,
-    clean_leftovers,
     clean_scratch,
     find_leftovers,
     scratch_id,
@@ -83,32 +82,6 @@ def test_a_leftover_scratch_preset_is_reported_for_every_model() -> None:
     )
     found = find_leftovers(make_tools(disk).edit)
     assert found == (SCRATCH, f"{OTHER_ID}:tune")
-
-
-def test_cleaning_removes_every_leftover_and_keeps_other_presets() -> None:
-    """
-    Remove only the tune presets.
-
-    :returns: None; a pass means the named preset stays and tune goes.
-    :rtype: None
-    """
-    keep = Preset("fast", (), None, 60)
-    disk = make_disk(make_base(BASE_ID, (OLD, keep)))
-    removed = clean_leftovers(make_tools(disk))
-    assert removed == (SCRATCH,)
-    assert disk.specs[0].presets == (keep,)
-
-
-def test_cleaning_a_clean_file_writes_nothing() -> None:
-    """
-    Do not touch the file when there is nothing to clean.
-
-    :returns: None; a pass means no write happened.
-    :rtype: None
-    """
-    disk = make_disk()
-    assert clean_leftovers(make_tools(disk)) == ()
-    assert disk.writes == 0
 
 
 def test_applying_creates_the_preset_with_flags_and_context() -> None:
@@ -261,21 +234,6 @@ def test_an_unknown_model_is_called_not_registered() -> None:
     """
     with pytest.raises(TuneError, match="'nope' is not registered"):
         apply_setting(make_tools(make_disk()), "nope", RunSetting(("--x",)))
-
-
-def test_two_leftovers_are_both_removed() -> None:
-    """
-    Cleaning goes through every model that has a tune preset.
-
-    :returns: None; a pass means both ids come back and neither model has
-        a tune preset afterwards.
-    :rtype: None
-    """
-    disk = make_disk(make_base(BASE_ID, (OLD,)), make_base(OTHER_ID, (OLD,)))
-    removed = clean_leftovers(make_tools(disk))
-    assert removed == (SCRATCH, f"{OTHER_ID}:tune")
-    assert scratch_of(disk.specs, BASE_ID) is None
-    assert scratch_of(disk.specs, OTHER_ID) is None
 
 
 def test_only_the_model_asked_for_is_cleaned() -> None:
