@@ -1,0 +1,5 @@
+at,model,case,prompt_tps,gen_tps,ttft_s,peak_vram_mb,flags_fingerprint,think,ctx,preset,vram_baseline_mb,server_build,repeats,gen_spread_pct,prompt_spread_pct,vram_after_case_mb,wall_ttft_s,load_s
+2026-12-20T12:00:00+00:00,small-model,short,800.0,120.0,0.3,,a1b2c3d4,false,8192,,,,3,2.0,3.0,2500,0.4,
+2026-12-20T12:01:00+00:00,small-model,long,800.0,110.0,0.3,,a1b2c3d4,false,8192,,,,3,2.0,3.0,2600,0.4,
+2026-12-20T12:02:00+00:00,big-model,short,800.0,42.0,0.3,,a1b2c3d4,false,8192,,,,3,2.0,3.0,6100,0.4,
+2026-12-20T12:03:00+00:00,big-model,long,800.0,40.0,0.3,,a1b2c3d4,false,8192,,,,3,2.0,3.0,6300,0.4,

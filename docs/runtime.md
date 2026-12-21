@@ -821,6 +821,22 @@ chat on `qwen3-1.7b-q8_0`; copy it and change it). Results go to
 `tune_dir` (setting `tune_dir`, default `~/.local/share/crisol/tune`), one
 folder per experiment.
 
+Environment of a real run. The defaults are fakes, so a plain
+`crisol tune noise` or `crisol tune run` fails with "no GPU sensor answered".
+Set these first (the same four as for `bench`):
+
+```bash
+export CRISOL_PROVIDER=openai_compat   # real requests, not the fake model
+export CRISOL_RUNTIME=llamaswap        # applies each scratch setting
+export CRISOL_REGISTRY=yaml
+export CRISOL_HARDWARE=nvidia-smi      # the GPU sensor (VRAM, power, heat)
+```
+
+`CRISOL_HARDWARE` is the one the error names. `tune` reads `models.yaml`
+whatever `registry` is, so `CRISOL_REGISTRY` is not needed by `tune` itself
+(it is needed by `bench` and `connect`); it does no harm. Each can also be
+set in the settings file (`provider`, `runtime`, `registry`, `hardware`).
+
 Rules of use:
 
 - Fast runs only. This is a personal machine, so nothing long runs unless
@@ -905,9 +921,12 @@ need about 2 tokens/s. The KV formula was checked against the load log
 (S5). The numbers above were taken with the limit
 `abort_if_foreign_gpu_mb_over` raised to 8000, before the foreign-memory
 check was fixed (see S6); the check now reads the memory in use before the
-scratch model loads, so the shipped limit of 300 should work. That limit is
-covered by unit tests and was not re-run on the GPU after the fix. The spike
-data is in `docs/research/phase-7-spikes.md`.
+scratch model loads. The shipped example sets the limit to 1000 MiB because
+a desktop session holds 300 to 700 MiB of GPU memory with no model loaded
+(376 MiB was seen), which a limit of 300 marks as dirty on every run. The
+domain default stays 300 for a file that does not set it. The limit is
+covered by unit tests. The limit of 300 was run live (every run was dirty);
+1000 has not been run live. The spike data is in `docs/research/phase-7-spikes.md`.
 
 Known limits: `tune run` and `tune noise` do not call the fit check first,
 they print only the measured responses, and a failed run is not retried
@@ -931,6 +950,74 @@ a result than it holds):
   speed is under 10 s and energy is a response.
 - The block is coded as a numeric column in the model, not as a category.
 - `Experiment.baseline` cannot be loaded from the experiment file yet.
+
+## Measuring performance
+
+`crisol perf` times Crisol's own commands, the stack and the memory it uses,
+and keeps one row per probe in `~/.local/share/crisol/perf/perf.csv`
+(`CRISOL_PERF_DIR` or `perf_dir` in the settings moves the folder). Each row
+carries the commit (the whole sha), the version, the machine text (cpu, RAM,
+GPU and driver) and the llama-swap build. Reports give numbers and ratios,
+never a verdict.
+
+### The sittings
+
+Run them in this order. Every `run` says how long it takes and asks first;
+`--yes` skips the question.
+
+1. Sitting 1, no stack needed: `crisol perf run --yes`. With no `--group`
+   it runs only the probes that need neither the stack nor the GPU:
+   `cli.help`, `cli.version`, `cli.imports`, `memory.rss_help` and
+   `memory.rss_tune_plan`.
+2. Sitting 2: `crisol perf run --group cli --yes` with the stack up and the
+   UI stopped. It runs `doctor --deep`, which loads a model, it rewrites
+   the generated llama-swap config and then restores it, and it times
+   `ui start` (the `cli.ui_start` probe belongs to this group). The probe
+   refuses when port 3001 is in use, when an `open-webui` container of this
+   project exists, or when llama-swap is down.
+3. Sitting 3: `crisol perf run --group stack --yes` with the GPU free, at
+   most 20 minutes. It times model load and swap.
+4. Sitting 4, the developer tools, on the CPU only:
+   `make perf-tooling ARGS="check"` (three `make check` runs), `ARGS="mutate"`
+   (one small module), `ARGS="tests"` (the slowest tests and the suite
+   total), `ARGS="ci"` (reads GitHub Actions, read only) or `ARGS="all"`. They
+   run at `nice -n 19` with a 10-minute cap; a run cut by the cap is
+   `partial`, not `ok`. `make mutate-progress FILES=...` is `make mutate` with
+   a progress line and the time left. Both scripts are standard library only
+   and write to the same CSV.
+   A test run whose pytest exit code is not 0 marks the suite row and every
+   test row `partial` (note `exit code N`); that is why the first baseline's
+   `tooling.*` rows are `partial`.
+
+### Profiles
+
+`crisol perf profile [COMMAND]...` runs a command in this process under
+`cProfile` and stores the slowest functions in `profile.csv`, as two tables:
+by own time and by call count. Without a command it profiles all of them
+(`help`, `doctor`, `connect continue`, `tune plan`, `tune report`,
+`bench report`, `bench eval report`, `tests`). The profiler slows a command
+down; the overhead factor (profiled time over plain time) is printed with the
+tables, and profile seconds are not real seconds. Use the tables to find where
+to look, and the timing rows for real times. `crisol perf report --profile
+[--command C]` shows the stored profiles.
+
+### Reading the results
+
+- `crisol perf report [--group G] [--sha S] [--baseline S]` prints one table
+  per group. `--baseline` adds the ratio to that commit. `--write-doc` writes
+  `docs/perf-baseline.md` from the latest run.
+- `crisol perf compare BEFORE AFTER` prints the probes of two commits. A
+  change is marked only when the two ranges (min to max) do not overlap. A
+  bigger median inside overlapping ranges reads "ranges overlap": the runs
+  cannot tell it from noise, so the two are not comparable on that probe.
+  "only in A" or "only in B" means one commit has no row for the probe. A row
+  whose status is `partial` or `failed` was cut or broken; do not compare it.
+- Compare runs from the same machine. The machine text is in every row and the
+  baseline document lists the machines it covers.
+- Speed in tokens per second is stored and shown as seconds per token, with
+  the speed in the label (for example `stack.tokens_per_s (s per token, 40.0
+  tokens/s)`). Every probe is then a time, so a ratio above 1 always means
+  slower.
 
 ## Open WebUI
 

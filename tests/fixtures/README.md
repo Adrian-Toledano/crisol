@@ -47,3 +47,13 @@ feeds `tests/unit/infrastructure/openai_compat/test_context_error.py`.
 `bench_old_format.csv` is a bench CSV in the 8-column format written before
 schema version 2 (commit 92). The values are made up; only the header and
 shape are real. It has a row with unknown cells. Tests copy it to `tmp_path`.
+
+`perf/` holds the inputs `crisol perf profile` reads, so a profile never
+touches the user's own results. NONE of it is recorded from a real model:
+`perf/tune/flow-test-*/runs.csv` and `perf/tune_experiment.yaml` come from
+the fake flow of `tests/integration/test_tune_flow.py` (two blocks of
+`tune run`; the folder name carries the hash of the experiment file, so
+the two must change together), and `perf/bench.csv` and `perf/eval.csv`
+were written with the real CSV writers from made-up numbers. Regenerate
+them with the same writers if a CSV header changes; the perf flow test
+reads all of them through the real commands, so a stale one fails it.

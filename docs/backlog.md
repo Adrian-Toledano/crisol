@@ -39,7 +39,13 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   `llama-swap.yaml`.
 - **Execution-time measurement.** Time the calls of the runtime, the hardware
   detector, the provider and the `doctor` checks to find bottlenecks later;
-  `bench` measures inference only.
+  `bench` measures inference only. Done in v0.8.0: `crisol perf run|report|
+  compare|profile` and `make perf-tooling`; first baseline in
+  `docs/perf-baseline.md` (RTX 4060, N 1 to 7): `crisol --help`
+  0.48 s, `doctor` 0.70 s, `doctor --deep` 4.3 s, load 1.4 s, unload 0.14 s,
+  first token 39 ms, 107.8 tokens/s, first call after a swap 2.63 s and the
+  second 0.18 s, fast suite 36 s. Still open: `cli.ui_start` has no row, and
+  the timings of `make check`, `make mutate` and the CI jobs are not taken.
 - **Recovery for degraded hardware detection.** If
   `nvidia-smi --query-compute-apps` fails, the whole detection returns
   `gpus=()` today. Improve it: retry, keep the GPUs and mark compute processes
@@ -55,7 +61,11 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   a `doctor` check. The existence of that setting in v280 was named by the
   reviewer and not verified in the source.
 - **Per-call timeouts.** List calls 5 s and unload 60 s (decided now); revisit
-  with the timing data.
+  with the timing data. Data (v0.8.0, `docs/perf-baseline.md`): `model list`
+  0.52 s (limit 5 s), unload 0.14 s (limit 60 s), a swap 2.6 s; both limits
+  are far above the measured times, so they cost nothing today. Not yet
+  changed: the decision to lower them waits for a slower disk or a larger
+  model, and for more than N 3.
 - **Bench CSV column for the think switch.** `bench` honors `think` but the
   CSV does not record it, so runs with and without thinking look alike.
 - **A real MoE model.** The `code-moe` placeholder was removed from the
@@ -243,6 +253,9 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   steepest-ascent designs, a weighted desirability score, more models than
   `qwen3-1.7b-q8_0`, and the power limit by hand (needs root, out of scope).
 
+- Make the foreign-memory limit relative to the reading at the start of the
+  sitting, instead of a fixed number (needs a plan decision).
+
 ## Done
 
 - Phase 7, `crisol tune` (v0.7.0): designed experiments for server settings,
@@ -257,3 +270,19 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - `crisol ui` waits (up to 30 s) for Open WebUI before opening the browser
   (released in v0.4.1).
 - Open WebUI on llama-swap (v0.3.0) and the doctor checks for it.
+
+## Tests must not depend on `CRISOL_*` variables in the shell
+
+Found 2026-12-20 while timing the fast suite: with `CRISOL_PROVIDER`, `CRISOL_RUNTIME`,
+`CRISOL_REGISTRY` and `CRISOL_HARDWARE` set (as a real GPU run needs), at least
+`tests/unit/config/test_settings.py::test_registry_settings_default_to_the_fake_and_the_repo_file`
+fails. Fix: an autouse fixture that removes every `CRISOL_*` variable for unit tests, with a
+test that proves it. Phase 9 candidate (test review).
+
+## Speed-up candidates from the Phase 10 baseline
+
+`tests/integration/test_tune_flow.py::test_the_whole_tune_flow_on_fakes` takes about 10 s of
+the 38 s fast suite (fake waits or real settle sleeps?); every CLI command pays about 0.45 s
+of start-up (imports and the Typer tree: lazy imports); tests with real short sleeps could
+use a fake clock. Measure with `crisol perf profile tests` and compare with
+`crisol perf compare`.
