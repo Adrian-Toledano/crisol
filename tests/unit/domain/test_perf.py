@@ -84,7 +84,7 @@ def test_probe_rejects_a_blank_name() -> None:
     :returns: None. A pass means a blank name raises.
     :rtype: None
     """
-    with pytest.raises(ValueError, match="name"):
+    with pytest.raises(ValueError, match=r"^name "):
         PerfProbe(name=" ", group="cli", needs_gpu=False)
 
 
@@ -95,7 +95,7 @@ def test_probe_rejects_an_unknown_group() -> None:
     :returns: None. A pass means an unknown group raises.
     :rtype: None
     """
-    with pytest.raises(ValueError, match="group"):
+    with pytest.raises(ValueError, match=r"^group "):
         PerfProbe(name="x", group="other", needs_gpu=False)
 
 
@@ -122,11 +122,11 @@ def test_sample_rejects_negative_values() -> None:
     :returns: None. A pass means each negative value raises.
     :rtype: None
     """
-    with pytest.raises(ValueError, match="seconds"):
+    with pytest.raises(ValueError, match=r"^seconds "):
         PerfSample(seconds=-0.1)
-    with pytest.raises(ValueError, match="rss_peak_mb"):
+    with pytest.raises(ValueError, match=r"^rss_peak_mb "):
         PerfSample(seconds=1.0, rss_peak_mb=-1.0)
-    with pytest.raises(ValueError, match="vram_mb"):
+    with pytest.raises(ValueError, match=r"^vram_mb "):
         PerfSample(seconds=1.0, vram_mb=-1)
 
 
@@ -175,11 +175,11 @@ def test_summary_rejects_invalid_values(
     Each invalid value raises and the message names the field.
 
     :param dict changes: The fields to replace.
-    :param str field: The word the message must contain.
+    :param str field: The field the message must start with.
     :returns: None. A pass means the summary is refused.
     :rtype: None
     """
-    with pytest.raises(ValueError, match=field):
+    with pytest.raises(ValueError, match=f"^{field} "):
         make_summary(**changes)
 
 
@@ -237,7 +237,7 @@ def test_function_profile_rejects_bad_values(
     :returns: None. A pass means a ValueError names the field.
     :rtype: None
     """
-    with pytest.raises(ValueError, match=field):
+    with pytest.raises(ValueError, match=f"^{field} "):
         make_function(**{field: value})
 
 
