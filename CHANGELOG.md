@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `docs/endpoint-contract.md`: what other tools can rely on at
   `http://127.0.0.1:8080/v1` (paths, model ids and presets, streaming,
   thinking, tool calls, key, timeouts, and what is not guaranteed).
+- `crisol connect env` prints `export OPENAI_BASE_URL`, `OPENAI_API_KEY` (the
+  placeholder `unused`) and `OPENAI_MODEL`, plus the model ids as comments,
+  for any OpenAI-compatible client.
 
 ### Fixed
 

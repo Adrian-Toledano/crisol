@@ -62,6 +62,20 @@ uv run crisol connect copilot
 - The API key is the dummy `unused` for Continue. The Copilot fragment has
   no key: VS Code keeps keys in its own secret storage.
 
+### Any other OpenAI-compatible client
+
+```bash
+uv run crisol connect env                    # print
+eval "$(uv run crisol connect env)"          # set in this shell
+```
+
+It prints `export OPENAI_BASE_URL=...` (the `base_url` setting, ending in
+`/v1`), `export OPENAI_API_KEY=unused` (the endpoint needs no key) and
+`export OPENAI_MODEL=...` (the `default_model` setting), then the model ids
+as comments. Values are quoted for a POSIX shell. `--model` and `--presets`
+choose which ids are listed. It writes no file and has no per-tool code:
+use the three variables in any client that reads them.
+
 ## 3. `connect ... --write`
 
 `--write` merges the models into the editor's own file instead of printing.
