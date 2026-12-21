@@ -8,7 +8,10 @@ The file is ordered constants, functions, then tests.
 from pathlib import Path
 
 from crisol.application.doctor.check import Status
-from crisol.application.doctor.config_checks import CmdCommentCheck
+from crisol.application.doctor.config_checks import (
+    CmdCommentCheck,
+    UnlistedModelCheck,
+)
 
 CLEAN = """\
 macros:
@@ -202,3 +205,50 @@ def test_pass_message_and_non_mapping_model_entry(tmp_path: Path) -> None:
     result = CmdCommentCheck(write(tmp_path, text)).run()
     assert result.status is Status.PASS
     assert result.message == "no # line inside cmd blocks"
+
+
+def test_unlisted_warns_naming_each_unlisted_model(tmp_path: Path) -> None:
+    """
+    A model with `unlisted: true` is a WARN naming it and the doc section.
+
+    :param Path tmp_path: The test folder.
+    :returns: None; a pass means WARN naming only `b` and `d`, with a hint.
+    :rtype: None
+    """
+    text = (
+        "models:\n  a:\n    cmd: x\n  b:\n    unlisted: true\n"
+        "  c:\n    unlisted: false\n  d:\n    unlisted: true\n"
+    )
+    result = UnlistedModelCheck(write(tmp_path, text)).run()
+    assert result.status is Status.WARN
+    assert result.message == "models set unlisted: true: b, d"
+    assert result.fix_hint is not None
+    assert "Do not use `unlisted`" in result.fix_hint
+
+
+def test_unlisted_passes_when_no_model_sets_it(tmp_path: Path) -> None:
+    """
+    No model with `unlisted: true`, or a non-mapping entry, is a PASS.
+
+    :param Path tmp_path: The test folder.
+    :returns: None; a pass means PASS with the documented message.
+    :rtype: None
+    """
+    text = "models:\n  a:\n    unlisted: false\n  b: 5\n"
+    result = UnlistedModelCheck(write(tmp_path, text)).run()
+    assert result.status is Status.PASS
+    assert result.message == "no model sets unlisted"
+    assert result.fix_hint is None
+
+
+def test_unlisted_warns_when_the_file_cannot_be_read(tmp_path: Path) -> None:
+    """
+    A missing file is a WARN naming the file, like the neighbours.
+
+    :param Path tmp_path: The test folder.
+    :returns: None; a pass means WARN naming the file.
+    :rtype: None
+    """
+    result = UnlistedModelCheck(tmp_path / "none.yaml").run()
+    assert result.status is Status.WARN
+    assert "none.yaml" in result.message

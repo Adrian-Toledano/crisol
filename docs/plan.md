@@ -1074,6 +1074,7 @@ The check table (name, what it looks at, status, fix hint) lives in one place: [
 | Model files present | registry + model store | a registered `file` is not in `models_dir` (subfolders are not checked) | WARN | `crisol model pull <id>`, or `crisol model remove <id> --all` |
 | Models folder matches the .env | settings + compose `.env` | `CRISOL_MODELS_DIR` differs from `MODELS_DIR` (WARN "not checked" when the `.env` has none) | WARN | Set both to the same folder, then `crisol ui start` |
 | TTL policy | config reader | any model with no `ttl` or `ttl: 0` | WARN | "Model never unloads; set ttl (ADR-0005)" |
+| No unlisted models | llama-swap config file | any model with `unlisted: true` (v280 hides it from `/v1/models` but `/running` lists it) | WARN | Remove `unlisted`; see `docs/runtime.md` |
 | Multiple running | running models | count > 1 | WARN | "Remove llama-swap groups; concurrent models block GPU idle" |
 | Orphaned GPU process | nvidia-smi compute processes vs running models | GPU process exists while nothing is running; also WARN "could not tell whether a process holds the GPU" when the compute query failed and nothing runs | WARN | `crisol runtime unload --all`, then recreate the container if the GPU stays held |
 | VRAM headroom (planned, not implemented) | nvidia-smi while a model runs | free < 800 MB | WARN | Raise `--n-cpu-moe` or lower `--ctx-size` |

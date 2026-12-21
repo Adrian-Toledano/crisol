@@ -55,6 +55,7 @@ CHECK_NAMES = [
     "Open WebUI reachable",
     "Image pinned",
     "No # in cmd blocks",
+    "No unlisted models",
     "Editor endpoint answers",
     "Editor key consistent",
     "Editor models listed",
@@ -79,6 +80,7 @@ FAKE_DEFAULT_REPORT = [
     ("Open WebUI reachable", "warn", "skipped: fake runtime"),
     ("Image pinned", "warn", "skipped: fake runtime"),
     ("No # in cmd blocks", "warn", CONFIG_UNREADABLE),
+    ("No unlisted models", "warn", CONFIG_UNREADABLE),
     ("Editor endpoint answers", "warn", "skipped: fake runtime"),
     ("Editor key consistent", "warn", "skipped: fake runtime"),
     ("Editor models listed", "warn", "skipped: fake runtime"),
@@ -680,12 +682,12 @@ def test_json_groups_the_checks() -> None:
     """
     Every check names its group; the six editor checks are "editor".
 
-    :returns: None; a pass means 10 "server" then 6 "editor" groups.
+    :returns: None; a pass means 11 "server" then 6 "editor" groups.
     :rtype: None
     """
     result = RUNNER.invoke(app, ["doctor", "--json"])
     groups = [c["group"] for c in json.loads(result.stdout)["checks"]]
-    assert groups == ["server"] * 10 + ["editor"] * 6
+    assert groups == ["server"] * 11 + ["editor"] * 6
 
 
 def test_human_output_has_an_editor_heading() -> None:
@@ -724,7 +726,7 @@ def test_without_deep_nothing_is_sent(
     No --deep: the probes are not called and no deep line is shown.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: None; a pass means no call and 16 checks.
+    :returns: None; a pass means no call and every check.
     :rtype: None
     """
     probes = FakeDeepProbes()
