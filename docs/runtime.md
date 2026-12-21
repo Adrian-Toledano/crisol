@@ -970,11 +970,13 @@ Run them in this order. Every `run` says how long it takes and asks first;
    `cli.help`, `cli.version`, `cli.imports`, `memory.rss_help` and
    `memory.rss_tune_plan`.
 2. Sitting 2: `crisol perf run --group cli --yes` with the stack up and the
-   UI stopped. It runs `doctor --deep`, which loads a model, and it rewrites
-   the generated llama-swap config and then restores it.
+   UI stopped. It runs `doctor --deep`, which loads a model, it rewrites
+   the generated llama-swap config and then restores it, and it times
+   `ui start` (the `cli.ui_start` probe belongs to this group). The probe
+   refuses when port 3001 is in use, when an `open-webui` container of this
+   project exists, or when llama-swap is down.
 3. Sitting 3: `crisol perf run --group stack --yes` with the GPU free, at
-   most 20 minutes. It times model load, swap and `ui start`; it never
-   touches an `open-webui` container on port 3000.
+   most 20 minutes. It times model load and swap.
 4. Sitting 4, the developer tools, on the CPU only:
    `make perf-tooling ARGS="check"` (three `make check` runs), `ARGS="mutate"`
    (one small module), `ARGS="tests"` (the slowest tests and the suite
