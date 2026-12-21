@@ -508,7 +508,7 @@ It is not scheduled; see the backlog entry "Remote / client-server access".
 
 ### Phase 9: Consolidation review → `v0.9.0` (provisional)
 
-Status: **built, v0.9.0 prepared (2026-12-20); v0.8.1 (cheap time savings) was released first.** Execution order
+Status: **released as v0.9.0 (2026-12-20); v0.8.1 (cheap time savings) was released first.** Execution order
 (user, 2026-12-20): Phase 10 runs first after Phase 7 and is tagged `v0.8.0`; this phase
 runs after it and is tagged `v0.9.0`. Build starts only after Phase 7 is merged AND the
 Phase 10 baseline `perf.csv` exists, because the review reads the whole codebase and the
@@ -884,7 +884,7 @@ note lists the gains. No new dependency, port or ADR; GPU not used.
 
 ### v0.9.1: backlog batch, no GPU (approved 2026-12-21)
 
-Status: **built, v0.9.1 prepared (2026-12-21); approved by the user 2026-12-21.** A patch release of the small
+Status: **released as v0.9.1 (2026-12-21, PR #53); approved by the user 2026-12-21.** A patch release of the small
 items in `docs/backlog.md` that need no GPU and no choice from the user. Commit numbers
 247-259 are slots; titles are proposals. Each piece is one `crisol-coder` in its own
 worktree and branch, test first, `make check` before every commit.
@@ -926,7 +926,7 @@ Continue `maxTokens` hand test (needs the user's VS Code); the license and the R
 
 ### v0.9.4: license and README rework (approved 2026-12-21)
 
-Status: **approved by the user 2026-12-21** (license Apache-2.0, copyright "Adrian Toledano";
+Status: **released as v0.9.4 (2026-12-21, PR #58); approved by the user 2026-12-21** (license Apache-2.0, copyright "Adrian Toledano";
 "not verified" lists move to `docs/status.md`). Both are priority items of `docs/backlog.md`.
 Commit slots are not numbered; titles are proposals. Each piece is one agent in its own
 worktree and branch. The release commit and the merge wait for the user's word.
@@ -955,6 +955,13 @@ worktree and branch. The release commit and the merge wait for the user's word.
 
 Merge order: L, S, R, Z. S and R edit different parts of `README.md`; the coordinator resolves
 conflicts. The README must keep every command and fact it has today, somewhere in `docs/`.
+
+### Later 0.9.x releases (all 2026-12-21)
+
+- **v0.9.2** (PR #54): the full thinking-on eval of the `agent` preset; numbers in `docs/runtime.md`.
+- **v0.9.3** (PRs #56, #57): tests for the mutation survivors of `llamaswap/runtime.py` and `modelstore/http_store.py`.
+- **v0.9.4** (PR #58): see the section above.
+- **v0.9.5** (PRs #61, #62): the animated banner, six feature GIFs and a README for first-time readers; no behavior change.
 
 ### Phase 11: Long GPU measurement runs on a separate computer → provisional
 
