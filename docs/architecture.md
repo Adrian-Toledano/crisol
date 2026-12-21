@@ -105,6 +105,132 @@ the build; it is not left to discipline.
 Not built: the reflection loop and the SQLite run store (dropped,
 ADR-0034) and the HTTP server (deferred, ADR-0022). See the phases in the plan.
 
+## Two sides, and one chat call
+
+### Two sides
+
+The driving side is whoever starts an action; the driven side is what Crisol
+calls out to. `application` talks to ports (interfaces in `domain`), and the
+adapters in `infrastructure` implement those ports. Every port also has a fake
+in `infrastructure/fakes`, which `bootstrap` picks when the setting says
+"fake". The next three diagrams cut that picture into pieces. The reflection
+loop and the SQLite run store are dropped (ADR-0034), the HTTP server is
+deferred (ADR-0022), and none is drawn.
+
+Ports and adapters: who calls whom.
+
+```mermaid
+flowchart LR
+    cli["CLI commands<br/>chat, doctor, bench, model, runtime, ui"]
+    app["application<br/>ChatSession, doctor checks, bench runner,<br/>model use cases, runtime control, UiController"]
+    ports["domain ports<br/>LLMProvider, ModelRegistry, ModelRuntime,<br/>HardwareDetector, ModelConfigSource, ModelStore,<br/>EditorIntegration, GpuSensor"]
+    adapters["infrastructure<br/>adapters and fakes"]
+
+    cli --> app
+    app --> ports
+    adapters -.->|implements| ports
+```
+
+Legend: an arrow into `ports` means "implements".
+
+Adapters and what they reach (an arrow is a call out of the process or a
+file access).
+
+```mermaid
+flowchart LR
+    subgraph adapters["infrastructure adapters"]
+        provider["OpenAICompatProvider"]
+        runtime["LlamaSwapRuntime"]
+        smi["NvidiaSmiDetector"]
+        reader["LlamaSwapConfigReader"]
+        registry["YamlModelRegistry"]
+        stores["HttpModelStore, HubModelStore"]
+    end
+
+    subgraph driven["driven side"]
+        swap["llama-swap (HTTP, port 8080)"]
+        nvidia["nvidia-smi (subprocess)"]
+        swapyaml["llama-swap.yaml (file)"]
+        modelsyaml["config/models.yaml (file)"]
+        hf["Hugging Face (download)"]
+    end
+
+    provider --> swap
+    runtime --> swap
+    smi --> nvidia
+    reader --> swapyaml
+    registry --> modelsyaml
+    stores --> hf
+```
+
+Open WebUI and Docker Compose. There is no port for them: `bootstrap`
+injects plain functions into `UiController` and the doctor checks, so
+`application` never imports them.
+
+```mermaid
+flowchart LR
+    ctl["application<br/>UiController, Open WebUI doctor checks"]
+    fns["infrastructure/compose<br/>run_command, port_in_use,<br/>http_status, read_env_file"]
+
+    subgraph stack["docker compose stack"]
+        webui["Open WebUI (port 3001)"]
+        swap["llama-swap (port 8080)"]
+    end
+
+    ctl -->|"functions injected by bootstrap"| fns
+    fns -->|"ui start, stop"| stack
+    fns -->|"doctor GET"| webui
+    webui -->|"only model backend"| swap
+```
+
+The `llama-swap.yaml`
+file is read by llama-swap and also by `LlamaSwapConfigReader` (the
+`ModelConfigSource` adapter), so `crisol doctor` can check each model's ttl.
+The browser opener is `webbrowser.open` from the standard library.
+`bootstrap` builds `NvidiaSmiDetector` when the `hardware` setting is
+"nvidia-smi" (default "fake"), and `LlamaSwapConfigReader` when `runtime` is
+"llamaswap". It builds `YamlModelRegistry`, which reads `config/models.yaml`,
+when `registry` is "yaml" (default "fake"), and the model store named by
+`model_download` ("http", "hub" or "fake"). The model files, the generated
+`llama-swap.yaml` and the runtime commands are drawn in
+[docs/architecture.md](docs/architecture.md#phase-4-how-models-are-managed).
+
+### One `crisol chat` call
+
+What happens when the user runs `crisol chat "hello"`. Text is printed as
+each chunk arrives, not after the full reply.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Chat as chat_command
+    participant Boot as bootstrap.build_container
+    participant Session as ChatSession
+    participant Port as LLMProvider port
+    participant Prov as OpenAICompatProvider
+    participant Swap as llama-swap
+
+    User->>Chat: crisol chat "hello"
+    Chat->>Chat: load_settings()
+    Chat->>Boot: build_container(settings)
+    Boot-->>Chat: Container (provider, registry, runtime, ...)
+    Chat->>Session: ChatSession(provider, registry)
+    Chat->>Session: stream(text, alias)
+    Session->>Port: stream_chat(request)
+    Port->>Prov: stream_chat(request)
+    Prov->>Swap: POST chat completions (stream)
+    loop each chunk
+        Swap-->>Prov: SSE event
+        Prov-->>Session: ChatChunk
+        Session-->>Chat: ChatChunk
+        Chat-->>User: console.print(chunk.delta)
+    end
+    Chat-->>User: footer (tokens, speed)
+```
+
+Legend: `LLMProvider` is the port; `OpenAICompatProvider` is the adapter that
+`build_container` picks when `provider` is `openai_compat` (otherwise a fake).
+
 ## Phase 4: how models are managed
 
 Two files describe the models, and only one is edited by hand:
