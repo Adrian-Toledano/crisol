@@ -54,6 +54,7 @@ CHECK_NAMES = [
     "Orphaned GPU process",
     "Open WebUI reachable",
     "Image pinned",
+    "No # in cmd blocks",
     "Editor endpoint answers",
     "Editor key consistent",
     "Editor models listed",
@@ -63,6 +64,10 @@ CHECK_NAMES = [
 ]
 JSON_KEYS = {"group", "name", "status", "message", "fix_hint"}
 NOT_CHECKED_FAKE = "not checked: fake runtime"
+CONFIG_UNREADABLE = (
+    "deploy/runtime/llama-swap.yaml: cannot read: [Errno 2] No such file "
+    "or directory: 'deploy/runtime/llama-swap.yaml'"
+)
 FAKE_DEFAULT_REPORT = [
     ("Server reachable", "pass", "the server answers"),
     ("Default model configured", "pass", "'fake-model' is served"),
@@ -73,6 +78,7 @@ FAKE_DEFAULT_REPORT = [
     ("Orphaned GPU process", "warn", "skipped: no GPU detected"),
     ("Open WebUI reachable", "warn", "skipped: fake runtime"),
     ("Image pinned", "warn", "skipped: fake runtime"),
+    ("No # in cmd blocks", "warn", CONFIG_UNREADABLE),
     ("Editor endpoint answers", "warn", "skipped: fake runtime"),
     ("Editor key consistent", "warn", "skipped: fake runtime"),
     ("Editor models listed", "warn", "skipped: fake runtime"),
@@ -184,7 +190,8 @@ def _boom() -> list[RunningModel]:
 @pytest.fixture(autouse=True)
 def clean_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """
-    Keep the user's own config and CRISOL_* variables out of the tests.
+    Keep the user's own config and CRISOL_* variables out of the tests, and
+    run in an empty folder so no real llama-swap config is read.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :param Path tmp_path: An empty directory used as the config home.
@@ -192,6 +199,7 @@ def clean_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     :rtype: None
     """
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
     for name in (
         "CRISOL_CONFIG",
         "CRISOL_PROVIDER",
@@ -672,12 +680,12 @@ def test_json_groups_the_checks() -> None:
     """
     Every check names its group; the six editor checks are "editor".
 
-    :returns: None; a pass means 9 "server" then 6 "editor" groups.
+    :returns: None; a pass means 10 "server" then 6 "editor" groups.
     :rtype: None
     """
     result = RUNNER.invoke(app, ["doctor", "--json"])
     groups = [c["group"] for c in json.loads(result.stdout)["checks"]]
-    assert groups == ["server"] * 9 + ["editor"] * 6
+    assert groups == ["server"] * 10 + ["editor"] * 6
 
 
 def test_human_output_has_an_editor_heading() -> None:
@@ -716,7 +724,7 @@ def test_without_deep_nothing_is_sent(
     No --deep: the probes are not called and no deep line is shown.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: None; a pass means no call and 15 checks.
+    :returns: None; a pass means no call and 16 checks.
     :rtype: None
     """
     probes = FakeDeepProbes()
