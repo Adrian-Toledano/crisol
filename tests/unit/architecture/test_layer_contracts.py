@@ -70,7 +70,8 @@ def write_project_with_one_import(
     package_dir = project_dir / "crisol"
     package_dir.mkdir()
     (package_dir / "__init__.py").write_text("")
-    (package_dir / "bootstrap.py").write_text("")
+    (package_dir / "bootstrap").mkdir()
+    (package_dir / "bootstrap" / "__init__.py").write_text("")
     for layer_name in LAYER_PACKAGES:
         (package_dir / layer_name).mkdir()
         (package_dir / layer_name / "__init__.py").write_text("")
@@ -218,7 +219,8 @@ def test_allowed_import_keeps_every_contract(tmp_path: Path) -> None:
 
 ENTRYPOINT_VIA_BOOTSTRAP = {
     "infrastructure/adapter.py": "",
-    "bootstrap.py": "import crisol.infrastructure.adapter\n",
+    "bootstrap/__init__.py": "import crisol.bootstrap.wiring\n",
+    "bootstrap/wiring.py": "import crisol.infrastructure.adapter\n",
 }
 ENTRYPOINT_VIA_CONFIG = {
     "infrastructure/adapter.py": "",
