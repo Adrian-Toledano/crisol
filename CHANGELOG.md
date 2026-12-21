@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `crisol doctor` has a check, "No unlisted models", that warns when a
   model in the llama-swap config sets `unlisted: true`: llama-swap v280
   hides it from `/v1/models` but `/running` still lists it.
+- `crisol runtime recover [--yes]` frees a GPU that stays held: it asks,
+  unloads every model and recreates the llama-swap container (the command the
+  orphaned-GPU hint printed). Without a terminal it refuses unless `--yes` is
+  given. The `doctor` orphaned-GPU hint now names it.
 - `crisol tune run` prints, after the block summary, one line per response
   with the main effects and the effect bar of the runs recorded so far (the
   numbers of `tune report`), or says why they are not available yet.

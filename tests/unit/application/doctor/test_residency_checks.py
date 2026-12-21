@@ -451,7 +451,8 @@ def test_orphan_hint_is_the_exact_two_step_command() -> None:
     :rtype: None
     """
     assert orphan_hint(CONFIG_FILE) == (
-        "Run 'crisol runtime unload --all'; if the GPU stays held, "
+        "Run 'crisol runtime recover', or by hand "
+        "'crisol runtime unload --all'; if the GPU stays held, "
         "run 'docker compose -f /srv/crisol/compose.yaml up -d "
         "--force-recreate llama-swap'"
     )

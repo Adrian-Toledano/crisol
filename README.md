@@ -135,6 +135,7 @@ No GPU: `uv run crisol chat "hello" --provider fake` answers with canned text
 | `crisol connect continue\|copilot [--write]` | Prints or writes the VS Code settings for the local models ([docs/editor.md](docs/editor.md)). |
 | `crisol connect env [--model ID] [--presets]` | Prints `export` lines (base URL, key placeholder, default model) and the model ids, for any OpenAI-compatible client ([docs/editor.md](docs/editor.md)). |
 | `crisol runtime status` / `unload <id>\|--all` | Shows the loaded models and the GPU memory; unloads models. |
+| `crisol runtime recover [--yes]` | Frees a GPU that stays held: unloads every model, then recreates the llama-swap container. Asks first. |
 
 Every command has `--help` with its options.
 

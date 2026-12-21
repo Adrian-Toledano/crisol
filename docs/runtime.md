@@ -250,7 +250,8 @@ unlisted model is left out of `GET /v1/models` but still answers requests, and
 Crisol reads `available()` from `/v1/models` and `running()` from `/running`,
 so a loaded unlisted model would be running but not available, which breaks
 the rule that every running model is an available one. Nothing in this
-repository sets it. Do not add it to `deploy/runtime/llama-swap.yaml`.
+repository sets it. Do not add it to `deploy/runtime/llama-swap.yaml`. `crisol doctor` warns
+("No unlisted models") when a model sets it.
 
 ## Model ids and presets
 
@@ -307,6 +308,7 @@ llama-swap, so editing the registry does not unload the running model. Only
 | `crisol model apply [--yes\|-y]` | Generates the config, validates it with `llama-swap -validate` when the container runs, and writes it. |
 | `crisol runtime status` | Loaded models, state, configured idle ttl and GPU memory when `nvidia-smi` can be read. |
 | `crisol runtime unload <id>` / `--all` | Unloads one model or every model. With neither it prints a hint, unloads nothing and exits 1. There is no `restart` (ADR-0028). |
+| `crisol runtime recover [--yes]` | Unloads every model, then recreates the `llama-swap` container. See Troubleshooting. |
 
 Any change to the generated file unloads the running model and cuts
 in-flight requests: llama-swap watches the file and reloads it within about
@@ -383,13 +385,16 @@ The `doctor` editor checks are in the table of "How `doctor` relates", below.
   llama-swap on the same host: both want the same port. Stop the other one
   or change the port in both the Compose file and `CRISOL_BASE_URL`.
 
-### Do not use `unlisted` in `llama-swap.yaml`
+### The GPU stays held after unloading
 
-A model with `unlisted: true` is hidden from `/v1/models` in llama-swap
-v280, but `/running` still lists it once loaded. Crisol expects the running
-models to be a subset of the available ones, so a hidden model breaks that.
-Leave `unlisted` out of the generated config; `crisol doctor` warns ("No
-unlisted models") when a model sets it.
+If `doctor` warns "GPU held while no model runs" and `crisol runtime
+unload --all` does not free it, run `crisol runtime recover`. It asks
+first (`--yes` skips the question; with no terminal and no `--yes` it
+refuses), unloads every model and recreates the `llama-swap` container with
+`docker compose -f <compose.yaml> up -d --force-recreate llama-swap`. The
+Compose file is the `compose.yaml` next to `llama_swap_config`. Anything the
+container was doing is lost; Open WebUI is not touched. It exits 1 with a
+short message if docker or the file is missing, or compose fails.
 
 ## How `doctor` relates
 
@@ -403,7 +408,7 @@ unlisted models") when a model sets it.
 | Models folder matches the .env | `CRISOL_MODELS_DIR` and `MODELS_DIR` in the `.env` | WARN if they differ; "not checked" when it cannot tell | Set both to the same folder, then `crisol ui start` |
 | TTL policy | the llama-swap YAML | WARN if a model has no ttl or `ttl: 0` | Set a `ttl` on the model ([ADR-0005](adr/0005-finite-ttl-one-resident-model.md)); set `llama_swap_config` if the file cannot be read |
 | Multiple models running | running models | WARN if more than one | Remove llama-swap groups or matrix entries |
-| Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs, or "could not tell whether a process holds the GPU" when the compute query failed and nothing runs | `crisol runtime unload --all`, then recreate the container if it stays held |
+| Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs, or "could not tell whether a process holds the GPU" when the compute query failed and nothing runs | `crisol runtime recover` (or `crisol runtime unload --all`, then recreate the container if it stays held) |
 | Open WebUI reachable | `GET http://127.0.0.1:3001` (2 s) | WARN if it does not answer 2xx (the UI is optional) | `crisol ui start`; on the first start wait a minute or two |
 | Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) | Pin a versioned tag in `deploy/runtime/.env` ([ADR-0015](adr/0015-runtime-stack-in-pinned-docker-compose.md)); run from the checkout root |
 | No # in cmd blocks | the `models.*.cmd` and `macros.*` text in the llama-swap config | WARN naming each model or macro with a line that starts with `#` (the config cannot be read is also a WARN) | Remove the `#` line in `config/models.yaml`, then `crisol model apply` |
