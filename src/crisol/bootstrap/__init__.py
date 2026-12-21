@@ -73,6 +73,24 @@ from crisol.application.ui import (
 from crisol.application.ui import (
     UiReadiness as UiReadiness,
 )
+from crisol.bootstrap.doctor_sources import (
+    build_compose_env as build_compose_env,
+)
+from crisol.bootstrap.doctor_sources import (
+    build_deep_probes as build_deep_probes,
+)
+from crisol.bootstrap.doctor_sources import (
+    build_image_tags as build_image_tags,
+)
+from crisol.bootstrap.doctor_sources import (
+    build_model_files as build_model_files,
+)
+from crisol.bootstrap.doctor_sources import (
+    build_served_models as build_served_models,
+)
+from crisol.bootstrap.doctor_sources import (
+    build_ui_probe as build_ui_probe,
+)
 from crisol.bootstrap.models import (
     LLAMA_SWAP_SERVICE as LLAMA_SWAP_SERVICE,
 )
@@ -185,7 +203,8 @@ from crisol.infrastructure.compose.commands import (
 from crisol.infrastructure.compose.commands import (
     run_command as run_command,
 )
-from crisol.infrastructure.compose.probes import http_status, read_env_file
+from crisol.infrastructure.compose.probes import http_status as http_status
+from crisol.infrastructure.compose.probes import read_env_file
 from crisol.infrastructure.editors.continue_editor import (
     ContinueIntegration as ContinueIntegration,
 )
@@ -228,13 +247,17 @@ from crisol.infrastructure.llamaswap.config_reader import (
     LlamaSwapConfigReader as LlamaSwapConfigReader,
 )
 from crisol.infrastructure.llamaswap.deep_probes import (
-    DEFAULT_TIMEOUT_SECONDS,
-    run_deep_probes,
+    DEFAULT_TIMEOUT_SECONDS as DEFAULT_TIMEOUT_SECONDS,
+)
+from crisol.infrastructure.llamaswap.deep_probes import (
+    run_deep_probes as run_deep_probes,
 )
 from crisol.infrastructure.llamaswap.runtime import (
     LlamaSwapRuntime as LlamaSwapRuntime,
 )
-from crisol.infrastructure.llamaswap.served_models import read_served_models
+from crisol.infrastructure.llamaswap.served_models import (
+    read_served_models as read_served_models,
+)
 from crisol.infrastructure.llamaswap.server_state import read_server_state
 from crisol.infrastructure.llamaswap.validate import (
     ConfigInvalid as ConfigInvalid,
@@ -357,92 +380,6 @@ def build_container(settings: Settings) -> Container:
         editor_source=build_editor_source(settings),
         deep_probes=build_deep_probes(settings),
     )
-
-
-def build_ui_probe(settings: Settings) -> UrlProbe | None:
-    """
-    Create the URL probe the settings ask for.
-
-    :param Settings settings: Supplies `runtime`.
-    :returns: The HTTP probe for "llamaswap", else None (not wired).
-    :rtype: UrlProbe | None
-    """
-    if settings.runtime == "llamaswap":
-        return http_status
-    return None
-
-
-def build_image_tags(settings: Settings) -> TagSource | None:
-    """
-    Create the reader of the Compose image tags the settings ask for.
-
-    :param Settings settings: Supplies `runtime` and `llama_swap_config`.
-    :returns: A reader of the `.env` next to the llama-swap config for
-        "llamaswap", else None (not wired).
-    :rtype: TagSource | None
-    """
-    return build_compose_env(settings)
-
-
-def build_model_files(settings: Settings) -> FilesSource | None:
-    """
-    Create the lister of model files the settings ask for.
-
-    :param Settings settings: Supplies `runtime` and the store settings.
-    :returns: The store's `files` for "llamaswap", else None (not wired).
-    :rtype: FilesSource | None
-    """
-    if settings.runtime == "llamaswap":
-        return build_model_store(settings).files
-    return None
-
-
-def build_compose_env(settings: Settings) -> EnvSource | None:
-    """
-    Create the reader of the `.env` next to the llama-swap config.
-
-    :param Settings settings: Supplies `runtime` and `llama_swap_config`.
-    :returns: A reader of that `.env` for "llamaswap", else None (not
-        wired).
-    :rtype: EnvSource | None
-    """
-    if settings.runtime == "llamaswap":
-        env_file = settings.llama_swap_config.with_name(".env")
-        return lambda: read_env_file(env_file)
-    return None
-
-
-def build_served_models(settings: Settings) -> ServedSource | None:
-    """
-    Create the reader of the engine's `/v1/models` entries.
-
-    :param Settings settings: Supplies `runtime` and `base_url`.
-    :returns: A reader against `base_url` for "llamaswap", else None (not
-        wired).
-    :rtype: ServedSource | None
-    """
-    if settings.runtime == "llamaswap":
-        base_url = settings.base_url
-        return lambda: read_served_models(base_url)
-    return None
-
-
-def build_deep_probes(settings: Settings) -> DeepProbes | None:
-    """
-    Create the runner of the deep editor probes.
-
-    :param Settings settings: Supplies `runtime` and `base_url`.
-    :returns: The runner bound to `base_url` and the probe timeout for
-        "llamaswap", else None (not wired).
-    :rtype: DeepProbes | None
-    """
-    if settings.runtime == "llamaswap":
-        return partial(
-            run_deep_probes,
-            settings.base_url,
-            timeout_seconds=DEFAULT_TIMEOUT_SECONDS,
-        )
-    return None
 
 
 def build_tune_tools(settings: Settings) -> TuneTools:
