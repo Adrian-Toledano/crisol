@@ -71,6 +71,12 @@ def test_samples_are_written_with_their_run_order(tmp_path: Path) -> None:
     assert [r["power_w"] for r in rows] == ["80.5", "115.0"]
     assert [r["mem_used_mb"] for r in rows] == ["5000", "5100"]
     assert {r["experiment_hash"] for r in rows} == {experiment.file_hash}
+    assert [r["temp_c"] for r in rows] == ["61.0", "78.0"]
+    assert [r["sm_clock_mhz"] for r in rows] == ["1800", "1500"]
+    assert [r["mem_clock_mhz"] for r in rows] == ["7000", "7000"]
+    assert [r["util_gpu_pct"] for r in rows] == ["90", "99"]
+    assert [r["util_mem_pct"] for r in rows] == ["40", "55"]
+    assert [r["mem_total_mb"] for r in rows] == ["8188", "8188"]
 
 
 def test_an_unavailable_power_is_written_as_an_empty_cell(
