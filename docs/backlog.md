@@ -22,10 +22,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
 
 ## Other items
 
-- **Consider `qwen3-1.7b-q4_k_m` (Unsloth) as the first-run default.** It is
-  documented in `docs/runtime.md` but not configured. Deciding needs a
-  measured comparison with the Q8_0 (tok/s, VRAM, answer quality) and a check
-  that `enable_thinking` works with its chat template.
 - **Windows/macOS deploy artifacts.** The single target machine is Linux.
 - **llama-server router mode instead of llama-swap.** Revisit when idle
   processes fully release the GPU.
@@ -66,22 +62,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   `llama-swap.yaml` contains `unlisted: true`), or making the adapter treat
   running models as available. Needs a choice; a live runtime check is weak
   because it fires only while such a model is loaded.
-- **Per-call timeouts.** List calls 5 s and unload 60 s (decided now); revisit
-  with the timing data. Data (v0.8.0, `docs/perf-baseline.md`): `model list`
-  0.52 s (limit 5 s), unload 0.14 s (limit 60 s), a swap 2.6 s; both limits
-  are far above the measured times, so they cost nothing today. Not yet
-  changed: the decision to lower them waits for a slower disk or a larger
-  model, and for more than N 3.
-- **A real MoE model.** The `code-moe` placeholder was removed from the
-  registry; `docs/examples/models-moe.yaml` shows the entry. Pick a GGUF
-  (needs a model and license choice), add it and tune it with `bench`.
-  Deferred again in Phase 6 (2026-12-19).
-- **Lighter models for measurement runs (2026-12-20).** Phases 7 and 10 time
-  and tune with the 1.7B and the 8B on the owner's personal PC. Look for
-  smaller models (for example under 1B) so tuning and timing runs finish
-  faster and leave the PC free. Needs a model and license choice.
-- **Reasoning text in history.** The thinking is never sent back in later
-  turns (ADR-0021); revisit if a model needs it for quality.
 - **Live check of `ttl: 0` and "/" in model ids.** Neither was verified
   against a real llama-swap v280.
 - **Cold-start onboarding target (decided 2026-12-14, ADR-0023).** The goal
@@ -107,14 +87,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   picker of Open WebUI starts on `default_model` and follows the order of
   `models.yaml` (which `model apply` writes in file order) has not been
   checked in the UI.
-- **The orphaned-GPU check cannot tell llama-swap instances apart.** It sees
-  a GPU held while no model runs; it cannot tell whether the holder is
-  Crisol's llama-swap, another one or an unrelated process.
-- **`apply` validation only finds the Compose container.** `model apply`
-  validates through the Compose service `llama-swap` of
-  `deploy/runtime/compose.yaml`. A llama-swap started another way (another
-  Compose project, a plain `docker run`) is not found, and `apply` writes
-  the file and says "NOT validated".
 - **Not verified on a real server (v0.4.0).** `model_download: hub`, a gated
   Hugging Face repo with a token, `model pull --force`, models larger than
   the 0.6B and 1.7B used so far, and a ttl expiring. The paths run on
@@ -128,14 +100,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
 - **Other editor clients.** Cline and Roo Code were left out of Phase 5a,
   which covers Continue.dev and the Copilot Chat custom endpoint
   (`docs/research/phase-5-editor-integration.md`).
-- **Small model for PCs without a GPU (autocomplete, integrated graphics).**
-  A small model that runs on integrated graphics or CPU, so machines without a
-  GPU can use editor autocomplete. Needs a CPU/Vulkan llama-swap image and a
-  model and license choice. Deferred from Phase 6 (2026-12-19): this machine
-  has an Intel UHD Graphics 630 with a working Mesa Vulkan driver (checked with
-  `lspci` and `vulkaninfo`). It would need a Vulkan llama-swap image, device
-  access in the container and a second `HardwareDetector` adapter beside
-  `nvidia_smi.py`. Unmeasured whether it beats the CPU.
 - **A two-level model/preset dropdown in the editor.** Continue is not known
   to offer one (unverified); 5a prints one flat list with names such as
   "Qwen3 8B · long".
@@ -149,10 +113,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   existing agent or browser-automation tool (Open WebUI tools, an open-source
   browser agent) already works with Crisol as the model server (UNVERIFIED).
   Reference: `docs/research/phase-5b-tool-loop.md`.
-- **Named connectors (2026-12-21).** Cline, Zed, Aider and JetBrains connectors are built
-  only for programs the user actually runs; their config formats are unverified. The
-  generic `crisol connect env` covers any other client (see Done).
-  Roo Code is skipped (its repository is archived, `docs/research/phase-5-editor-integration.md`).
 - **Live test of the endpoint contract (2026-12-21).** The contract is written
   (`docs/endpoint-contract.md`, v0.9.1); a test against a real llama-swap that checks what
   it promises (model ids, presets, tool calls, streaming) is still open and needs the GPU.
@@ -185,6 +145,51 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   `crisol bench`; never in tests, because it bypasses llama-swap and presets.
 - **An authored tool or format test set.** Only if the user decides it, after
   Step 2 of Phase 6 fails to copy public items (license or format).
+- **Phase 7 open points (2026-12-20).** Built and tested on fakes; the slow
+  live test passed on the real GPU in 16 s (after the reload fix 50c3283).
+  - `tune run` and `tune noise` print only the measured responses, not the
+    estimates.
+  - A failed run is not retried automatically; run the block again to resume.
+  - Review notes, known limits of the analysis (see `docs/runtime.md`): the
+    pure error ignores the block term (safe direction, can hide effects;
+    candidate: include the block in the error estimate); the keep rule
+    |t| >= 2 differs from the exact-t effect bar; the quality guard at 20
+    items vetoes only large losses; the verdict compares a 3-run mean with a
+    single-observation interval; the block is a numeric column.
+  - Mutation survivors left after the final round:
+    `docs/research/phase-7-mutation-backlog.md`.
+- **Later tuning versions (unlocked by Phase 7).** Sampling settings (their
+  own design; quality is too noisy at 20 items), response-surface and
+  steepest-ascent designs, a weighted desirability score, more models than
+  `qwen3-1.7b-q8_0`, and the power limit by hand (needs root, out of scope).
+
+- Make the foreign-memory limit relative to the reading at the start of the
+  sitting, instead of a fixed number (needs a plan decision).
+
+## Low priority (user, 2026-12-21)
+
+Kept, not scheduled. Continue is parked: the owner is not pursuing it.
+
+- **A real MoE model.** The `code-moe` placeholder was removed from the
+  registry; `docs/examples/models-moe.yaml` shows the entry. Pick a GGUF
+  (needs a model and license choice), add it and tune it with `bench`.
+  Deferred again in Phase 6 (2026-12-19).
+- **Lighter models for measurement runs (2026-12-20).** Phases 7 and 10 time
+  and tune with the 1.7B and the 8B on the owner's personal PC. Look for
+  smaller models (for example under 1B) so tuning and timing runs finish
+  faster and leave the PC free. Needs a model and license choice.
+- **Small model for PCs without a GPU (autocomplete, integrated graphics).**
+  A small model that runs on integrated graphics or CPU, so machines without a
+  GPU can use editor autocomplete. Needs a CPU/Vulkan llama-swap image and a
+  model and license choice. Deferred from Phase 6 (2026-12-19): this machine
+  has an Intel UHD Graphics 630 with a working Mesa Vulkan driver (checked with
+  `lspci` and `vulkaninfo`). It would need a Vulkan llama-swap image, device
+  access in the container and a second `HardwareDetector` adapter beside
+  `nvidia_smi.py`. Unmeasured whether it beats the CPU.
+- **Named connectors (2026-12-21).** Cline, Zed, Aider and JetBrains connectors are built
+  only for programs the user actually runs; their config formats are unverified. The
+  generic `crisol connect env` covers any other client (see Done).
+  Roo Code is skipped (its repository is archived, `docs/research/phase-5-editor-integration.md`).
 - **Continue agent edits (maxTokens).** Tried 2026-12-19 in a real VS Code
   session. `crisol connect continue --presets --write` wrote
   `~/.continue/config.yaml` with 3 models (Qwen3 1.7B, Qwen3 1.7B · agent,
@@ -202,31 +207,15 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   `connect continue` emit `maxTokens` in `defaultCompletionOptions` (a code
   change with its own commit); otherwise record that a 1.7B model is not
   reliable for Continue edits and try the 8B.
-- **Phase 7 open points (2026-12-20).** Built and tested on fakes; the slow
-  live test passed on the real GPU in 16 s (after the reload fix 50c3283).
-  - `tune run` and `tune noise` print only the measured responses, not the
-    estimates.
-  - A failed run is not retried automatically; run the block again to resume.
-  - Review notes, known limits of the analysis (see `docs/runtime.md`): the
-    pure error ignores the block term (safe direction, can hide effects;
-    candidate: include the block in the error estimate); the keep rule
-    |t| >= 2 differs from the exact-t effect bar; the quality guard at 20
-    items vetoes only large losses; the verdict compares a 3-run mean with a
-    single-observation interval; the block is a numeric column.
-  - Mutation survivors left after the final round:
-    `docs/research/phase-7-mutation-backlog.md`.
-- **Energy of short requests reads low (phase-7b-checks.md, section 3).** The
-  power reading is smoothed over about 2.4 s, so a decode under 10 s misses
-  part of the power rise. `tune plan` warns about it; the value is not
-  corrected, and leaving short requests out of the median (option 2) is open
-  for a decision. Open limit.
-- **Later tuning versions (unlocked by Phase 7).** Sampling settings (their
-  own design; quality is too noisy at 20 items), response-surface and
-  steepest-ascent designs, a weighted desirability score, more models than
-  `qwen3-1.7b-q8_0`, and the power limit by hand (needs root, out of scope).
 
-- Make the foreign-memory limit relative to the reading at the start of the
-  sitting, instead of a fixed number (needs a plan decision).
+## Decided and closed (user, 2026-12-21)
+
+- Q4_K_M as first-run default: not now; the Q8_0 works and is measured, the saving is under 1 GB.
+- Per-call timeouts: left at 5 s (lists) and 60 s (unload); measured 0.5 s and 0.14 s, so they cost nothing.
+- Reasoning text in history: stays out of later turns (ADR-0021); no quality problem shows otherwise.
+- Orphaned-GPU check telling llama-swap instances apart: dropped; it only matters with two stacks.
+- `model apply` outside Compose: dropped; it already says "NOT validated" and the setup is Compose.
+- Energy of short requests: keep the warning, do not drop short runs from the median.
 
 ## Done
 
