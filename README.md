@@ -5,47 +5,6 @@
 A local AI platform on llama.cpp and llama-swap: chat in the terminal or in
 Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
-Status: v0.9.4 (see [CHANGELOG.md](CHANGELOG.md)). Chat, `doctor`, `bench`,
-a model registry, Open WebUI on llama-swap and VS Code integration work. The
-reflection loop is dropped (ADR-0034) and `crisol server` is deferred
-(ADR-0022). What was checked by hand and what is not verified yet:
-[docs/status.md](docs/status.md).
-
-## What it does, and what it does not
-
-Today:
-
-- `crisol chat` streams a reply from any OpenAI-compatible server (one
-  prompt, or a conversation when you give none).
-- `crisol doctor` checks the server, the GPU idle policy, Open WebUI, the
-  pinned image tags and the editor entries of `/v1/models`; `doctor --deep`
-  also sends the requests an editor sends (loads a model).
-- `crisol bench` measures speed, load time and VRAM (one reading of GPU 0 per
-  prompt, not a true peak) per model, preset and flag set, with repeats and a
-  median; `crisol bench report` shows the results side by side.
-- `crisol bench eval` scores models on small public quality sets (IFEval,
-  GSM8K, BFCL) and prints pass counts with a 95 percent range; it appends to
-  its own `eval.csv`. `bench eval report` and `bench eval compare` read it.
-- `crisol perf` times Crisol's own commands, the stack and the memory it uses,
-  stores the rows in `perf.csv` and the slowest functions in `profile.csv`,
-  and compares two commits (`perf run`, `report`, `compare`, `profile`).
-- `crisol model` manages the models of `config/models.yaml` (list, show, add,
-  set, remove, pull with a VRAM fit check) and `crisol model apply` generates
-  `deploy/runtime/llama-swap.yaml` from it. Presets (`<base>:<preset>`) give a
-  model variants that share one GGUF.
-- `crisol runtime` shows and unloads the models llama-swap has loaded.
-- `crisol ui` starts Open WebUI on llama-swap, waits until it answers (up to
-  30 s) and opens the browser.
-
-Deliberately not:
-
-- No custom UI: Open WebUI is the UI
-  ([ADR-0004](docs/adr/0004-integrate-open-webui.md)).
-- No model stays loaded forever: every model has a ttl
-  ([ADR-0005](docs/adr/0005-finite-ttl-one-resident-model.md)).
-- No Ollama and no router mode: the engine is llama.cpp behind llama-swap
-  ([ADR-0003](docs/adr/0003-llama-cpp-llama-swap-runtime.md)).
-
 ## Features
 
 ### Chat
@@ -94,6 +53,47 @@ example. See [docs/editor.md](docs/editor.md).
 `crisol tune` runs designed experiments on the server flags: plan, run,
 report, choose, confirm, apply. See
 [docs/runtime.md](docs/runtime.md#tuning-server-settings-with-crisol-tune).
+
+Status: v0.9.4 (see [CHANGELOG.md](CHANGELOG.md)). Chat, `doctor`, `bench`,
+a model registry, Open WebUI on llama-swap and VS Code integration work. The
+reflection loop is dropped (ADR-0034) and `crisol server` is deferred
+(ADR-0022). What was checked by hand and what is not verified yet:
+[docs/status.md](docs/status.md).
+
+## What it does, and what it does not
+
+Today:
+
+- `crisol chat` streams a reply from any OpenAI-compatible server (one
+  prompt, or a conversation when you give none).
+- `crisol doctor` checks the server, the GPU idle policy, Open WebUI, the
+  pinned image tags and the editor entries of `/v1/models`; `doctor --deep`
+  also sends the requests an editor sends (loads a model).
+- `crisol bench` measures speed, load time and VRAM (one reading of GPU 0 per
+  prompt, not a true peak) per model, preset and flag set, with repeats and a
+  median; `crisol bench report` shows the results side by side.
+- `crisol bench eval` scores models on small public quality sets (IFEval,
+  GSM8K, BFCL) and prints pass counts with a 95 percent range; it appends to
+  its own `eval.csv`. `bench eval report` and `bench eval compare` read it.
+- `crisol perf` times Crisol's own commands, the stack and the memory it uses,
+  stores the rows in `perf.csv` and the slowest functions in `profile.csv`,
+  and compares two commits (`perf run`, `report`, `compare`, `profile`).
+- `crisol model` manages the models of `config/models.yaml` (list, show, add,
+  set, remove, pull with a VRAM fit check) and `crisol model apply` generates
+  `deploy/runtime/llama-swap.yaml` from it. Presets (`<base>:<preset>`) give a
+  model variants that share one GGUF.
+- `crisol runtime` shows and unloads the models llama-swap has loaded.
+- `crisol ui` starts Open WebUI on llama-swap, waits until it answers (up to
+  30 s) and opens the browser.
+
+Deliberately not:
+
+- No custom UI: Open WebUI is the UI
+  ([ADR-0004](docs/adr/0004-integrate-open-webui.md)).
+- No model stays loaded forever: every model has a ttl
+  ([ADR-0005](docs/adr/0005-finite-ttl-one-resident-model.md)).
+- No Ollama and no router mode: the engine is llama.cpp behind llama-swap
+  ([ADR-0003](docs/adr/0003-llama-cpp-llama-swap-runtime.md)).
 
 ## Requirements
 
