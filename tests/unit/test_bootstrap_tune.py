@@ -35,6 +35,7 @@ from crisol.domain.tuning import RunSetting
 from crisol.domain.tuning_runs import GpuReading, RunRecord
 from crisol.infrastructure.fakes.gpu_sensor import FakeGpuSensor
 from crisol.infrastructure.sensors.nvidia_smi_sensor import NvidiaSmiSensor
+from tests.unit.bootstrap_support import patch_bootstrap
 
 REPO = Path(__file__).parents[2]
 EXPERIMENT = REPO / "config" / "tune" / "ctx-kv-batch.yaml"
@@ -274,7 +275,7 @@ def test_every_models_write_is_followed_by_an_apply_with_llamaswap(
     """
     settings = llamaswap_settings(tmp_path)
     spy = ApplySpy(settings.models_file)
-    monkeypatch.setattr(bootstrap, "run_apply", spy)
+    patch_bootstrap(monkeypatch, "run_apply", spy)
     tools = bootstrap.build_scratch_tools(settings)
     apply_setting(tools, "qwen3-1.7b-q8_0", RunSetting(("--x 1",), 2048))
     assert len(spy.seen) == 1
@@ -300,7 +301,7 @@ def test_the_fake_runtime_writes_models_without_an_apply(
     """
     settings = tune_settings(tmp_path)
     spy = ApplySpy(settings.models_file)
-    monkeypatch.setattr(bootstrap, "run_apply", spy)
+    patch_bootstrap(monkeypatch, "run_apply", spy)
     tools = bootstrap.build_scratch_tools(settings)
     apply_setting(tools, "qwen3-1.7b-q8_0", RunSetting(("--x 1",), 2048))
     assert "tune" in settings.models_file.read_text(encoding="utf-8")
@@ -321,7 +322,7 @@ def test_the_named_preset_write_does_not_sync_llamaswap(
     """
     settings = llamaswap_settings(tmp_path)
     spy = ApplySpy(settings.models_file)
-    monkeypatch.setattr(bootstrap, "run_apply", spy)
+    patch_bootstrap(monkeypatch, "run_apply", spy)
     edit = bootstrap.build_tune_parts(settings).named_edit
     edit.write_models(edit.read_text())
     assert spy.seen == []
@@ -377,7 +378,7 @@ def make_deps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunDeps:
     :returns: The dependencies, over a sensor that answers.
     :rtype: RunDeps
     """
-    monkeypatch.setattr(bootstrap, "build_gpu_sensor", fake_gpu)
+    patch_bootstrap(monkeypatch, "build_gpu_sensor", fake_gpu)
     settings = tune_settings(tmp_path)
     make = bootstrap.build_run_deps(settings)
     return make(load_experiment(EXPERIMENT), tmp_path / "runs.csv")
@@ -422,7 +423,7 @@ def test_the_header_of_the_model_file_reaches_the_dependencies(
     :rtype: None
     """
     header = GgufHeader("qwen3", 2, 4, (2, 2), 64, 64, 4096, 1000)
-    monkeypatch.setattr(bootstrap, "read_header", lambda *_a: header)
+    patch_bootstrap(monkeypatch, "read_header", lambda *_a: header)
     assert make_deps(tmp_path, monkeypatch).header is header
 
 
@@ -442,7 +443,7 @@ def test_a_model_without_a_context_gets_the_fallback_context(
     def without_context(settings: Settings, model_id: str) -> ModelSpec:
         return replace(real(settings, model_id), context_length=None)
 
-    monkeypatch.setattr(bootstrap, "find_model", without_context)
+    patch_bootstrap(monkeypatch, "find_model", without_context)
     deps = make_deps(tmp_path, monkeypatch)
     assert deps.default_context == bootstrap.FALLBACK_CONTEXT
 

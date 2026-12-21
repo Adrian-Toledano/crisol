@@ -11,13 +11,13 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from crisol import bootstrap
 from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.models import RunningModel
 from crisol.entrypoints.cli import runtime as runtime_module
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes.hardware import FakeHardware
 from crisol.infrastructure.fakes.runtime import FakeRuntime
+from tests.unit.bootstrap_support import patch_bootstrap
 
 RUNNER = CliRunner()
 GPU = GpuInfo(0, "RTX 4060", 8188, 5120, "550.1", ())
@@ -43,8 +43,8 @@ def use_runtime(
     names = ("alpha", "beta")
     fake = FakeRuntime(names, loaded, reachable)
     hardware = FakeHardware(HardwareProfile(gpus, 0))
-    monkeypatch.setattr(bootstrap, "build_runtime", lambda _s: fake)
-    monkeypatch.setattr(bootstrap, "build_hardware", lambda _s: hardware)
+    patch_bootstrap(monkeypatch, "build_runtime", lambda _s: fake)
+    patch_bootstrap(monkeypatch, "build_hardware", lambda _s: hardware)
     return fake
 
 

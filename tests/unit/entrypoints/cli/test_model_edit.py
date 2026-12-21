@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from crisol import bootstrap
 from crisol.entrypoints.cli.main import app
+from tests.unit.bootstrap_support import patch_bootstrap
 from tests.unit.entrypoints.cli.docker_support import forbid_docker
 
 RUNNER = CliRunner()
@@ -87,7 +87,7 @@ def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Project:
     (tmp_path / "none.yaml").write_text("{}\n")
     monkeypatch.setenv("CRISOL_MODELS_FILE", str(made.models))
     monkeypatch.setenv("CRISOL_LLAMA_SWAP_CONFIG", str(made.config))
-    monkeypatch.setattr(bootstrap, "run_captured", forbid_docker)
+    patch_bootstrap(monkeypatch, "run_captured", forbid_docker)
     return made
 
 
