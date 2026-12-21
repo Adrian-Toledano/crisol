@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The animated title banner and six feature GIFs (`docs/img/`), a "Features"
+  section in the README and `docs/gif-guidelines.md`.
+
 ## [0.9.4] - 2026-12-21
 
 ### Added

@@ -104,7 +104,7 @@ Do these before the other items. Each needs a plan agreed with the owner first.
   timed. Still to do: the clean-machine timed run.
 - **Open WebUI follow-ups.** Check `crisol ui stop` in detail, and measure
   whether the background-task switches let the ttl expire (`nvidia-smi`
-  after a chat). The demo GIF for the README is deferred.
+  after a chat).
 - **Reflection loop (dropped) and `crisol server` (deferred).** Plan Phase 2
   (commits 28-40) is dropped (ADR-0034, 2026-12-19): it offers no benefit for
   us. The server (42-46) stays deferred (ADR-0022, Phase 8, relevant but low

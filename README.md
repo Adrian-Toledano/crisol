@@ -1,9 +1,9 @@
-# crisol
+<p align="center">
+  <img src="docs/img/banner.gif" alt="crisol: a local AI platform" width="1000">
+</p>
 
 A local AI platform on llama.cpp and llama-swap: chat in the terminal or in
 Open WebUI, with a GPU idle policy so no model holds the GPU forever.
-
-> Demo GIF: deferred (not recorded yet; there is no image here).
 
 Status: v0.9.4 (see [CHANGELOG.md](CHANGELOG.md)). Chat, `doctor`, `bench`,
 a model registry, Open WebUI on llama-swap and VS Code integration work. The
@@ -45,6 +45,55 @@ Deliberately not:
   ([ADR-0005](docs/adr/0005-finite-ttl-one-resident-model.md)).
 - No Ollama and no router mode: the engine is llama.cpp behind llama-swap
   ([ADR-0003](docs/adr/0003-llama-cpp-llama-swap-runtime.md)).
+
+## Features
+
+### Chat
+
+![crisol chat](docs/img/chat.gif)
+
+`crisol chat` streams a reply from any OpenAI-compatible server;
+`--think/--no-think` switches the thinking. Steps: [docs/install.md](docs/install.md#quickstart).
+
+### Doctor
+
+![crisol doctor](docs/img/doctor.gif)
+
+`crisol doctor` checks the server, the GPU idle policy, Open WebUI, the pinned
+image tags and the editor entries; every WARN or FAIL comes with a fix. See
+[docs/runtime.md](docs/runtime.md#how-doctor-relates).
+
+### Quality eval
+
+![crisol bench eval](docs/img/bench-eval.gif)
+
+`crisol bench eval` scores models on IFEval, GSM8K and BFCL and prints pass
+counts with a 95 percent range. (`crisol bench` measures speed, load time and
+VRAM.) See [docs/runtime.md](docs/runtime.md#quality-eval-with-crisol-bench-eval).
+
+### Open WebUI
+
+![crisol ui](docs/img/ui.gif)
+
+`crisol ui` starts Open WebUI on llama-swap, waits until it answers and opens
+the browser. Every model has a ttl, so none holds the GPU forever
+([docs/install.md](docs/install.md#gpu-idle-policy)).
+
+### Editor
+
+![crisol connect](docs/img/connect.gif)
+
+`crisol connect` prints or writes the VS Code settings for the local models
+(Copilot Chat and Continue). The code and the chat in the animation are an
+example. See [docs/editor.md](docs/editor.md).
+
+### Tune
+
+![crisol tune](docs/img/tune.gif)
+
+`crisol tune` runs designed experiments on the server flags: plan, run,
+report, choose, confirm, apply. See
+[docs/runtime.md](docs/runtime.md#tuning-server-settings-with-crisol-tune).
 
 ## Requirements
 
