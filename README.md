@@ -5,7 +5,7 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
 > Demo GIF: deferred (not recorded yet; there is no image here).
 
-Status: v0.9.3 (see [CHANGELOG.md](CHANGELOG.md)). Chat, `doctor`, `bench`,
+Status: v0.9.4 (see [CHANGELOG.md](CHANGELOG.md)). Chat, `doctor`, `bench`,
 a model registry, Open WebUI on llama-swap and VS Code integration work. The
 reflection loop is dropped (ADR-0034) and `crisol server` is deferred
 (ADR-0022). What was checked by hand and what is not verified yet:
@@ -139,3 +139,9 @@ ports and adapters, one `crisol chat` call and the recipes to add a provider,
 command or port are in [docs/architecture.md](docs/architecture.md). Why the
 layers are enforced: [ADR-0002](docs/adr/0002-clean-architecture-enforced.md).
 The full plan and the phases: [docs/plan.md](docs/plan.md).
+
+## License
+
+Crisol is licensed under the Apache License 2.0 ([LICENSE](LICENSE)). The
+evaluation data and checks copied from other projects keep their own licenses;
+they are listed in [NOTICE](NOTICE).

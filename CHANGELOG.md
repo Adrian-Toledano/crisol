@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-21
+
+### Added
+
+- The Apache License 2.0 (`LICENSE`), a note in `NOTICE`, and the license
+  fields in `pyproject.toml`.
+- `docs/status.md` (what was checked by hand and what is not verified) and
+  `docs/install.md` (the full install and quickstart steps).
+
+### Changed
+
+- The README is a front page (370 to about 140 lines); the detail moved to
+  `docs/install.md` and `docs/status.md`, nothing was deleted.
+
 ## [0.9.3] - 2026-12-21
 
 Tests and backlog cleanup only; no behavior change.
