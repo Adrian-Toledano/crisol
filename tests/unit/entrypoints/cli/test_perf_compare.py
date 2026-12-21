@@ -271,3 +271,71 @@ def test_the_speed_probe_names_its_unit() -> None:
     change = ProbeChange("stack.tokens_per_s", "stack", speed, speed, False)
     lines = compare_it(make_tools([], (change,)))
     assert "(s per token)" in row_of(lines, "stack.tokens_per_s")
+
+
+def test_the_comparison_is_laid_out_exactly() -> None:
+    """
+    Check every line of the comparison of two runs.
+
+    :returns: None; a pass means the heading, a blank line and the name
+        before each group, the aligned tables and the closing count are
+        exact.
+    :rtype: None
+    """
+    assert compare_it(make_tools([])) == [
+        "Comparing aaa (before) with bbb (after).",
+        "",
+        "cli",
+        "probe                  before              after   ratio"
+        "                   ",
+        "cli.help     0.5 (0.4 to 0.6)     1 (0.9 to 1.1)   x2.00"
+        "   changed         ",
+        "cli.doctor     2 (1.8 to 2.4)   2.1 (1.9 to 2.5)   x1.05"
+        "   within the range",
+        "cli.new                     -   2.1 (1.9 to 2.5)       -"
+        "   only in bbb     ",
+        "",
+        "stack",
+        "probe            before   after   ratio              ",
+        "stack.load   8 (7 to 9)       -       -   only in aaa",
+        "",
+        "1 of 4 probes changed",
+    ]
+
+
+def test_a_run_without_a_range_is_not_comparable_in_the_table() -> None:
+    """
+    Check the verdict column of a probe with no range to compare.
+
+    :returns: None; a pass means the row says "not comparable".
+    :rtype: None
+    """
+    change = ProbeChange(
+        "cli.help", "cli", HELP_BEFORE, HELP_AFTER, False, comparable=False
+    )
+    lines = compare_it(make_tools([], (change,)))
+    assert row_of(lines, "cli.help").endswith("not comparable")
+
+
+def test_the_error_messages_are_shown(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    Check the text printed for an unknown group and a tool error.
+
+    :param pytest.CaptureFixture[str] capsys: The captured output.
+    :returns: None; a pass means the group is named and the tool message
+        is shown as it is.
+    :rtype: None
+    """
+    with pytest.raises(typer.Exit):
+        compare_it(make_tools([]), ("nope",))
+    assert "error: unknown group nope; use" in capsys.readouterr().err
+
+    def broken(before: str, after: str) -> tuple[ProbeChange, ...]:
+        del before, after
+        raise PerfToolError("perf.csv is not readable")
+
+    with pytest.raises(typer.Exit):
+        compare_it(PerfCompareTools(broken))
+    assert "error: perf.csv is not readable" in capsys.readouterr().err
