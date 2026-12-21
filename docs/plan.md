@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.8.1). Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6 and 10 are archived under `docs/research/plan-phase-N.md`.
+> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.8.1). Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -107,7 +107,7 @@ crisol/
 │   │   ├── models.py                   [P0] ModelSpec, ModelRole, RunningModel, ConfiguredModel (as shipped in v0.2.0)
 │   │   ├── hardware.py                 [P1] GpuInfo, HardwareProfile
 │   │   ├── bench.py                    [P1] BenchCase, BenchResult
-│   │   ├── errors.py                   [P0] ProviderUnavailable, ModelNotFound, ProviderError, InvalidRequest, NoModelForRole, ModelConfigError (as shipped in v0.2.0)
+│   │   ├── errors.py                   [P0] ProviderUnavailable, ModelNotFound, ProviderError, InvalidRequest, NoModelForRole, ModelConfigError, ConfigError (the first six as shipped in v0.2.0)
 │   │   └── ports.py                    [P0+] all Protocols, added per phase
 │   ├── application/
 │   │   ├── chat_session.py             [P1] multi-turn chat use case (history, system prompt, alias resolution)
@@ -549,7 +549,7 @@ consolidation is a number, not a belief.
    GPU; only the closing perf re-run reuses Phase 10's sittings (GPU sitting at most 20
    minutes, asked first).
 3. CLI only, sync code, no new dependency without an ADR.
-4. Findings first, fixes after; the user reads `docs/research/phase-9-findings.md` before
+4. Findings first, fixes after; the user reads `docs/research/phase-9-findings/README.md` (and the per-area files beside it) before
    any refactor commit.
 
 5. **Speed (user, 2026-12-20):** the cheap time savings went out first as `v0.8.1`. This
@@ -713,7 +713,7 @@ piece named for them, or to Z.
 | R6 Tests | 182 | `.../tests.md` | F | R1-R5, R7 |
 | R7 Docs, config and dependencies | 183 | `.../docs-config-deps.md` | F | R1-R6 |
 | R8 Agents and rules | 183a | `.../agents-rules.md` (agent definitions, CLAUDE.md, lessons-learned; proposals only) | F | R1-R7 |
-| S Summary (gate) | 184 | `docs/research/phase-9-findings.md` (ranked list, one line per finding, cost, risk, proposed commit) | R1-R7 | nothing; THE USER READS HERE |
+| S Summary (gate) | 184 | `docs/research/phase-9-findings/README.md` (ranked list, one line per finding, cost, risk, proposed commit) | R1-R7 | nothing; THE USER READS HERE |
 | X1 Dependencies | 185-186 | `pyproject.toml`, `uv.lock`, the import-linter names (fixed slot, not dependent on findings) | F (can start at once) | X2-X6 |
 | X2 Shared helpers | 187-190 | new `application/shared/*.py` or `domain/` module chosen in S, and the callers `application/fit_check.py`, `application/tuning/kv_estimate.py`, `application/bench/results_csv.py` (only if S says so) | S | X1, X3-X6 |
 | X3 Unused code and fakes | 191-194 | the modules S lists, `infrastructure/fakes/*` | S | X1, X2, X4-X6 |
@@ -782,7 +782,7 @@ Unused slots are skipped, not filled.
 
 #### Checkpoints
 
-- **A (gate):** 176-184. The user reads `docs/research/phase-9-findings.md` and marks
+- **A (gate):** 176-184. The user reads `docs/research/phase-9-findings/README.md` and the per-area files beside it, and marks
   each finding approve, defer or reject. Nothing in `src/` has changed yet.
 - **B:** the approved refactors, 185-204, grouped by piece, each group with CI green,
   `crisol-reviewer`, `mutation-checker`, `make mutate FILES=<touched modules>`,
@@ -797,7 +797,7 @@ names, or splits `bootstrap.py` into a package gets an ADR first (stop and ask).
 #### Phase 9 DoD
 
 The template in `docs/dod.md`, plus:
-- [ ] `docs/research/phase-9-findings.md` exists, was read by the user, and every finding
+- [x] `docs/research/phase-9-findings/README.md` and the per-area files exist, were read by the user, and every finding
       is marked approved, deferred or rejected with a reason
 - [ ] Every removal names how its absence was proven
 - [ ] The public text (`--help` of every command, settings keys, CSV headers) is identical
@@ -863,7 +863,7 @@ and titles there stay valid.
 
 ### v0.8.1: cheap time savings (before Phase 9)
 
-Status: **in build (2026-12-20).** Decision (user): do the cheap time savings first as a
+Status: **Released as v0.8.1 (2026-12-20).** Decision (user): do the cheap time savings first as a
 small release `v0.8.1`, then start Phase 9. Phase 9 then looks for more speed through
 structure. Source: the Phase 10 baseline (`docs/perf-baseline.md`, backlog "Speed-up
 candidates").
@@ -1045,6 +1045,7 @@ The ADRs that exist are the files in `docs/adr/`; this table is a short index. A
 | 0034 Drop the reflection loop | Phase 2 (commits 28-40) is dropped; supersedes the loop part of ADR-0022. |
 | 0035 Tuning by designed experiments | Two-level factorial designs with center points and replicates, stdlib only, CLI only, server settings only in V1; the best point maximizes one response within limits and must pass a confirmation and a quality guard before a preset is written. |
 | 0036 Performance measurement | Phase 10: how time is measured, `crisol perf`, `perf.csv` (docs/adr/0036). |
+| 0037 bootstrap as a package | `bootstrap.py` becomes the `bootstrap` package with a lazy facade (docs/adr/0037). |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model and DOM automation before pixels (separate web-testing project, ADR-0031). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)
