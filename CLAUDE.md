@@ -79,6 +79,21 @@ and stop instead of improvising.
   `nice -n 19`; keep about four writers at once, six only for small independent pieces,
   unless the user says there is room. Never use the GPU without the user's go-ahead.
 
+## Token budget (directive, user, 2026-12-20)
+- Watch the remaining tokens and the time to the reset, whenever the session shows them. Be more
+  careful the further the reset is. Where the session does not show them, work frugally and
+  say so in the report instead of guessing.
+- When the tokens are about to run out, stop starting new work and leave everything in a state
+  from which it can resume: finish or park running pieces, merge what is green, push every
+  branch, keep the draft PR summary current, and write or refresh a resume note in
+  `docs/research/` (branch, last commit, running agents and their worktrees, what is merged,
+  what is next, open decisions for the user). Then tell the user.
+- After a reset, read that note first.
+
+## After a release (directive, user, 2026-12-20)
+- After the release tag of a phase is pushed, delete the merged branches other than `main`, local
+  and remote, and remove their worktrees. Check each is merged first and keep any that is not.
+
 ## Conventions
 - Python 3.12, uv, ruff (line length 79), mypy --strict.
 - Python files are ordered: constants, classes, functions, then tests (tests last).
