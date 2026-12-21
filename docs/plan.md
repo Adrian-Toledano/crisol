@@ -1394,7 +1394,7 @@ starts a new folder instead of mixing rows.
 - `src/crisol/application/tuning/`: `design.py`, `fractions.py`, `decode.py`, `checks.py`
   (design); `effects.py`, `fit.py`, `error.py`, `residuals.py`, `repeatability.py`
   (analysis); `predict.py`, `choose.py`, `measured.py`, `verdict.py` (choose);
-  `energy.py`, `kv_estimate.py`, `free_vram.py` (derived outputs); `store.py`,
+  `energy.py`, `kv_estimate.py` (derived outputs; `free_vram.py` was dropped as unused in Phase 9); `store.py`,
   `resume.py`, `samples.py` (run store); `scratch_preset.py`, `named_preset.py`; `measure.py`,
   `start_state.py`, `run_one.py`, `block_runner.py`, `noise_run.py` (runner);
   `plan_service.py`, `report_service.py`, `choose_service.py`; `confirm.py`,
@@ -1446,7 +1446,7 @@ integration. A piece imports fakes by module path, never from the registry.
 | B Analysis | 123-127 | `application/tuning/{effects,fit,error,residuals,repeatability}.py` and their tests | F | A, C, S, D, L, R, P |
 | C Choose | 128-131 | `application/tuning/{predict,choose,measured,verdict}.py` and their tests | F | A, B, S, D, L, R, P |
 | S Sensors | 132-133 | `infrastructure/sensors/nvidia_smi_sensor.py`, `infrastructure/fakes/gpu_sensor.py`, `tests/contracts/{sensor_harness,test_gpu_sensor}.py`, `tests/unit/infrastructure/test_nvidia_smi_sensor.py` | F | A, B, C, D, L, R, P |
-| D Derived outputs | 134-136 | `application/tuning/{energy,kv_estimate,free_vram}.py` and their tests | F | A, B, C, S, L, R, P |
+| D Derived outputs | 134-136 | `application/tuning/{energy,kv_estimate}.py` and their tests (`free_vram.py` dropped as unused in Phase 9) | F | A, B, C, S, L, R, P |
 | L Loader | 137-140 | `config/experiment_file.py`, `config/tune/ctx-kv-batch.yaml`, `tests/unit/config/test_experiment_file.py` | F | A, B, C, S, D, R, P |
 | R Run store | 141-145 | `application/tuning/{store,resume,samples}.py` and their tests | F | A, B, C, S, D, L, P |
 | P Presets | 146-148 | `application/tuning/{scratch_preset,named_preset}.py` and their tests (uses `model_edit`, read only) | F | A, B, C, S, D, L, R |
@@ -1533,7 +1533,7 @@ commits 132-133). Titles are proposals.
 
 134. `feat(tuning): energy per token and phase means from timed samples`
 135. `feat(tuning): KV cache size from the GGUF header, cache types and context`
-136. `feat(tuning): free VRAM and the extra context tokens that still fit`
+136. `feat(tuning): free VRAM and the extra context tokens that still fit` (dropped as unused in Phase 9)
 
 *L Loader:*
 
