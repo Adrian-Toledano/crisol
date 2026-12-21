@@ -19,6 +19,7 @@ from crisol.domain.tuning import (
     Goal,
     Guard,
     Measurement,
+    RunSetting,
     Scale,
 )
 
@@ -702,3 +703,70 @@ def test_list_messages_read_in_full(tmp_path: Path) -> None:
     assert str(names.value).endswith(
         "exp.yaml: responses: must be a list of names"
     )
+
+
+def test_a_baseline_section_becomes_the_run_setting(tmp_path: Path) -> None:
+    """
+    Check `baseline` maps its flags and context to a `RunSetting`.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means both keys reached the setting.
+    :rtype: None
+    """
+    text = MINIMAL + (
+        "baseline: {flags: ['--cache-type-k q8_0', '-b 512'],"
+        " context_length: 4096}\n"
+    )
+    baseline = load_experiment(write(tmp_path, text)).baseline
+    assert baseline == RunSetting(("--cache-type-k q8_0", "-b 512"), 4096)
+
+
+def test_a_baseline_may_hold_only_one_key(tmp_path: Path) -> None:
+    """
+    Check each key of `baseline` is optional.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means a flags-only and a context-only baseline
+        load with the other key at its default.
+    :rtype: None
+    """
+    flags = load_experiment(
+        write(tmp_path, MINIMAL + "baseline: {flags: ['-b 512']}\n")
+    )
+    context = load_experiment(
+        write(tmp_path, MINIMAL + "baseline: {context_length: 2048}\n")
+    )
+    assert flags.baseline == RunSetting(("-b 512",), None)
+    assert context.baseline == RunSetting((), 2048)
+
+
+@pytest.mark.parametrize(
+    ("section", "message"),
+    [
+        ("{flagz: []}", "baseline: unknown key 'flagz'"),
+        ("[1]", "baseline: must be a mapping"),
+        ("{flags: '-b 512'}", "baseline.flags: must be a list of text"),
+        ("{flags: [1]}", "baseline.flags: must be a list of text"),
+        ("{flags: ['  ']}", "baseline: flags must not hold a blank line"),
+        (
+            "{context_length: 'big'}",
+            "baseline.context_length: must be a whole",
+        ),
+        ("{context_length: 0}", "baseline: context_length must be at least 1"),
+    ],
+)
+def test_a_bad_baseline_is_refused_with_its_place(
+    tmp_path: Path, section: str, message: str
+) -> None:
+    """
+    Check each invalid `baseline` is a `ConfigError` naming the place.
+
+    :param Path tmp_path: A temporary directory.
+    :param str section: The text of the `baseline` section.
+    :param str message: The message that must appear.
+    :returns: None; a pass means the error names the file and the place.
+    :rtype: None
+    """
+    with pytest.raises(ConfigError, match=re.escape(message)) as error:
+        load_text(tmp_path, f"{MINIMAL}baseline: {section}\n")
+    assert "exp.yaml: " in str(error.value)

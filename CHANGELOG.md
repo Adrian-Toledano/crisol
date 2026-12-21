@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The experiment file takes an optional `baseline` section (`flags` and
+  `context_length`), so the settings that runs are compared against can be
+  chosen instead of the model's current ones. Unknown keys and bad values
+  are refused with the place named.
+
 ## [0.9.0] - 2026-12-20
 
 ### Performance
