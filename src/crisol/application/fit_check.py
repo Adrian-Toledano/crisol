@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from crisol.domain.context_size import padded_context
+from crisol.domain.kv_cache import side_bytes
 
 MIB = 1024**2
 
@@ -35,20 +36,12 @@ MIB = 1024**2
 # on --ubatch-size, so the estimate is approximate by design.
 OVERHEAD_BYTES = 656 * MIB
 
-# Bytes per element as (numerator, denominator), so the math is exact.
-# Keyed by the llama.cpp name of each `CacheType`.
-BYTES_PER_ELEMENT = {
-    "f16": (2, 1),
-    "q8_0": (34, 32),
-    "q4_0": (18, 32),
-}
-
 
 class CacheType(StrEnum):
     """
     A KV cache element type.
 
-    The value is the llama.cpp name. See `BYTES_PER_ELEMENT`.
+    The value is the llama.cpp name. See `crisol.domain.kv_cache`.
     """
 
     F16 = "f16"
@@ -179,9 +172,8 @@ def compute_kv_bytes(
     :returns: elements * padded context * bytes per element.
     :rtype: int
     """
-    numerator, denominator = BYTES_PER_ELEMENT[cache_type.value]
     elements = kv_elements_per_token * padded_context(context_length)
-    return elements * numerator // denominator
+    return side_bytes(elements, cache_type.value)
 
 
 def build_message(
