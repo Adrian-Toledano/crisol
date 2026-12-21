@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- `CRISOL_CONFIG` (the settings file to read) is documented in
+  `docs/runtime.md`.
+
 ### Removed
 
 - The runtime dependencies `fastapi` and `uvicorn` (nothing imported them;

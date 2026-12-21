@@ -318,6 +318,9 @@ Downloads and folders:
   uses `huggingface_hub` and needs `pip install 'crisol-ai[hf]'`. There is
   no fallback from one to the other. Gated repositories need `HF_TOKEN` in
   the environment.
+- `CRISOL_CONFIG` names the settings file to read instead of
+  `~/.config/crisol/config.yaml`. The file must exist. Other `CRISOL_<KEY>`
+  variables override single keys.
 - `models_dir` (or `CRISOL_MODELS_DIR`) is where Crisol writes and looks for
   GGUF files. Compose mounts `MODELS_DIR` from `deploy/runtime/.env`. Keep
   them equal; `crisol doctor` warns when they differ.
