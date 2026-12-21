@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from crisol.config.settings import ConfigError
-from crisol.config.yaml_file import read_yaml_file
 from crisol.domain.bench import BenchCase
+from crisol.yaml_file import read_yaml_file
 
 
 def load_bench_cases(path: Path) -> list[BenchCase]:

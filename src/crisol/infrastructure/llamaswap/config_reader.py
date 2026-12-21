@@ -27,9 +27,9 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from crisol.config.yaml_file import read_yaml_file
 from crisol.domain.errors import ModelConfigError
 from crisol.domain.models import ConfiguredModel
+from crisol.yaml_file import read_yaml_file
 
 INHERIT_TTL = -1
 

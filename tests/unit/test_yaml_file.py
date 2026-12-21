@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from crisol.config.yaml_file import (
+from crisol.yaml_file import (
     dump_block_yaml,
     parse_yaml_bytes,
     read_yaml_file,

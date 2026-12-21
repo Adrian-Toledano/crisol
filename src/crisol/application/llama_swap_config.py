@@ -11,8 +11,8 @@ The file is ordered constants, classes, then functions.
 from typing import Any
 
 from crisol.application.launch_command import build_cmd, expand
-from crisol.config.yaml_file import dump_block_yaml
 from crisol.domain.models import ModelSpec, SharedSettings
+from crisol.yaml_file import dump_block_yaml
 
 HEADER = (
     "# Generated from config/models.yaml by Crisol: do not edit.\n"

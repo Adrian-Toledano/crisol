@@ -65,6 +65,7 @@ the build; it is not left to discipline.
 | `NvidiaSmiDetector` | `src/crisol/infrastructure/hardware/` |
 | Fakes for every port | `src/crisol/infrastructure/fakes/` |
 | `Settings` | `src/crisol/config/settings.py` |
+| The one shared YAML reader and dumper, which every layer may use | `src/crisol/yaml_file.py` |
 | `Container`, `build_container` | `src/crisol/bootstrap.py` |
 | CLI root and `version` | `src/crisol/entrypoints/cli/main.py` |
 | `crisol chat` | `src/crisol/entrypoints/cli/chat.py` |

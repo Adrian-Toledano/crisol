@@ -29,7 +29,6 @@ The file is ordered classes, then functions.
 from pathlib import Path
 from typing import Any
 
-from crisol.config.yaml_file import read_yaml_file
 from crisol.domain.errors import ConfigError, ModelNotFound, NoModelForRole
 from crisol.domain.model_ids import ModelId, join_id
 from crisol.domain.models import ModelRole, ModelSpec
@@ -44,6 +43,7 @@ from crisol.infrastructure.registry.fields import (
     parse_shared,
     parse_source,
 )
+from crisol.yaml_file import read_yaml_file
 
 TOP_KEYS = frozenset({"models", "shared"})
 ENTRY_KEYS = frozenset(
