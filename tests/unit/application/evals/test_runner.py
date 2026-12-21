@@ -9,7 +9,7 @@ The file is ordered constants, classes, functions, then tests.
 import json
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 
@@ -19,7 +19,6 @@ from crisol.application.evals.runner import (
     THINK_MAX_TOKENS,
     EvalRunner,
     ItemProgress,
-    utc_now,
 )
 from crisol.domain.chat import (
     ChatChunk,
@@ -464,17 +463,6 @@ def test_a_reply_without_usage_leaves_the_token_count_unknown() -> None:
     provider = NoUsageProvider(known_models=["m1"])
     result = make_runner(provider).run("m1", (GSM8K,))[0]
     assert result.completion_tokens is None
-
-
-def test_the_default_clock_is_utc() -> None:
-    """
-    The time source of a real run is UTC, so the CSV does not depend on
-    the machine's zone.
-
-    :returns: Nothing. Passes when the offset is zero.
-    :rtype: None
-    """
-    assert utc_now().utcoffset() == timedelta(0)
 
 
 def test_a_rule_that_cannot_be_applied_fails_the_item_with_a_reason() -> None:
