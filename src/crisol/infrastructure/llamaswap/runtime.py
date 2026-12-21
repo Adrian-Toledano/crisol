@@ -15,7 +15,7 @@ Raw httpx errors never leave this module.
 The file is ordered constants, classes, then functions.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import timedelta
 from typing import Any
 from urllib.parse import quote
@@ -168,15 +168,45 @@ class LlamaSwapRuntime:
             response = self._client.request(
                 method, f"{self._root}{path}", timeout=timeout
             )
-        except httpx.TransportError as error:
-            raise ProviderUnavailable(
-                f"cannot reach llama-swap: {error}"
-            ) from error
         except (httpx.HTTPError, httpx.InvalidURL) as error:
-            raise ProviderError(f"HTTP error: {error}") from error
+            raise domain_error(error) from error
         if response.is_error:
             raise error_from_response(response, model_id)
         return response
+
+
+def domain_error(error: httpx.HTTPError | httpx.InvalidURL) -> ProviderError:
+    """
+    Turn an httpx failure into the domain error that names it.
+
+    :param httpx.HTTPError | httpx.InvalidURL error: What httpx raised.
+    :returns: `ProviderUnavailable` for a transport failure, else
+        `ProviderError`.
+    :rtype: ProviderError
+    """
+    if isinstance(error, httpx.TransportError):
+        return ProviderUnavailable(f"cannot reach llama-swap: {error}")
+    return ProviderError(f"HTTP error: {error}")
+
+
+def with_client[T](
+    client: httpx.Client | None, work: Callable[[httpx.Client], T]
+) -> T:
+    """
+    Run `work` with the given client, or with an own one closed after.
+
+    The own client ignores proxy environment variables, because the server
+    is local.
+
+    :param httpx.Client | None client: The client to use, or None.
+    :param Callable[[httpx.Client], T] work: What to run with the client.
+    :returns: What `work` returns.
+    :rtype: T
+    """
+    if client is not None:
+        return work(client)
+    with httpx.Client(trust_env=False) as own_client:
+        return work(own_client)
 
 
 def server_root(base_url: str) -> str:

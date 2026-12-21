@@ -17,7 +17,9 @@ import httpx
 from crisol.domain.models import ProbeOutcome, ProbeResult
 from crisol.infrastructure.llamaswap.runtime import (
     API_SUFFIX,
+    domain_error,
     server_root,
+    with_client,
 )
 
 CHAT_STREAM = "chat-stream"
@@ -55,14 +57,12 @@ def run_deep_probes(
     :returns: One result per name in `PROBE_NAMES`, in that order.
     :rtype: tuple[ProbeResult, ...]
     """
-    if client is not None:
-        return probe_all(
-            client, base_url, model_id, preset_id, timeout_seconds
-        )
-    with httpx.Client(trust_env=False) as own_client:
-        return probe_all(
-            own_client, base_url, model_id, preset_id, timeout_seconds
-        )
+    return with_client(
+        client,
+        lambda active: probe_all(
+            active, base_url, model_id, preset_id, timeout_seconds
+        ),
+    )
 
 
 def probe_all(
@@ -122,10 +122,8 @@ def guarded(
         return probe(client, root, model, timeout)
     except httpx.TimeoutException:
         return fail(name, f"timed out after {timeout.read:g} s")
-    except httpx.TransportError as error:
-        return fail(name, f"cannot reach llama-swap: {error}")
     except (httpx.HTTPError, httpx.InvalidURL) as error:
-        return fail(name, f"HTTP error: {error}")
+        return fail(name, str(domain_error(error)))
 
 
 def probe_chat_stream(
