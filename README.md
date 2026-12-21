@@ -5,34 +5,11 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
 > Demo GIF: deferred (not recorded yet; there is no image here).
 
-Status: v0.9.3 (see [CHANGELOG.md](CHANGELOG.md) for each release). It has chat,
-`doctor`, `bench` and `bench eval`, the thinking switch, a model registry in
-`config/models.yaml`, Open WebUI on llama-swap (`crisol ui`), `crisol model` and
-`crisol runtime`, `crisol connect` for VS Code (Continue.dev and Copilot Chat,
-guide: [docs/editor.md](docs/editor.md)), `crisol tune` and `crisol perf`.
-The reflection loop is dropped (ADR-0034) and `crisol server` is deferred
-(ADR-0022).
-
-Checked by hand: Phase 3 on an RTX 4060 (8 GB) with llama-swap v280, Qwen3-1.7B
-and Qwen3-8B, and Open WebUI v0.14.0; Phase 4 on a throwaway llama-swap with
-Qwen3-0.6B (2026-12-18); Copilot Chat in a real VS Code session (2026-12-19,
-Agent mode answers with `Qwen3 1.7B · agent`). Continue is not installed and
-untested, and tool-call quality is unverified.
-
-Not verified or not done yet:
-
-- On a real server, not yet run: `model_download: hub`, a gated repo with a
-  token, `model pull --force`, larger models and a ttl expiring (see
-  `docs/backlog.md`).
-- The onboarding has not been timed on a clean machine yet. The goal is the
-  setup excluding downloads (under 2 minutes), with downloads reported and
-  not capped (ADR-0023); that definition-of-done item stays open, see
-  "Quickstart".
-- `crisol ui stop` was run once but its result was not checked in detail, and
-  the effect of Open WebUI's background-task switches on the ttl is unmeasured.
-- `ttl: 0` and model ids containing "/" have not been checked against a live
-  server.
-- The demo GIF is deferred, and there is no license.
+Status: v0.9.3 (see [CHANGELOG.md](CHANGELOG.md)). Chat, `doctor`, `bench`,
+a model registry, Open WebUI on llama-swap and VS Code integration work. The
+reflection loop is dropped (ADR-0034) and `crisol server` is deferred
+(ADR-0022). What was checked by hand and what is not verified yet:
+[docs/status.md](docs/status.md).
 
 ## What it does, and what it does not
 
