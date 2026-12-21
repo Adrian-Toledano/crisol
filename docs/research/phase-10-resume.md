@@ -1,3 +1,5 @@
+Superseded by v0.8.0; kept as history.
+
 # Phase 10: where to resume
 
 Branch `phase-10`, draft PR #42. Written because the session ran out of tokens.

@@ -56,31 +56,37 @@ No new port. Probes use ports that exist. The developer tools stay in
    `check_foreign_use`.
 7. [resource_probes.py](../../src/crisol/application/perf/resource_probes.py):
    `peak_child_rss_mb`, `measure_vram_stages`.
-8. [perf_catalog.py](../../src/crisol/application/perf/perf_catalog.py):
+8. [perf_runners.py](../../src/crisol/application/perf/perf_runners.py):
+   adapts one injected execute function to the command runner.
+9. [perf_catalog.py](../../src/crisol/application/perf/perf_catalog.py):
    `CATALOG`, `select_probes`, `estimate_minutes` (the "this will take N
    minutes" notice).
-9. [report.py](../../src/crisol/application/perf/report.py) and
-   [compare.py](../../src/crisol/application/perf/compare.py):
-   `render_report`, `render_baseline_doc`, `ranges_overlap`, `verdict_of`.
-10. [profile.py](../../src/crisol/application/perf/profile.py) and
+10. [perf_probes.py](../../src/crisol/application/perf/perf_probes.py):
+    runs one catalog probe on the parts `bootstrap.py` built.
+11. [report.py](../../src/crisol/application/perf/report.py) and
+    [compare.py](../../src/crisol/application/perf/compare.py):
+    `render_report`, `render_baseline_doc`, `ranges_overlap`, `verdict_of`.
+12. [profile.py](../../src/crisol/application/perf/profile.py) and
     [profile_csv.py](../../src/crisol/application/perf/profile_csv.py):
     `profile_command` over `cProfile`, `build_tables`, `parse_durations`.
-11. [perf_store.py](../../src/crisol/application/perf/perf_store.py),
+13. [perf_profiles.py](../../src/crisol/application/perf/perf_profiles.py):
+    profiles `crisol` commands and keeps the result in `profile.csv`.
+14. [perf_store.py](../../src/crisol/application/perf/perf_store.py),
     [perf_parts.py](../../src/crisol/application/perf/perf_parts.py):
     the glue (`save_summary`, `write_baseline_doc`, `PerfParts`).
-12. [infrastructure/perf/system.py](../../src/crisol/infrastructure/perf/system.py):
+15. [infrastructure/perf/system.py](../../src/crisol/infrastructure/perf/system.py):
     `run_exec` (timeout), `run_peak_kb`, `read_git_sha`, `FileStateGuard`.
-13. [entrypoints/cli/perf_run.py](../../src/crisol/entrypoints/cli/perf_run.py)
+16. [entrypoints/cli/perf_run.py](../../src/crisol/entrypoints/cli/perf_run.py)
     (`run_command`, `require_free_gpu`), then `perf_report.py`,
     `perf_compare.py`, `perf_profile.py` and
     [perf.py](../../src/crisol/entrypoints/cli/perf.py).
-14. [bootstrap.py](../../src/crisol/bootstrap.py): `build_perf_parts`,
+17. [bootstrap.py](../../src/crisol/bootstrap.py): `build_perf_parts`,
     `build_perf_facts`.
-15. [scripts/perf_tooling.py](../../scripts/perf_tooling.py) and
+18. [scripts/perf_tooling.py](../../scripts/perf_tooling.py) and
     [scripts/mutate_progress.py](../../scripts/mutate_progress.py), the
     `perf-tooling` and `mutate-progress` targets in the
     [Makefile](../../Makefile).
-16. [docs/perf-baseline.md](../perf-baseline.md): the result.
+19. [docs/perf-baseline.md](../perf-baseline.md): the result.
 
 Then the tests in the same order. `tests/integration/test_perf_flow.py`
 runs the whole flow on fakes.
@@ -105,8 +111,8 @@ runs the whole flow on fakes.
 - **The profile is inflated by the profiler.** It ranks functions with
   stdlib `cProfile` (no dependency); the overhead is measured and printed.
 - **Slow things ask first.** `run_notice` and `estimate_minutes` print the
-  expected duration and ask to go on; `--yes` skips the question. The default groups are only
-  `cli` and `memory` (`DEFAULT_GROUPS`).
+  expected duration and ask to go on; `--yes` skips the question. The default groups are the `cli` and `memory` probes
+  that need neither the stack nor the GPU (`DEFAULT_GROUPS`).
 - **`FileStateGuard`** restores config files that a probe such as
   `model apply` touches.
 
@@ -126,8 +132,8 @@ runs the whole flow on fakes.
 
 - The baseline numbers (real GPU sittings) were not re-run for this page.
 - In the baseline, `cli.ui_start` is `refused` (the Open WebUI port was in
-  use), and the `tooling.*` rows show `partial`; the cause was open when
-  the resume note was written (`docs/research/phase-10-resume.md`).
+  use), and the `tooling.*` rows show `partial` because pytest exited with
+  code 1 in that sitting (see `docs/perf-baseline.md`).
 - `first_token` and `tokens_per_s` ranges have zero width, so they cannot
   support a `compare` verdict yet.
 - `make perf-tooling` check, mutate and ci targets were not timed in the

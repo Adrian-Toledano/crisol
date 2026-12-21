@@ -33,3 +33,8 @@ profile ranks functions but its seconds are inflated by the profiler (the
 overhead is measured and printed). Two writers share one file, so the header
 upgrade rule must be tested. Nothing is optimized in this phase: it ends with a
 baseline and a ranked list of bottlenecks.
+
+`CommandRunner`, `StateGuard` and `OutputRunner` are internal injection seams
+so tests can replace the subprocess, the file restore and the output reader.
+They are not ports: they are not in `domain/ports.py`, so they have no
+contract test.
