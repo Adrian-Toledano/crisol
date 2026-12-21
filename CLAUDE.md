@@ -6,7 +6,7 @@ before every task; it is the source of truth. If a request conflicts with the pl
 and stop instead of improvising.
 
 ## Architecture rules (enforced by import-linter, see plan §6)
-- Layers: `domain` → `application` → `infrastructure` / `entrypoints`. `bootstrap.py` is the
+- Layers: `domain` → `application` → `infrastructure` / `entrypoints`. the `bootstrap` package (`src/crisol/bootstrap/`, ADR-0037) is the
   only module that instantiates adapters.
 - `domain` is stdlib only: frozen, slotted dataclasses and `Protocol` ports. No pydantic, httpx or yaml.
 - Define a port only in the phase that first uses it (plan §0, P4).
