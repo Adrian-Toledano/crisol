@@ -31,7 +31,7 @@ are marked **not verified live**; a live test is planned for a GPU window.
 | `GET /health` | Is the server up (`runtime.py`). | 2 s |
 | `GET /running` | Loaded models, state, ttl, launch command. | 2 s connect, 5 s read |
 | `POST /api/models/unload` and `/api/models/unload/{id}` | Unload all, or one model. | 60 s |
-| `GET /upstream/{id}/props` | llama-server's own `/props`, proxied. | 5 s |
+| `GET /upstream/{id}/props` | llama-server's own `/props`, proxied. | 2 s connect, 120 s read (it can load the model) |
 | `POST /v1/completions` | Only by `doctor --deep` (a WARN, never a FAIL, if unsupported). | 300 s |
 
 Only the first two are the model API. The rest are llama-swap's own

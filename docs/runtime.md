@@ -374,7 +374,7 @@ The `doctor` editor checks are in the table of "How `doctor` relates", below.
 
 ## How `doctor` relates
 
-`crisol doctor` checks the policy above. This is the one table of its checks (what each looks at, what a bad result is, and the fix); the README, the editor guide and the plan link here. The fifteen checks that run without `--deep`, in the order they run (an orphaned-GPU check that finds no GPU says "skipped: no GPU detected"):
+`crisol doctor` checks the policy above. This is the one table of its checks (what each looks at, what a bad result is, and the fix); the README, the editor guide and the plan link here. The sixteen checks that run without `--deep`, in the order they run (an orphaned-GPU check that finds no GPU says "skipped: no GPU detected"):
 
 | Check | Looks at | Result | Fix |
 |---|---|---|---|
