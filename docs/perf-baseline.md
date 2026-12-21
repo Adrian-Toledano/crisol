@@ -47,28 +47,28 @@
 
 ## tooling
 
-The `tooling.*` rows are `partial` because pytest exited with code 1 in that run (the suite row's note is `exit code 1`), so the script marks the suite and every test row `partial`; the failing test was not recorded. Measured at the 0.7.1 code; 0.8.0 adds only the timestamp fix.
+The first sitting's `tooling.*` rows were `partial` because the shell had the `CRISOL_PROVIDER`, `CRISOL_RUNTIME`, `CRISOL_REGISTRY` and `CRISOL_HARDWARE` variables set for the GPU sitting, and one settings test then failed (pytest exit code 1). They are replaced here by a clean run without those variables (all `ok`, fast suite about 38 s) taken at the 0.8.0 code. The other sections were measured at the 0.7.1 code; 0.8.0 adds only the timestamp fix.
 
 | probe | n | median (s) | range (s) | ratio to baseline | status |
 |---|---|---|---|---|---|
-| tooling.suite.fast | 1 | 36.390 | 36.390 to 36.390 | - | partial |
-| tooling.test.call.tests/integration/test_tune_flow.py::test_the_whole_tune_flow_on_fakes | 1 | 10.280 | 10.280 to 10.280 | - | partial |
-| tooling.test.call.tests/unit/scripts/test_perf_tooling.py::test_runner_kills_the_whole_group_on_timeout | 1 | 0.550 | 0.550 to 0.550 | - | partial |
-| tooling.test.call.tests/unit/entrypoints/cli/test_main.py::test_every_help_hides_the_raw_rest_fields | 1 | 0.540 | 0.540 to 0.540 | - | partial |
-| tooling.test.call.tests/integration/test_perf_flow.py::test_the_whole_perf_flow_on_fakes | 1 | 0.510 | 0.510 to 0.510 | - | partial |
-| tooling.test.call.tests/unit/test_bootstrap.py::test_importing_bootstrap_does_not_import_huggingface_hub | 1 | 0.440 | 0.440 to 0.440 | - | partial |
-| tooling.test.call.tests/unit/infrastructure/perf/test_system.py::test_run_exec_stops_a_child_that_runs_too_long | 1 | 0.200 | 0.200 to 0.200 | - | partial |
-| tooling.test.call.tests/unit/infrastructure/test_nvidia_smi.py::test_run_command_raises_when_the_command_hangs | 1 | 0.200 | 0.200 to 0.200 | - | partial |
-| tooling.test.call.tests/unit/deploy/test_install_prereqs.py::test_dry_run_upgrade_prints_only_the_upgrade_plan | 1 | 0.160 | 0.160 to 0.160 | - | partial |
-| tooling.test.call.tests/unit/infrastructure/modelstore/test_hub_store.py::test_the_module_imports_without_the_library | 1 | 0.160 | 0.160 to 0.160 | - | partial |
-| tooling.test.call.tests/unit/infrastructure/perf/test_system.py::test_run_peak_kb_reads_the_peak_memory_of_the_child_alone | 1 | 0.160 | 0.160 to 0.160 | - | partial |
-| tooling.test.call.tests/unit/deploy/test_install_prereqs.py::test_dry_run_uses_the_ubuntu_codename | 1 | 0.150 | 0.150 to 0.150 | - | partial |
-| tooling.test.call.tests/unit/application/evals/test_compare.py::test_the_exact_test_never_disagrees_with_the_range | 1 | 0.140 | 0.140 to 0.140 | - | partial |
-| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_forbidden_import_breaks_a_contract[domain-import torch] | 1 | 0.140 | 0.140 to 0.140 | - | partial |
-| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_forbidden_import_breaks_a_contract[entrypoints-import crisol.infrastructure] | 1 | 0.140 | 0.140 to 0.140 | - | partial |
-| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_real_codebase_satisfies_every_layer_contract | 1 | 0.140 | 0.140 to 0.140 | - | partial |
-| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_entrypoint_path_to_infrastructure_outside_bootstrap_breaks[import crisol.config.loader-extra_modules1] | 1 | 0.130 | 0.130 to 0.130 | - | partial |
-| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_forbidden_import_breaks_a_contract[application-import httpx] | 1 | 0.130 | 0.130 to 0.130 | - | partial |
-| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_forbidden_import_breaks_a_contract[domain-import pydantic] | 1 | 0.130 | 0.130 to 0.130 | - | partial |
-| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_forbidden_import_breaks_a_contract[infrastructure-import crisol.application] | 1 | 0.130 | 0.130 to 0.130 | - | partial |
-| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_forbidden_import_breaks_a_contract[infrastructure-import transformers] | 1 | 0.130 | 0.130 to 0.130 | - | partial |
+| tooling.suite.fast | 1 | 37.590 | 37.590 to 37.590 | - | ok |
+| tooling.test.call.tests/integration/test_tune_flow.py::test_the_whole_tune_flow_on_fakes | 1 | 10.130 | 10.130 to 10.130 | - | ok |
+| tooling.test.call.tests/unit/scripts/test_perf_tooling.py::test_runner_kills_the_whole_group_on_timeout | 1 | 0.550 | 0.550 to 0.550 | - | ok |
+| tooling.test.call.tests/integration/test_perf_flow.py::test_the_whole_perf_flow_on_fakes | 1 | 0.520 | 0.520 to 0.520 | - | ok |
+| tooling.test.call.tests/unit/entrypoints/cli/test_main.py::test_every_help_hides_the_raw_rest_fields | 1 | 0.490 | 0.490 to 0.490 | - | ok |
+| tooling.test.call.tests/unit/test_bootstrap.py::test_importing_bootstrap_does_not_import_huggingface_hub | 1 | 0.460 | 0.460 to 0.460 | - | ok |
+| tooling.test.call.tests/unit/infrastructure/perf/test_system.py::test_run_exec_stops_a_child_that_runs_too_long | 1 | 0.200 | 0.200 to 0.200 | - | ok |
+| tooling.test.call.tests/unit/infrastructure/test_nvidia_smi.py::test_run_command_raises_when_the_command_hangs | 1 | 0.200 | 0.200 to 0.200 | - | ok |
+| tooling.test.call.tests/unit/deploy/test_install_prereqs.py::test_dry_run_upgrade_prints_only_the_upgrade_plan | 1 | 0.180 | 0.180 to 0.180 | - | ok |
+| tooling.test.call.tests/unit/infrastructure/modelstore/test_hub_store.py::test_the_module_imports_without_the_library | 1 | 0.170 | 0.170 to 0.170 | - | ok |
+| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_forbidden_import_breaks_a_contract[application-import huggingface_hub] | 1 | 0.160 | 0.160 to 0.160 | - | ok |
+| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_forbidden_import_breaks_a_contract[domain-import yaml] | 1 | 0.160 | 0.160 to 0.160 | - | ok |
+| tooling.test.call.tests/unit/deploy/test_install_prereqs.py::test_dry_run_uses_the_ubuntu_codename | 1 | 0.160 | 0.160 to 0.160 | - | ok |
+| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_forbidden_import_breaks_a_contract[application-import crisol.infrastructure] | 1 | 0.150 | 0.150 to 0.150 | - | ok |
+| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_forbidden_import_breaks_a_contract[application-import unsloth] | 1 | 0.150 | 0.150 to 0.150 | - | ok |
+| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_forbidden_import_breaks_a_contract[entrypoints-import crisol.infrastructure] | 1 | 0.150 | 0.150 to 0.150 | - | ok |
+| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_forbidden_import_breaks_a_contract[infrastructure-import huggingface_hub] | 1 | 0.150 | 0.150 to 0.150 | - | ok |
+| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_real_codebase_satisfies_every_layer_contract | 1 | 0.150 | 0.150 to 0.150 | - | ok |
+| tooling.test.call.tests/unit/infrastructure/perf/test_system.py::test_run_peak_kb_reads_the_peak_memory_of_the_child_alone | 1 | 0.150 | 0.150 to 0.150 | - | ok |
+| tooling.test.call.tests/unit/application/evals/test_compare.py::test_the_exact_test_never_disagrees_with_the_range | 1 | 0.140 | 0.140 to 0.140 | - | ok |
+| tooling.test.call.tests/unit/architecture/test_layer_contracts.py::test_forbidden_import_breaks_a_contract[domain-import httpx] | 1 | 0.140 | 0.140 to 0.140 | - | ok |
