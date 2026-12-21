@@ -2,7 +2,8 @@
 
 llama-swap passes a `cmd` block to a shell, so a line starting with `#`
 inside it can end up in the command. The check reads the config file and
-looks at the text values of `models.*.cmd` and `macros.*`.
+looks at the text values of `models.*.cmd` and `macros.*`. A second check
+looks for models that set `unlisted: true`.
 
 The file is ordered constants, classes, then functions.
 """
@@ -18,6 +19,11 @@ COMMENT_HINT = (
     "Remove the `#` line from the cmd or macro in config/models.yaml, then "
     "run `crisol model apply`; llama-swap does not strip comments inside "
     "a cmd block"
+)
+UNLISTED_HINT = (
+    "Remove `unlisted: true` from the model in config/models.yaml; "
+    "llama-swap v280 hides it from /v1/models but /running still lists "
+    "it (docs/runtime.md, 'Do not use `unlisted` in `llama-swap.yaml`')"
 )
 
 
@@ -58,6 +64,44 @@ class CmdCommentCheck:
             message = f"a # line inside: {', '.join(found)}"
             return CheckResult(Status.WARN, message, COMMENT_HINT)
         return CheckResult(Status.PASS, "no # line inside cmd blocks", None)
+
+
+class UnlistedModelCheck:
+    """
+    Tells whether a model in the config sets `unlisted: true`.
+
+    :ivar str name: The label of the check.
+    """
+
+    name = "No unlisted models"
+
+    def __init__(self, config_file: Path) -> None:
+        """
+        Build the check.
+
+        :param Path config_file: The llama-swap config file.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self._config_file = config_file
+
+    def run(self) -> CheckResult:
+        """
+        Look for `unlisted: true` under `models`.
+
+        :returns: PASS when no model sets it. WARN naming the models, or
+            WARN when the file cannot be read or parsed.
+        :rtype: CheckResult
+        """
+        try:
+            document = read_yaml_file(self._config_file, ConfigError)
+        except ConfigError as error:
+            return CheckResult(Status.WARN, str(error), None)
+        found = find_unlisted_models(document)
+        if found:
+            message = f"models set unlisted: true: {', '.join(found)}"
+            return CheckResult(Status.WARN, message, UNLISTED_HINT)
+        return CheckResult(Status.PASS, "no model sets unlisted", None)
 
 
 def find_comment_blocks(document: Any) -> list[str]:
@@ -120,3 +164,23 @@ def has_comment_line(text: str) -> bool:
     :rtype: bool
     """
     return any(line.lstrip().startswith("#") for line in text.splitlines())
+
+
+def find_unlisted_models(document: Any) -> list[str]:
+    """
+    List the models that set `unlisted: true`.
+
+    :param Any document: The parsed config.
+    :returns: The model ids, in file order.
+    :rtype: list[str]
+    """
+    if not isinstance(document, dict):
+        return []
+    models = document.get("models")
+    if not isinstance(models, dict):
+        return []
+    return [
+        str(name)
+        for name, entry in models.items()
+        if isinstance(entry, dict) and entry.get("unlisted") is True
+    ]
