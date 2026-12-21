@@ -10,11 +10,11 @@ from pathlib import Path
 
 import pytest
 
+from crisol.application.csv_store import Rewrite
 from crisol.application.perf.perf_csv import (
     COLUMNS,
     PerfCsvError,
     PerfRow,
-    Rewrite,
     build_row,
     read_rows,
 )

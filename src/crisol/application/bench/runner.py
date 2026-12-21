@@ -9,9 +9,10 @@ The file is ordered constants, classes, then functions.
 import hashlib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from statistics import median
 
+from crisol.application.runner_support import release_after, utc_now
 from crisol.domain.bench import BenchCase, BenchResult
 from crisol.domain.chat import (
     ChatChunk,
@@ -186,24 +187,10 @@ class BenchRunner:
         try:
             results = self._run_cases(model_id, cases, entry, on_result)
         except BaseException as error:
-            self._release_after(error)
+            release_after(self._runtime, error)
             raise
         self._runtime.unload_all()
         return results
-
-    def _release_after(self, error: BaseException) -> None:
-        """
-        Release the GPU while `error` propagates, without masking it.
-
-        :param BaseException error: The error of the run. If the release
-            fails too, that failure is added to it as a note.
-        :returns: Nothing.
-        :rtype: None
-        """
-        try:
-            self._runtime.unload_all()
-        except Exception as unload_error:
-            error.add_note(f"unload_all also failed: {unload_error}")
 
     def _run_cases(
         self,
@@ -356,16 +343,6 @@ class BenchRunner:
         """
         gpus = self._hardware.detect().gpus
         return gpus[0].vram_used_mb if gpus else None
-
-
-def utc_now() -> datetime:
-    """
-    Return the current time in UTC.
-
-    :returns: The time, with a UTC offset.
-    :rtype: datetime
-    """
-    return datetime.now(UTC)
 
 
 def summarize(values: Sequence[float | None]) -> Summary:
