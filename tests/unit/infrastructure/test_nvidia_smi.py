@@ -275,9 +275,9 @@ def test_run_command_raises_when_the_command_hangs() -> None:
     :returns: Nothing. Passes when TimeoutExpired is raised.
     :rtype: None
     """
-    command = (sys.executable, "-c", "import time; time.sleep(30)")
+    command = ("sleep", "30")
     with pytest.raises(subprocess.TimeoutExpired):
-        run_command(command, 0.2)
+        run_command(command, 0.05)
 
 
 def test_missing_binary_with_the_default_runner_gives_no_gpus(
