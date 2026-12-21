@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from crisol.application.csv_store import Rewrite
 from crisol.application.perf.cli_probes import CommandRunner, StateGuard
-from crisol.application.perf.perf_csv import Rewrite
 from crisol.application.perf.stack_probes import GpuGuard, StackTools
 from crisol.domain.bench import BenchCase
 from crisol.domain.ports import ModelConfigSource, ModelRegistry
