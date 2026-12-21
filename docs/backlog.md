@@ -270,3 +270,19 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - `crisol ui` waits (up to 30 s) for Open WebUI before opening the browser
   (released in v0.4.1).
 - Open WebUI on llama-swap (v0.3.0) and the doctor checks for it.
+
+## Tests must not depend on `CRISOL_*` variables in the shell
+
+Found 2026-12-20 while timing the fast suite: with `CRISOL_PROVIDER`, `CRISOL_RUNTIME`,
+`CRISOL_REGISTRY` and `CRISOL_HARDWARE` set (as a real GPU run needs), at least
+`tests/unit/config/test_settings.py::test_registry_settings_default_to_the_fake_and_the_repo_file`
+fails. Fix: an autouse fixture that removes every `CRISOL_*` variable for unit tests, with a
+test that proves it. Phase 9 candidate (test review).
+
+## Speed-up candidates from the Phase 10 baseline
+
+`tests/integration/test_tune_flow.py::test_the_whole_tune_flow_on_fakes` takes about 10 s of
+the 38 s fast suite (fake waits or real settle sleeps?); every CLI command pays about 0.45 s
+of start-up (imports and the Typer tree: lazy imports); tests with real short sleeps could
+use a fake clock. Measure with `crisol perf profile tests` and compare with
+`crisol perf compare`.
