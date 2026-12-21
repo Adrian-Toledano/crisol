@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.8.1). Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
+> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.9.0). Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -507,7 +507,7 @@ It is not scheduled; see the backlog entry "Remote / client-server access".
 
 ### Phase 9: Consolidation review → `v0.9.0` (provisional)
 
-Status: **APPROVED, build started (2026-12-20); v0.8.1 (cheap time savings) was released first.** Execution order
+Status: **built, v0.9.0 prepared (2026-12-20); v0.8.1 (cheap time savings) was released first.** Execution order
 (user, 2026-12-20): Phase 10 runs first after Phase 7 and is tagged `v0.8.0`; this phase
 runs after it and is tagged `v0.9.0`. Build starts only after Phase 7 is merged AND the
 Phase 10 baseline `perf.csv` exists, because the review reads the whole codebase and the

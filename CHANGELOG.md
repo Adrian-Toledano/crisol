@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-20
+
 ### Added
 
 - `make review-hints` and `make design-metrics`. The second runs
@@ -21,8 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stays off the CLI start-up path.
 - An unreadable or non-mapping settings file now raises `ConfigError`
   naming the file.
-- `ConfigError` moved to `domain/errors.py`; it is still importable from
-  `crisol.config.settings`.
+- `ConfigError` moved to `domain/errors.py`; it is no longer re-exported
+  from `crisol.config.settings`.
 - One shared YAML reader, `crisol/yaml_file.py`.
 - The `pyproject.toml` description matches what the project does now.
 
@@ -813,7 +815,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.8.1...v0.9.0
 [0.7.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.6.0...v0.6.1
