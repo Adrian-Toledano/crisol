@@ -346,9 +346,7 @@ def time_tests(runner: Runner) -> list[dict[str, str]]:
     """
     Run the fast tests once and take the suite time and the slowest tests.
 
-    The rows, names and status rule are those of `probe_durations` in
-    `crisol.application.perf.profile`. The suite time is the one pytest
-    prints, so no clock is needed.
+    The suite time is the one pytest prints, so no clock is needed.
 
     :param Runner runner: Runs a command.
     :returns: The suite row, then one row per slow test; one failed row

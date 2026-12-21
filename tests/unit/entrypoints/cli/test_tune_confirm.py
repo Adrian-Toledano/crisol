@@ -20,7 +20,6 @@ from crisol.application.tuning.tools import (
     RunEstimate,
     TuneError,
     TuneTools,
-    unavailable_tools,
 )
 from crisol.domain.tuning_runs import ConfirmVerdict, RunKind, RunRecord
 from crisol.entrypoints.cli.tune_confirm import (
@@ -29,6 +28,7 @@ from crisol.entrypoints.cli.tune_confirm import (
     print_progress,
 )
 from tests.unit.application.tuning.store_support import make_record
+from tests.unit.application.tuning.tool_support import unavailable_tools
 
 FILE = Path("experiment.yaml")
 ESTIMATE = RunEstimate(runs=4, minutes=12.0, block=None)

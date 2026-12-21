@@ -18,7 +18,6 @@ from rich.console import Console
 from crisol.application.tuning.tools import (
     ChooseReport,
     TuneError,
-    unavailable_tools,
 )
 from crisol.domain.tuning import RunSetting
 from crisol.domain.tuning_runs import (
@@ -29,6 +28,7 @@ from crisol.domain.tuning_runs import (
     Prediction,
 )
 from crisol.entrypoints.cli.tune_choose import choose_command
+from tests.unit.application.tuning.tool_support import unavailable_tools
 
 FILE = Path("experiment.yaml")
 
