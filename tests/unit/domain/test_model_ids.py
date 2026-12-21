@@ -11,7 +11,7 @@ from dataclasses import FrozenInstanceError
 import pytest
 
 import crisol.domain
-from crisol.domain.model_ids import ModelId
+from crisol.domain.model_ids import ModelId, base_of, join_id
 
 LENIENT_IDS = (
     "code-moe",
@@ -183,3 +183,25 @@ def test_model_id_is_exported_from_the_package() -> None:
     """
     assert crisol.domain.ModelId is ModelId
     assert "ModelId" in crisol.domain.__all__
+
+
+def test_join_id_puts_one_colon_between_base_and_preset() -> None:
+    """
+    `join_id` writes the `<base>:<preset>` form.
+
+    :returns: Nothing. Passes when the text is the base, a colon, the preset.
+    :rtype: None
+    """
+    assert join_id("qwen3-8b-q4_k_m", "long") == "qwen3-8b-q4_k_m:long"
+
+
+def test_base_of_takes_the_text_before_the_first_colon() -> None:
+    """
+    `base_of` drops the preset and leaves a bare base unchanged.
+
+    :returns: Nothing. Passes when both forms give the base.
+    :rtype: None
+    """
+    assert base_of("a-1b-q:long") == "a-1b-q"
+    assert base_of("a-1b-q") == "a-1b-q"
+    assert base_of("a:b:c") == "a"
