@@ -19,8 +19,6 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **AMD/Intel GPU detection.** No such hardware yet.
 - **Pixel-level desktop automation.** DOM automation covers the web-UI-testing
   use case first.
-- **`doctor` check for `#` in compose `cmd` blocks.** A comment inside a YAML
-  block scalar leaks into the `llama-server` launch arguments.
 - **README rework: move details out, present the project better (asked 2026-12-19).**
   The README is 553 lines and mixes the pitch, the install steps, the usage and
   the whole architecture. Move the architecture section, the long command
@@ -241,6 +239,8 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 
 ## Done
 
+- `doctor` warns about a `#` line inside a `cmd` or macro block of the llama-swap
+  config (v0.9.1).
 - Generic `crisol connect env` (built, v0.9.1): prints the base URL, a key
   placeholder, the default model and the model ids as environment variables
   for any OpenAI-compatible client.
