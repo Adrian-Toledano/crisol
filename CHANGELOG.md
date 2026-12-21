@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `crisol tune run` prints, after the block summary, one line per response
+  with the main effects and the effect bar of the runs recorded so far (the
+  numbers of `tune report`), or says why they are not available yet.
+  `tune noise` already prints its estimates (mean, sd, smallest visible
+  effect).
+
 ## [0.9.5] - 2026-12-21
 
 Documentation and images only: no behavior change.

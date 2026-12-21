@@ -202,8 +202,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   reliable for Continue edits and try the 8B.
 - **Phase 7 open points (2026-12-20).** Built and tested on fakes; the slow
   live test passed on the real GPU in 16 s (after the reload fix 50c3283).
-  - `tune run` and `tune noise` print only the measured responses, not the
-    estimates.
   - A failed run is not retried automatically; run the block again to resume.
   - Review notes, known limits of the analysis (see `docs/runtime.md`): the
     pure error ignores the block term (safe direction, can hide effects;
