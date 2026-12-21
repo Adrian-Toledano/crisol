@@ -24,9 +24,8 @@ from crisol.domain.gguf import GgufHeader
 from crisol.domain.model_files import ModelSource, Progress, RemoteFile
 from crisol.domain.models import ModelSpec, SharedSettings
 from crisol.domain.ports import ModelStore
+from crisol.domain.sizes import GIB, MIB
 
-MIB = 1024**2
-GIB = 1024**3
 SIZE_PATTERN = re.compile(r"\s*(\d+(?:\.\d+)?)\s*([a-z]+)\s*")
 SIZE_UNITS = {
     "m": MIB,

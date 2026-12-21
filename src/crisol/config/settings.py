@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 from typing import Any, Literal
 
-import yaml
 from pydantic import (
     Field,
     SecretStr,
@@ -24,6 +23,7 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from crisol.config.yaml_file import read_yaml_file
 from crisol.domain.errors import ConfigError
 
 __all__ = ["ConfigError"]
@@ -211,12 +211,10 @@ def read_yaml_mapping(path: Path) -> dict[str, Any]:
     :param Path path: An existing file.
     :returns: The mapping in the file, or an empty dict for an empty file.
     :rtype: dict[str, Any]
-    :raises ConfigError: If the YAML is broken or is not a mapping.
+    :raises ConfigError: If the file cannot be read, the YAML is broken or
+        it is not a mapping.
     """
-    try:
-        content = yaml.safe_load(path.read_text())
-    except yaml.YAMLError as error:
-        raise ConfigError(f"{path}: invalid YAML: {error}") from error
+    content = read_yaml_file(path, ConfigError)
     if content is None:
         return {}
     if not isinstance(content, dict):

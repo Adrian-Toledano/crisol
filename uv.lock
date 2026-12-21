@@ -149,7 +149,6 @@ hf = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "huggingface-hub" },
     { name = "import-linter" },
     { name = "mypy" },
     { name = "pytest" },
@@ -174,7 +173,6 @@ provides-extras = ["hf"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "huggingface-hub", specifier = ">=2.8,<3" },
     { name = "import-linter", specifier = ">=2.0" },
     { name = "mypy", specifier = ">=1.10" },
     { name = "pytest", specifier = ">=8.2" },

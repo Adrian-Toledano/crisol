@@ -5,6 +5,7 @@ from datetime import timedelta
 from enum import StrEnum
 
 from crisol.domain.model_files import ModelSource
+from crisol.domain.model_ids import join_id
 
 PRESET_SEPARATOR = ":"
 """Joins a base model id and a preset name: `<base>:<preset>`."""
@@ -245,8 +246,8 @@ class ModelSpec:
         ttl = preset.ttl if preset.ttl is not None else self.ttl
         return replace(
             self,
-            alias=f"{self.alias}:{preset.name}",
-            runtime_id=f"{self.runtime_id}:{preset.name}",
+            alias=join_id(self.alias, preset.name),
+            runtime_id=join_id(self.runtime_id, preset.name),
             context_length=context,
             flags=self.flags + preset.flags,
             ttl=ttl,

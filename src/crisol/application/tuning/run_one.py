@@ -47,6 +47,7 @@ from crisol.domain.errors import ProviderError
 from crisol.domain.gguf import GgufHeader
 from crisol.domain.model_ids import ModelId
 from crisol.domain.ports import GpuSensor, LLMProvider, ModelRuntime
+from crisol.domain.sizes import MIB
 from crisol.domain.tuning import Experiment, RunSetting
 from crisol.domain.tuning_runs import (
     PlannedRun,
@@ -56,7 +57,6 @@ from crisol.domain.tuning_runs import (
     StartState,
 )
 
-MIB = 1024**2
 CACHE_K_FLAGS = ("--cache-type-k", "-ctk")
 CACHE_V_FLAGS = ("--cache-type-v", "-ctv")
 DEFAULT_CACHE_TYPE = "f16"

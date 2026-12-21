@@ -269,6 +269,22 @@ def test_file_that_is_not_a_yaml_mapping_is_an_error(
         load_settings(path)
 
 
+def test_file_that_cannot_be_decoded_is_a_config_error(
+    tmp_path: Path,
+) -> None:
+    """
+    A config file that is not UTF-8 is a ConfigError, not a crash.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when ConfigError says the file cannot be read.
+    :rtype: None
+    """
+    path = tmp_path / "config.yaml"
+    path.write_bytes(b"\xff\xfe\x00bad")
+    with pytest.raises(ConfigError, match=r"config\.yaml: cannot read"):
+        load_settings(path)
+
+
 def test_crisol_config_variable_selects_the_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

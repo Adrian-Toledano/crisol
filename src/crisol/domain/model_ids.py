@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 
+ID_SEPARATOR = ":"
 PART_PATTERN = re.compile(r"[A-Za-z0-9._-]+")
 CANONICAL_BASE_PATTERN = re.compile(
     r"[a-z0-9.]+"
@@ -69,7 +70,7 @@ class ModelId:
         :raises ValueError: If the text is not a valid model id. The
             message starts with "model id".
         """
-        base, separator, preset = text.partition(":")
+        base, separator, preset = text.partition(ID_SEPARATOR)
         try:
             return cls(base, preset if separator else None)
         except ValueError as error:
@@ -93,7 +94,30 @@ class ModelId:
         """
         if self.preset is None:
             return self.base
-        return f"{self.base}:{self.preset}"
+        return join_id(self.base, self.preset)
+
+
+def join_id(base: str, preset: str) -> str:
+    """
+    Join a base id and a preset name into `<base>:<preset>`.
+
+    :param str base: The base id.
+    :param str preset: The preset name.
+    :returns: The full id text.
+    :rtype: str
+    """
+    return f"{base}{ID_SEPARATOR}{preset}"
+
+
+def base_of(text: str) -> str:
+    """
+    Take the base part of an id text.
+
+    :param str text: `<base>` or `<base>:<preset>`.
+    :returns: The text before the first separator, or the whole text.
+    :rtype: str
+    """
+    return text.partition(ID_SEPARATOR)[0]
 
 
 def _check_part(name: str, value: str) -> None:
