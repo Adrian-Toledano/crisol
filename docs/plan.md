@@ -118,6 +118,7 @@ crisol/
 │   │   └── registry/yaml_registry.py   [P3] YamlModelRegistry
 │   ├── config/
 │   │   └── settings.py                 [P0] Pydantic Settings: YAML file + CRISOL_* env overrides
+│   ├── yaml_file.py                    the one shared YAML reader (and dumper) that every layer may use
 │   └── entrypoints/
 │       ├── cli/main.py                 [P0] Typer root app; subcommands registered here
 │       ├── cli/chat.py                 [P1] `crisol chat`
