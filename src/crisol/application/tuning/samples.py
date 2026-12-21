@@ -8,11 +8,10 @@ appended to, one write per call, and the header is the schema.
 The file is ordered constants, then functions.
 """
 
-import csv
-import io
 from collections.abc import Sequence
 from pathlib import Path
 
+from crisol.application.csv_store import append_lines
 from crisol.application.tuning.store import HASH_COLUMN, check_schema
 from crisol.domain.tuning import Experiment
 from crisol.domain.tuning_runs import SensorSample
@@ -66,16 +65,8 @@ def append_samples(
     :raises OSError: If the file cannot be written.
     """
     check_schema(path, COLUMNS, experiment)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    is_new = not path.exists() or path.stat().st_size == 0
-    out = io.StringIO()
-    writer = csv.writer(out)
-    if is_new:
-        writer.writerow(COLUMNS)
-    for sample in samples:
-        writer.writerow(to_row(experiment, order, sample))
-    with path.open("a", newline="", encoding="utf-8") as handle:
-        handle.write(out.getvalue())
+    lines = [to_row(experiment, order, sample) for sample in samples]
+    append_lines(path, COLUMNS, lines)
 
 
 def to_row(
