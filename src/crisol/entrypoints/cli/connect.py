@@ -8,6 +8,8 @@ and where to paste it to standard error; with `--write` it merges the group
 into VS Code's `chatLanguageModels.json` through a backup, a checked temp
 file and an atomic swap. Both read `models.yaml`, and both warn on
 standard error when no listed model has a window big enough for agent mode.
+`env` prints `export` lines (base URL, key placeholder, default model) and
+the model ids as comments, for any OpenAI-compatible client.
 
 The file is ordered constants, then functions.
 """
@@ -25,8 +27,10 @@ from crisol.application.agent_context import (
     agent_context_gap,
     describe_gap,
 )
+from crisol.application.connect_env import env_text
 from crisol.application.copilot_instructions import copilot_instructions
 from crisol.application.editor_entries import EditorSource, editor_entries
+from crisol.application.model_names import resolve_runtime_id
 from crisol.bootstrap.models import build_editor_source, build_editors
 from crisol.config.settings import Settings, load_settings
 from crisol.domain.editors import EditorEntry, VsCodeEdition
@@ -83,6 +87,13 @@ COPILOT_PATH_HELP = (
 COPILOT_YES_HELP = (
     "With --write: replace models whose id already exists in the file "
     "instead of skipping them."
+)
+ENV_HELP = (
+    "Print shell 'export' lines for any OpenAI-compatible client: "
+    "OPENAI_BASE_URL (the 'base_url' setting), OPENAI_API_KEY (the "
+    "placeholder 'unused': the endpoint needs no key) and OPENAI_MODEL (the "
+    "'default_model' setting), then the model ids as comments. Use it as "
+    'eval "$(crisol connect env)". Nothing is written to any file.'
 )
 EDITOR_HELP = (
     "With --write: which VS Code build's user folder to use: code, "
@@ -216,6 +227,51 @@ def copilot_command(
     )
     typer.echo(summary, nl=False)
     warn_agent_context(entries)
+
+
+@connect_app.command(name="env", help=ENV_HELP)
+def env_command(
+    model: ModelOption = None, presets: PresetsOption = False
+) -> None:
+    """
+    Print the environment variables an OpenAI-compatible client needs.
+
+    :param list[str] | None model: Names to list; None lists all.
+    :param bool presets: Whether to list presets.
+    :returns: Nothing. Prints the shell text to standard output; on a
+        problem writes a message to standard error only.
+    :rtype: None
+    :raises typer.Exit: With code 1 on a bad setting, an unknown model
+        (also the default model) or an empty registry.
+    """
+    typer.echo(environment(tuple(model or ()), presets), nl=False)
+
+
+def environment(models: tuple[str, ...], include_presets: bool) -> str:
+    """
+    Load the settings and the registry and build the text, or exit 1.
+
+    :param tuple[str, ...] models: Names to list; empty lists all.
+    :param bool include_presets: Whether to list presets.
+    :returns: The shell text.
+    :rtype: str
+    :raises typer.Exit: With code 1 on a bad setting, an unknown model
+        or an empty registry.
+    """
+    settings: Settings | None = None
+    try:
+        settings = load_settings()
+        source = build_editor_source(settings)
+        default = resolve_runtime_id(source.registry, settings.default_model)
+        entries = build_entries(source, models, include_presets)
+        ids = tuple(entry.model_id for entry in entries)
+        return env_text(settings.base_url, default, ids)
+    except ModelNotFound as error:
+        exit_with_error(f"unknown model: {error.model}; {NOT_FOUND_HINT}")
+    except ValueError as error:
+        exit_with_error(f"{error}; {invalid_hint(settings)}")
+    except (ConfigError, OSError) as error:
+        exit_with_error(str(error))
 
 
 def warn_agent_context(entries: tuple[EditorEntry, ...]) -> None:

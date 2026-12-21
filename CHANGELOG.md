@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `crisol connect env` prints `export OPENAI_BASE_URL`, `OPENAI_API_KEY` (the
+  placeholder `unused`) and `OPENAI_MODEL`, plus the model ids as comments,
+  for any OpenAI-compatible client.
+
 ## [0.9.0] - 2026-12-20
 
 ### Performance
