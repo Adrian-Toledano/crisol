@@ -10,8 +10,7 @@ from crisol.application.tuning.kv_estimate import (
     kv_bytes_per_token,
 )
 from crisol.domain.gguf import GgufHeader
-
-MIB = 1024**2
+from crisol.domain.sizes import MIB
 
 
 def header(heads: tuple[int, ...] = (8,) * 28) -> GgufHeader:

@@ -18,8 +18,7 @@ from enum import StrEnum
 
 from crisol.domain.context_size import padded_context
 from crisol.domain.kv_cache import side_bytes
-
-MIB = 1024**2
+from crisol.domain.sizes import MIB
 
 # Fixed headroom for the compute buffers and the CUDA context, in bytes.
 #

@@ -17,9 +17,8 @@ from crisol.application.fit_check import (
     check_fit,
     uses_cpu_moe,
 )
+from crisol.domain.sizes import GIB, MIB
 
-MIB = 1024**2
-GIB = 1024**3
 RTX_4060_BYTES = 8188 * MIB
 CTX = 16384
 # Qwen3-8B: 36 layers * 8 KV heads * (128 + 128).

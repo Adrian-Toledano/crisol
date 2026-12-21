@@ -34,6 +34,7 @@ from crisol.domain.errors import InvalidGguf, SourceUnavailable, TruncatedGguf
 from crisol.domain.gguf import GgufHeader
 from crisol.domain.model_files import ModelSource, Progress, RemoteFile
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
+from crisol.domain.sizes import GIB, MIB
 from crisol.infrastructure.fakes.model_store import FakeModelStore
 from crisol.infrastructure.gguf.reader import parse_gguf_head
 from tests.unit.infrastructure.gguf.writer import (
@@ -45,8 +46,6 @@ from tests.unit.infrastructure.gguf.writer import (
     write_gguf,
 )
 
-MIB = 1024**2
-GIB = 1024**3
 SOURCE = ModelSource("org/repo", "a.gguf")
 ARCH: Entry = ("general.architecture", TYPE_STRING, "qwen3")
 LAYERS: Entry = ("qwen3.block_count", TYPE_U32, 4)
