@@ -14,6 +14,7 @@ import pytest
 from crisol.domain.hardware import HardwareProfile
 from crisol.infrastructure.hardware.nvidia_smi import (
     NvidiaSmiDetector,
+    gpu_from_row,
     parse_rows,
     psutil_ram_total_mb,
     run_command,
@@ -514,3 +515,53 @@ def test_spaces_around_every_field_are_stripped() -> None:
     :rtype: None
     """
     assert parse_rows("0 ,  name , uuid") == [["0", "name", "uuid"]]
+
+
+def test_a_budget_of_half_a_second_still_runs_the_second_call() -> None:
+    """
+    Any time left, even under one second, is enough to call again.
+
+    :returns: Nothing. Passes when the second timeout is 0.5.
+    :rtype: None
+    """
+    timeouts: list[float] = []
+
+    def runner(_command: Sequence[str], timeout: float) -> str:
+        timeouts.append(timeout)
+        return ""
+
+    clock = fixed_clock(10.0, 10.0, 11.5)
+    NvidiaSmiDetector(runner, lambda: RAM_MB, clock).detect()
+    assert timeouts == [2.0, 0.5]
+
+
+def test_an_apps_row_with_an_extra_field_is_accepted() -> None:
+    """
+    Extra trailing fields of a compute-apps row are ignored.
+
+    :returns: Nothing. Passes when the process is still listed.
+    :rtype: None
+    """
+    gpu = detect_text(GPU_ROW, "GPU-aa, 42, /bin/x, extra").gpus[0]
+    assert gpu.compute_processes == ("42:/bin/x",)
+
+
+def test_a_gpu_row_with_an_extra_field_is_accepted() -> None:
+    """
+    Extra trailing fields of a GPU row are ignored.
+
+    :returns: Nothing. Passes when the GPU is still reported.
+    :rtype: None
+    """
+    assert len(detect_text(GPU_ROW + ", extra").gpus) == 1
+
+
+def test_gpu_from_row_defaults_to_known_processes() -> None:
+    """
+    Without the flag, a built GPU has known compute processes.
+
+    :returns: Nothing. Passes when compute_known is True.
+    :rtype: None
+    """
+    row = ["0", "name", "GPU-aa", "8188", "1203", "555.42.06"]
+    assert gpu_from_row(row, {}).compute_known is True
