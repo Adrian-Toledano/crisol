@@ -5,7 +5,9 @@ measured and nothing touches a GPU, a port or the user's folders. The
 file is ordered constants, classes, functions, then tests.
 """
 
+import io
 import os
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -15,7 +17,7 @@ from typer.testing import CliRunner
 from crisol.application.perf.profile_csv import ProfileCsvRow
 from crisol.config.settings import ConfigError
 from crisol.domain.perf import FunctionProfile, PerfProbe, PerfSummary
-from crisol.entrypoints.cli import perf
+from crisol.entrypoints.cli import main, perf
 from crisol.entrypoints.cli.main import app
 from crisol.entrypoints.cli.perf_compare import PerfCompareTools, ProbeChange
 from crisol.entrypoints.cli.perf_profile import (
@@ -394,3 +396,29 @@ def test_the_in_process_entry_restores_a_value_it_replaced(
     with pytest.raises(SystemExit):
         perf.run_in_process(["--help"], {"CRISOL_PERF_ENTRY_TEST": "during"})
     assert os.environ["CRISOL_PERF_ENTRY_TEST"] == "before"
+
+
+def test_the_in_process_entry_calls_the_app_by_name_with_the_arguments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means the app got the argument list and the
+        program name `crisol`, and while it ran both output streams were
+        one text buffer that keeps what was printed.
+    :rtype: None
+    """
+    seen: list[tuple[object, object, object, object]] = []
+
+    def fake_app(*, args: object = None, prog_name: object = None) -> None:
+        print("noise")
+        seen.append((args, prog_name, sys.stdout, sys.stderr))
+
+    monkeypatch.setattr(main, "app", fake_app)
+    perf.run_in_process(("tune", "plan"), {})
+    ((args, prog_name, out, err),) = seen
+    assert args == ["tune", "plan"]
+    assert prog_name == "crisol"
+    assert isinstance(out, io.StringIO)
+    assert err is out
+    assert out.getvalue() == "noise\n"

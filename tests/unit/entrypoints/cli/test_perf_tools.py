@@ -12,7 +12,11 @@ import pytest
 from crisol.domain.perf import PerfSummary
 from crisol.entrypoints.cli.perf_profile import PROFILED_COMMANDS
 from crisol.entrypoints.cli.perf_run import PerfToolError
-from crisol.entrypoints.cli.perf_tools import PerfTools, assemble_perf_tools
+from crisol.entrypoints.cli.perf_tools import (
+    PerfTools,
+    assemble_perf_tools,
+    guarded,
+)
 from tests.unit.application.perf.perf_support import make_rig
 
 
@@ -120,6 +124,10 @@ def test_compare_marks_a_change_the_way_the_cli_expects(
     assert not changes["cli.once"].changed
     assert changes["cli.help"].comparable
     assert changes["cli.new"].before is None
+    assert changes["cli.help"].before is not None
+    assert changes["cli.help"].before.median_s == 0.5
+    assert changes["cli.help"].after is not None
+    assert changes["cli.help"].after.median_s == 2.0
     assert changes["cli.new"].after is not None
     assert changes["cli.help"].group == "cli"
 
@@ -184,3 +192,16 @@ def test_a_missing_fixture_is_a_perf_tool_error(tmp_path: Path) -> None:
     (command,) = [c for c in PROFILED_COMMANDS if c.name == "bench report"]
     with pytest.raises(PerfToolError, match="repository"):
         tools.profile.run(command)
+
+
+def test_a_guarded_call_gets_its_positional_and_keyword_arguments() -> None:
+    """
+    :returns: None. A pass means the wrapper hands on every argument it
+        was given, by position and by name, and returns the result.
+    :rtype: None
+    """
+
+    def add(first: int, second: int, *, scale: int = 1) -> int:
+        return (first + second) * scale
+
+    assert guarded(add)(1, 2, scale=10) == 30
