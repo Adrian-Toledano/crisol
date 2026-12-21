@@ -6,7 +6,10 @@ The file is ordered constants, functions, then tests.
 from dataclasses import replace
 from datetime import datetime
 
+import pytest
+
 from crisol.application.perf.perf_csv import PerfRow
+from crisol.application.perf.perf_parts import PerfError
 from crisol.application.perf.report import (
     latest_rows,
     probe_label,
@@ -432,3 +435,17 @@ def test_the_baseline_doc_is_written_whole() -> None:
         "| cli.doctor | 7 | 1.000 | 1.000 to 1.000 | - | ok |\n"
         "| cli.help | 3 | 0.500 | 0.500 to 0.500 | - | ok |\n"
     )
+
+
+def test_the_baseline_doc_of_a_prefix_of_two_commits_is_refused() -> None:
+    """
+    :returns: None. A pass means the doc stops with an error that names
+        both commits instead of mixing their rows.
+    :rtype: None
+    """
+    rows = (
+        stamped(row("cli.help", "cli", 0.5), sha="abc1111"),
+        stamped(row("cli.other", "cli", 9.0), sha="abc2222"),
+    )
+    with pytest.raises(PerfError, match="abc2222"):
+        render_baseline_doc(rows, "abc")

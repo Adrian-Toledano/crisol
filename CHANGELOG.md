@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `crisol perf compare`, `report` and `profile` stop with an error that
+  lists the candidates when a short sha fits more than one commit, instead
+  of mixing the rows of different commits.
+- The run notice says "1 probe", not "1 probes".
+- `scripts/mutate_progress.py` writes its log in `CRISOL_PERF_DIR` like
+  `crisol perf` does.
+
 ### Documentation
 
 - `CRISOL_CONFIG` (the settings file to read) is documented in

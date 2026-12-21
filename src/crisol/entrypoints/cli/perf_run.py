@@ -185,7 +185,8 @@ def run_notice(
     """
     each = "" if repeats is None else f", {repeats} runs each"
     text = (
-        f"This will time {len(probes)} probes{each}, {length_text(minutes)}. "
+        f"This will time {len(probes)} {probe_word(len(probes))}{each}, "
+        f"{length_text(minutes)}. "
     )
     text += stack_notice(probes)
     if any(probe.needs_gpu for probe in probes):
@@ -209,6 +210,17 @@ def length_text(minutes: float) -> str:
         return "less than a minute"
     unit = "minute" if rounded == 1 else "minutes"
     return f"about {rounded} {unit}"
+
+
+def probe_word(count: int) -> str:
+    """
+    Give the noun for a number of probes.
+
+    :param int count: How many probes.
+    :returns: `probe` for one, else `probes`.
+    :rtype: str
+    """
+    return "probe" if count == 1 else "probes"
 
 
 def stack_notice(probes: Sequence[PerfProbe]) -> str:

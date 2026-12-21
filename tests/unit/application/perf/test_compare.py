@@ -3,6 +3,8 @@
 The file is ordered constants, functions, then tests.
 """
 
+import pytest
+
 from crisol.application.perf.compare import (
     ABOVE,
     BELOW,
@@ -15,6 +17,7 @@ from crisol.application.perf.compare import (
     rows_of,
 )
 from crisol.application.perf.perf_csv import PerfRow
+from crisol.application.perf.perf_parts import PerfError
 from crisol.domain.perf import PerfSummary
 
 SHA_A = "aaaa1111"
@@ -293,3 +296,13 @@ def test_two_runs_with_a_range_are_comparable() -> None:
     )
     assert verdict_of(*two) == ABOVE
     assert verdict_of(*one) == NOT_COMPARABLE
+
+
+def test_a_prefix_of_two_commits_is_refused() -> None:
+    """
+    :returns: None. A pass means the error names both commits.
+    :rtype: None
+    """
+    rows = [row("abc1111", "p", 1, 1, 1), row("abc2222", "p", 1, 1, 1)]
+    with pytest.raises(PerfError, match="abc2222"):
+        rows_of(rows, "abc")
