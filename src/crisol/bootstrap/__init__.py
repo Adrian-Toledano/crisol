@@ -6,15 +6,7 @@ nowhere else.
 The file is ordered classes, then functions.
 """
 
-import shutil
-import sys
-import time
-from collections.abc import Callable, Mapping, Sequence
-from datetime import UTC, datetime
-from functools import cache, partial
-from pathlib import Path
-
-import crisol
+import crisol as crisol
 from crisol.application.doctor.deep_checks import DeepProbes as DeepProbes
 from crisol.application.doctor.editor_checks import (
     ServedSource as ServedSource,
@@ -49,15 +41,26 @@ from crisol.application.model_edit import (
 from crisol.application.model_pull import HeaderParser as HeaderParser
 from crisol.application.model_remove import RemoveTools as RemoveTools
 from crisol.application.perf.perf_parts import (
-    BenchSetup,
-    PerfFacts,
-    PerfFiles,
-    PerfParts,
+    BenchSetup as BenchSetup,
 )
-from crisol.application.perf.perf_runners import ExecCommands
-from crisol.application.perf.perf_store import describe_machine
-from crisol.application.perf.resource_probes import foreign_gpu_blocker
-from crisol.application.perf.stack_probes import GpuGuard, StackTools
+from crisol.application.perf.perf_parts import (
+    PerfFacts as PerfFacts,
+)
+from crisol.application.perf.perf_parts import (
+    PerfFiles as PerfFiles,
+)
+from crisol.application.perf.perf_parts import (
+    PerfParts as PerfParts,
+)
+from crisol.application.perf.perf_runners import ExecCommands as ExecCommands
+from crisol.application.perf.perf_store import (
+    describe_machine as describe_machine,
+)
+from crisol.application.perf.resource_probes import (
+    foreign_gpu_blocker as foreign_gpu_blocker,
+)
+from crisol.application.perf.stack_probes import GpuGuard as GpuGuard
+from crisol.application.perf.stack_probes import StackTools as StackTools
 from crisol.application.runtime_control import RuntimeTools as RuntimeTools
 from crisol.application.safe_write import SafeWriter as SafeWriter
 from crisol.application.tuning.guard_items import (
@@ -76,8 +79,10 @@ from crisol.application.tuning.tools import TuneTools as TuneTools
 from crisol.application.tuning.tune_parts import TuneParts as TuneParts
 from crisol.application.tuning.tune_tools import build_tools as build_tools
 from crisol.application.ui import (
-    UI_HOST,
-    UI_PORT,
+    UI_HOST as UI_HOST,
+)
+from crisol.application.ui import (
+    UI_PORT as UI_PORT,
 )
 from crisol.application.ui import (
     UiController as UiController,
@@ -145,6 +150,30 @@ from crisol.bootstrap.models import (
 from crisol.bootstrap.models import (
     build_safe_writer as build_safe_writer,
 )
+from crisol.bootstrap.perf import (
+    PERF_BASELINE_DOC as PERF_BASELINE_DOC,
+)
+from crisol.bootstrap.perf import (
+    PERF_FIXTURES as PERF_FIXTURES,
+)
+from crisol.bootstrap.perf import (
+    PERF_FOREIGN_GPU_MB as PERF_FOREIGN_GPU_MB,
+)
+from crisol.bootstrap.perf import (
+    PERF_GPU_SETTLE_S as PERF_GPU_SETTLE_S,
+)
+from crisol.bootstrap.perf import (
+    REPO_PARENTS as REPO_PARENTS,
+)
+from crisol.bootstrap.perf import (
+    build_perf_facts as build_perf_facts,
+)
+from crisol.bootstrap.perf import (
+    build_perf_parts as build_perf_parts,
+)
+from crisol.bootstrap.perf import (
+    find_repo_root as find_repo_root,
+)
 from crisol.bootstrap.ports import (
     FAKE_RUNTIME_MODEL_ID as FAKE_RUNTIME_MODEL_ID,
 )
@@ -208,10 +237,10 @@ from crisol.bootstrap.ui import (
 from crisol.bootstrap.ui import (
     build_ui_readiness as build_ui_readiness,
 )
-from crisol.config.bench_cases import load_bench_cases
+from crisol.config.bench_cases import load_bench_cases as load_bench_cases
 from crisol.config.experiment_file import load_experiment as load_experiment
 from crisol.config.settings import ConfigError as ConfigError
-from crisol.config.settings import Settings
+from crisol.config.settings import Settings as Settings
 from crisol.domain.errors import InvalidGguf as InvalidGguf
 from crisol.domain.gguf import GgufHeader as GgufHeader
 from crisol.domain.hardware import HardwareProfile as HardwareProfile
@@ -235,7 +264,7 @@ from crisol.domain.ports import (
     GpuSensor as GpuSensor,
 )
 from crisol.domain.ports import (
-    HardwareDetector,
+    HardwareDetector as HardwareDetector,
 )
 from crisol.domain.ports import (
     LLMProvider as LLMProvider,
@@ -258,7 +287,7 @@ from crisol.infrastructure.compose.commands import (
     capture_stdout as capture_stdout,
 )
 from crisol.infrastructure.compose.commands import (
-    port_in_use,
+    port_in_use as port_in_use,
 )
 from crisol.infrastructure.compose.commands import (
     run_captured as run_captured,
@@ -267,7 +296,7 @@ from crisol.infrastructure.compose.commands import (
     run_command as run_command,
 )
 from crisol.infrastructure.compose.probes import http_status as http_status
-from crisol.infrastructure.compose.probes import read_env_file
+from crisol.infrastructure.compose.probes import read_env_file as read_env_file
 from crisol.infrastructure.editors.continue_editor import (
     ContinueIntegration as ContinueIntegration,
 )
@@ -295,7 +324,9 @@ from crisol.infrastructure.fakes import (
 from crisol.infrastructure.fakes.model_store import (
     FakeModelStore as FakeModelStore,
 )
-from crisol.infrastructure.files.atomic_write import write_if_changed
+from crisol.infrastructure.files.atomic_write import (
+    write_if_changed as write_if_changed,
+)
 from crisol.infrastructure.files.safe_write import safe_write as safe_write
 from crisol.infrastructure.gguf.reader import (
     parse_gguf_head as parse_gguf_head,
@@ -346,12 +377,22 @@ from crisol.infrastructure.openai_compat.provider import (
     OpenAICompatProvider as OpenAICompatProvider,
 )
 from crisol.infrastructure.perf.system import (
-    FileStateGuard,
-    read_cpu_name,
-    read_git_dirty,
-    read_git_sha,
-    run_exec,
-    run_peak_kb,
+    FileStateGuard as FileStateGuard,
+)
+from crisol.infrastructure.perf.system import (
+    read_cpu_name as read_cpu_name,
+)
+from crisol.infrastructure.perf.system import (
+    read_git_dirty as read_git_dirty,
+)
+from crisol.infrastructure.perf.system import (
+    read_git_sha as read_git_sha,
+)
+from crisol.infrastructure.perf.system import (
+    run_exec as run_exec,
+)
+from crisol.infrastructure.perf.system import (
+    run_peak_kb as run_peak_kb,
 )
 from crisol.infrastructure.registry.yaml_registry import (
     YamlModelRegistry as YamlModelRegistry,
@@ -368,116 +409,3 @@ from crisol.infrastructure.registry.yaml_writer import (
 from crisol.infrastructure.sensors.nvidia_smi_sensor import (
     NvidiaSmiSensor as NvidiaSmiSensor,
 )
-
-PERF_FOREIGN_GPU_MB = 1000
-PERF_GPU_SETTLE_S = 2.0
-PERF_FIXTURES = Path("tests/fixtures/perf")
-PERF_BASELINE_DOC = Path("docs/perf-baseline.md")
-REPO_PARENTS = 2
-
-
-def build_perf_parts(
-    settings: Settings,
-    entry: Callable[[Sequence[str], Mapping[str, str]], object],
-) -> PerfParts:
-    """
-    Build the adapters and files the perf tools need.
-
-    :param Settings settings: The user settings.
-    :param Callable[[Sequence[str], Mapping[str, str]], object] entry:
-        Runs a `crisol` command line in this process.
-    :returns: The parts.
-    :rtype: PerfParts
-    """
-    root = find_repo_root()
-    hardware = build_hardware(settings)
-    runtime = build_runtime(settings)
-    stack = StackTools(
-        runtime,
-        build_provider(settings),
-        hardware,
-        time.perf_counter,
-        time.sleep,
-    )
-    return PerfParts(
-        commands=ExecCommands(run_exec),
-        stack=stack,
-        guard=GpuGuard(max_foreign_mb=PERF_FOREIGN_GPU_MB),
-        bench=BenchSetup(
-            build_model_config_source(settings),
-            lambda: load_bench_cases(settings.bench_prompts),
-            None if settings.think else False,
-        ),
-        registry=build_registry(settings),
-        default_model=settings.default_model,
-        state_guard=FileStateGuard(
-            (settings.models_file, settings.llama_swap_config)
-        ),
-        port_taken=lambda: port_in_use(UI_HOST, UI_PORT),
-        peak_kb=run_peak_kb,
-        gpu_blocker=partial(
-            foreign_gpu_blocker,
-            hardware,
-            PERF_FOREIGN_GPU_MB,
-            PERF_GPU_SETTLE_S,
-            time.sleep,
-            runtime,
-        ),
-        python=sys.executable,
-        crisol_script=shutil.which("crisol") or "crisol",
-        entry=entry,
-        facts=build_perf_facts(settings, hardware, root or Path.cwd()),
-        files=PerfFiles(
-            settings.perf_dir / "perf.csv",
-            settings.perf_dir / "profile.csv",
-            None if root is None else root / PERF_BASELINE_DOC,
-            PERF_FIXTURES if root is None else root / PERF_FIXTURES,
-            write_if_changed,
-        ),
-    )
-
-
-def find_repo_root() -> Path | None:
-    """
-    Find the source checkout this package runs from.
-
-    :returns: The folder with `pyproject.toml` and `src/crisol` two
-        levels above the package, or None when the package is installed
-        somewhere else (then nothing can be written into a repository).
-    :rtype: Path | None
-    """
-    root = Path(crisol.__file__).resolve().parents[REPO_PARENTS]
-    found = (root / "pyproject.toml").is_file()
-    return root if found and (root / "src" / "crisol").is_dir() else None
-
-
-def build_perf_facts(
-    settings: Settings,
-    hardware: HardwareDetector,
-    repo: Path,
-) -> PerfFacts:
-    """
-    Create what every perf row records about where it was measured.
-
-    Each fact is read once, the first time a row needs it.
-
-    :param Settings settings: Supplies the llama-swap config folder.
-    :param HardwareDetector hardware: Describes the machine.
-    :param Path repo: The folder whose commit and state are recorded.
-    :returns: The facts.
-    :rtype: PerfFacts
-    """
-    env_file = settings.llama_swap_config.parent / ".env"
-
-    def swap_build() -> str:
-        values = read_env_file(env_file) or {}
-        return values.get("LLAMA_SWAP_TAG", "")
-
-    return PerfFacts(
-        now=lambda: datetime.now(UTC),
-        git_sha=cache(partial(read_git_sha, repo)),
-        version=crisol.__version__,
-        machine=cache(lambda: describe_machine(read_cpu_name(), hardware)),
-        llama_swap_build=cache(swap_build),
-        dirty=cache(partial(read_git_dirty, repo)),
-    )
