@@ -120,7 +120,7 @@ crisol/
 │   ├── __init__.py                     [P0] __version__
 │   ├── bootstrap.py                    [P0] composition root: the only module that instantiates adapters
 │   ├── domain/                         (stdlib only; imports nothing from crisol outside domain)
-│   │   ├── __init__.py                 [P0] public API: re-exports entities + ports (__all__ = stability surface)
+│   │   ├── __init__.py                 [P0] package marker (no re-exports; import from the submodules)
 │   │   ├── chat.py                     [P0] Role, Message, GenerationOptions, ChatRequest, ChatChunk, ChatResult, Usage, Timings
 │   │   ├── models.py                   [P0] ModelSpec, ModelRole, RunningModel, ConfiguredModel (as shipped in v0.2.0)
 │   │   ├── hardware.py                 [P1] GpuInfo, HardwareProfile
