@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `crisol doctor` warns about a line starting with `#` inside a `cmd` or
+  macro block of the llama-swap config.
+
 ## [0.9.0] - 2026-12-20
 
 ### Performance

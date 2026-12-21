@@ -21,6 +21,7 @@ from crisol.application.doctor.check import (
     exit_code,
     run_checks,
 )
+from crisol.application.doctor.config_checks import CmdCommentCheck
 from crisol.application.doctor.deep_checks import build_deep_checks
 from crisol.application.doctor.editor_checks import (
     EditorAgentContextCheck,
@@ -166,7 +167,7 @@ def build_server_checks(
     container: Container, settings: Settings
 ) -> list[Check]:
     """
-    Make the server, model, residency and Open WebUI checks.
+    Make the server, model, residency, config and Open WebUI checks.
 
     :param Container container: The wired ports.
     :param Settings settings: Supplies the default model alias, the
@@ -188,6 +189,7 @@ def build_server_checks(
         OrphanedGpuProcessCheck(runtime, container.hardware, config_file),
         OpenWebUiReachableCheck(container.ui_probe),
         ImagePinnedCheck(container.image_tags, config_file.with_name(".env")),
+        CmdCommentCheck(config_file),
     ]
 
 
