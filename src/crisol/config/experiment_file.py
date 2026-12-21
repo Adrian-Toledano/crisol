@@ -12,7 +12,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.evals import EVAL_SUITES
 from crisol.domain.tuning import (
     Comparator,

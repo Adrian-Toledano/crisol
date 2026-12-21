@@ -38,8 +38,7 @@ from crisol.application.perf.perf_store import (
     save_summary,
     write_baseline_doc,
 )
-from crisol.config.settings import ConfigError
-from crisol.domain.errors import ModelConfigError, ProviderError
+from crisol.domain.errors import ConfigError, ModelConfigError, ProviderError
 from crisol.domain.perf import FunctionProfile
 from crisol.entrypoints.cli.perf_compare import PerfCompareTools, ProbeChange
 from crisol.entrypoints.cli.perf_profile import (

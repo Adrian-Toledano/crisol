@@ -31,8 +31,8 @@ from crisol.application.evals.runner import (
 )
 from crisol.application.evals.suites import SUITE_SOURCES, SuiteSource
 from crisol.bootstrap.container import Container, build_container
-from crisol.config.settings import ConfigError, Settings, load_settings
-from crisol.domain.errors import ModelConfigError, ProviderError
+from crisol.config.settings import Settings, load_settings
+from crisol.domain.errors import ConfigError, ModelConfigError, ProviderError
 from crisol.domain.evals import EvalItem, EvalResult
 from crisol.entrypoints.cli.bench_eval_compare import compare_command
 from crisol.entrypoints.cli.bench_eval_report import report_command
