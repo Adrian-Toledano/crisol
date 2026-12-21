@@ -85,7 +85,7 @@ It is built so any tool that speaks the OpenAI API can use the same endpoint
 
 ## Status
 
-v0.9.4 ([changelog](CHANGELOG.md)). Chat, `doctor`, `bench`, the model registry,
+v0.9.5 ([changelog](CHANGELOG.md)). Chat, `doctor`, `bench`, the model registry,
 Open WebUI on llama-swap and VS Code integration work. What was checked by hand
 and what is not verified yet: [docs/status.md](docs/status.md). Roadmap:
 [docs/backlog.md](docs/backlog.md) and [docs/plan.md](docs/plan.md). What each
