@@ -43,9 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - The runtime dependencies `fastapi` and `uvicorn` (nothing imported them;
-  the server is deferred, ADR-0022), and the dev dependencies `openai`,
-  `pytest-cov` and `huggingface-hub` (nothing used them; `make
-  review-hints` fetches `coverage` itself; the `hf` extra stays). Nine
+  the server is deferred, ADR-0022), and the dev dependencies `openai` and
+  `pytest-cov` (nothing used them; `make review-hints` fetches `coverage`
+  itself). Dev `huggingface-hub` stays, because mypy needs it to type the
+  Hub adapter. Nine
   packages leave the lock file: `coverage`, `fastapi`, `jiter`, `openai`,
   `opentelemetry-api`, `pytest-cov`, `sniffio`, `starlette`, `uvicorn`
   (four core, five dev).
