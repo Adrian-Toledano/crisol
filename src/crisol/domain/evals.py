@@ -17,7 +17,7 @@ class EvalSuite(StrEnum):
     BFCL = "bfcl"
 
 
-EVAL_SUITES = tuple(EvalSuite)
+EVAL_SUITES = tuple(suite.value for suite in EvalSuite)
 
 type AnswerValue = str | int | float | bool | tuple[AnswerValue, ...] | None
 
