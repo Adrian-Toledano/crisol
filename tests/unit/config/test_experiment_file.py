@@ -770,3 +770,31 @@ def test_a_bad_baseline_is_refused_with_its_place(
     with pytest.raises(ConfigError, match=re.escape(message)) as error:
         load_text(tmp_path, f"{MINIMAL}baseline: {section}\n")
     assert "exp.yaml: " in str(error.value)
+
+
+def test_a_missing_guard_section_is_named(tmp_path: Path) -> None:
+    """
+    Check an experiment without `guard` is refused by name.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means ConfigError says `guard` is required.
+    :rtype: None
+    """
+    text = MINIMAL.replace("guard: {eval: ifeval}\n", "")
+    with pytest.raises(ConfigError, match="'guard' is required"):
+        load_text(tmp_path, text)
+
+
+def test_an_unknown_baseline_key_is_refused_with_its_place(
+    tmp_path: Path,
+) -> None:
+    """
+    Check a misspelled `context_length` in `baseline` is not accepted.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means ConfigError names the key and section.
+    :rtype: None
+    """
+    text = f"{MINIMAL}baseline: {{contex_length: 2048}}\n"
+    with pytest.raises(ConfigError, match="baseline: unknown key"):
+        load_text(tmp_path, text)
