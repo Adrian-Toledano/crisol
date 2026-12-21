@@ -3,6 +3,8 @@ name = "crisol-ai"
 version = "0.9.3"
 description = "Local LLM platform: chat, tuning, performance measurement and editor integration over llama.cpp."
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.12"
 dependencies = [
   "typer>=0.12",
