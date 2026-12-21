@@ -1788,6 +1788,53 @@ consolidation is a number, not a belief.
 4. Findings first, fixes after; the user reads `docs/research/phase-9-findings.md` before
    any refactor commit.
 
+#### Principles of the consolidation (user, 2026-12-20; proposed, to be confirmed)
+
+1. **Clean code, not a dogma.** Every finding cites the rule it applies (CLAUDE.md, §0 or
+   a named principle) and states cost and benefit. A rule that costs more than it gives is
+   rejected, with the reason written down.
+2. **Soft software.** The value of software is that it is easy to change, so the
+   consolidation makes change cheaper. Findings are ranked by how often the code changes
+   (git history: `bootstrap.py` 35 commits and 1,015 lines, `domain/ports.py` 18, the CLI
+   modules `model`, `connect`, `doctor`, `chat`, `main` 11-13 each, on 2026-12-20) and by a
+   second figure: how many files a typical change touches (add a probe, add a CLI option,
+   add a setting). Fewer files per change counts as success.
+3. **Boundaries are respected.** The import-linter contracts stay; the review also looks for
+   the boundaries the linter cannot see (application code that knows CLI wording, domain
+   types that carry presentation).
+4. **Code or tests, never both in one commit.** A refactor commit changes `src/` only and
+   the existing tests pass untouched: that is the proof that behavior did not change. A test
+   commit changes tests only. Missing tests get a characterization-test commit BEFORE the
+   refactor. New behavior is outside this phase; when it happens elsewhere the CLAUDE.md
+   test-first rule still applies to it.
+5. **Do the same with less.** Deleting code is a first-class result. Before and after
+   totals: lines, files, settings keys, CLI options, ports, dependencies, doc pages.
+6. **Code is a liability, features are assets.** Each finding gets a one-line cost/benefit.
+   Code that no test, doc or use path reaches is a removal candidate; the user decides each.
+   Deliberately deferred work (Phase 8) is marked and not removed.
+7. **Readability is an asset.** Judged by named checks: function length and nesting, names,
+   whether the first screen of a module explains it. Each finding quotes an example.
+8. **No dependency hell, external or internal.** External: no new dependency without an ADR;
+   every existing one is justified or dropped (fastapi and uvicorn are already slots 185-186);
+   pins and the `uv.lock` are checked. Internal: modules depend on as few others as
+   possible, with no cycles and no module everything imports; the review counts fan-in and
+   fan-out per module (e.g. with `import-linter` output or `grimp`, external run) and flags
+   hubs.
+9. **Do not repeat code.** Duplicates are merged at the third occurrence, or sooner when
+   the copies must always change together; a second copy alone does not justify an
+   abstraction. Duplicate tests and docs count too.
+10. **Two-way doors first.** Small, reversible changes first; anything that changes a public
+    surface (a command, a setting, a CSV header) needs the user's say.
+11. **The agents too.** Reader R8 reviews the agent definitions, CLAUDE.md and
+    `docs/lessons-learned.md` against what happened in Phases 7 and 10 (coders writing code
+    and tests together without a failing test first, a stray file in the repo root, tests
+    reading `CRISOL_*` variables from the shell, an agent asking to be granted
+    permissions) and proposes rule changes; the user decides.
+12. **A budget and a stop rule.** Stop when the next finding costs more than it saves.
+
+Each finding in the template has: rule, cost, benefit, churn, proof of absence or
+sameness, and the proposed commit.
+
 #### What the review looks for
 
 - **Repeated code:** readers, error mappers, YAML and CSV helpers, table printers and
@@ -1859,6 +1906,7 @@ piece named for them, or to Z.
 | R5 Entrypoints and bootstrap | 181 | `.../entrypoints.md` | F | R1-R4, R6, R7 |
 | R6 Tests | 182 | `.../tests.md` | F | R1-R5, R7 |
 | R7 Docs, config and dependencies | 183 | `.../docs-config-deps.md` | F | R1-R6 |
+| R8 Agents and rules | 183a | `.../agents-rules.md` (agent definitions, CLAUDE.md, lessons-learned; proposals only) | F | R1-R7 |
 | S Summary (gate) | 184 | `docs/research/phase-9-findings.md` (ranked list, one line per finding, cost, risk, proposed commit) | R1-R7 | nothing; THE USER READS HERE |
 | X1 Dependencies | 185-186 | `pyproject.toml`, `uv.lock`, the import-linter names (fixed slot, not dependent on findings) | F (can start at once) | X2-X6 |
 | X2 Shared helpers | 187-190 | new `application/shared/*.py` or `domain/` module chosen in S, and the callers `application/fit_check.py`, `application/tuning/kv_estimate.py`, `application/bench/results_csv.py` (only if S says so) | S | X1, X3-X6 |
