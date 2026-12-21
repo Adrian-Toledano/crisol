@@ -146,3 +146,59 @@ def test_passes_on_an_empty_or_odd_document(tmp_path: Path) -> None:
     """
     result = CmdCommentCheck(write(tmp_path, "- a\n")).run()
     assert result.status is Status.PASS
+
+
+def test_names_the_macro_with_its_prefix(tmp_path: Path) -> None:
+    """
+    The WARN names the macro as `macros.base`, not as a bare name.
+
+    :param Path tmp_path: The test folder.
+    :returns: None. A pass means the message holds the exact label.
+    :rtype: None
+    """
+    result = CmdCommentCheck(write(tmp_path, COMMENT_IN_MACRO)).run()
+    assert result.status is Status.WARN
+    assert result.message == "a # line inside: macros.base"
+
+
+def test_non_string_macro_values_are_skipped(tmp_path: Path) -> None:
+    """
+    A number or a list as a macro value is not scanned and not a crash.
+
+    :param Path tmp_path: The test folder.
+    :returns: None. A pass means the check is a PASS.
+    :rtype: None
+    """
+    text = "macros:\n  n: 5\n  items:\n    - '# x'\nmodels: {}\n"
+    result = CmdCommentCheck(write(tmp_path, text)).run()
+    assert result.status is Status.PASS
+
+
+def test_macros_are_listed_before_models(tmp_path: Path) -> None:
+    """
+    With a comment in a macro and in a model, the macro comes first.
+
+    :param Path tmp_path: The test folder.
+    :returns: None. A pass means the labels are in the documented order.
+    :rtype: None
+    """
+    text = (
+        "macros:\n  base: |\n    a\n    # n\n"
+        "models:\n  alpha:\n    cmd: |\n      b\n      # n\n"
+    )
+    result = CmdCommentCheck(write(tmp_path, text)).run()
+    assert result.message == ("a # line inside: macros.base, models.alpha.cmd")
+
+
+def test_pass_message_and_non_mapping_model_entry(tmp_path: Path) -> None:
+    """
+    The PASS text is exact and a model entry that is no mapping is skipped.
+
+    :param Path tmp_path: The test folder.
+    :returns: None. A pass means PASS with the documented message.
+    :rtype: None
+    """
+    text = "models:\n  alpha: 5\n  beta:\n    cmd: run\n"
+    result = CmdCommentCheck(write(tmp_path, text)).run()
+    assert result.status is Status.PASS
+    assert result.message == "no # line inside cmd blocks"

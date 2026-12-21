@@ -43,6 +43,8 @@ SUITE = EvalSuite.BFCL
 ESCAPED_DOT = "__dot__"
 OPTIONAL_MARK = ""
 IGNORED_CHARS = re.compile(r"[ ,./\-_*^]")
+# Tags a standardized object; a private instance, so no JSON value equals it.
+OBJECT_MARKER = object()
 
 type Verdict = tuple[bool, str]
 
@@ -351,7 +353,7 @@ def _standard(value: object) -> object:
         return _standard(dict(value.pairs))
     if isinstance(value, dict):
         pairs = [(str(k), _standard(v)) for k, v in value.items()]
-        return ("object", tuple(sorted(pairs, key=lambda p: p[0])))
+        return (OBJECT_MARKER, tuple(sorted(pairs, key=lambda p: p[0])))
     if isinstance(value, list | tuple):
         return tuple(_standard(v) for v in value)
     return value

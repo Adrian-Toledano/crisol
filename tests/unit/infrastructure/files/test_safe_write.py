@@ -828,3 +828,22 @@ def test_an_interrupt_after_the_backup_removes_it_and_the_temp_file(
         safe_write(target, to_new, accept, BLANK)
     assert target.read_text() == OLD
     assert entries(tmp_path) == ["f.txt"]
+
+
+def test_a_file_gone_before_the_copy_keeps_its_cause(
+    tmp_path: Path,
+) -> None:
+    """
+    Check the "changed while writing" error chains the original error.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the cause is a `FileNotFoundError`
+        and the empty backup is removed.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    snapshot = module.Snapshot(OLD, None)
+    with pytest.raises(OSError, match="changed while writing") as caught:
+        module.back_up(target, snapshot)
+    assert isinstance(caught.value.__cause__, FileNotFoundError)
+    assert entries(tmp_path) == []

@@ -79,3 +79,21 @@ def test_ends_with_a_newline() -> None:
     text = env_text(URL, DEFAULT, IDS)
     assert text.endswith("\n")
     assert not text.endswith("\n\n")
+
+
+def test_exact_text_for_a_fixed_input() -> None:
+    """
+    The whole text is pinned: placeholder, header and line order.
+
+    :returns: None. A pass means the text equals the golden string.
+    :rtype: None
+    """
+    expected = (
+        "export OPENAI_BASE_URL=http://127.0.0.1:8080/v1\n"
+        "export OPENAI_API_KEY=unused\n"
+        "export OPENAI_MODEL=qwen3-8b-q4_k_m\n"
+        "# Models served:\n"
+        "#   qwen3-8b-q4_k_m\n"
+        "#   qwen3-8b-q4_k_m:long\n"
+    )
+    assert env_text(URL, DEFAULT, IDS) == expected

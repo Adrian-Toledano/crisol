@@ -155,3 +155,78 @@ def test_load_turns_a_stored_object_into_an_answer_object(
     (item,) = load_bfcl_items(path)
     assert item.calls[0].arguments == (("options", (ACCEPTED,)),)
     assert check_bfcl(item, answer({"depth": 2, "mode": "Fast"}))[0] is True
+
+
+def test_load_freezes_objects_nested_in_objects(tmp_path: Path) -> None:
+    """
+    An object inside an object loads hashable and scores by value.
+
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means the item hashes, the same nesting is
+        correct and a wrong inner value is not.
+    :rtype: None
+    """
+    line = {
+        "id": "x_2",
+        "prompt": "p",
+        "tools": [TOOL],
+        "expected": [
+            {
+                "name": "set_options",
+                "arguments": {"options": [{"a": {"b": 1}}]},
+            }
+        ],
+    }
+    path = tmp_path / "items.jsonl"
+    path.write_text(json.dumps(line) + "\n", encoding="utf-8")
+    (item,) = load_bfcl_items(path)
+    assert isinstance(hash(item.calls[0].arguments), int)
+    assert check_bfcl(item, answer({"a": {"b": 1}}))[0] is True
+    assert check_bfcl(item, answer({"a": {"b": 2}}))[0] is False
+
+
+def test_a_list_of_pairs_is_not_an_object() -> None:
+    """
+    A list shaped like an object's pairs does not match the object.
+
+    :returns: None; a pass means a list of pairs is rejected against an
+        accepted object.
+    :rtype: None
+    """
+    item = EvalItem(
+        "bf-tag",
+        "bfcl",
+        "p",
+        calls=(
+            ExpectedCall(
+                "set_options",
+                (("options", (AnswerObject((("a", 1),)),)),),
+            ),
+        ),
+        tools=(json.dumps(TOOL),),
+    )
+    assert check_bfcl(item, answer({"a": 1}))[0] is True
+    assert check_bfcl(item, answer([["a", 1]]))[0] is False
+
+
+def test_a_list_imitating_the_object_form_is_not_an_object() -> None:
+    """
+    A list that spells out the string "object" is not an object.
+
+    :returns: None; a pass means the list is rejected against an
+        accepted object.
+    :rtype: None
+    """
+    item = EvalItem(
+        "bf-imitate",
+        "bfcl",
+        "p",
+        calls=(
+            ExpectedCall(
+                "set_options",
+                (("options", (AnswerObject((("a", 1),)),)),),
+            ),
+        ),
+        tools=(json.dumps(TOOL),),
+    )
+    assert check_bfcl(item, answer(["object", [["a", 1]]]))[0] is False
