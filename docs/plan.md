@@ -93,7 +93,7 @@ crisol/
 │   ├── __init__.py                     [P0] __version__
 │   ├── bootstrap.py                    [P0] composition root: the only module that instantiates adapters
 │   ├── domain/                         (stdlib only; imports nothing from crisol outside domain)
-│   │   ├── __init__.py                 [P0] public API: re-exports entities + ports (__all__ = stability surface)
+│   │   ├── __init__.py                 [P0] package marker (no re-exports; import from the submodules)
 │   │   ├── chat.py                     [P0] Role, Message, GenerationOptions, ChatRequest, ChatChunk, ChatResult, Usage, Timings
 │   │   ├── models.py                   [P0] ModelSpec, ModelRole, RunningModel, ConfiguredModel (as shipped in v0.2.0)
 │   │   ├── hardware.py                 [P1] GpuInfo, HardwareProfile
@@ -934,7 +934,7 @@ The file itself is the home: [`pyproject.toml`](../pyproject.toml). The plan no 
 - The distribution is `crisol-ai`; the import package and the CLI stay `crisol` (ADR-0017).
 - ruff: line length 79, `E203` enforced, relative imports banned, `max-complexity = 8` (forces small functions). mypy: `strict`.
 - pytest: `-m 'not slow'` by default; `pytest -m slow` overrides. Markers: `slow`, `contract`.
-- import-linter contracts (§0 and CLAUDE.md): domain is stdlib only; application depends only on domain; infrastructure does not import application, entrypoints or bootstrap; entrypoints reach infrastructure only through `bootstrap.py`.
+- import-linter contracts (§0 and CLAUDE.md): domain is stdlib only; application depends only on domain and does not import `crisol.config`; infrastructure does not import application, entrypoints, bootstrap or `crisol.config`; entrypoints reach infrastructure only through `bootstrap.py`.
 
 ---
 

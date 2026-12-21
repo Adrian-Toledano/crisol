@@ -105,14 +105,18 @@ name = "Application depends only on domain"
 type = "forbidden"
 source_modules = ["crisol.application"]
 forbidden_modules = [
-  "crisol.infrastructure", "crisol.entrypoints", "crisol.bootstrap", "httpx",
+  "crisol.infrastructure", "crisol.entrypoints", "crisol.bootstrap",
+  "crisol.config", "httpx",
 ]
 
 [[tool.importlinter.contracts]]
 name = "Infrastructure does not reach up"
 type = "forbidden"
 source_modules = ["crisol.infrastructure"]
-forbidden_modules = ["crisol.application", "crisol.entrypoints", "crisol.bootstrap"]
+forbidden_modules = [
+  "crisol.application", "crisol.entrypoints", "crisol.bootstrap",
+  "crisol.config",
+]
 
 [[tool.importlinter.contracts]]
 name = "Entrypoints wire through bootstrap"

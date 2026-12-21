@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from crisol.domain.perf import PerfSummary
+from crisol.domain.perf import PerfSummary, ProbeStatus
 
 COLUMNS = (
     "timestamp",
@@ -293,7 +293,7 @@ def build_row(cells: dict[str, str]) -> PerfRow:
         max_s=float(required["max_s"]),
         rss_peak_mb=number_or_none(cells.get("rss_peak_mb") or ""),
         vram_mb=int_or_none(cells.get("vram_mb") or ""),
-        status=cells.get("status") or "ok",
+        status=cells.get("status") or ProbeStatus.OK,
         note=cells.get("note") or "",
     )
     return PerfRow(

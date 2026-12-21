@@ -28,7 +28,7 @@ from crisol.domain.chat import (
     Role,
     ToolCall,
 )
-from crisol.domain.evals import EvalItem, EvalResult, one_line
+from crisol.domain.evals import EvalItem, EvalResult, EvalSuite, one_line
 from crisol.domain.models import PRESET_SEPARATOR
 from crisol.domain.ports import LLMProvider, ModelRuntime
 
@@ -50,8 +50,6 @@ NO_CALL_HINT = (
 )
 LENGTH_FINISH = "length"
 TRUNCATED_PREFIX = "truncated: "
-SUITE_IFEVAL = "ifeval"
-SUITE_GSM8K = "gsm8k"
 
 
 @dataclass(frozen=True, slots=True)
@@ -295,9 +293,9 @@ def score(item: EvalItem, reply: ChatResult) -> tuple[bool, str]:
     :rtype: tuple[bool, str]
     """
     try:
-        if item.suite == SUITE_IFEVAL:
+        if item.suite == EvalSuite.IFEVAL:
             return score_ifeval(item, reply.message.content)
-        if item.suite == SUITE_GSM8K:
+        if item.suite == EvalSuite.GSM8K:
             return check_gsm8k(item, reply.message.content)
         return score_bfcl(item, reply)
     except ValueError as error:

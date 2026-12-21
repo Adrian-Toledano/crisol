@@ -12,9 +12,9 @@ import json
 import re
 from pathlib import Path
 
-from crisol.domain.evals import EvalItem
+from crisol.domain.evals import EvalItem, EvalSuite
 
-SUITE = "gsm8k"
+SUITE = EvalSuite.GSM8K
 MARKER_PATTERN = re.compile(r"#### (\-?[0-9\.\,]+)")
 NUMBER_PATTERN = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 INSTRUCTION = (

@@ -24,7 +24,7 @@ from crisol.application.model_remove import (
     run_remove,
 )
 from crisol.application.tuning.tools import TuneError
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelSpec, Preset
 from crisol.domain.tuning import RunSetting

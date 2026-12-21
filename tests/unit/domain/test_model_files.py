@@ -11,7 +11,6 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-import crisol.domain
 from crisol.domain.errors import (
     ChecksumMismatch,
     ModelFileNotFound,
@@ -376,29 +375,6 @@ def test_store_errors_share_one_base(error_type: type[Exception]) -> None:
     """
     assert issubclass(error_type, ModelStoreError)
     assert not issubclass(error_type, ProviderError)
-
-
-def test_store_api_is_exported_from_the_domain_package() -> None:
-    """
-    The domain package re-exports the store entities, errors and port.
-
-    :returns: Nothing. Passes when each name is in `__all__` and importable.
-    :rtype: None
-    """
-    names = [
-        "ChecksumMismatch",
-        "ModelFile",
-        "ModelFileNotFound",
-        "ModelSource",
-        "ModelStore",
-        "ModelStoreError",
-        "Progress",
-        "RemoteFile",
-        "SourceUnavailable",
-    ]
-    for name in names:
-        assert name in crisol.domain.__all__
-        assert hasattr(crisol.domain, name)
 
 
 def test_a_model_file_may_be_empty() -> None:

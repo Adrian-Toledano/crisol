@@ -7,6 +7,14 @@ the application layer never sees a raw `httpx` exception.
 from crisol.domain.models import ModelRole
 
 
+class ConfigError(Exception):
+    """
+    The configuration could not be loaded or is invalid.
+
+    The message names the file, or the field, that is at fault.
+    """
+
+
 class ProviderError(Exception):
     """
     Base class of every failure of an inference provider.
