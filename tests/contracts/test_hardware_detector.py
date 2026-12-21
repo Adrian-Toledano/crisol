@@ -69,3 +69,18 @@ def test_detect_is_repeatable(hardware_harness: HardwareHarness) -> None:
     """
     detector = hardware_harness.detector
     assert detector.detect() == detector.detect()
+
+
+def test_unknown_compute_processes_are_never_listed(
+    hardware_harness: HardwareHarness,
+) -> None:
+    """
+    A GPU whose compute processes are unknown lists none of them.
+
+    :param HardwareHarness hardware_harness: The implementation under test.
+    :returns: Nothing. Passes when compute_known False implies an empty
+        compute_processes.
+    :rtype: None
+    """
+    for gpu in hardware_harness.detector.detect().gpus:
+        assert gpu.compute_known or gpu.compute_processes == ()

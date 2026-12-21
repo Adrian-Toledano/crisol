@@ -18,7 +18,10 @@ class GpuInfo:
     :ivar str | None driver: The driver version, or None when unknown.
     :ivar tuple[str, ...] compute_processes: The processes holding a compute
         context on this GPU, each as `"<pid>:<process name>"`. Empty when
-        the GPU is idle.
+        the GPU is idle, or when `compute_known` is False.
+    :ivar bool compute_known: False when the compute-process query failed,
+        so `compute_processes` says nothing (it is empty because it is
+        unknown, not because the GPU is idle). True by default.
     """
 
     index: int
@@ -27,6 +30,7 @@ class GpuInfo:
     vram_used_mb: int
     driver: str | None
     compute_processes: tuple[str, ...]
+    compute_known: bool = True
 
 
 @dataclass(frozen=True, slots=True)
