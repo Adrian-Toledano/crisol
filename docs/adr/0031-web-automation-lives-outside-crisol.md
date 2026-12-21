@@ -77,3 +77,26 @@ We must not confuse the two.
 - The safety-model text in plan §3 and §9 stays as a reference for the separate project.
 - The research note `docs/research/phase-5b-tool-loop.md` is kept as a reference.
 - Numbers 91 and up are free for plan commits again; ADR numbers continue after 0031.
+
+## Addendum (2026-12-21): where the line is
+
+Decided by the user on 2026-12-21: Phase 5b is dropped from Crisol, not only deferred. The
+connectors stay: Open WebUI (`crisol ui`) lets a person talk to the model, and `crisol connect`
+(Continue and Copilot in VS Code) lets a person code with it.
+
+The test that separates a connector from an agent: can text the model produces change what
+runs on the machine?
+
+- A connector is plumbing. The person triggers it with a command, its action is fixed and
+  written by us (write a config file, start a container), and the model's output never decides
+  anything Crisol executes.
+- An agent gives the model hands. The model's output chooses the action (open a page, run a
+  command, drive a program), so it needs a loop, a sandbox, approvals, an allowlist and an
+  audit log.
+
+Programs that run their own loop (Copilot agent mode, Open WebUI tools) do so inside their own
+process; Crisol only serves them the model. The connectors stay in Crisol because they are small
+(about 2,300 of 41,000 source lines), built on the model registry, presets and `base_url`, and
+have one consumer. An agent project, if it is ever built, consumes the same endpoint as any other
+client and the connectors do not change. The reference note stays in
+`docs/research/phase-5b-tool-loop.md`.

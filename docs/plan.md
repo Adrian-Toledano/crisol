@@ -145,7 +145,7 @@ crisol/
 
 ## 3. Domain entities and ports
 
-Note (2026-12-19): the 5b tool entities and the MCP guard below are reference only. 5b moved out of Crisol (ADR-0031); the safety model applies to the separate web-testing project if it is built.
+Note (2026-12-19): the 5b tool entities and the MCP guard below are reference only. 5b dropped from Crisol (ADR-0031); the safety model applies to the separate web-testing project if it is built.
 
 Conventions: every entity is `@dataclass(frozen=True, slots=True)` and validates in `__post_init__`. Every port docstring lists **invariants** (what the contract test asserts) and **Since:** version. Breaking a port or entity = major version bump.
 
@@ -448,9 +448,10 @@ The full text (commit list, pieces, spikes, risks) is archived byte for byte in
 [`docs/research/plan-phase-5.md`](research/plan-phase-5.md). Commit numbers
 and titles there stay valid.
 
-### Phase 5b: moved out of Crisol — DEFERRED (2026-12-19)
+### Phase 5b: moved out of Crisol — DROPPED (2026-12-21)
 
-Status: nothing is built in Crisol. The draft commits 91-112 and ADR-0031..0034 are
+Status: dropped from Crisol (user, 2026-12-21); nothing is built. It could be built as a
+separate project, which is recorded in the backlog and not scheduled here. The draft commits 91-112 and ADR-0031..0034 are
 withdrawn; commit numbers 91 and up are free again. Decision record:
 [ADR-0031](adr/0031-web-automation-lives-outside-crisol.md).
 

@@ -135,8 +135,8 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **A two-level model/preset dropdown in the editor.** Continue is not known
   to offer one (unverified); 5a prints one flat list with names such as
   "Qwen3 8B · long".
-- **Web-UI-testing project (separate; check existing tools first).**
-  Moved out of Crisol (ADR-0031). QA automation for web apps, built on
+- **Agent project: the model acts on the PC (separate; dropped from Crisol 2026-12-21).**
+  Moved out of Crisol (ADR-0031, addendum 2026-12-21). Covers web, programs and the terminal; the first idea was QA automation for web apps, built on
   Crisol. It would use Crisol only through the OpenAI-compatible endpoint
   (`http://127.0.0.1:8080/v1`) and bring its own tool loop, Playwright MCP
   (Node.js), approvals, audit and test data. Security and human oversight
@@ -145,6 +145,17 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   existing agent or browser-automation tool (Open WebUI tools, an open-source
   browser agent) already works with Crisol as the model server (UNVERIFIED).
   Reference: `docs/research/phase-5b-tool-loop.md`.
+- **A generic `connect` output (2026-12-21).** One output (base URL, key placeholder,
+  model ids and presets, as environment variables) that any OpenAI-compatible client can
+  use, so a tool needs no connector of its own. Named connectors (Cline, Zed, Aider, JetBrains)
+  are built only for programs the user actually runs; their config formats are unverified.
+  Roo Code is skipped (its repository is archived, `docs/research/phase-5-editor-integration.md`).
+- **A documented endpoint contract (2026-12-21).** Other tools build on the endpoint
+  `http://127.0.0.1:8080/v1`; write down what Crisol guarantees (model ids, presets, tool
+  calls, streaming) and test it.
+- **Agent tool-use quality per model and preset (2026-12-21).** Measure it with
+  `crisol bench eval --suite bfcl` on the 1.7B, its agent preset and the 8B (needs the GPU,
+  Phase 11).
 - **Tool-call support in `LLMProvider`.** Built in Phase 6 Step 2
   (`ChatRequest.tools`, `ToolCall`, the reply's `tool_calls`), because the BFCL
   items needed it. A Crisol tool loop is still not built (P4, ADR-0031).
