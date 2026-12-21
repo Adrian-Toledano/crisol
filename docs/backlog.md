@@ -59,11 +59,13 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   suspected. Partly done in v0.4.0: `crisol runtime unload --all` exists and
   the orphaned-process hint names it; the retry and the "unknown" state are
   still open.
-- **Hidden (unlisted) llama-swap models.** A model hidden from `/v1/models`
-  but running would break `running() ⊆ available()`. Do not use them in
-  `llama-swap.yaml`; document it in `docs/runtime.md` (commit 27) and consider
-  a `doctor` check. The existence of that setting in v280 was named by the
-  reviewer and not verified in the source.
+- **Hidden (unlisted) llama-swap models (verified 2026-12-21).** The
+  setting exists in v280 as `unlisted: true` and is documented in
+  `docs/runtime.md` ("Do not use `unlisted`"). Nothing in the repository sets
+  it. Open: a cheap static guard (a `doctor` or config-lint warning when
+  `llama-swap.yaml` contains `unlisted: true`), or making the adapter treat
+  running models as available. Needs a choice; a live runtime check is weak
+  because it fires only while such a model is loaded.
 - **Per-call timeouts.** List calls 5 s and unload 60 s (decided now); revisit
   with the timing data. Data (v0.8.0, `docs/perf-baseline.md`): `model list`
   0.52 s (limit 5 s), unload 0.14 s (limit 60 s), a swap 2.6 s; both limits
