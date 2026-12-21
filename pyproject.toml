@@ -1,6 +1,6 @@
 [project]
 name = "crisol-ai"
-version = "0.9.1"
+version = "0.9.2"
 description = "Local LLM platform: chat, tuning, performance measurement and editor integration over llama.cpp."
 readme = "README.md"
 requires-python = ">=3.12"

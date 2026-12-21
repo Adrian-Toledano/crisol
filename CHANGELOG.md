@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-21
+
+Documentation and version only: the full thinking-on eval of the `agent`
+preset of `qwen3-1.7b-q8_0` (187 items) gave the same scores as the base
+model (IFEval 66/97, GSM8K 44/50, BFCL 38/40). Numbers in `docs/runtime.md`.
+The 8B full run stays open in the backlog.
+
 ## [0.9.1] - 2026-12-21
 
 The no-GPU backlog batch: safe write (B), BFCL (H), baseline (E), doctor (D),

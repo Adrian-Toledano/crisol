@@ -680,21 +680,31 @@ Paired comparison, 1.7B (A) against 8B (B), same 20 items per suite:
 None of the three differences can be told from noise. The 8B is ahead on every
 suite, but that is not proven, and the default stays `qwen3-1.7b-q8_0`.
 
-The full run (all items of every suite, thinking on, agent preset and
-`qwen3-8b-q4_k_m`) was not run because it is too slow (hours: one entry takes
-30 to 60 minutes or more). Deferred to Phase 11, which runs the long GPU
-measurements on a separate computer (decided 2026-12-20), not on the owner's
-personal PC. To run it, with the GPU free:
+Full run, thinking on (all 187 items, 2026-12-21, one run each, 4096-token
+limit per answer):
+
+| Model | Think | IFEval | GSM8K | BFCL |
+|---|---|---|---|---|
+| `qwen3-1.7b-q8_0` | on | 66/97 (68%, 58-76%) | 44/50 (88%, 76-94%) | 38/40 (95%, 83-99%) |
+| `qwen3-1.7b-q8_0:agent` | on | 66/97 (68%, 58-76%) | 44/50 (88%, 76-94%) | 38/40 (95%, 83-99%) |
+
+Both runs gave the same pass count and the same completion tokens (120,891,
+58,464 and 10,037 per suite). The `agent` preset only changes the context size
+(40960 against 16384) and these items fit in both, so the larger context costs
+no quality here. This says nothing about long-context tool use. Each run took
+about 28 minutes.
+
+The full thinking-on run of `qwen3-8b-q4_k_m` was not run: it is estimated at
+about an hour (not measured) and the machine is the owner's personal PC. To
+run it, with the GPU free:
 
 ```bash
-uv run crisol bench eval -m qwen3-1.7b-q8_0 --presets --limit 20
-uv run crisol bench eval -m qwen3-8b-q4_k_m --limit 20
-# a faster pass; its scores are not comparable with the thinking-on ones:
-uv run crisol bench eval -m qwen3-1.7b-q8_0 -m qwen3-8b-q4_k_m --presets --no-think --yes
+uv run crisol bench eval -m qwen3-8b-q4_k_m --yes
 uv run crisol bench eval report
 ```
 
-Run the full sets (no `--limit`) for numbers that can go in this table.
+Without `--limit` and without `--no-think` the scores can go in the full table.
+A `--limit 20` or `--no-think` run is a first look only.
 
 ## Tuning server settings with `crisol tune`
 

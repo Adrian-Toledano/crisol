@@ -154,16 +154,13 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   Still open: running it on the default model with its agent preset and the 8B
   on the user's GPU, the BFCL rules not yet ported (see `bfcl.py`), and more
   categories than `simple_python` and `multiple`.
-- **Run the full real eval (deferred 2026-12-19, ADR-0033; moved to Phase 11,
-  on a separate computer, 2026-12-20).** Too slow with
-  thinking on (one entry takes 30 to 60 minutes or more). Done so far: the
-  1.7B base with thinking on (full), and a short thinking-off run
-  (`--no-think --limit 20`) of the 1.7B, its agent preset and the 8B. Still
-  open: the full thinking-on run of the preset and the 8B. With the GPU free:
-  `crisol bench eval -m qwen3-1.7b-q8_0 --presets --limit 20` and
-  `crisol bench eval -m qwen3-8b-q4_k_m --limit 20`, or `--no-think` for a
-  faster pass (not comparable with thinking-on scores); then
-  `crisol bench eval report` and fill the table in `docs/runtime.md`.
+- **Run the full real eval, 8B part (agent preset done 2026-12-21).** The 1.7B
+  base and its `agent` preset have full thinking-on runs (same scores, see
+  `docs/runtime.md`). Still open: the full thinking-on run of
+  `qwen3-8b-q4_k_m` (estimated about an hour, not measured). With the GPU free
+  and a time cap agreed with the owner: `crisol bench eval -m qwen3-8b-q4_k_m
+  --yes`, then `crisol bench eval report` and fill the table in
+  `docs/runtime.md`.
 - **`bench eval` progress per item (done 2026-12-19).** It prints one line
   per finished item (`ifeval 12/97 ifeval-136 passed`) and asks before a run
   of more than 60 items per model (`--yes` skips it).
