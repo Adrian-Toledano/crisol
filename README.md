@@ -27,7 +27,7 @@ the browser. Every model has a ttl, so none holds the GPU forever
 
 ![crisol tune](docs/img/tune.gif)
 
-`crisol tune` runs designed experiments on the server flags: plan, run,
+`crisol tune` runs designed experiments on the server flags: plan, noise check, run,
 report, choose, confirm, apply. See
 [docs/runtime.md](docs/runtime.md#tuning-server-settings-with-crisol-tune).
 
@@ -78,7 +78,7 @@ It is built so any tool that speaks the OpenAI API can use the same endpoint
   ([architecture](docs/architecture.md),
   [why enforced](docs/adr/0002-clean-architecture-enforced.md)).
 - Test quality is checked with mutation testing, not only coverage.
-- Every decision is an ADR in `docs/adr/`; every change goes through a pull
+- Significant decisions are ADRs in `docs/adr/`; every change goes through a pull
   request and CI.
 
 ## Status
