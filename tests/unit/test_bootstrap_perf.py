@@ -8,8 +8,13 @@ The file is ordered constants, functions, then tests.
 """
 
 import re
+import shutil
+import sys
 import time
+import types
 from collections.abc import Callable, Mapping, Sequence
+from datetime import timedelta
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -302,3 +307,106 @@ def test_the_clock_is_a_real_monotonic_clock(tmp_path: Path) -> None:
     clock: Callable[[], float] = build_parts(tmp_path).stack.clock
     first = clock()
     assert clock() >= first
+
+
+def test_the_stack_waits_with_the_real_sleep(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: The scratch folder.
+    :returns: None. A pass means the stack probes get `time.sleep`.
+    :rtype: None
+    """
+    assert build_parts(tmp_path).stack.sleep is time.sleep
+
+
+def test_the_subprocesses_use_this_python_and_the_crisol_script(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    :param Path tmp_path: The scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means the interpreter is `sys.executable`,
+        the script is the one `which` finds, and `crisol` when none is.
+    :rtype: None
+    """
+    monkeypatch.setattr(
+        shutil, "which", lambda n: "/found/crisol" if n == "crisol" else None
+    )
+    parts = build_parts(tmp_path)
+    assert parts.python == sys.executable
+    assert parts.crisol_script == "/found/crisol"
+    monkeypatch.setattr(shutil, "which", lambda _n: None)
+    assert build_parts(tmp_path).crisol_script == "crisol"
+
+
+def test_the_gpu_blocker_gets_the_settle_time_and_the_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    :param Path tmp_path: The scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means the blocker waits the settle time and
+        asks the runtime the stack was built with.
+    :rtype: None
+    """
+    runtime = object()
+    monkeypatch.setattr(bootstrap, "build_runtime", lambda _s: runtime)
+    blocker = build_parts(tmp_path).gpu_blocker
+    assert isinstance(blocker, partial)
+    assert blocker.args[2] == bootstrap.PERF_GPU_SETTLE_S
+    assert blocker.args[4] is runtime
+
+
+def test_a_folder_needs_both_marks_to_be_the_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    :param Path tmp_path: The scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means `pyproject.toml` alone or `src/crisol`
+        alone is not a checkout, and both together are.
+    :rtype: None
+    """
+    parents = bootstrap.REPO_PARENTS
+    deep = tmp_path.joinpath(*["d"] * parents)
+    fake = types.SimpleNamespace(__file__=str(deep / "crisol.py"))
+    monkeypatch.setattr(bootstrap, "crisol", fake)
+    deep.mkdir(parents=True)
+    assert bootstrap.find_repo_root() is None
+    (tmp_path / "pyproject.toml").write_text("")
+    assert bootstrap.find_repo_root() is None
+    (tmp_path / "pyproject.toml").unlink()
+    (tmp_path / "src" / "crisol").mkdir(parents=True)
+    assert bootstrap.find_repo_root() is None
+    (tmp_path / "pyproject.toml").write_text("")
+    assert bootstrap.find_repo_root() == tmp_path.resolve()
+
+
+def test_the_facts_use_utc_the_cpu_and_the_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    :param Path tmp_path: The scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None. A pass means the clock is timezone-aware UTC, the
+        machine text gets the CPU name, and the dirty check gets the
+        repository folder.
+    :rtype: None
+    """
+    seen: list[object] = []
+    monkeypatch.setattr(bootstrap, "read_cpu_name", lambda: "cpu-x")
+    monkeypatch.setattr(
+        bootstrap, "describe_machine", lambda cpu, _h: f"m {cpu}"
+    )
+
+    def dirty(repo: Path) -> bool:
+        seen.append(repo)
+        return True
+
+    monkeypatch.setattr(bootstrap, "read_git_dirty", dirty)
+    facts = bootstrap.build_perf_facts(
+        perf_settings(tmp_path), ScriptedHardware((0,)), tmp_path
+    )
+    assert facts.now().utcoffset() == timedelta(0)
+    assert facts.machine() == "m cpu-x"
+    assert facts.dirty() is True
+    assert seen == [tmp_path]
