@@ -882,9 +882,9 @@ settings, CSV headers) stay identical; each piece reports before and after numbe
 `crisol perf run` / `make perf-tooling ARGS=tests` and `crisol perf compare`. The release
 note lists the gains. No new dependency, port or ADR; GPU not used.
 
-### v0.9.1: backlog batch, no GPU (draft, 2026-12-21)
+### v0.9.1: backlog batch, no GPU (approved 2026-12-21)
 
-Status: **draft for the user's approval; no commit is built.** A patch release of the small
+Status: **approved by the user 2026-12-21; in progress on `hotfix/backlog-batch`.** A patch release of the small
 items in `docs/backlog.md` that need no GPU and no choice from the user. Commit numbers
 247-259 are slots; titles are proposals. Each piece is one `crisol-coder` in its own
 worktree and branch, test first, `make check` before every commit.
