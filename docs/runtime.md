@@ -735,6 +735,12 @@ Rules of use:
 - A short run is a hint, not proof. Every table shows its range, and the
   report never calls an effect real when it is smaller than the noise.
 
+The experiment file has an optional `baseline` section,
+`baseline: {flags: ["-b 512"], context_length: 4096}`. Both keys are
+optional; the flag lines are appended after the base flags of the model.
+Without the section the baseline is the model's current setting. Unknown
+keys and bad values are refused with the place named.
+
 The commands, in order:
 
 1. `crisol tune plan FILE` shows the design (runs, blocks, aliasing,
@@ -833,7 +839,6 @@ a result than it holds):
   about 2.4 s. `tune plan` warns when `max_tokens` divided by the assumed
   speed is under 10 s and energy is a response.
 - The block is coded as a numeric column in the model, not as a category.
-- `Experiment.baseline` cannot be loaded from the experiment file yet.
 
 ## Measuring performance
 

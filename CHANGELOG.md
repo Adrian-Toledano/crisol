@@ -15,12 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `crisol connect env` prints `export OPENAI_BASE_URL`, `OPENAI_API_KEY` (the
   placeholder `unused`) and `OPENAI_MODEL`, plus the model ids as comments,
   for any OpenAI-compatible client.
-
-### Fixed
-
-- `connect --write`: a target file deleted while the check runs is now refused
-  with "changed while writing; run again" instead of a raw "No such file"
-  error; no temp file or backup is left.
+- The experiment file takes an optional `baseline` section (`flags` and
+  `context_length`), so the settings that runs are compared against can be
+  chosen instead of the model's current ones. Unknown keys and bad values
+  are refused with the place named.
 
 ### Changed
 
@@ -29,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ignored). No shipped item changes.
 - BFCL scoring accepts a function that declares no `parameters` key (it
   raised `KeyError`); a function with no parameters is now tested.
+
+### Fixed
+
+- `connect --write`: a target file deleted while the check runs is now refused
+  with "changed while writing; run again" instead of a raw "No such file"
+  error; no temp file or backup is left.
 
 ## [0.9.0] - 2026-12-20
 
