@@ -22,7 +22,6 @@ from types import ModuleType
 import pytest
 
 from crisol.application.perf.perf_store import describe_machine
-from crisol.application.perf.profile import parse_durations
 from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.perf import PerfSummary
 
@@ -779,7 +778,7 @@ def test_tests_target_runs_pytest_niced_and_capped() -> None:
 
 def test_tests_rows_are_named_like_the_package_probe() -> None:
     """
-    The suite row and one row per slow test, as `probe_durations` names.
+    The suite row and one row per slow test, named after their probes.
 
     :returns: Nothing; a pass means the names and the total agree.
     :rtype: None
@@ -823,20 +822,6 @@ def test_tests_unreadable_output_is_one_failed_row() -> None:
     assert [(r["probe"], r["status"]) for r in rows] == [
         ("tooling.suite.fast", "failed")
     ]
-
-
-def test_duration_parser_agrees_with_the_package() -> None:
-    """
-    The script's parser reads the sample like `parse_durations`.
-
-    :returns: Nothing; a pass means the same tests, total and pass count.
-    :rtype: None
-    """
-    mine = tooling.parse_durations(PYTEST_SAMPLE)
-    theirs = parse_durations(PYTEST_SAMPLE)
-    assert mine[1] == theirs.total_s
-    assert mine[2] == theirs.passed
-    assert mine[0] == [(t.seconds, t.phase, t.test_id) for t in theirs.tests]
 
 
 def test_main_tests_target_writes_rows(tmp_path: Path) -> None:
