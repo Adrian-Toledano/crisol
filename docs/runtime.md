@@ -338,12 +338,7 @@ Known limits:
   the rest is covered by fakes, recorded responses and one throwaway
   container for the mount.
 
-## Connect VS Code (Continue)
-
-The full guide (both editors, `--write` safety rules, `doctor` editor checks,
-tab completion, troubleshooting, UNVERIFIED items and the manual session
-checklist) is [docs/editor.md](editor.md); this section is the reference for
-the commands.
+## Connect VS Code (Continue and Copilot Chat)
 
 Both `connect` commands read `config/models.yaml`, so they need the yaml
 registry: set `CRISOL_REGISTRY=yaml` (or `registry: yaml` in the settings
@@ -351,129 +346,17 @@ file). With the default fake registry they exit 1 and say so.
 
 ```bash
 export CRISOL_REGISTRY=yaml
-uv run crisol connect continue                       # every model
-uv run crisol connect continue -m qwen3-8b-q4_k_m    # only this one
-uv run crisol connect continue --presets             # presets too
+uv run crisol connect continue --presets        # print Continue settings
+uv run crisol connect copilot -m qwen3-8b-q4_k_m
+uv run crisol connect copilot --write           # merge into VS Code's file
 ```
 
-`--model/-m` (repeatable) takes an alias, a runtime id or `base:preset`;
-`--presets` lists each preset after its model. The text goes to standard
-output only and nothing is written to disk unless you pass `--write`.
-Paste the entries under `models:` in `~/.continue/config.yaml`, or redirect
-the output to that file if you have none. An unknown name, an empty `models.yaml` or a model
-without `context_length` (`--ctx-size`) exits 1 with a hint on standard error.
-
-### Writing the file (`--write`)
-
-```bash
-uv run crisol connect continue --write              # ~/.continue/config.yaml
-uv run crisol connect continue --write --path ./c.yaml
-uv run crisol connect continue --write --yes        # replace same-name models
-```
-
-- File missing: it is created (with its folder) with the full document.
-- File exists: it is first copied to `config.yaml.bak-<YYYYMMDD-HHMMSS>`
-  (a `-1`, `-2` is added if that name is taken; a backup is never
-  overwritten). Every other key and model stays; only models whose `name`
-  is not in the file are appended. A same-name model is skipped and listed,
-  or replaced in place with `--yes`. If nothing would be added or replaced,
-  the file is left as it is and no backup is made.
-- The file is rewritten with PyYAML, so **its YAML comments are lost** (the
-  backup keeps them). The instruction comment header is not written into an
-  existing file.
-- A file that is not valid YAML, is not a mapping, has a `models` that is
-  not a list, or is not UTF-8 exits 1 with a message; nothing is changed
-  and no backup is made. An empty or blank file is filled like a new one.
-- Safe write (the same routine as the Copilot one): the old file is copied
-  to the backup; the new text goes to a temp file in the same directory;
-  that file is read back and checked (a YAML mapping, our models present,
-  every other key and model equal to the original); only then is it
-  swapped in with an atomic `os.replace`. On any failure the temp file is
-  deleted and the old file stays; exit 1.
-- A symlinked file stays a symlink: the file it points to is updated and
-  the backup is made beside that file. A link to a missing file exits 1.
-- The command prints the names added, skipped and replaced and the backup
-  path.
-
-## Connect VS Code (Copilot Chat)
-
-```bash
-export CRISOL_REGISTRY=yaml
-uv run crisol connect copilot                        # every model
-uv run crisol connect copilot -m qwen3-8b-q4_k_m     # only this one
-uv run crisol connect copilot --presets > fragment.json
-```
-
-Same `--model/-m` and `--presets` as above. The output is the array VS Code
-keeps in `chatLanguageModels.json`: one group (`name` Crisol, `vendor`
-`customendpoint`, `apiType` `chat-completions`) with one model per entry
-(`id`, `name`, `url` ending in `/v1`, `toolCalling`, `vision`,
-`maxInputTokens`). It goes to standard output (so it can be piped or pasted)
-and the paste steps go to standard error. Nothing is written unless you pass
-`--write` (below). Paste
-the group into the array of the file: `~/.config/Code/User/` on Linux,
-`~/Library/Application Support/Code/User/` on macOS, `%APPDATA%\Code\User\`
-on Windows. The same hints and exit code 1 apply as for `continue`. Copilot
-gives chat and agent mode only, not tab completion.
-
-### Write it for me: `--write`
-
-```bash
-uv run crisol connect copilot --write                    # VS Code
-uv run crisol connect copilot --write --editor insiders  # or vscodium
-uv run crisol connect copilot --write --path ~/x/chatLanguageModels.json
-uv run crisol connect copilot --write --yes              # replace same ids
-```
-
-With `--write` the group is merged into VS Code's `chatLanguageModels.json`
-instead of printed. The default file is `~/.config/Code/User/` on Linux
-(`$XDG_CONFIG_HOME` when set), `~/Library/Application Support/Code/User/` on
-macOS and `%APPDATA%\Code\User\` on Windows; `--editor insiders` and
-`--editor vscodium` use `Code - Insiders` and `VSCodium` instead. `--path`
-overrides all of that. Named VS Code profiles live under
-`User/profiles/<id>/` and are not detected: pass their file with `--path`.
-
-What it does to an existing file:
-
-- Only a strict JSON array is accepted. A file with `//` or `/* */`
-  comments (JSONC) is **refused on purpose**: `--write` does not support
-  JSONC, because rewriting it would drop the comments. Bad JSON, another
-  top level or a file that is not UTF-8 also exit 1 and leave the file as
-  it was (no backup). An empty or blank file counts as `[]`. A symlinked
-  file stays a symlink and the real file is updated; a link to a missing
-  file exits 1.
-- Our group is the one with `vendor` `customendpoint` and `name` `Crisol`.
-  Without it, the group is appended (no `apiKey`). With it, the group keeps
-  its other fields (the `apiKey` reference, `apiType`) and the models are
-  merged by `id`: missing ids are added, same ids are skipped (`--yes`
-  replaces them), and empty placeholder models (empty `id`, the row VS Code
-  adds for a new group) are dropped. Other groups are not touched. The file
-  is written tab-indented, like VS Code.
-- Safe write: the old file is copied to `chatLanguageModels.json.bak-<time>`
-  (an older backup is never overwritten); the new text goes to a temp file
-  in the same directory; that file is read back and checked (strict JSON, an
-  array, our group with every model, every other group equal to the
-  original); only then is it swapped in with an atomic `os.replace`. On any
-  failure the temp file is deleted and the old file stays; exit 1. The
-  routine is shared with `connect continue --write`.
-- Race with VS Code: just before the swap the file's modification time and
-  size are compared with those taken when it was read; if they differ the
-  command exits 1 with "changed while writing; run again" and leaves the
-  file as VS Code saved it. The window between that check and the swap is
-  a few microseconds and cannot be closed without file locking, so a save
-  inside it would still be lost (the backup has the previous version). Close
-  VS Code's editor tab of the file, or run again if you doubt it.
-- When there is nothing to change it prints `unchanged` and touches nothing
-  (no backup). A missing file (and its folder) is created the same way.
-
-The fragment has no `apiKey`: VS Code asks for the key or keeps it in its own
-secret storage, and the local server does not check it, so any text such as
-`unused` works. The layout and the `url` rule (VS Code appends
-`/chat/completions` itself) were checked against a file VS Code 1.150.0
-wrote.
-
-UNVERIFIED: `maxOutputTokens` is left out because Crisol does not know it;
-whether the server needs a key at all; how well each local model calls tools.
+The guide is [docs/editor.md](editor.md): printing the settings and the
+options `--model` and `--presets` (section 2), `--write` with `--path`,
+`--editor` and `--yes`, the default files per platform and the safety rules
+(backup, check before the atomic swap, JSONC refused, races, symlinks,
+profiles; section 3), the `doctor` editor checks and the UNVERIFIED items.
+The `doctor` editor checks are in the table of "How `doctor` relates", below.
 
 ## Troubleshooting
 

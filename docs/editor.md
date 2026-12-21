@@ -98,7 +98,13 @@ Safety rules, the same routine for both files:
   failure the temp file is deleted, the old file stays and the exit code is
   1.
 - **Others are kept.** Other keys, models and groups stay. A same-name
-  model is skipped and listed; `--yes` replaces it.
+  model is skipped and listed; `--yes` replaces it. In Copilot's file our
+  group is the one with `vendor` `customendpoint` and `name` `Crisol`: it
+  keeps its other fields (the `apiKey` reference, `apiType`), models merge
+  by `id`, empty placeholder models (the row VS Code adds for a new group)
+  are dropped, and the file is written tab-indented like VS Code.
+- **Nothing to change.** The command prints `unchanged` and touches
+  nothing (no backup). A missing file and its folder are created.
 - **JSONC is refused.** `chatLanguageModels.json` with `//` or `/* */`
   comments exits 1 untouched, on purpose: a rewrite would drop the
   comments. Remove the comments or paste the printed fragment yourself.
