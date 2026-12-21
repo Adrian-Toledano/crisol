@@ -5,7 +5,7 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 
 ## Priority (user, 2026-12-21)
 
-Do these before the other items. Each needs a plan agreed with the owner first.
+Do this before the other items. It needs a plan agreed with the owner first.
 
 - **PRIORITY: a model router (asked 2026-12-21).** Choose the right model for
   the task automatically (for example a small model for short chat and
@@ -17,10 +17,8 @@ Do these before the other items. Each needs a plan agreed with the owner first.
   machine), the VRAM cost of swaps (a swap takes 2.6 s) and how to measure that
   it picks well (the eval harness). Not to be confused with "llama-server
   router mode" below, which is about replacing llama-swap.
-- **PRIORITY: README rework.** The entry below, moved up. Plan it with the
-  owner first.
-- **PRIORITY: choose a license.** The entry below, moved up. It blocks the
-  public release at v1.0.0.
+
+The README rework and the license were done in v0.9.4 and v0.9.5.
 
 ## Other items
 
@@ -40,16 +38,6 @@ Do these before the other items. Each needs a plan agreed with the owner first.
 - **AMD/Intel GPU detection.** No such hardware yet.
 - **Pixel-level desktop automation.** DOM automation covers the web-UI-testing
   use case first.
-- **README rework: move details out, present the project better (asked 2026-12-19).**
-  The README is 553 lines and mixes the pitch, the install steps, the usage and
-  the whole architecture. Move the architecture section, the long command
-  details and the troubleshooting into `docs/` (they already have homes in
-  `docs/architecture.md` and `docs/runtime.md`), and keep the README as a short
-  front page: what Crisol is, a screenshot or terminal example, a quickstart,
-  the command list in one table, and links. Plan it with the user first (what
-  stays, what moves, the tone) and do it after Phase 7's release commit, since
-  that commit also edits the README.
-- **Choose a license.** Deferred by the owner; there is no LICENSE file yet.
 - **Multi-GPU support.** Crisol supports one GPU today (user decision).
   `HardwareProfile.gpus` is already a tuple; adding it means device selection
   in `doctor` and `bench`, per-GPU headroom and orphan-process checks,
@@ -166,14 +154,10 @@ Do these before the other items. Each needs a plan agreed with the owner first.
 - **Live test of the endpoint contract (2026-12-21).** The contract is written
   (`docs/endpoint-contract.md`, v0.9.1); a test against a real llama-swap that checks what
   it promises (model ids, presets, tool calls, streaming) is still open and needs the GPU.
-- **Agent tool-use quality per model and preset (2026-12-21).** Measure it with
-  `crisol bench eval --suite bfcl` on the 1.7B, its agent preset and the 8B (needs the GPU,
-  Phase 11).
-- **Tool-selection eval (Phase 6, Step 2).** Partly done: `crisol bench eval
-  --suite bfcl` scores 40 copied BFCL items (Apache-2.0, `config/bench/bfcl/`)
-  for the right function and arguments, through the endpoint and `tools`.
-  Still open: running it on the default model with its agent preset and the 8B
-  on the user's GPU, the BFCL rules not yet ported (see `bfcl.py`), and more
+- **Tool-selection eval, remaining part.** `crisol bench eval --suite bfcl`
+  scores 40 copied BFCL items (Apache-2.0, `config/bench/bfcl/`). The 1.7B and
+  its `agent` preset are measured (38/40 each, `docs/runtime.md`). Still open:
+  the 8B (next entry), the BFCL rules not yet ported (see `bfcl.py`) and more
   categories than `simple_python` and `multiple`.
 - **Run the full real eval, 8B part (agent preset done 2026-12-21).** The 1.7B
   base and its `agent` preset have full thinking-on runs (same scores, see
