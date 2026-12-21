@@ -13,7 +13,7 @@ The file is ordered constants, classes, functions, then tests.
 """
 
 import csv
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
@@ -22,6 +22,8 @@ import pytest
 from typer.testing import CliRunner
 
 from crisol import bootstrap
+from crisol.application.tuning.run_one import RunDeps
+from crisol.config.settings import Settings
 from crisol.domain.chat import (
     ChatChunk,
     ChatRequest,
@@ -29,10 +31,12 @@ from crisol.domain.chat import (
     Timings,
 )
 from crisol.domain.ports import GpuSensor, LLMProvider
+from crisol.domain.tuning import Experiment
 from crisol.domain.tuning_runs import GpuReading
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes import FakeGpuSensor, FakeLLMProvider
 
+real_run_deps = bootstrap.build_run_deps
 REPO = Path(__file__).parents[2]
 RUNNER = CliRunner()
 SCRATCH_MODEL = "qwen3-1.7b-q8_0:tune"
@@ -180,7 +184,41 @@ def build_flow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Flow:
         bootstrap, "build_provider", lambda _s: SpeedProvider(models)
     )
     monkeypatch.setattr(bootstrap, "build_gpu_sensor", fake_sensor)
+    monkeypatch.setattr(bootstrap, "build_run_deps", instant_run_deps)
     return Flow(experiment, models, results)
+
+
+def instant_run_deps(
+    settings: Settings,
+) -> Callable[[Experiment, Path], RunDeps]:
+    """
+    Build the real run dependencies, but with waits that return at once.
+
+    The real flow sleeps between sensor reads and reload checks; the fakes
+    answer on the first read, so the waits only cost seconds.
+
+    :param Settings settings: The user settings.
+    :returns: A function from the experiment and its `runs.csv` path to
+        the dependencies, with a sleep that does not wait.
+    :rtype: Callable[[Experiment, Path], RunDeps]
+    """
+    make = real_run_deps(settings)
+
+    def make_instant(experiment: Experiment, runs_path: Path) -> RunDeps:
+        return replace(make(experiment, runs_path), sleep=no_sleep)
+
+    return make_instant
+
+
+def no_sleep(seconds: float) -> None:
+    """
+    Return at once instead of waiting.
+
+    :param float seconds: Ignored.
+    :returns: Nothing.
+    :rtype: None
+    """
+    del seconds
 
 
 def fake_sensor(settings: object) -> GpuSensor:
