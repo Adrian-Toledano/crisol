@@ -21,18 +21,21 @@ The file is ordered constants, classes, then functions.
 
 import argparse
 import csv
+import os
 import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 PROGRESS = re.compile(r"(?<![\w/.\-])(\d+)/(\d+)(?![\w/.\-])")
 LOG_COLUMNS = ("timestamp", "module", "mutants", "seconds", "exit_code")
-DEFAULT_LOG = Path.home() / ".local/share/crisol/perf/mutate_progress.csv"
+PERF_DIR_VARIABLE = "CRISOL_PERF_DIR"
+DEFAULT_PERF_DIR = "~/.local/share/crisol/perf"
+LOG_NAME = "mutate_progress.csv"
 MAKE = ("make", "mutate")
 SEPARATORS = "\r\n"
 READ_SIZE = 4096
@@ -120,8 +123,21 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("files", nargs="*", help="modules to mutate")
-    parser.add_argument("--log", type=Path, default=DEFAULT_LOG)
+    parser.add_argument("--log", type=Path, default=default_log(os.environ))
     return parser.parse_args(argv)
+
+
+def default_log(environ: Mapping[str, str]) -> Path:
+    """
+    Name the timing log, in the folder `crisol perf` uses.
+
+    :param Mapping[str, str] environ: The environment variables.
+    :returns: `mutate_progress.csv` in `CRISOL_PERF_DIR`, or in the
+        default folder.
+    :rtype: Path
+    """
+    folder = environ.get(PERF_DIR_VARIABLE) or DEFAULT_PERF_DIR
+    return Path(folder).expanduser() / LOG_NAME
 
 
 def run(files: Sequence[str], log: Path, env: Environment) -> int:
