@@ -9,10 +9,8 @@ comparison only; asking the server is an infrastructure function.
 The file is ordered constants, then functions.
 """
 
-from crisol.domain.context_size import padded_context
+from crisol.domain.context_size import CONTEXT_FLAGS, padded_context
 from crisol.domain.tuning import RunSetting
-
-CONTEXT_FLAGS = ("--ctx-size", "-c")
 
 
 def setting_in_force(

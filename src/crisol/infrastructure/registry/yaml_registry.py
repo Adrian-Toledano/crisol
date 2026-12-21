@@ -33,7 +33,7 @@ import yaml
 
 from crisol.config.settings import ConfigError
 from crisol.domain.errors import ModelNotFound, NoModelForRole
-from crisol.domain.model_ids import ModelId
+from crisol.domain.model_ids import ModelId, join_id
 from crisol.domain.models import ModelRole, ModelSpec
 from crisol.infrastructure.registry.fields import (
     check_keys,
@@ -226,7 +226,7 @@ def runtime_ids(spec: ModelSpec) -> tuple[str, ...]:
     :returns: The base id, then `<id>:<preset>` for each preset.
     :rtype: tuple[str, ...]
     """
-    presets = tuple(f"{spec.runtime_id}:{p.name}" for p in spec.presets)
+    presets = tuple(join_id(spec.runtime_id, p.name) for p in spec.presets)
     return (spec.runtime_id, *presets)
 
 

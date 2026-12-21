@@ -12,8 +12,9 @@ from enum import StrEnum
 from typing import Any
 
 from crisol.config.settings import ConfigError
+from crisol.domain.context_size import CONTEXT_FLAGS
 from crisol.domain.model_files import ModelSource
-from crisol.domain.model_ids import ModelId
+from crisol.domain.model_ids import ModelId, join_id
 from crisol.domain.models import (
     DEFAULT_EDITOR_ROLES,
     EditorRole,
@@ -22,7 +23,6 @@ from crisol.domain.models import (
     SharedSettings,
 )
 
-CONTEXT_FLAGS = ("--ctx-size", "-c")
 MODEL_FLAGS = ("--model", "-m")
 # A short flag with its value glued on: `-c5`, `-m5`, `-m./a.gguf`.
 ATTACHED_VALUE = re.compile(r"-[cm][0-9./]")
@@ -262,7 +262,7 @@ def check_name(where: str, base_id: str, name: Any) -> None:
     if not isinstance(name, str):
         raise ConfigError(f"{where}: name must be text")
     try:
-        ModelId.parse(f"{base_id}:{name}")
+        ModelId.parse(join_id(base_id, name))
     except ValueError as error:
         raise ConfigError(
             f"{where}: name is not a valid id part: {error}"

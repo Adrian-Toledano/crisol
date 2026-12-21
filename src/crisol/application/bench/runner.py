@@ -21,6 +21,7 @@ from crisol.domain.chat import (
     Role,
     Timings,
 )
+from crisol.domain.context_size import CONTEXT_FLAGS
 from crisol.domain.errors import ProviderError
 from crisol.domain.models import PRESET_SEPARATOR, ConfiguredModel
 from crisol.domain.ports import (
@@ -31,9 +32,6 @@ from crisol.domain.ports import (
 )
 
 UNKNOWN_FINGERPRINT = "unknown"
-# Mirrors CONTEXT_FLAGS of infrastructure/registry/fields.py; the
-# application layer cannot import it.
-CTX_FLAGS = ("--ctx-size", "-c")
 CTX_LONG_PREFIX = "--ctx-size="
 CTX_SHORT_PREFIX = "-c"
 DEFAULT_REPEATS = 3
@@ -421,7 +419,7 @@ def ctx_text(word: str, follower: str) -> str | None:
     :returns: The value text when the word is a ctx flag, else None.
     :rtype: str | None
     """
-    if word in CTX_FLAGS:
+    if word in CONTEXT_FLAGS:
         return follower
     if word.startswith(CTX_LONG_PREFIX):
         return word.removeprefix(CTX_LONG_PREFIX)
