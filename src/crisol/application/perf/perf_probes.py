@@ -60,7 +60,13 @@ from crisol.domain.errors import (
     ProviderError,
 )
 from crisol.domain.models import ModelRole
-from crisol.domain.perf import PerfProbe, PerfSample, PerfSummary
+from crisol.domain.perf import (
+    PerfProbe,
+    PerfSample,
+    PerfSummary,
+    ProbeGroup,
+    ProbeStatus,
+)
 
 Pending = dict[str, PerfSummary]
 
@@ -97,9 +103,9 @@ def run_probe(
     if probe.name in pending:
         return pending.pop(probe.name)
     runs, warmup = plan_for(spec_of(probe.name), repeats)
-    if probe.group == "cli":
+    if probe.group == ProbeGroup.CLI:
         return run_cli_probe(parts, probe.name, runs, warmup)
-    if probe.group == "memory":
+    if probe.group == ProbeGroup.MEMORY:
         return run_memory_probe(parts, probe, runs)
     return run_stack_probe(parts, pending, probe.name, runs)
 
@@ -183,7 +189,9 @@ def run_memory_probe(
     samples = [rss_sample(parts, commands[probe.name]) for _ in range(runs)]
     if any(not sample.rss_peak_mb for sample in samples):
         note = "the peak memory of the child could not be read"
-        return summarize(probe, samples, 0, status="failed", note=note)
+        return summarize(
+            probe, samples, 0, status=ProbeStatus.FAILED, note=note
+        )
     return summarize(probe, samples, 0, note=HELPER_NOTE)
 
 
@@ -347,8 +355,8 @@ def bench_rows(parts: PerfParts, runs: int) -> tuple[PerfSummary, PerfSummary]:
         result = run_bench(parts, runs)
     except (ProviderError, ModelConfigError) as error:
         return (
-            empty_summary(FIRST_TOKEN_PROBE, "failed", str(error)),
-            empty_summary(SPEED_PROBE, "failed", str(error)),
+            empty_summary(FIRST_TOKEN_PROBE, ProbeStatus.FAILED, str(error)),
+            empty_summary(SPEED_PROBE, ProbeStatus.FAILED, str(error)),
         )
     return probe_speeds(result)
 

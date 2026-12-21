@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from crisol.application.perf.perf_csv import PerfRow
 from crisol.application.perf.report import latest_rows
-from crisol.domain.perf import PROBE_GROUPS, PerfSummary
+from crisol.domain.perf import PROBE_GROUPS, PerfSummary, ProbeStatus
 
 ABOVE = "B above A"
 BELOW = "B below A"
@@ -136,7 +136,7 @@ def has_range(summary: PerfSummary) -> bool:
     :rtype: bool
     """
     return (
-        summary.status == "ok"
+        summary.status == ProbeStatus.OK
         and summary.n > 1
         and summary.min_s < summary.max_s
     )
