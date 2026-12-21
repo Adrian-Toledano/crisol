@@ -81,12 +81,70 @@ def test_an_empty_prefix_matches_nothing() -> None:
     assert rows_of_commit([row(FULL_A)], "") == []
 
 
-def test_a_row_with_no_timestamp_is_still_listed() -> None:
+def test_a_fragment_from_the_middle_of_a_sha_matches_nothing() -> None:
     """
-    Check an ambiguous candidate whose rows have no time.
+    Check that the match is a prefix, not an infix.
 
-    :returns: None; a pass means the error is raised, not a crash.
+    :returns: None; a pass means a mid-sha fragment keeps no row.
     :rtype: None
     """
-    with pytest.raises(PerfError):
-        rows_of_commit([row(FULL_A, None), row(FULL_B, None)], "abc")
+    assert rows_of_commit([row(FULL_A)], "c123") == []
+
+
+def test_the_ambiguity_message_is_complete_and_sorted() -> None:
+    """
+    Check the whole ambiguity message.
+
+    :returns: None; a pass means header, sorted candidates, labels,
+        hint and `no time` all appear in the exact layout.
+    :rtype: None
+    """
+    rows = [row(FULL_B, LATE), row(FULL_A, None)]
+    with pytest.raises(PerfError) as caught:
+        rows_of_commit(rows, "abc")
+    assert str(caught.value) == (
+        "The sha 'abc' fits 2 commits:\n"
+        "  abc1230  latest row no time\n"
+        f"  abc9990  latest row {LATE.isoformat()}\n"
+        "Give more characters of the sha."
+    )
+
+
+def test_the_latest_row_wins_when_it_comes_first() -> None:
+    """
+    Check the latest time is kept whatever the row order.
+
+    :returns: None; a pass means the later row listed first still wins.
+    :rtype: None
+    """
+    rows = [row(FULL_A, LATE), row(FULL_A, EARLY), row(FULL_B, EARLY)]
+    with pytest.raises(PerfError) as caught:
+        rows_of_commit(rows, "abc")
+    assert f"abc1230  latest row {LATE.isoformat()}" in str(caught.value)
+
+
+def test_the_count_is_of_commits_not_rows() -> None:
+    """
+    Check the header counts distinct commits.
+
+    :returns: None; a pass means three rows of two commits say 2.
+    :rtype: None
+    """
+    rows = [row(FULL_A), row(FULL_A, LATE), row(FULL_B)]
+    with pytest.raises(PerfError) as caught:
+        rows_of_commit(rows, "abc")
+    assert "fits 2 commits" in str(caught.value)
+
+
+def test_candidates_are_shortened_to_seven_characters() -> None:
+    """
+    Check the short sha length.
+
+    :returns: None; a pass means seven characters show and eight do not.
+    :rtype: None
+    """
+    with pytest.raises(PerfError) as caught:
+        rows_of_commit([row(FULL_A), row(FULL_B)], "abc")
+    text = str(caught.value)
+    assert "abc1230" in text
+    assert "abc12300" not in text

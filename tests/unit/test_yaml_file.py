@@ -14,6 +14,23 @@ from crisol.yaml_file import (
 )
 
 
+class CallerError(Exception):
+    """
+    The caller's own error, raised through the `fail` callback.
+    """
+
+
+def caller_failure(message: str) -> CallerError:
+    """
+    Build the caller's own error.
+
+    :param str message: The message.
+    :returns: A CallerError with that message.
+    :rtype: CallerError
+    """
+    return CallerError(message)
+
+
 def failure(message: str) -> ValueError:
     """
     Build the caller's error.
@@ -112,6 +129,52 @@ def test_valid_bytes_are_parsed() -> None:
     :rtype: None
     """
     assert parse_yaml_bytes(Path("x"), b"a: 1\n", failure) == {"a": 1}
+
+
+def test_every_read_error_is_raised_as_the_callers_error(
+    tmp_path: Path,
+) -> None:
+    """
+    Missing, undecodable and broken files all raise what `fail` builds.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when each case raises CallerError.
+    :rtype: None
+    """
+    bad = tmp_path / "bad.yaml"
+    bad.write_bytes(b"\xff\xfe\x00")
+    broken = tmp_path / "broken.yaml"
+    broken.write_text("a: [1\n", encoding="utf-8")
+    for path in (tmp_path / "gone.yaml", bad, broken):
+        with pytest.raises(CallerError):
+            read_yaml_file(path, caller_failure)
+
+
+def test_a_single_bad_byte_is_not_replaced_silently() -> None:
+    """
+    One undecodable byte inside valid YAML is an error, not a U+FFFD.
+
+    :returns: Nothing. Passes when the invalid YAML error is raised.
+    :rtype: None
+    """
+    with pytest.raises(CallerError, match=r"^x: invalid YAML: "):
+        parse_yaml_bytes(Path("x"), b"a: \xff\n", caller_failure)
+
+
+def test_a_python_object_tag_is_refused(tmp_path: Path) -> None:
+    """
+    A document that asks for a Python call is refused, not run.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing. Passes when the invalid YAML error is raised.
+    :rtype: None
+    """
+    path = tmp_path / "evil.yaml"
+    path.write_text(
+        "x: !!python/object/apply:os.getcwd []\n", encoding="utf-8"
+    )
+    with pytest.raises(CallerError, match=r"invalid YAML: "):
+        read_yaml_file(path, caller_failure)
 
 
 def test_the_dump_keeps_key_order_and_uses_literal_blocks() -> None:
