@@ -1,7 +1,7 @@
 [project]
 name = "crisol-ai"
 version = "0.8.1"
-description = "Local LLM platform: chat, reflection loop, OpenAI-compatible surface over llama.cpp."
+description = "Local LLM platform: chat, tuning, performance measurement and editor integration over llama.cpp."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -74,7 +74,7 @@ warn_unreachable = true
 testpaths = ["tests"]
 addopts = "-ra --strict-markers -m 'not slow'"
 markers = [
-  "slow: requires running llama-swap/GPU or Docker sandbox",
+  "slow: requires running llama-swap or a GPU",
   "contract: port contract test",
 ]
 
