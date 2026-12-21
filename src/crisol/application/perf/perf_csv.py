@@ -13,9 +13,9 @@ part of `COLUMNS` (versions only append columns). Appending to such a
 file first rewrites it with the current header and padded rows, in one
 atomic step; a header that is not one of those is refused.
 
-The generic helpers (`append_cells`, `read_dicts`)
-take the columns or return cells by name, so another file with the same
-convention (the profile CSV) reuses them.
+The generic helpers (`append_cells`, `read_dicts`) take the columns or
+return cells by name, so another file with the same convention (the
+profile CSV) reuses them.
 
 The file is ordered constants, classes, then functions.
 """

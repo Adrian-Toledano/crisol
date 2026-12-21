@@ -4,6 +4,8 @@ The shared plumbing of the append-only CSV result files.
 One place holds the "append rows, header when the file is new or empty"
 step and the header upgrade, so the guarantees (one write per append, an
 unknown header is refused and the file kept) are made and tested once.
+
+The file is ordered constants, then functions.
 """
 
 import csv
