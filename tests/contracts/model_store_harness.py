@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from crisol.domain.model_files import ModelSource, RemoteFile
 from crisol.domain.ports import ModelStore
 from crisol.infrastructure.fakes.model_store import FakeModelStore
+from tests.contracts.factory import Factory
 from tests.contracts.http_model_store_support import HttpStoreRig
 from tests.contracts.hub_model_store_support import HubStoreRig
 
@@ -39,21 +40,6 @@ class ModelStoreHarness:
     seed_remote: Callable[[ModelSource, bytes], RemoteFile]
     seed_corrupt: Callable[[ModelSource, bytes], None]
     unreachable_source: ModelSource
-
-
-@dataclass(frozen=True, slots=True)
-class ModelStoreFactory:
-    """
-    A named way to build a `ModelStoreHarness`.
-
-    :ivar str name: Label shown in the test ids, for example "fake".
-    :ivar Callable[[], ModelStoreHarness] build: Builds a fresh harness.
-    :ivar bool slow: True when the implementation needs real infrastructure.
-    """
-
-    name: str
-    build: Callable[[], ModelStoreHarness]
-    slow: bool = False
 
 
 def build_fake_harness() -> ModelStoreHarness:
@@ -109,10 +95,10 @@ def build_hub_harness() -> ModelStoreHarness:
     )
 
 
-MODEL_STORE_FACTORIES: list[ModelStoreFactory] = [
-    ModelStoreFactory("fake", build_fake_harness),
-    ModelStoreFactory("http", build_http_harness),
-    ModelStoreFactory("hub", build_hub_harness),
+MODEL_STORE_FACTORIES: list[Factory[ModelStoreHarness]] = [
+    Factory("fake", build_fake_harness),
+    Factory("http", build_http_harness),
+    Factory("hub", build_hub_harness),
 ]
 """Every implementation the contract suite runs against.
 

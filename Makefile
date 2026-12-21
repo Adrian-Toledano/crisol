@@ -1,4 +1,4 @@
-.PHONY: check lint format typecheck imports test mutate mutate-progress setup docker-setup perf-tooling
+.PHONY: check lint format typecheck imports test mutate mutate-progress review-hints setup docker-setup perf-tooling design-metrics
 
 # Single quality gate shared by local runs and CI (plan §11).
 check: lint typecheck imports test
@@ -48,6 +48,30 @@ mutate-progress:
 	fi
 	python3 scripts/mutate_progress.py $(subst $(comma), ,$(FILES))
 
+# Phase 9 review hints (plan Phase 9, piece F). Prints hints for a reader; a
+# hint is never a finding. Runs vulture and coverage from throwaway uv
+# environments (not project dependencies). Writes nothing under src/: the
+# coverage data goes to a temporary directory. A tool that cannot run (for
+# example no network to fetch it) prints a note and the target still exits 0.
+HINTS_DIR := $(shell mktemp -d 2>/dev/null || echo /tmp)
+review-hints:
+	@echo "== vulture (unused code, 80 percent confidence) =="
+	@uv run --isolated --frozen --with vulture vulture src --min-confidence 80 \
+		|| echo "vulture exited non-zero: hints above, or it could not run (needs network)"
+	@echo; echo "== coverage (fast suite, lines not covered) =="
+	@COVERAGE_FILE=$(HINTS_DIR)/coverage uv run --isolated --frozen --with coverage \
+		coverage run --source=src -m pytest -qq \
+		&& COVERAGE_FILE=$(HINTS_DIR)/coverage uv run --isolated --frozen --with coverage \
+		coverage report --skip-covered --show-missing \
+		|| echo "coverage did not run (needs network, or a test failed); skipped"
+	@echo; echo "== repeated lines (10+ copies, 30+ characters) =="
+	@git grep -h -I -E '.{30,}' -- 'src/*.py' | sed 's/^[[:space:]]*//' \
+		| sort | uniq -c | sort -rn | awk '$$1 >= 10' | head -n 20 || true
+	@echo; echo "== churn (commits per file, top 20) =="
+	@git log --name-only --pretty=format: -- src | grep . | sort | uniq -c \
+		| sort -rn | head -n 20 || true
+	@exit 0
+
 # Time the developer's tools into perf.csv (plan Phase 10, piece W). It says
 # its length and asks first. ARGS="check" (3 niced runs, 10 min cap each),
 # "mutate" (one module, 10 min cap), "tests" (slowest tests and suite totals,
@@ -56,6 +80,14 @@ mutate-progress:
 # Not part of check or CI.
 perf-tooling:
 	python3 scripts/perf_tooling.py $(ARGS)
+
+# Design metrics (plan Phase 9, piece M): size, churn, coupling and files per
+# change into design.csv, tagged with the git sha. ARGS="measure" (add
+# --mutants FILE or --coverage-json FILE) or ARGS="compare <sha_a> <sha_b>".
+# Takes seconds, never asks. The file is $$CRISOL_PERF_DIR/design.csv
+# (default ~/.local/share/crisol/perf). Not part of check or CI.
+design-metrics:
+	python3 scripts/design_metrics.py $(ARGS)
 
 # Python dependencies only (no sudo).
 setup:

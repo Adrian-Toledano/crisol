@@ -24,12 +24,12 @@ from crisol.application.tuning.tools import (
     StopReason,
     TuneError,
     TuneTools,
-    unavailable_tools,
 )
 from crisol.domain.tuning import RunSetting
 from crisol.domain.tuning_runs import ConfirmVerdict
 from crisol.entrypoints.cli import tune, tune_apply, tune_confirm, tune_run
 from crisol.entrypoints.cli.main import app
+from tests.unit.application.tuning.tool_support import unavailable_tools
 from tests.unit.entrypoints.cli.test_tune_report import analysis, report_of
 
 RUNNER = CliRunner()

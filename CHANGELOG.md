@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- `CRISOL_CONFIG` (the settings file to read) is documented in
+  `docs/runtime.md`.
+
+### Removed
+
+- The runtime dependencies `fastapi` and `uvicorn` (nothing imported them;
+  the server is deferred, ADR-0022), and the dev dependencies `openai` and
+  `pytest-cov` (nothing used them; `make review-hints` fetches `coverage`
+  itself). Four core packages leave the lock file: `fastapi`, `starlette`,
+  `opentelemetry-api`, `uvicorn`.
+
 ## [0.8.1] - 2026-12-20
 
 Cheap time savings found by the Phase 10 baseline. No behavior change.

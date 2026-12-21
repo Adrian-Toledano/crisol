@@ -14,6 +14,7 @@ from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.ports import HardwareDetector
 from crisol.infrastructure.fakes import FakeHardware
 from crisol.infrastructure.hardware.nvidia_smi import NvidiaSmiDetector
+from tests.contracts.factory import Factory
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 RAM_MB = 31000
@@ -40,21 +41,6 @@ class HardwareHarness:
 
     detector: HardwareDetector
     gpu_count: int
-
-
-@dataclass(frozen=True, slots=True)
-class HardwareFactory:
-    """
-    A named way to build a `HardwareHarness`.
-
-    :ivar str name: Label shown in the test ids.
-    :ivar Callable[[], HardwareHarness] build: Builds a fresh harness.
-    :ivar bool slow: True when the implementation needs real hardware.
-    """
-
-    name: str
-    build: Callable[[], HardwareHarness]
-    slow: bool = False
 
 
 def build_fake_harness() -> HardwareHarness:
@@ -145,11 +131,11 @@ def text_runner(
     return runner
 
 
-HARDWARE_FACTORIES: list[HardwareFactory] = [
-    HardwareFactory("fake", build_fake_harness),
-    HardwareFactory("fake-empty", build_fake_empty_harness),
-    HardwareFactory("nvidia-smi-fixture", build_nvidia_smi_harness),
-    HardwareFactory(
+HARDWARE_FACTORIES: list[Factory[HardwareHarness]] = [
+    Factory("fake", build_fake_harness),
+    Factory("fake-empty", build_fake_empty_harness),
+    Factory("nvidia-smi-fixture", build_nvidia_smi_harness),
+    Factory(
         "nvidia-smi-missing-binary", build_nvidia_smi_missing_binary_harness
     ),
 ]

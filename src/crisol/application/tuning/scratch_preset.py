@@ -61,24 +61,6 @@ def find_leftovers(edit: EditTools) -> tuple[str, ...]:
     )
 
 
-def clean_leftovers(tools: RemoveTools) -> tuple[str, ...]:
-    """
-    Remove every scratch preset left by an earlier run.
-
-    :param RemoveTools tools: The model file work.
-    :returns: The ids that were removed; empty when there were none.
-    :rtype: tuple[str, ...]
-    :raises ModelEditError: If a removal fails.
-    :raises ConfigError: If `models.yaml` is invalid.
-    :raises OSError: If the file cannot be read.
-    """
-    found = find_leftovers(tools.edit)
-    for text in found:
-        request = RemoveRequest(ModelId.parse(text), RemoveScope())
-        run_remove(tools, request)
-    return found
-
-
 def clean_scratch(tools: RemoveTools, model: str) -> bool:
     """
     Remove the scratch preset of one model, if it exists.

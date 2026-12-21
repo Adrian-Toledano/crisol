@@ -7,7 +7,6 @@ The file is ordered constants, classes, functions, then tests.
 """
 
 import json
-import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -42,9 +41,9 @@ from crisol.infrastructure.fakes import (
 )
 from crisol.infrastructure.fakes.deep_probes import FakeDeepProbes
 from crisol.infrastructure.fakes.served_models import FakeServedModels
+from tests.unit.entrypoints.cli.cli_support import plain
 
 RUNNER = CliRunner()
-ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 CHECK_NAMES = [
     "Server reachable",
     "Default model configured",
@@ -82,17 +81,6 @@ FAKE_DEFAULT_REPORT = [
     ("Editor agent context", "warn", "skipped: fake runtime"),
 ]
 LONG_ALIAS = "x" * 120
-
-
-def plain(text: str) -> str:
-    """
-    Remove colour codes from terminal output.
-
-    :param str text: Output that may hold escape codes.
-    :returns: The text without them.
-    :rtype: str
-    """
-    return ANSI_ESCAPE.sub("", text)
 
 
 def make_container(
