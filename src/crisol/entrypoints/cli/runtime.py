@@ -19,8 +19,7 @@ from crisol.config.settings import ConfigError, load_settings
 from crisol.domain.errors import ProviderError
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.completion import complete_model
-
-RUNTIME_HELP = "Show and unload the models llama-swap has loaded."
+from crisol.entrypoints.cli.help_texts import RUNTIME_HELP
 
 runtime_app = typer.Typer(no_args_is_help=True, help=RUNTIME_HELP)
 

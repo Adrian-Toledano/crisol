@@ -23,12 +23,8 @@ from crisol.application.ui import (
 )
 from crisol.bootstrap import build_ui_controller, build_ui_readiness
 from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.help_texts import UI_HELP
 
-UI_HELP = (
-    "Start, stop and open Open WebUI (on llama-swap). Without a command, "
-    "it starts Open WebUI (if it is not running) and then opens it in the "
-    "browser."
-)
 COMPOSE_FILE = Path("deploy/runtime/compose.yaml")
 
 ALREADY_RUNNING = (

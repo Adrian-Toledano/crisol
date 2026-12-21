@@ -57,8 +57,6 @@ from crisol.entrypoints.cli.common import (
     exit_with_error,
 )
 
-DOCTOR_HELP = "Check the server, the default model, the GPU and Open WebUI."
-
 SERVER_GROUP = "server"
 EDITOR_GROUP = "editor"
 GROUP_HEADINGS = {EDITOR_GROUP: "Editor"}

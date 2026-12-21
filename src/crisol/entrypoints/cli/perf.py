@@ -21,6 +21,7 @@ from rich.console import Console
 from crisol.bootstrap import build_perf_parts
 from crisol.config.settings import ConfigError, load_settings
 from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.help_texts import PERF_HELP
 from crisol.entrypoints.cli.perf_compare import compare_command
 from crisol.entrypoints.cli.perf_profile import (
     COMMAND_NAMES,
@@ -31,7 +32,6 @@ from crisol.entrypoints.cli.perf_report import report_command
 from crisol.entrypoints.cli.perf_run import run_command
 from crisol.entrypoints.cli.perf_tools import PerfTools, assemble_perf_tools
 
-PERF_HELP = "Time Crisol's own commands, the stack and the memory it uses."
 GROUP_HELP = "A probe group: cli, stack or memory; repeat for several."
 GroupOption = Annotated[
     list[str] | None, typer.Option("--group", help=GROUP_HELP)
