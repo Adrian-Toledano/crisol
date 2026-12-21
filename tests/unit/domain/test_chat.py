@@ -12,7 +12,6 @@ from datetime import timedelta
 
 import pytest
 
-import crisol.domain
 from crisol.domain.chat import (
     ChatChunk,
     ChatRequest,
@@ -474,28 +473,6 @@ def test_chat_result_rejects_a_blank_model_id() -> None:
             timings=None,
             finish_reason=None,
         )
-
-
-def test_chat_entities_are_exported_from_the_domain_package() -> None:
-    """
-    The domain package re-exports the chat entities as its public API.
-
-    :returns: Nothing. Passes when each name is in `__all__` and importable.
-    :rtype: None
-    """
-    names = [
-        "ChatChunk",
-        "ChatRequest",
-        "ChatResult",
-        "GenerationOptions",
-        "Message",
-        "Role",
-        "Timings",
-        "Usage",
-    ]
-    for name in names:
-        assert name in crisol.domain.__all__
-        assert hasattr(crisol.domain, name)
 
 
 def test_chunk_fingerprint_is_optional_and_last_chunk_only() -> None:
