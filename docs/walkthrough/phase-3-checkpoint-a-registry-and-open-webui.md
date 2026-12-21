@@ -53,7 +53,7 @@ Two independent features. The registry implements the existing
    `parse_roles`, `parse_context_length`.
 3. [settings.py](../../src/crisol/config/settings.py): the `registry` and
    `models_file` settings; `build_registry` in
-   [bootstrap.py](../../src/crisol/bootstrap.py) picks the class.
+   [bootstrap/ports.py](../../src/crisol/bootstrap/ports.py) (a package since 0.9.0, ADR-0037) picks the class.
 4. [compose.yaml](../../deploy/runtime/compose.yaml): the `open-webui`
    service and its environment, and [.env.example](../../deploy/runtime/.env.example)
    for the tag. Then [ADR-0015](../adr/0015-runtime-stack-in-pinned-docker-compose.md).

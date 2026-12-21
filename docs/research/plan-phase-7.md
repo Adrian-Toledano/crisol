@@ -1,3 +1,5 @@
+> Archived text; see CHANGELOG.md for the real status.
+
 ### Phase 7: Constrained tuning with designed experiments → `v0.7.0`
 
 Status: **approved 2026-12-19, built on branch `phase-7` (2026-12-20); the pull request is open, not merged, and `v0.7.0` is not tagged.** The user's decisions below were answered on

@@ -1,5 +1,7 @@
 # Phase 9 findings template
 
+Links point at the code as it was at review time.
+
 One file per reader under this folder (for example `domain.md`). The method is
 in [../phase-9-method.md](../phase-9-method.md). Readers write only their own
 file.

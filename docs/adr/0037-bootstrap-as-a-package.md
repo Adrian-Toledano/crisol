@@ -24,7 +24,7 @@ adapters, and it still does not import entrypoints.
 ## Consequences
 
 - A command loads only the wiring it needs; a change to one group touches a
-  file of 20 to 440 lines.
+  file of 19 to 282 lines.
 - The import-linter ignore reads `crisol.bootstrap.** -> crisol.infrastructure.**`
   (the old single-module line stays, harmless).
 - Tests that replace a name patch it where it is used, through

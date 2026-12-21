@@ -104,6 +104,7 @@ the build; it is not left to discipline.
 | Performance measurement: probes, catalog, `perf.csv`, compare and profiles (Phase 10, v0.8.0) | `src/crisol/application/perf/` |
 | `crisol perf run\|report\|compare\|profile` | `src/crisol/entrypoints/cli/perf*.py` |
 | The tooling timing script (check, mutate, CI timings) | `scripts/perf_tooling.py` |
+| Design metrics per commit (appends to `design.csv`; `make design-metrics`) | `scripts/design_metrics.py` |
 
 Not built: the reflection loop and the SQLite run store (dropped,
 ADR-0034) and the HTTP server (deferred, ADR-0022). See the phases in the plan.

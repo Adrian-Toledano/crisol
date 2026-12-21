@@ -94,9 +94,8 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **Reflection loop (dropped) and `crisol server` (deferred).** Plan Phase 2
   (commits 28-40) is dropped (ADR-0034, 2026-12-19): it offers no benefit for
   us. The server (42-46) stays deferred (ADR-0022, Phase 8, relevant but low
-  priority). `fastapi` and `uvicorn` are dropped by a fixed Phase 9 commit
-  (185); the "[P2, deferred]" items in the plan's folder structure remain a
-  Phase 9 candidate.
+  priority). `fastapi` and `uvicorn` were dropped in Phase 9; the
+  "[P2, deferred]" items in the plan's folder structure were deleted.
 - **`bench` with an unknown preset (resolved in v0.6.0).** `crisol bench
   --model <base>:<typo>` now checks the id against the registry before any
   request, so the failure is a short message and not llama-swap's.

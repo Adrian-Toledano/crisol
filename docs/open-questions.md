@@ -47,7 +47,7 @@ parallel. An agent whose piece is stuck moves on to another piece.
 
 What we know:
 
-- So far coders ran one after another, because commits share `bootstrap.py`,
+- So far coders ran one after another, because commits share the `bootstrap` package,
   `CHANGELOG.md` and `tests/contracts/harness.py`.
 - The author agreed in principle to parallel coders if they cannot collide.
 

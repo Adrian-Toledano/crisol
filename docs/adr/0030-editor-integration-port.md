@@ -33,7 +33,7 @@ today.
 CLAUDE.md rules that bind the design: a port is defined only in the phase that
 first uses it (plan §0, P4); `domain` is stdlib only; a new port is a stop
 condition that needs the user's approval before any code; ports get a contract
-test over every implementation; only `bootstrap.py` builds adapters.
+test over every implementation; only `bootstrap` (a package since ADR-0037) builds adapters.
 
 ## Decision
 
@@ -79,7 +79,7 @@ Where the code goes (the user's decision):
 - The entrypoints reach the adapters only through `bootstrap.build_editors`
   and the port type.
 
-Wiring: `bootstrap.py` builds both adapters (a `build_editors` function that
+Wiring: `bootstrap` (a package since ADR-0037) builds both adapters (a `build_editors` function that
 returns them by name) and passes them, with the existing `build_safe_writer()`
 result, to the CLI through the container. The safe-write routine stays a
 separate injected callable, not a method of the port, because it is the same for

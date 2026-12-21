@@ -51,7 +51,7 @@ and two one-line functions do not need one.
 2. [infrastructure/compose/probes.py](../../src/crisol/infrastructure/compose/probes.py):
    `http_status` and `get_status` (the probe), then `read_env_file` with its
    helpers `strip_export` and `clean_value`.
-3. [bootstrap.py](../../src/crisol/bootstrap.py): `Container.ui_probe` and
+3. [bootstrap/doctor_sources.py](../../src/crisol/bootstrap/doctor_sources.py) (a package since 0.9.0, ADR-0037): `Container.ui_probe` and
    `image_tags` (default `None`), `build_ui_probe`, `build_image_tags`.
 4. [entrypoints/cli/doctor.py](../../src/crisol/entrypoints/cli/doctor.py):
    `build_checks`, two lines added at the end.

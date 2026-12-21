@@ -896,6 +896,8 @@ to look, and the timing rows for real times. `crisol perf report --profile
   cannot tell it from noise, so the two are not comparable on that probe.
   "only in A" or "only in B" means one commit has no row for the probe. A row
   whose status is `partial` or `failed` was cut or broken; do not compare it.
+- `report`, `compare` and `profile` stop and list the candidates when a short
+  sha fits more than one commit; give a longer sha.
 - Compare runs from the same machine. The machine text is in every row and the
   baseline document lists the machines it covers.
 - Speed in tokens per second is stored and shown as seconds per token, with

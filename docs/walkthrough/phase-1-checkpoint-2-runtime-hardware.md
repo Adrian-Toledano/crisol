@@ -59,7 +59,7 @@ build it.
 5. [hardware/nvidia_smi.py](../../src/crisol/infrastructure/hardware/nvidia_smi.py):
    start at `NvidiaSmiDetector.detect`, then `_detect_gpus`, `_left`,
    `build_gpus`, `gpu_from_row`.
-6. [bootstrap.py](../../src/crisol/bootstrap.py): `build_runtime`.
+6. [bootstrap/ports.py](../../src/crisol/bootstrap/ports.py) (a package since 0.9.0, ADR-0037): `build_runtime`.
 7. [tests/fixtures/README.md](../../tests/fixtures/README.md): where the
    fixtures came from (important).
 

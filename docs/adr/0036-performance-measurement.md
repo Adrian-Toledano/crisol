@@ -11,7 +11,7 @@ the GPU, the per-function time of Crisol's own code, and the time of the
 developer's tools (`make check`, `make mutate`, the slowest tests, CI). The
 machine is the owner's personal PC, so runs are short, say how long they take
 and ask first. Alternatives: everything as scripts (simple, but the runtime
-probes would duplicate the wiring of `bootstrap.py` and stay untested), or
+probes would duplicate the wiring of `bootstrap` (a package since ADR-0037) and stay untested), or
 everything in the CLI (it would put `make` and `gh` calls in the shipped
 package).
 
