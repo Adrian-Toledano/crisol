@@ -62,7 +62,9 @@ and a no-GPU try) are in [docs/install.md](docs/install.md).
 ```bash
 git clone <repo> && cd crisol && make setup
 mkdir -p ~/.config/crisol
-cp config/crisol.example.yaml ~/.config/crisol/config.yaml   # then set the real adapters
+cp config/crisol.example.yaml ~/.config/crisol/config.yaml
+# then set provider: openai_compat, runtime: llamaswap,
+# hardware: nvidia-smi, registry: yaml in that file
 mkdir -p ~/models   # download the first GGUF, set MODELS_DIR in deploy/runtime/.env
 docker compose -f deploy/runtime/compose.yaml up -d
 uv run crisol doctor

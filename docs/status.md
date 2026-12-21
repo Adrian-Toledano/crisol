@@ -16,7 +16,7 @@ Not verified or not done yet:
 - The onboarding has not been timed on a clean machine yet. The goal is the
   setup excluding downloads (under 2 minutes), with downloads reported and
   not capped (ADR-0023); that definition-of-done item stays open, see
-  "Quickstart" in the [README](../README.md).
+  "Quickstart" in [install.md](install.md#quickstart).
 - `crisol ui stop` was run once but its result was not checked in detail, and
   the effect of Open WebUI's background-task switches on the ttl is unmeasured.
 - `ttl: 0` and model ids containing "/" have not been checked against a live

@@ -126,7 +126,7 @@ The clean-machine timed run of the whole path is still to do.
    ```
 
 5. Check the setup (1 min). Every line should be PASS; a WARN or FAIL comes
-   with a fix hint (see Troubleshooting):
+   with a fix hint (see Troubleshooting in the [README](../README.md#troubleshooting)):
 
    ```bash
    uv run crisol doctor
