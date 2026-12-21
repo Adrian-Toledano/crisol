@@ -13,13 +13,9 @@ import io
 from collections.abc import Sequence
 from pathlib import Path
 
-from crisol.application.tuning.store import (
-    HASH_COLUMN,
-    RunStoreError,
-    check_schema,
-)
+from crisol.application.tuning.store import HASH_COLUMN, check_schema
 from crisol.domain.tuning import Experiment
-from crisol.domain.tuning_runs import GpuReading, Phase, SensorSample
+from crisol.domain.tuning_runs import SensorSample
 
 SAMPLES_NAME = "samples.csv"
 COLUMNS = (
@@ -112,65 +108,3 @@ def to_row(
         str(reading.mem_used_mb),
         str(reading.mem_total_mb),
     ]
-
-
-def read_samples(
-    path: Path,
-    experiment: Experiment,
-) -> tuple[tuple[int, SensorSample], ...]:
-    """
-    Read every reading of the file, in file order.
-
-    :param Path path: The `samples.csv` file.
-    :param Experiment experiment: The experiment, for its hash.
-    :returns: (run order, reading) pairs; empty when the file does not
-        exist.
-    :rtype: tuple[tuple[int, SensorSample], ...]
-    :raises RunStoreError: If the file belongs to another experiment, a
-        row is missing a column or has a value that cannot be read.
-    :raises OSError: If the file exists and cannot be read.
-    """
-    if not path.exists():
-        return ()
-    check_schema(path, COLUMNS, experiment)
-    with path.open(newline="", encoding="utf-8") as handle:
-        rows = list(csv.DictReader(handle))
-    return tuple(
-        parse_row(path, number, row) for number, row in enumerate(rows, 2)
-    )
-
-
-def parse_row(
-    path: Path,
-    number: int,
-    row: dict[str, str],
-) -> tuple[int, SensorSample]:
-    """
-    Turn one CSV row back into a reading.
-
-    :param Path path: The file, for the error message.
-    :param int number: The line number of the row (the header is line 1).
-    :param dict[str, str] row: The cells by column name.
-    :returns: The run order and the reading.
-    :rtype: tuple[int, SensorSample]
-    :raises RunStoreError: If a column is missing or a value is invalid.
-    """
-    try:
-        reasons = row["throttle_reasons"]
-        reading = GpuReading(
-            power_w=float(row["power_w"]) if row["power_w"] else None,
-            temp_c=float(row["temp_c"]),
-            sm_clock_mhz=int(row["sm_clock_mhz"]),
-            mem_clock_mhz=int(row["mem_clock_mhz"]),
-            util_gpu_pct=int(row["util_gpu_pct"]),
-            util_mem_pct=int(row["util_mem_pct"]),
-            throttle_reasons=tuple(reasons.split(REASON_SEPARATOR))
-            if reasons
-            else (),
-            mem_used_mb=int(row["mem_used_mb"]),
-            mem_total_mb=int(row["mem_total_mb"]),
-        )
-        sample = SensorSample(float(row["at_s"]), Phase(row["phase"]), reading)
-        return int(row["run_order"]), sample
-    except (KeyError, TypeError, ValueError) as error:
-        raise RunStoreError(f"{path}: row {number}: {error}") from error

@@ -19,7 +19,13 @@ from crisol.application.evals.bfcl import (
 )
 from crisol.domain.evals import EvalItem, ExpectedCall
 
-ITEMS_PATH = Path("config/bench/bfcl/items.jsonl")
+ITEMS_PATH = (
+    Path(__file__).resolve().parents[4]
+    / "config"
+    / "bench"
+    / "bfcl"
+    / "items.jsonl"
+)
 EXPECTED_ITEM_COUNT = 40
 PARAMS = {
     "type": "object",

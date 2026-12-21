@@ -3,7 +3,6 @@
 The file is ordered constants, helpers, then tests.
 """
 
-from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
@@ -27,14 +26,13 @@ from crisol.domain.tuning import (
     Source,
     Summary,
 )
+from tests.unit.domain.message_support import Build, message_of
 from tests.unit.domain.test_tuning import (
     BATCH,
     F16,
     Q8,
     make_experiment,
 )
-
-type Build = Callable[[], object]
 
 NUMERIC = FactorKind.NUMERIC
 CATEGORICAL = FactorKind.CATEGORICAL
@@ -180,19 +178,6 @@ ACCEPTED_AT_THE_EDGE: tuple[Build, ...] = (
     lambda: RunSetting((), context_length=1),
     lambda: Factor("a", NUMERIC, 1, 2, flag="--a", scale=Scale.LOG),
 )
-
-
-def message_of(build: Build) -> str:
-    """
-    Build an object that must be refused and return the message.
-
-    :param Build build: Builds the invalid object.
-    :returns: The text of the ValueError.
-    :rtype: str
-    """
-    with pytest.raises(ValueError, match=r".") as caught:
-        build()
-    return str(caught.value)
 
 
 @pytest.mark.parametrize(("build", "message"), REJECTED)

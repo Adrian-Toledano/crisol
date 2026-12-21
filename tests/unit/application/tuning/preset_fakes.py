@@ -140,3 +140,26 @@ def with_preset(spec: ModelSpec, preset: Preset) -> ModelSpec:
     :rtype: ModelSpec
     """
     return replace(spec, presets=(*spec.presets, preset))
+
+
+def raise_os_error() -> str:
+    """
+    Fail like a file that cannot be read.
+
+    :returns: Never.
+    :rtype: str
+    :raises OSError: Always.
+    """
+    raise OSError("disk gone")
+
+
+def raise_on_write(_text: str) -> None:
+    """
+    Fail like a file that cannot be written.
+
+    :param str _text: The text that would be written.
+    :returns: Never.
+    :rtype: None
+    :raises OSError: Always.
+    """
+    raise OSError("read-only file")

@@ -18,7 +18,6 @@ from crisol.application.tuning.tools import (
     PlanReport,
     TuneError,
     TuneTools,
-    unavailable_tools,
 )
 from crisol.domain.tuning_runs import (
     AliasGroup,
@@ -31,6 +30,7 @@ from crisol.entrypoints.cli.tune_plan import (
     plan_lines,
     show_plan,
 )
+from tests.unit.application.tuning.tool_support import unavailable_tools
 
 RUNNER = CliRunner()
 FILE = Path("experiment.yaml")
