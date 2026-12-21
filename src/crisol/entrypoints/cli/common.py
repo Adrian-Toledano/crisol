@@ -1,6 +1,6 @@
 """Pieces the CLI commands share: the provider override and errors.
 
-The file is ordered classes, then functions.
+The file is ordered constants, classes, then functions.
 """
 
 import inspect
@@ -13,6 +13,9 @@ import typer
 from crisol.config.settings import Settings
 from crisol.domain.evals import EvalSuite
 
+SuiteChoice = EvalSuite
+"""The values `--suite` accepts: the domain `EvalSuite`."""
+
 
 class ProviderChoice(StrEnum):
     """
@@ -21,10 +24,6 @@ class ProviderChoice(StrEnum):
 
     FAKE = "fake"
     OPENAI_COMPAT = "openai_compat"
-
-
-SuiteChoice = EvalSuite
-"""The values `--suite` accepts: the domain `EvalSuite`."""
 
 
 def apply_provider(

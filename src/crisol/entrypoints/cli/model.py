@@ -63,8 +63,13 @@ from crisol.bootstrap.models import (
     build_remove_tools,
 )
 from crisol.bootstrap.ports import build_hardware
-from crisol.config.settings import ConfigError, Settings, load_settings
-from crisol.domain.errors import InvalidGguf, ModelNotFound, ModelStoreError
+from crisol.config.settings import Settings, load_settings
+from crisol.domain.errors import (
+    ConfigError,
+    InvalidGguf,
+    ModelNotFound,
+    ModelStoreError,
+)
 from crisol.domain.model_files import ModelSource, Progress
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings

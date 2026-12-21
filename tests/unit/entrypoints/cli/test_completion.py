@@ -8,7 +8,8 @@ The file is ordered constants, functions, then tests.
 import pytest
 from typer.testing import CliRunner
 
-from crisol.config.settings import ConfigError, Settings
+from crisol.config.settings import Settings
+from crisol.domain.errors import ConfigError
 from crisol.domain.models import ModelRole, ModelSpec, Preset
 from crisol.entrypoints.cli import completion as completion_module
 from crisol.entrypoints.cli.main import app

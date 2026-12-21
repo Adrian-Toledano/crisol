@@ -29,8 +29,8 @@ from crisol.bootstrap.models import (
 from crisol.bootstrap.ports import build_provider, build_runtime
 from crisol.config.bench_cases import load_bench_cases
 from crisol.config.experiment_file import load_experiment
-from crisol.config.settings import ConfigError, Settings
-from crisol.domain.errors import InvalidGguf
+from crisol.config.settings import Settings
+from crisol.domain.errors import ConfigError, InvalidGguf
 from crisol.domain.gguf import GgufHeader
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import (

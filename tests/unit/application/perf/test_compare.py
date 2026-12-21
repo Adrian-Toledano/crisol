@@ -5,6 +5,7 @@ The file is ordered constants, functions, then tests.
 
 import pytest
 
+from crisol.application.perf.commit_rows import rows_of_commit
 from crisol.application.perf.compare import (
     ABOVE,
     BELOW,
@@ -14,7 +15,6 @@ from crisol.application.perf.compare import (
     OVERLAP,
     compare_commits,
     ranges_overlap,
-    rows_of,
 )
 from crisol.application.perf.perf_csv import PerfRow
 from crisol.application.perf.perf_parts import PerfError
@@ -276,7 +276,7 @@ def test_an_empty_sha_selects_no_rows() -> None:
     :rtype: None
     """
     rows = [row(SHA_A, "cli.help", 1, 1, 1)]
-    assert rows_of(rows, "") == []
+    assert rows_of_commit(rows, "") == []
     assert compare_commits(rows, "", "") == ()
 
 
@@ -305,4 +305,4 @@ def test_a_prefix_of_two_commits_is_refused() -> None:
     """
     rows = [row("abc1111", "p", 1, 1, 1), row("abc2222", "p", 1, 1, 1)]
     with pytest.raises(PerfError, match="abc2222"):
-        rows_of(rows, "abc")
+        rows_of_commit(rows, "abc")

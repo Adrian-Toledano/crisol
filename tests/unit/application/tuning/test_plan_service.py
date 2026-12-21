@@ -18,7 +18,7 @@ from crisol.application.tuning.store import (
     append_run,
 )
 from crisol.application.tuning.tools import PlanReport, TuneError
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.tuning import (
     Design,
     DesignType,

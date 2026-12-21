@@ -1,5 +1,7 @@
 """
 Two small helpers shared by the bench and eval runners.
+
+The file is ordered functions only.
 """
 
 from datetime import UTC, datetime

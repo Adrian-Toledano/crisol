@@ -29,9 +29,9 @@ from crisol.bootstrap import (
     build_safe_writer,
     build_ui_controller,
 )
-from crisol.config.settings import ConfigError, Settings
+from crisol.config.settings import Settings
 from crisol.domain.chat import ChatRequest, ChatResult, Message, Role
-from crisol.domain.errors import ModelConfigError, ModelStoreError
+from crisol.domain.errors import ConfigError, ModelConfigError, ModelStoreError
 from crisol.domain.hardware import HardwareProfile
 from crisol.domain.model_files import ModelSource
 from crisol.domain.models import ModelRole, RunningModel, SharedSettings

@@ -8,8 +8,8 @@ The file is ordered functions only.
 from pathlib import Path
 from typing import Any
 
-from crisol.config.settings import ConfigError
 from crisol.domain.bench import BenchCase
+from crisol.domain.errors import ConfigError
 from crisol.yaml_file import read_yaml_file
 
 

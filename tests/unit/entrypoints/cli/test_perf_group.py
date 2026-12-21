@@ -15,7 +15,7 @@ import pytest
 from typer.testing import CliRunner
 
 from crisol.application.perf.profile_csv import ProfileCsvRow
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.perf import FunctionProfile, PerfProbe, PerfSummary
 from crisol.entrypoints.cli import main, perf
 from crisol.entrypoints.cli.main import app

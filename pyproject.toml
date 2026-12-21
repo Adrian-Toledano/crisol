@@ -127,7 +127,6 @@ forbidden_modules = ["crisol.infrastructure"]
 # bootstrap's own imports (the module or the package) leaves every other
 # path to infrastructure, direct or indirect, forbidden (plan 6 deviation, user-approved).
 ignore_imports = [
-  "crisol.bootstrap -> crisol.infrastructure.**",
   "crisol.bootstrap.** -> crisol.infrastructure.**",
 ]
 # The ignore above matches only while bootstrap imports infrastructure; do

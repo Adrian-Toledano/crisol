@@ -541,7 +541,6 @@ def test_a_vanished_temp_file_does_not_hide_the_real_error(
         raise OSError("chmod failed")
 
     monkeypatch.setattr(atomic_write, "mode_of", vanish_and_fail)
-    monkeypatch.setattr(module, "mode_of", vanish_and_fail, raising=False)
     with pytest.raises(OSError, match=r"^chmod failed$"):
         safe_write(tmp_path / "f.txt", to_new, accept, BLANK)
 

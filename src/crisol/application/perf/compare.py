@@ -62,8 +62,8 @@ def compare_commits(
         then by probe name.
     :rtype: tuple[Comparison, ...]
     """
-    side_a = latest_rows(rows_of(rows, sha_a))
-    side_b = latest_rows(rows_of(rows, sha_b))
+    side_a = latest_rows(rows_of_commit(rows, sha_a))
+    side_b = latest_rows(rows_of_commit(rows, sha_b))
     keys = sorted(
         side_a.keys() | side_b.keys(),
         key=lambda key: (PROBE_GROUPS.index(key[0]), key[1]),
@@ -71,20 +71,6 @@ def compare_commits(
     return tuple(
         build_comparison(key, side_a.get(key), side_b.get(key)) for key in keys
     )
-
-
-def rows_of(rows: Sequence[PerfRow], sha: str) -> list[PerfRow]:
-    """
-    Keep the rows of one commit.
-
-    :param Sequence[PerfRow] rows: The rows.
-    :param str sha: The whole sha or its leading part, not empty.
-    :returns: The rows whose `git_sha` starts with `sha`.
-    :rtype: list[PerfRow]
-    """
-    if not sha:
-        return []
-    return rows_of_commit(rows, sha)
 
 
 def build_comparison(

@@ -25,8 +25,7 @@ from crisol.application.tuning.tools import (
     TuneError,
 )
 from crisol.application.tuning.tune_tools import NOISE_RUNS
-from crisol.config.settings import ConfigError
-from crisol.domain.errors import ProviderUnavailable
+from crisol.domain.errors import ConfigError, ProviderUnavailable
 from crisol.domain.tuning_runs import RunRecord
 from tests.unit.application.tuning.tune_tools_support import (
     make_tools_over_rig,

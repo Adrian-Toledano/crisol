@@ -22,7 +22,8 @@ from crisol.application.bench.report import (
     build_report,
 )
 from crisol.application.bench.results_csv import BenchCsvError, read_results
-from crisol.config.settings import ConfigError, load_settings
+from crisol.config.settings import load_settings
+from crisol.domain.errors import ConfigError
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.completion import complete_model
 

@@ -11,8 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from crisol.config.settings import ConfigError
-from crisol.domain.errors import ModelNotFound
+from crisol.domain.errors import ConfigError, ModelNotFound
 from crisol.domain.model_files import ModelSource
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import (
