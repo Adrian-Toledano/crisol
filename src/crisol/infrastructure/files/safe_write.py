@@ -181,6 +181,7 @@ def back_up(real: Path, snapshot: Snapshot) -> Path | None:
     backup = reserve_backup(real)
     try:
         shutil.copy2(real, backup)
+    # Also covers a vanished parent directory, not only the file itself.
     except FileNotFoundError as error:
         backup.unlink(missing_ok=True)
         raise OSError(CHANGED_MESSAGE) from error
