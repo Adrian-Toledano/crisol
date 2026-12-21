@@ -1805,11 +1805,18 @@ consolidation is a number, not a belief.
    types that carry presentation).
 4. **Code or tests, never both in one commit.** A refactor commit changes `src/` only and
    the existing tests pass untouched: that is the proof that behavior did not change. A test
-   commit changes tests only. Missing tests get a characterization-test commit BEFORE the
-   refactor. New behavior is outside this phase; when it happens elsewhere the CLAUDE.md
-   test-first rule still applies to it.
-5. **Do the same with less.** Deleting code is a first-class result. Before and after
-   totals: lines, files, settings keys, CLI options, ports, dependencies, doc pages.
+   commit changes tests only, and the code is then the fixed point that keeps the tests in
+   check: `src/` is byte-identical (the diff of the commit shows no `src/` file), the old and
+   the new tests both pass on it, and the tests must not get weaker, shown by mutation
+   survivors per module not growing (`make mutate`), line coverage not falling, and each
+   removed test naming the test that keeps the same behavior. Missing tests get a
+   characterization-test commit BEFORE the refactor. New behavior is outside this phase;
+   when it happens elsewhere the CLAUDE.md test-first rule still applies to it.
+5. **Do the same with less.** Deleting code is a first-class result. The main number is
+   execution time against the Phase 10 baseline (`crisol perf compare`: commands, fast
+   suite, mutation run). Lines removed is a soft metric, nice to have and never a goal by
+   itself. Also reported, before and after: files, settings keys, CLI options, ports,
+   dependencies, doc pages.
 6. **Code is a liability, features are assets.** Each finding gets a one-line cost/benefit.
    Code that no test, doc or use path reaches is a removal candidate; the user decides each.
    Deliberately deferred work (Phase 8) is marked and not removed.
