@@ -24,6 +24,7 @@ from crisol.application.tuning.tools import (
 )
 from crisol.domain.tuning_runs import RunRecord
 from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.tune_estimates import estimate_lines
 
 STOP_TEXT = {
     StopReason.INTERRUPTED: (
@@ -109,6 +110,8 @@ def run_block(
     if result.feasibility is not None:
         say(console, feasibility_text(result.feasibility))
     say(console, summary(result))
+    for line in estimate_lines(tools, path):
+        say(console, line)
 
 
 def feasibility_text(record: RunRecord) -> str:

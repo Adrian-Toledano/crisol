@@ -16,8 +16,10 @@ import typer
 from rich.console import Console
 
 from crisol.application.tuning.tools import (
+    AnalysisReport,
     BlockResult,
     ProgressFn,
+    ResponseAnalysis,
     RunEstimate,
     StopReason,
     TuneError,
@@ -25,6 +27,8 @@ from crisol.application.tuning.tools import (
 )
 from crisol.domain.tuning import RunSetting
 from crisol.domain.tuning_runs import (
+    Coefficient,
+    FittedModel,
     PlannedRun,
     RunKind,
     RunRecord,
@@ -453,8 +457,8 @@ def test_the_worst_corner_check_is_named_before_the_summary() -> None:
     )
     lines = run_it(make_tools(Calls(), checked)).splitlines()
     assert "worst corner checked first: run 9 ok" in lines
-    assert lines[-1] == "block 1 is done: 2 runs recorded"
-    assert lines[-2] == "worst corner checked first: run 9 ok"
+    at = lines.index("worst corner checked first: run 9 ok")
+    assert lines[at + 1] == "block 1 is done: 2 runs recorded"
     plain = run_it(make_tools(Calls())).splitlines()
     assert not any("worst corner" in line for line in plain)
 
@@ -496,3 +500,32 @@ def test_the_progress_lines_use_the_expected_responses() -> None:
     )
     text = run_it(sensorless)
     assert "  run 1 ok: gen_tps 42.5, power_w unavailable" in text
+
+
+@pytest.mark.usefixtures("terminal")
+def test_estimates_follow_the_summary() -> None:
+    """
+    Check that the estimates are printed after the block summary.
+
+    :returns: None; a pass means the estimate line comes after the line
+        that says the block is done.
+    :rtype: None
+    """
+    calls = Calls()
+    analysis = ResponseAnalysis(
+        FittedModel(
+            "gen_tps",
+            (Coefficient("flash_attn", 1.0, 0.1, 10.0, True),),
+            0.1,
+            2,
+            1,
+            4,
+            0.5,
+        ),
+        None,
+        None,
+    )
+    report = AnalysisReport("exp", None, 4, 0, (analysis,), ())
+    tools = replace(make_tools(calls), report=lambda _path: report)
+    text = run_it(tools)
+    assert text.index("is done") < text.index("estimate gen_tps")
