@@ -19,7 +19,7 @@ Four layers with one direction of dependency:
 - `infrastructure`: driven adapters (HTTP, subprocess, SQLite, Docker). Depends on `domain`.
 - `entrypoints`: driving adapters (CLI, HTTP). Reaches infrastructure only through `bootstrap`.
 
-`bootstrap.py` is the only module that instantiates adapters. The rules are enforced by
+`bootstrap` (a package since ADR-0037) is the only package that instantiates adapters. The rules are enforced by
 `import-linter` contracts that run in `make check` and in CI, so a violation fails the build.
 
 ## Consequences
