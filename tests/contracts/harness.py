@@ -18,6 +18,7 @@ from crisol.domain.chat import ToolCall
 from crisol.domain.ports import LLMProvider
 from crisol.infrastructure.fakes import FakeLLMProvider
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
+from tests.contracts.factory import Factory
 from tests.contracts.live_server import (
     DEAD_BASE_URL,
     LIVE_MODEL,
@@ -58,22 +59,6 @@ class ProviderHarness:
     make_unreachable: Callable[[], LLMProvider]
     fingerprint: str | None = None
     tool_calls: tuple[ToolCall, ...] | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class ProviderFactory:
-    """
-    A named way to build a `ProviderHarness`.
-
-    :ivar str name: Label shown in the test ids, for example "fake".
-    :ivar Callable[[], ProviderHarness] build: Builds a fresh harness.
-    :ivar bool slow: True when the implementation needs a real server, a GPU
-        or Docker. Its tests get the `slow` marker.
-    """
-
-    name: str
-    build: Callable[[], ProviderHarness]
-    slow: bool = False
 
 
 def build_fake_harness() -> ProviderHarness:
@@ -205,14 +190,10 @@ def build_live_harness() -> ProviderHarness:
     )
 
 
-PROVIDER_FACTORIES: list[ProviderFactory] = [
-    ProviderFactory(name="fake", build=build_fake_harness),
-    ProviderFactory(
-        name="openai-compat-stub", build=build_openai_compat_harness
-    ),
-    ProviderFactory(
-        name="openai-compat-live", build=build_live_harness, slow=True
-    ),
+PROVIDER_FACTORIES: list[Factory[ProviderHarness]] = [
+    Factory(name="fake", build=build_fake_harness),
+    Factory(name="openai-compat-stub", build=build_openai_compat_harness),
+    Factory(name="openai-compat-live", build=build_live_harness, slow=True),
 ]
 """Every implementation the contract suite runs against.
 
