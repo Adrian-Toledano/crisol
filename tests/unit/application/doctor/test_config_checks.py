@@ -187,6 +187,4 @@ def test_macros_are_listed_before_models(tmp_path: Path) -> None:
         "models:\n  alpha:\n    cmd: |\n      b\n      # n\n"
     )
     result = CmdCommentCheck(write(tmp_path, text)).run()
-    assert result.message == (
-        "a # line inside: macros.base, models.alpha.cmd"
-    )
+    assert result.message == ("a # line inside: macros.base, models.alpha.cmd")
