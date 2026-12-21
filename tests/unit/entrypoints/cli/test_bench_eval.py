@@ -42,9 +42,9 @@ from crisol.infrastructure.fakes import (
     FakeRuntime,
     InMemoryRegistry,
 )
+from tests.unit.entrypoints.cli.cli_support import plain
 
 RUNNER = CliRunner()
-ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 REPO_ROOT = Path(__file__).resolve().parents[4]
 SHIPPED_PROMPTS = REPO_ROOT / "config" / "bench" / "prompts.yaml"
 SUITES = ("ifeval", "gsm8k", "bfcl")
@@ -84,17 +84,6 @@ class FailsOn(FakeLLMProvider):
             self.requests.append(request)
             raise ProviderUnavailable("down")
         return super().stream_chat(request)
-
-
-def plain(text: str) -> str:
-    """
-    Remove colour codes from terminal output.
-
-    :param str text: Output that may hold escape codes.
-    :returns: The text without them.
-    :rtype: str
-    """
-    return ANSI_ESCAPE.sub("", text)
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:

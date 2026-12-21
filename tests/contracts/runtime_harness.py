@@ -19,6 +19,7 @@ from crisol.domain.models import RunningModel
 from crisol.domain.ports import ModelRuntime
 from crisol.infrastructure.fakes import FakeRuntime
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
+from tests.contracts.factory import Factory
 from tests.contracts.live_server import (
     DEAD_BASE_URL,
     LIVE_IDLE_MODEL,
@@ -55,21 +56,6 @@ class RuntimeHarness:
     idle_model: str
     unknown_model: str
     make_unreachable: Callable[[], ModelRuntime]
-
-
-@dataclass(frozen=True, slots=True)
-class RuntimeFactory:
-    """
-    A named way to build a `RuntimeHarness`.
-
-    :ivar str name: Label shown in the test ids.
-    :ivar Callable[[], RuntimeHarness] build: Builds a fresh harness.
-    :ivar bool slow: True when it needs a real server or a GPU.
-    """
-
-    name: str
-    build: Callable[[], RuntimeHarness]
-    slow: bool = False
 
 
 class StubLlamaSwap:
@@ -223,10 +209,10 @@ def build_live_harness() -> RuntimeHarness:
     )
 
 
-RUNTIME_FACTORIES: list[RuntimeFactory] = [
-    RuntimeFactory("fake", build_fake_harness),
-    RuntimeFactory("llamaswap-stub", build_llamaswap_harness),
-    RuntimeFactory("llamaswap-live", build_live_harness, slow=True),
+RUNTIME_FACTORIES: list[Factory[RuntimeHarness]] = [
+    Factory("fake", build_fake_harness),
+    Factory("llamaswap-stub", build_llamaswap_harness),
+    Factory("llamaswap-live", build_live_harness, slow=True),
 ]
 """Every implementation the contract suite runs against.
 

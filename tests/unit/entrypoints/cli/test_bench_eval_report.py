@@ -6,7 +6,6 @@ a temporary directory; the user's own eval file is never touched.
 The file is ordered constants, functions, then tests.
 """
 
-import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -28,9 +27,9 @@ from crisol.infrastructure.fakes import (
     InMemoryRegistry,
 )
 from crisol.infrastructure.files.atomic_write import write_if_changed
+from tests.unit.entrypoints.cli.cli_support import ANSI_ESCAPE
 
 RUNNER = CliRunner()
-ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 NOW = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
 WIDE = {"COLUMNS": "200"}
 EIGHTY = {"COLUMNS": "80"}

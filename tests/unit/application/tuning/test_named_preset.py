@@ -17,6 +17,8 @@ from tests.unit.application.tuning.preset_fakes import (
     make_base,
     make_disk,
     make_tools,
+    raise_on_write,
+    raise_os_error,
 )
 
 CHOSEN = RunSetting(("--flash-attn on",), 8192)
@@ -104,29 +106,6 @@ def test_a_name_with_a_bad_character_is_a_readable_error() -> None:
     with pytest.raises(TuneError, match="name"):
         write_named_preset(make_tools(disk).edit, BASE_ID, "a b", CHOSEN)
     assert disk.writes == 0
-
-
-def raise_os_error() -> str:
-    """
-    Fail like a file that cannot be read.
-
-    :returns: Never.
-    :rtype: str
-    :raises OSError: Always.
-    """
-    raise OSError("disk gone")
-
-
-def raise_on_write(_text: str) -> None:
-    """
-    Fail like a file that cannot be written.
-
-    :param str _text: The text that would be written.
-    :returns: Never.
-    :rtype: None
-    :raises OSError: Always.
-    """
-    raise OSError("read-only file")
 
 
 def test_a_file_that_cannot_be_read_is_a_readable_error() -> None:
