@@ -241,6 +241,17 @@ use the file (`models_file` changes the path). The default `registry: fake`
 ignores it. A missing or invalid file stops the command with an error that
 names the file and the entry.
 
+## Do not use `unlisted` in `llama-swap.yaml`
+
+llama-swap v280 has a per-model setting `unlisted: true` (default false). An
+unlisted model is left out of `GET /v1/models` but still answers requests, and
+`GET /running` still lists it while it is loaded (checked in the v280 source,
+`internal/server/api.go`, and its `docs/config.example.yaml`, 2026-12-21).
+Crisol reads `available()` from `/v1/models` and `running()` from `/running`,
+so a loaded unlisted model would be running but not available, which breaks
+the rule that every running model is an available one. Nothing in this
+repository sets it. Do not add it to `deploy/runtime/llama-swap.yaml`.
+
 ## Model ids and presets
 
 An id is `<family>-<size>-<quant>` with an optional `:<preset>` suffix:
