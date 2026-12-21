@@ -183,6 +183,22 @@ def test_a_probe_in_one_run_only_is_named() -> None:
     assert "x" not in row_of(lines, "cli.new")
 
 
+def test_the_ratio_is_a_dash_when_the_first_median_is_zero() -> None:
+    """
+    Check that a zero first median never divides.
+
+    :returns: None; a pass means the ratio column is a dash and no
+        "x" ratio is written.
+    :rtype: None
+    """
+    zero = make_summary("cli.zero", "cli", 0.0, 0.0, 0.0)
+    after = make_summary("cli.zero", "cli", 1.0, 1.0, 1.0)
+    change = ProbeChange("cli.zero", "cli", zero, after, False, False)
+    lines = compare_it(make_tools([], (change,)))
+    assert " - " in row_of(lines, "cli.zero")
+    assert "x1" not in row_of(lines, "cli.zero")
+
+
 def test_the_output_never_judges() -> None:
     """
     Check the rule that reports give numbers, not verdicts.
