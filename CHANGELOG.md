@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- BFCL items can accept a nested object as an answer value
+  (`AnswerObject`, compared by keys and standardized values, key order
+  ignored). No shipped item changes.
+
 ## [0.9.0] - 2026-12-20
 
 ### Performance
