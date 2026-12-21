@@ -6,7 +6,7 @@ import pytest
 
 from crisol.application.evals.ifeval import load_ifeval_items
 from crisol.application.evals.ifeval_checks import (
-    CHECKED_IDS,
+    CHECKERS,
     InstructionCheck,
     check_ifeval,
 )
@@ -571,7 +571,7 @@ def test_every_checked_id_has_a_case_that_passes_and_one_that_fails() -> None:
     :returns: None; a pass means each id has a pass and a fail case.
     :rtype: None
     """
-    for name in CHECKED_IDS:
+    for name in CHECKERS:
         outcomes = {case[3] for case in CASES if case[0] == name}
         assert outcomes == {True, False}, name
 
@@ -643,7 +643,7 @@ def test_every_id_in_the_shipped_subset_has_a_checker() -> None:
     """
     No shipped item uses an id the checkers do not know.
 
-    :returns: None; a pass means all ids are in `CHECKED_IDS` and every
+    :returns: None; a pass means all ids are in `CHECKERS` and every
         shipped item can be checked without error.
     :rtype: None
     """
@@ -653,8 +653,8 @@ def test_every_id_in_the_shipped_subset_has_a_checker() -> None:
         for item in items
         for instruction in item.instructions
     }
-    assert used <= CHECKED_IDS
-    assert len(CHECKED_IDS) == 20
+    assert used <= set(CHECKERS)
+    assert len(CHECKERS) == 20
     for item in items:
         check_ifeval(item, "some text")
 
