@@ -1,50 +1,95 @@
-# crisol
+<p align="center">
+  <img src="docs/img/banner.gif" alt="crisol: a local AI platform" width="1000">
+</p>
 
 A local AI platform on llama.cpp and llama-swap: chat in the terminal or in
 Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
-> Demo GIF: deferred (not recorded yet; there is no image here).
+## Features
 
-Status: v0.9.4 (see [CHANGELOG.md](CHANGELOG.md)). Chat, `doctor`, `bench`,
-a model registry, Open WebUI on llama-swap and VS Code integration work. The
-reflection loop is dropped (ADR-0034) and `crisol server` is deferred
-(ADR-0022). What was checked by hand and what is not verified yet:
-[docs/status.md](docs/status.md).
+### Editor
 
-## What it does, and what it does not
+![crisol connect](docs/img/connect.gif)
 
-Today:
+`crisol connect` prints or writes the VS Code settings for the local models
+(Copilot Chat and Continue). The code and the chat in the animation are an
+example. See [docs/editor.md](docs/editor.md).
 
-- `crisol chat` streams a reply from any OpenAI-compatible server (one
-  prompt, or a conversation when you give none).
-- `crisol doctor` checks the server, the GPU idle policy, Open WebUI, the
-  pinned image tags and the editor entries of `/v1/models`; `doctor --deep`
-  also sends the requests an editor sends (loads a model).
-- `crisol bench` measures speed, load time and VRAM (one reading of GPU 0 per
-  prompt, not a true peak) per model, preset and flag set, with repeats and a
-  median; `crisol bench report` shows the results side by side.
-- `crisol bench eval` scores models on small public quality sets (IFEval,
-  GSM8K, BFCL) and prints pass counts with a 95 percent range; it appends to
-  its own `eval.csv`. `bench eval report` and `bench eval compare` read it.
-- `crisol perf` times Crisol's own commands, the stack and the memory it uses,
-  stores the rows in `perf.csv` and the slowest functions in `profile.csv`,
-  and compares two commits (`perf run`, `report`, `compare`, `profile`).
-- `crisol model` manages the models of `config/models.yaml` (list, show, add,
-  set, remove, pull with a VRAM fit check) and `crisol model apply` generates
-  `deploy/runtime/llama-swap.yaml` from it. Presets (`<base>:<preset>`) give a
-  model variants that share one GGUF.
-- `crisol runtime` shows and unloads the models llama-swap has loaded.
-- `crisol ui` starts Open WebUI on llama-swap, waits until it answers (up to
-  30 s) and opens the browser.
+### Open WebUI
 
-Deliberately not:
+![crisol ui](docs/img/ui.gif)
 
-- No custom UI: Open WebUI is the UI
-  ([ADR-0004](docs/adr/0004-integrate-open-webui.md)).
-- No model stays loaded forever: every model has a ttl
-  ([ADR-0005](docs/adr/0005-finite-ttl-one-resident-model.md)).
-- No Ollama and no router mode: the engine is llama.cpp behind llama-swap
-  ([ADR-0003](docs/adr/0003-llama-cpp-llama-swap-runtime.md)).
+`crisol ui` starts Open WebUI on llama-swap, waits until it answers and opens
+the browser. Every model has a ttl, so none holds the GPU forever
+([docs/install.md](docs/install.md#gpu-idle-policy)).
+
+### Tune
+
+![crisol tune](docs/img/tune.gif)
+
+`crisol tune` runs designed experiments on the server flags: plan, noise check, run,
+report, choose, confirm, apply. See
+[docs/runtime.md](docs/runtime.md#tuning-server-settings-with-crisol-tune).
+
+### Bench and eval
+
+![crisol bench and crisol bench eval](docs/img/bench.gif)
+
+`crisol bench` measures speed, load time and VRAM per model, preset and flag
+set, with repeats and a median. `crisol bench eval` scores models on IFEval,
+GSM8K and BFCL and prints pass counts with a 95 percent range. The bars and
+counts in the animation are an example. See
+[docs/runtime.md](docs/runtime.md#quality-eval-with-crisol-bench-eval).
+
+### Chat
+
+![crisol chat](docs/img/chat.gif)
+
+`crisol chat` streams a reply from any OpenAI-compatible server;
+`--think/--no-think` switches the thinking. Steps: [docs/install.md](docs/install.md#quickstart).
+
+### Doctor
+
+![crisol doctor](docs/img/doctor.gif)
+
+`crisol doctor` checks the server, the GPU idle policy, Open WebUI, the pinned
+image tags and the editor entries; every WARN or FAIL comes with a fix. See
+[docs/runtime.md](docs/runtime.md#how-doctor-relates).
+
+## Why Crisol
+
+Running a language model on your own GPU raises questions a chat window does not
+answer: which model and settings fit this machine, how fast and how good they
+are, and how to keep one from holding the GPU forever. Crisol answers them with
+commands you can repeat: it measures speed, load time and VRAM, scores answer
+quality on public question sets, tunes the server flags with designed
+experiments, and connects Open WebUI and VS Code to the local models.
+It is built so any tool that speaks the OpenAI API can use the same endpoint
+([contract](docs/endpoint-contract.md); not yet tested live).
+
+**Built with** Python 3.12 and uv, llama.cpp, llama-swap, Open WebUI and Docker
+(typer, pydantic, httpx and pytest inside). Licenses of everything it runs:
+[docs/licenses.md](docs/licenses.md).
+
+## Engineering
+
+- More than 5,000 fast tests, plus some marked slow that need a GPU or Docker;
+  `make check` runs them with ruff, `mypy --strict` and the layer rules.
+- Four layers (domain, application, infrastructure, entrypoints) and a bootstrap
+  package; seven import-linter contracts fail the build on a forbidden import
+  ([architecture](docs/architecture.md),
+  [why enforced](docs/adr/0002-clean-architecture-enforced.md)).
+- Test quality is checked with mutation testing, not only coverage.
+- Significant decisions are ADRs in `docs/adr/`; every change goes through a pull
+  request and CI.
+
+## Status
+
+v0.9.4 ([changelog](CHANGELOG.md)). Chat, `doctor`, `bench`, the model registry,
+Open WebUI on llama-swap and VS Code integration work. What was checked by hand
+and what is not verified yet: [docs/status.md](docs/status.md). Roadmap:
+[docs/backlog.md](docs/backlog.md) and [docs/plan.md](docs/plan.md). What each
+command does and what Crisol deliberately is not: [docs/scope.md](docs/scope.md).
 
 ## Requirements
 
@@ -60,7 +105,7 @@ and GPU setup, the download, timings, the 8B model, adding models, the chat UI
 and a no-GPU try) are in [docs/install.md](docs/install.md).
 
 ```bash
-git clone <repo> && cd crisol && make setup
+git clone https://github.com/Adrian-Toledano/crisol.git && cd crisol && make setup
 mkdir -p ~/.config/crisol
 cp config/crisol.example.yaml ~/.config/crisol/config.yaml
 # then set provider: openai_compat, runtime: llamaswap,
@@ -93,13 +138,7 @@ No GPU: `uv run crisol chat "hello" --provider fake` answers with canned text
 
 Every command has `--help` with its options.
 
-Not built: `crisol server` (deferred, ADR-0022) and the reflection loop (dropped, ADR-0034).
-Tab completion: `crisol --install-completion` installs it for your shell (restart the shell). Then
-`crisol chat --model <TAB>` (also `bench`, `bench eval`, `model show|pull|set|remove`, `runtime unload` and
-`connect continue|copilot --model`) completes aliases and runtime ids, and `<id>:<TAB>` the presets. In
-bash, `:` splits words, so after the colon nothing completes unless you add
-`COMP_WORDBREAKS=${COMP_WORDBREAKS//:}` to `~/.bashrc` before the completion script (Crisol does not edit
-it).
+Tab completion and what is not built: [docs/scope.md](docs/scope.md).
 
 ## Troubleshooting
 
@@ -113,13 +152,6 @@ server first, and set `hardware: nvidia-smi` and check the driver.
 To add a provider, a registry, a CLI command or a port, follow the recipes
 in [docs/architecture.md](docs/architecture.md#how-to-add-a-new-x).
 
-## Roadmap and changelog
-
-- Endpoint contract for other tools: [docs/endpoint-contract.md](docs/endpoint-contract.md).
-- Roadmap: deferred ideas are in [docs/backlog.md](docs/backlog.md) and the
-  phases in [docs/plan.md](docs/plan.md).
-- Changelog: [CHANGELOG.md](CHANGELOG.md).
-
 ## Development
 
 ```bash
@@ -131,16 +163,6 @@ make check               # ruff, mypy --strict, import-linter, tests
 Commits follow Conventional Commits, one behavior per commit; the workflow
 is in [ADR-0018](docs/adr/0018-development-workflow.md). CI runs
 `make check`.
-
-## Architecture
-
-The code is four layers (`domain`, `application`, `infrastructure`,
-`entrypoints`) plus `config` and `bootstrap`; `make check` enforces them with
-import-linter, so a forbidden import fails the build. The layer diagram, the
-ports and adapters, one `crisol chat` call and the recipes to add a provider,
-command or port are in [docs/architecture.md](docs/architecture.md). Why the
-layers are enforced: [ADR-0002](docs/adr/0002-clean-architecture-enforced.md).
-The full plan and the phases: [docs/plan.md](docs/plan.md).
 
 ## License
 

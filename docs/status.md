@@ -21,4 +21,5 @@ Not verified or not done yet:
   the effect of Open WebUI's background-task switches on the ttl is unmeasured.
 - `ttl: 0` and model ids containing "/" have not been checked against a live
   server.
-- The demo GIF is deferred.
+- There is no screen recording of Crisol; the README GIFs are illustrations
+  (`docs/gif-guidelines.md`).
