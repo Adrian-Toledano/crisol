@@ -305,3 +305,77 @@ def test_the_speed_row_shows_tokens_per_second() -> None:
     rows = (make_summary("stack.tokens_per_s", "stack", 0.025),)
     lines = report_it(make_tools(Calls(), rows=rows))
     assert any("40.0 tokens/s" in line for line in lines)
+
+
+def test_the_table_has_exact_columns_and_a_blank_line_before_a_group() -> None:
+    """
+    :returns: None. A pass means the output is a blank line, the group
+        name, then a header and a row padded one cell right and two
+        left of each column, with the probe and status columns
+        left-aligned and the figures right-aligned.
+    :rtype: None
+    """
+    rows = (make_summary("cli.help", "cli", 0.5, rss=60.0),)
+    lines = report_it(make_tools(Calls(), rows=rows))
+    assert lines == [
+        "",
+        "cli",
+        "probe      n   min s   median s   max s   rss MiB   vram MiB"
+        "   status   vs baseline",
+        "cli.help   5    0.25        0.5       1        60          -"
+        "   ok                 -",
+    ]
+
+
+def test_no_rows_message_is_exact() -> None:
+    """
+    :returns: None. A pass means the empty report is one fixed line.
+    :rtype: None
+    """
+    lines = report_it(make_tools(Calls(), rows=()))
+    assert lines == ["no rows to show; run `crisol perf run` first"]
+
+
+def test_the_doc_is_not_written_by_default() -> None:
+    """
+    :returns: None. A pass means calling the command with no `write_doc`
+        argument never writes the baseline file.
+    :rtype: None
+    """
+    calls = Calls()
+    console = Console(file=StringIO(), width=200, highlight=False)
+    perf_report.report_command(console, make_tools(calls))
+    assert calls.docs == 0
+
+
+def test_an_unknown_group_error_names_the_group_and_the_choices(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    :param pytest.CaptureFixture[str] capsys: Captures standard error.
+    :returns: None. A pass means the message names the bad group and
+        the valid ones.
+    :rtype: None
+    """
+    with pytest.raises(typer.Exit):
+        report_it(make_tools(Calls()), groups=("nope",))
+    error = capsys.readouterr().err
+    assert error.startswith("error: unknown group nope; use ('cli'")
+
+
+def test_a_tool_error_message_is_printed(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    :param pytest.CaptureFixture[str] capsys: Captures standard error.
+    :returns: None. A pass means the tool's own message reaches stderr.
+    :rtype: None
+    """
+
+    def broken(sha: str | None) -> tuple[PerfSummary, ...]:
+        del sha
+        raise PerfToolError("perf.csv is not readable")
+
+    with pytest.raises(typer.Exit):
+        report_it(PerfReportTools(broken, lambda: DOC))
+    assert capsys.readouterr().err == "error: perf.csv is not readable\n"
