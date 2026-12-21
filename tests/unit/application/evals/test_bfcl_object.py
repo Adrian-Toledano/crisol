@@ -207,3 +207,26 @@ def test_a_list_of_pairs_is_not_an_object() -> None:
     )
     assert check_bfcl(item, answer({"a": 1}))[0] is True
     assert check_bfcl(item, answer([["a", 1]]))[0] is False
+
+
+def test_a_list_imitating_the_object_form_is_not_an_object() -> None:
+    """
+    A list that spells out the string "object" is not an object.
+
+    :returns: None; a pass means the list is rejected against an
+        accepted object.
+    :rtype: None
+    """
+    item = EvalItem(
+        "bf-imitate",
+        "bfcl",
+        "p",
+        calls=(
+            ExpectedCall(
+                "set_options",
+                (("options", (AnswerObject((("a", 1),)),)),),
+            ),
+        ),
+        tools=(json.dumps(TOOL),),
+    )
+    assert check_bfcl(item, answer(["object", [["a", 1]]]))[0] is False
