@@ -33,11 +33,12 @@ from pathlib import Path
 from crisol.domain.evals import (
     AnswerValue,
     EvalItem,
+    EvalSuite,
     ExpectedCall,
     one_line,
 )
 
-SUITE = "bfcl"
+SUITE = EvalSuite.BFCL
 ESCAPED_DOT = "__dot__"
 OPTIONAL_MARK = ""
 IGNORED_CHARS = re.compile(r"[ ,./\-_*^]")

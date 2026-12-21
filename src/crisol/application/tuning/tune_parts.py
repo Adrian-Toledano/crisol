@@ -20,7 +20,7 @@ from crisol.application.tuning.plan_service import (
 )
 from crisol.application.tuning.run_one import RunDeps
 from crisol.application.tuning.scratch_preset import clean_scratch
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.evals import EvalItem
 from crisol.domain.tuning import Experiment
 

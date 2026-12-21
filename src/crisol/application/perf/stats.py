@@ -8,7 +8,7 @@ import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from crisol.domain.perf import PerfProbe, PerfSample, PerfSummary
+from crisol.domain.perf import PerfProbe, PerfSample, PerfSummary, ProbeStatus
 
 IMPORTTIME_PREFIX = "import time:"
 IMPORTTIME_FIELDS = 3
@@ -33,7 +33,7 @@ def summarize(
     probe: PerfProbe,
     samples: Sequence[PerfSample],
     warmup: int,
-    status: str = "ok",
+    status: str = ProbeStatus.OK,
     note: str = "",
 ) -> PerfSummary:
     """

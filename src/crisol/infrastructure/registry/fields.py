@@ -11,7 +11,7 @@ import shlex
 from enum import StrEnum
 from typing import Any
 
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.model_files import ModelSource
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import (

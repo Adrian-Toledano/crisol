@@ -24,13 +24,9 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from crisol.domain.errors import ConfigError
 
-class ConfigError(Exception):
-    """
-    The configuration could not be loaded or is invalid.
-
-    The message names the file, or the field, that is at fault.
-    """
+__all__ = ["ConfigError"]
 
 
 class Settings(BaseSettings):

@@ -4,7 +4,7 @@ The CLI pieces (plan, run and noise, report and choose, confirm and apply)
 are written against `TuneTools`, with fake tools built by hand in their
 tests. The service pieces implement the callables, and `bootstrap.py`
 builds a `TuneTools` from them (Phase 7 integration). This module holds
-only types and one helper; it has no behavior of its own.
+only types; it has no behavior of its own.
 
 Every tool takes the experiment file path first and raises `TuneError`
 with a message a person can read when it cannot do its job (an invalid
@@ -17,7 +17,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import NoReturn
 
 from crisol.domain.tuning import RunSetting
 from crisol.domain.tuning_runs import (
@@ -365,50 +364,3 @@ class TuneTools:
     confirm: ConfirmFn
     apply_preview: ApplyPreviewFn
     apply: ApplyFn
-
-
-def unavailable_tools() -> TuneTools:
-    """
-    Build a bundle in which every tool refuses to run.
-
-    :returns: A bundle whose callables raise `TuneError` naming the tool.
-        Tests and the first wiring replace the tools they need.
-    :rtype: TuneTools
-    """
-    return TuneTools(
-        plan=refuse("plan"),
-        estimate_run=refuse("estimate_run"),
-        run_block=refuse("run_block"),
-        estimate_noise=refuse("estimate_noise"),
-        run_noise=refuse("run_noise"),
-        report=refuse("report"),
-        choose=refuse("choose"),
-        estimate_confirm=refuse("estimate_confirm"),
-        confirm=refuse("confirm"),
-        apply_preview=refuse("apply_preview"),
-        apply=refuse("apply"),
-    )
-
-
-def refuse(name: str) -> Callable[..., NoReturn]:
-    """
-    Build a tool that always fails.
-
-    :param str name: The tool name for the message.
-    :returns: A callable that raises `TuneError`.
-    :rtype: Callable[..., NoReturn]
-    """
-
-    def tool(*args: object) -> NoReturn:
-        """
-        Fail because the tool is not wired.
-
-        :param object args: Ignored.
-        :returns: Never returns.
-        :rtype: NoReturn
-        :raises TuneError: Always.
-        """
-        del args
-        raise TuneError(f"{name} is not available in this build")
-
-    return tool

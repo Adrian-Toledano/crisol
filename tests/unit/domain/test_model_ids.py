@@ -10,7 +10,6 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-import crisol.domain
 from crisol.domain.model_ids import ModelId
 
 LENIENT_IDS = (
@@ -172,14 +171,3 @@ def test_preset_shape_does_not_affect_canonical() -> None:
     :rtype: None
     """
     assert ModelId.parse("qwen3-8b-q4_k_m:X.1_y-2").is_canonical()
-
-
-def test_model_id_is_exported_from_the_package() -> None:
-    """
-    The package re-exports ModelId and lists it in `__all__`.
-
-    :returns: Nothing. Passes when both hold.
-    :rtype: None
-    """
-    assert crisol.domain.ModelId is ModelId
-    assert "ModelId" in crisol.domain.__all__

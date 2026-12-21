@@ -1,8 +1,8 @@
 """Tests for Settings: YAML file plus CRISOL_* environment overrides.
 
 Precedence, highest first: environment variables, the YAML file, defaults.
-Each test runs with a clean environment and a fake home directory, so the
-developer's real configuration never leaks in.
+The root `conftest.py` gives each test a clean environment and a fake home
+directory, so the developer's real configuration never leaks in.
 
 The file is ordered constants, functions, then tests.
 """
@@ -22,39 +22,22 @@ from crisol.config.settings import (
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 EXAMPLE_CONFIG = REPO_ROOT / "config" / "crisol.example.yaml"
-ENV_VARIABLES_TO_CLEAR = (
-    "CRISOL_CONFIG",
-    "CRISOL_PROVIDER",
-    "CRISOL_RUNTIME",
-    "CRISOL_BASE_URL",
-    "CRISOL_DEFAULT_MODEL",
-    "CRISOL_HARDWARE",
-    "CRISOL_LLAMA_SWAP_CONFIG",
-    "CRISOL_BENCH_CSV",
-    "CRISOL_BENCH_PROMPTS",
-    "CRISOL_THINK",
-    "CRISOL_MODEL_DOWNLOAD",
-    "CRISOL_MODELS_DIR",
-    "HF_TOKEN",
-    "XDG_CONFIG_HOME",
-)
 
 
 @pytest.fixture(autouse=True)
-def isolated_environment(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def home_is_tmp_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """
-    Remove every variable Settings reads and point HOME at an empty folder.
+    Make `tmp_path` the home and drop `XDG_CONFIG_HOME`, so the default
+    paths these tests expect (`~/.config/...`) are the ones in effect.
 
-    :param pytest.MonkeyPatch monkeypatch: Pytest fixture used to edit the
-        environment for this test only.
-    :param Path tmp_path: Pytest fixture, a fresh empty directory used as HOME.
-    :returns: Nothing. The environment is clean when the test starts.
+    The root fixture already clears every `CRISOL_*` variable.
+
+    :param pytest.MonkeyPatch monkeypatch: Pytest fixture.
+    :param Path tmp_path: Pytest fixture, used as the home.
+    :returns: Nothing. The home is `tmp_path` when the test starts.
     :rtype: None
     """
-    for name in ENV_VARIABLES_TO_CLEAR:
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
 
 
@@ -574,6 +557,7 @@ def test_hf_token_is_read_from_the_environment_and_never_shown(
     :returns: Nothing. Passes when the token is usable but never printed.
     :rtype: None
     """
+    monkeypatch.delenv("HF_TOKEN", raising=False)
     assert Settings().hf_token is None
     monkeypatch.setenv("HF_TOKEN", "hf_secret_value")
     settings = load_settings()

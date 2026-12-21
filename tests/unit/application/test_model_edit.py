@@ -32,6 +32,7 @@ from crisol.domain.models import (
     Preset,
     SharedSettings,
 )
+from tests.unit.application.model_disk_support import models_writer
 
 BASE_ID = "qwen3-8b-q4_k_m"
 NEW_ID = "qwen3-14b-q4_k_m"
@@ -124,16 +125,12 @@ def make_tools(
         disk.events.append("config")
         return ConfigWrite(True, False)
 
-    def write_models(text: str) -> None:
-        disk.models = text
-        disk.events.append("models")
-
     return EditTools(
         read_text=lambda: disk.models,
         parse=lambda _text: ((make_base(),), SHARED),
         splice=splice,
         write_config=write_config,
-        write_models=write_models,
+        write_models=models_writer(disk),
     )
 
 

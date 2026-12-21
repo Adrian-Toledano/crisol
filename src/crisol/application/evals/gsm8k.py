@@ -12,9 +12,9 @@ import json
 import re
 from pathlib import Path
 
-from crisol.domain.evals import EvalItem
+from crisol.domain.evals import EvalItem, EvalSuite
 
-SUITE = "gsm8k"
+SUITE = EvalSuite.GSM8K
 MARKER_PATTERN = re.compile(r"#### (\-?[0-9\.\,]+)")
 NUMBER_PATTERN = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 INSTRUCTION = (
@@ -49,19 +49,6 @@ def prompt_for(question: str) -> str:
     :rtype: str
     """
     return f"{question}\n\n{INSTRUCTION}"
-
-
-def extract_answer(text: str) -> int | None:
-    """
-    Read the final integer of an answer.
-
-    :param str text: The model's answer.
-    :returns: The number after the last `#### ` marker, else the last
-        number in the text, else None. A decimal with no fraction is
-        returned as an integer; any other decimal gives None.
-    :rtype: int | None
-    """
-    return _read_answer(text)[0]
 
 
 def check_gsm8k(item: EvalItem, answer: str) -> tuple[bool, str]:

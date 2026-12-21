@@ -10,7 +10,7 @@ from pathlib import Path
 
 from crisol.application.evals.suites import SUITE_SOURCES
 from crisol.application.tuning.tools import TuneError
-from crisol.domain.evals import EvalItem
+from crisol.domain.evals import EvalItem, EvalSuite
 
 
 def load_guard_items(
@@ -29,7 +29,7 @@ def load_guard_items(
     if suite not in SUITE_SOURCES:
         known = ", ".join(SUITE_SOURCES)
         raise TuneError(f"unknown eval suite '{suite}': use one of {known}")
-    source = SUITE_SOURCES[suite]
+    source = SUITE_SOURCES[EvalSuite(suite)]
     path = root / source.folder / source.filename
     try:
         return source.load(path)[:count]

@@ -8,7 +8,6 @@ The file is ordered classes, then functions, then tests.
 
 import pytest
 
-import crisol.domain
 from crisol.domain.errors import (
     InvalidRequest,
     ModelConfigError,
@@ -73,24 +72,6 @@ def test_unavailable_and_model_not_found_are_different_errors() -> None:
     """
     assert not isinstance(ProviderUnavailable("down"), ModelNotFound)
     assert not isinstance(ModelNotFound("qwen"), ProviderUnavailable)
-
-
-def test_errors_are_exported_from_the_domain_package() -> None:
-    """
-    The domain package re-exports the errors as its public API.
-
-    :returns: Nothing. Passes when each name is in `__all__` and importable.
-    :rtype: None
-    """
-    names = [
-        "InvalidRequest",
-        "ModelNotFound",
-        "ProviderError",
-        "ProviderUnavailable",
-    ]
-    for name in names:
-        assert name in crisol.domain.__all__
-        assert hasattr(crisol.domain, name)
 
 
 def test_model_config_error_is_not_a_provider_error() -> None:

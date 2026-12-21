@@ -19,11 +19,16 @@ The file is ordered constants, classes, then functions.
 """
 
 import csv
-import io
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
+from crisol.application.csv_store import (
+    Rewrite,
+    append_lines,
+    is_missing_or_empty,
+    migrate_header,
+)
 from crisol.domain.evals import EvalResult
 
 COLUMNS = (
@@ -41,9 +46,6 @@ COLUMNS = (
 )
 OLDER_HEADERS: tuple[tuple[str, ...], ...] = ()
 BOOLEAN_TEXTS = ("true", "false")
-
-Rewrite = Callable[[Path, str], object]
-"""Replace a file with the text, atomically; raises OSError on failure."""
 
 
 class EvalCsvError(Exception):
@@ -74,31 +76,25 @@ def append_eval_results(
     :raises EvalCsvError: If the header is not a known one.
     :raises OSError: If the file cannot be written.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    is_new = not path.exists() or path.stat().st_size == 0
-    if not is_new:
-        migrate_header(path, rewrite)
-    block = block_text(results, with_header=is_new)
-    with path.open("a", newline="", encoding="utf-8") as handle:
-        handle.write(block)
+    append_lines(
+        path,
+        COLUMNS,
+        [to_row(result) for result in results],
+        lambda found: migrate_header(
+            found, COLUMNS, is_older_header, rewrite, EvalCsvError
+        ),
+    )
 
 
-def block_text(results: Sequence[EvalResult], with_header: bool) -> str:
+def is_older_header(header: tuple[str, ...]) -> bool:
     """
-    Write the rows to add as CSV text, built in memory.
+    Tell whether the header is an older, known version of the file.
 
-    :param Sequence[EvalResult] results: The rows.
-    :param bool with_header: Put the header line first.
-    :returns: The text, so that it can go out in one write.
-    :rtype: str
+    :param tuple[str, ...] header: The first row of the file.
+    :returns: True when it can be upgraded to `COLUMNS`.
+    :rtype: bool
     """
-    out = io.StringIO()
-    writer = csv.writer(out)
-    if with_header:
-        writer.writerow(COLUMNS)
-    for result in results:
-        writer.writerow(to_row(result))
-    return out.getvalue()
+    return header in OLDER_HEADERS
 
 
 def check_header(path: Path) -> None:
@@ -114,39 +110,12 @@ def check_header(path: Path) -> None:
     :raises EvalCsvError: If the header is not a known version.
     :raises OSError: If the file exists and cannot be read.
     """
-    if not path.exists() or path.stat().st_size == 0:
+    if is_missing_or_empty(path):
         return
     with path.open(newline="", encoding="utf-8") as handle:
         header = tuple(next(csv.reader(handle), ()))
     if header != COLUMNS and header not in OLDER_HEADERS:
         raise EvalCsvError(f"{path}: unknown header {list(header)}")
-
-
-def migrate_header(path: Path, rewrite: Rewrite) -> None:
-    """
-    Bring an older file to the current header, and refuse unknown ones.
-
-    :param Path path: The existing, non-empty CSV file.
-    :param Rewrite rewrite: The atomic replace.
-    :returns: Nothing.
-    :rtype: None
-    :raises EvalCsvError: If the header is not a known version.
-    :raises OSError: If the file cannot be read or replaced.
-    """
-    with path.open(newline="", encoding="utf-8") as handle:
-        rows = list(csv.reader(handle))
-    header = tuple(rows[0]) if rows else ()
-    if header == COLUMNS:
-        return
-    if header not in OLDER_HEADERS:
-        raise EvalCsvError(f"{path}: unknown header {list(header)}")
-    padding = [""] * (len(COLUMNS) - len(header))
-    out = io.StringIO()
-    writer = csv.writer(out, lineterminator="\r\n")
-    writer.writerow(COLUMNS)
-    for row in rows[1:]:
-        writer.writerow([*row, *padding])
-    rewrite(path, out.getvalue())
 
 
 def to_row(result: EvalResult) -> list[str]:

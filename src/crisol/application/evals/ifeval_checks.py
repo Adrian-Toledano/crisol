@@ -574,4 +574,3 @@ CHECKERS: dict[str, Checker] = {
     "detectable_format:constrained_response": _plain(_check_constrained),
     "length_constraints:number_words": _check_words,
 }
-CHECKED_IDS = frozenset(CHECKERS)

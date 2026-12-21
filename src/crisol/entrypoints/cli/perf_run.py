@@ -18,12 +18,17 @@ from dataclasses import dataclass
 
 from rich.console import Console
 
-from crisol.domain.perf import PROBE_GROUPS, PerfProbe, PerfSummary
+from crisol.domain.perf import (
+    PROBE_GROUPS,
+    PerfProbe,
+    PerfSummary,
+    ProbeGroup,
+    ProbeStatus,
+)
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.tune_run import ask_to_go_on, say
 
-SCRIPT_GROUPS = ("tooling",)
-REFUSED = "refused"
+SCRIPT_GROUPS = (ProbeGroup.TOOLING,)
 
 
 class PerfToolError(Exception):
@@ -225,7 +230,7 @@ def stack_notice(probes: Sequence[PerfProbe]) -> str:
         parts.append("`ui start` starts and stops Crisol's own Open WebUI.")
     if "cli.model_apply" in names:
         parts.append("`model apply` rewrites the config and restores it.")
-    if any(probe.group == "stack" for probe in probes):
+    if any(probe.group == ProbeGroup.STACK for probe in probes):
         parts.append("The stack probes unload the loaded models first.")
     return "".join(f"{part} " for part in parts)
 
@@ -252,7 +257,7 @@ def run_probes(
         summary = tools.run_probe(probe, repeats)
         tools.save(summary)
         say(console, summary_line(summary))
-        refused += summary.status == REFUSED
+        refused += summary.status == ProbeStatus.REFUSED
     return refused
 
 
@@ -265,8 +270,8 @@ def summary_line(summary: PerfSummary) -> str:
         a probe that did not measure shows its status and note.
     :rtype: str
     """
-    if summary.status == REFUSED:
-        return f"{summary.probe} {REFUSED}: {summary.note}"
+    if summary.status == ProbeStatus.REFUSED:
+        return f"{summary.probe} {ProbeStatus.REFUSED}: {summary.note}"
     return (
         f"{summary.probe} {summary.status}: median {summary.median_s:g} s, "
         f"range {summary.min_s:g} to {summary.max_s:g} s, n {summary.n}"

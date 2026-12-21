@@ -394,7 +394,7 @@ def load_items(
     root = settings.bench_prompts.parent
     items: list[EvalItem] = []
     for suite in suites:
-        source = SUITE_SOURCES[suite.value]
+        source = SUITE_SOURCES[suite]
         path = root / source.folder / source.filename
         items.extend(read_suite(source, path)[:limit])
     return tuple(items)

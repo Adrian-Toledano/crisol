@@ -12,7 +12,6 @@ from typing import Any
 
 import pytest
 
-import crisol.domain
 from crisol.domain.chat import ChatChunk, ChatRequest, ChatResult
 from crisol.domain.models import ModelRole, ModelSpec
 from crisol.domain.ports import (
@@ -219,28 +218,6 @@ def test_class_missing_default_for_is_not_a_model_registry() -> None:
     :rtype: None
     """
     assert not isinstance(PartialRegistry(), ModelRegistry)
-
-
-def test_llm_provider_is_exported_from_the_domain_package() -> None:
-    """
-    The domain package re-exports the port as its public API.
-
-    :returns: Nothing. Passes when the name is in `__all__` and importable.
-    :rtype: None
-    """
-    assert "LLMProvider" in crisol.domain.__all__
-    assert crisol.domain.LLMProvider is LLMProvider
-
-
-def test_model_registry_is_exported_from_the_domain_package() -> None:
-    """
-    The domain package re-exports the registry port as its public API.
-
-    :returns: Nothing. Passes when the name is in `__all__` and importable.
-    :rtype: None
-    """
-    assert "ModelRegistry" in crisol.domain.__all__
-    assert crisol.domain.ModelRegistry is ModelRegistry
 
 
 def test_model_store_requires_its_five_methods() -> None:

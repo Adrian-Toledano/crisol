@@ -27,7 +27,6 @@ from crisol.application.tuning.tools import (
     RunEstimate,
     TuneError,
     TuneTools,
-    unavailable_tools,
 )
 from crisol.domain.tuning import RunSetting
 from crisol.domain.tuning_runs import (
@@ -44,6 +43,7 @@ from crisol.entrypoints.cli import (
     tune_report,
     tune_run,
 )
+from tests.unit.application.tuning.tool_support import unavailable_tools
 from tests.unit.entrypoints.cli.test_tune_choose import (
     best_choice,
     run_choose,

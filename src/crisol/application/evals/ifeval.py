@@ -3,7 +3,12 @@
 import json
 from pathlib import Path
 
-from crisol.domain.evals import AnswerValue, EvalItem, ExpectedInstruction
+from crisol.domain.evals import (
+    AnswerValue,
+    EvalItem,
+    EvalSuite,
+    ExpectedInstruction,
+)
 
 
 def load_ifeval_items(path: Path) -> tuple[EvalItem, ...]:
@@ -42,7 +47,7 @@ def _item_from_line(line: str) -> EvalItem:
     )
     return EvalItem(
         item_id=f"ifeval-{row['key']}",
-        suite="ifeval",
+        suite=EvalSuite.IFEVAL,
         prompt=row["prompt"],
         instructions=instructions,
     )

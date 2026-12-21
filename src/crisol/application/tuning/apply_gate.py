@@ -10,11 +10,10 @@ that was not written leaves no row.
 The file is ordered constants, functions.
 """
 
-import csv
-import io
 from datetime import datetime
 from pathlib import Path
 
+from crisol.application.csv_store import append_lines
 from crisol.application.model_edit import EditTools
 from crisol.application.tuning.measured import response_mean
 from crisol.application.tuning.named_preset import write_named_preset
@@ -216,22 +215,13 @@ def append_applied(
     :rtype: None
     :raises OSError: If the file cannot be written.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    is_new = not path.exists() or path.stat().st_size == 0
-    out = io.StringIO()
-    writer = csv.writer(out)
-    if is_new:
-        writer.writerow(APPLIED_COLUMNS)
     setting = preview.setting
-    writer.writerow(
-        (
-            now.isoformat(),
-            experiment.file_hash,
-            preview.preset_id,
-            LINE_SEPARATOR.join(setting.flags),
-            "" if setting.context_length is None else setting.context_length,
-            LINE_SEPARATOR.join(preview.evidence),
-        )
+    line = (
+        now.isoformat(),
+        experiment.file_hash,
+        preview.preset_id,
+        LINE_SEPARATOR.join(setting.flags),
+        "" if setting.context_length is None else setting.context_length,
+        LINE_SEPARATOR.join(preview.evidence),
     )
-    with path.open("a", newline="", encoding="utf-8") as handle:
-        handle.write(out.getvalue())
+    append_lines(path, APPLIED_COLUMNS, [line])
