@@ -13,14 +13,13 @@ The file is ordered constants, classes, then functions.
 
 import os
 import shutil
-import stat
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-NEW_FILE_MODE = 0o644
+from crisol.infrastructure.files import atomic_write
+
 BACKUP_MODE = 0o600
 
 Edit = Callable[[str | None], str | None]
@@ -149,7 +148,7 @@ def replace_checked(
     :rtype: Path | None
     :raises OSError: On a failed operation or a change in between.
     """
-    temp = write_temp(real, text)
+    temp = atomic_write.write_temp(real, text.encode("utf-8"))
     backup: Path | None = None
     try:
         check(temp.read_text(encoding="utf-8"), old_text)
@@ -163,46 +162,6 @@ def replace_checked(
     finally:
         temp.unlink(missing_ok=True)
     return backup
-
-
-def write_temp(real: Path, text: str) -> Path:
-    """
-    Write the text to a synced temp file beside the real file.
-
-    :param Path real: The file the temp will replace.
-    :param str text: The text.
-    :returns: The temp file, with the file's mode (or `NEW_FILE_MODE`).
-    :rtype: Path
-    :raises OSError: If writing fails; the temp is removed first.
-    """
-    descriptor, name = tempfile.mkstemp(
-        dir=real.parent, prefix=f".{real.name}.", suffix=".tmp"
-    )
-    temp = Path(name)
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as out:
-            out.write(text)
-            out.flush()
-            os.fsync(out.fileno())
-        temp.chmod(mode_of(real))
-    except BaseException:
-        temp.unlink(missing_ok=True)
-        raise
-    return temp
-
-
-def mode_of(real: Path) -> int:
-    """
-    Read the permission bits of a file.
-
-    :param Path real: The file.
-    :returns: The bits, or `NEW_FILE_MODE` when it is missing.
-    :rtype: int
-    """
-    try:
-        return stat.S_IMODE(real.stat().st_mode)
-    except FileNotFoundError:
-        return NEW_FILE_MODE
 
 
 def back_up(real: Path, snapshot: Snapshot) -> Path | None:
