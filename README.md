@@ -5,7 +5,7 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
 > Demo GIF: deferred (not recorded yet; there is no image here).
 
-Status: v0.9.2 (see [CHANGELOG.md](CHANGELOG.md) for each release). It has chat,
+Status: v0.9.3 (see [CHANGELOG.md](CHANGELOG.md) for each release). It has chat,
 `doctor`, `bench` and `bench eval`, the thinking switch, a model registry in
 `config/models.yaml`, Open WebUI on llama-swap (`crisol ui`), `crisol model` and
 `crisol runtime`, `crisol connect` for VS Code (Continue.dev and Copilot Chat,

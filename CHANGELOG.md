@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-21
+
+Tests and backlog cleanup only; no behavior change.
+
 ### Tests
 
 - Tests for the mutation survivors of `llamaswap/runtime.py` (20 to 5) and
