@@ -22,7 +22,6 @@ from crisol.application.tuning.tools import (
     StopReason,
     TuneError,
     TuneTools,
-    unavailable_tools,
 )
 from crisol.domain.tuning import RunSetting
 from crisol.domain.tuning_runs import (
@@ -33,6 +32,7 @@ from crisol.domain.tuning_runs import (
     StartState,
 )
 from crisol.entrypoints.cli import tune_run
+from tests.unit.application.tuning.tool_support import unavailable_tools
 
 EXPERIMENT = Path("exp.yaml")
 ESTIMATE = RunEstimate(runs=12, minutes=20.0, block=1)

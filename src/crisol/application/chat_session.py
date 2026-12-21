@@ -112,15 +112,6 @@ class ChatSession:
                 self._turns.extend((user, reply))
             yield chunk
 
-    def reset(self) -> None:
-        """
-        Forget the turns. The system prompt stays.
-
-        :returns: Nothing.
-        :rtype: None
-        """
-        self._turns.clear()
-
     def _request(self, user: Message, alias: str | None) -> ChatRequest:
         """
         Build the request for the next exchange.

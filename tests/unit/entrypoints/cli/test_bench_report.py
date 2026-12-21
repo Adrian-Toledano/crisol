@@ -6,7 +6,6 @@ a temporary directory; the user's own bench file is never touched.
 The file is ordered constants, functions, then tests.
 """
 
-import re
 import shutil
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -22,9 +21,9 @@ from crisol.domain.chat import Timings
 from crisol.entrypoints.cli.bench_report import cells, make_table
 from crisol.entrypoints.cli.main import app
 from tests.unit.csv_support import append_results
+from tests.unit.entrypoints.cli.cli_support import ANSI_ESCAPE
 
 RUNNER = CliRunner()
-ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 NOW = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
 OLD_FIXTURE = Path(__file__).parents[3] / "fixtures" / "bench_old_format.csv"
 WIDE = {"COLUMNS": "400"}

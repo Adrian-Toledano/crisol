@@ -98,7 +98,13 @@ Safety rules, the same routine for both files:
   failure the temp file is deleted, the old file stays and the exit code is
   1.
 - **Others are kept.** Other keys, models and groups stay. A same-name
-  model is skipped and listed; `--yes` replaces it.
+  model is skipped and listed; `--yes` replaces it. In Copilot's file our
+  group is the one with `vendor` `customendpoint` and `name` `Crisol`: it
+  keeps its other fields (the `apiKey` reference, `apiType`), models merge
+  by `id`, empty placeholder models (the row VS Code adds for a new group)
+  are dropped, and the file is written tab-indented like VS Code.
+- **Nothing to change.** The command prints `unchanged` and touches
+  nothing (no backup). A missing file and its folder are created.
 - **JSONC is refused.** `chatLanguageModels.json` with `//` or `/* */`
   comments exits 1 untouched, on purpose: a rewrite would drop the
   comments. Remove the comments or paste the printed fragment yourself.
@@ -180,16 +186,12 @@ uv run crisol doctor --deep
 
 The editor group (headed "Editor"; `group: editor` in `--json`) reads
 `GET /v1/models`, loads no model, and judges only status codes and JSON
-shape:
-
-| Check | Result |
-|---|---|
-| Editor endpoint answers | FAIL if nothing answers (a 401 counts as an answer) |
-| Editor key consistent | FAIL on a 401: this stack sets no key |
-| Editor models listed | FAIL naming each generated id (presets too) that is not listed |
-| Editor tool calling advertised | WARN if `function_calling` is missing for a tool-use model (key name UNVERIFIED) |
-| Editor context length | FAIL below the window, WARN when none is advertised |
-| Editor agent context | WARN only when no tool-use entry (model or preset) has a window of 40000 tokens, so agent mode is impossible (it sends about 36k before you type); PASS names the entries that work and the tool-use models below it; reads the generated models, not the server |
+shape. Its six checks (endpoint answers, key consistent, models listed, tool
+calling advertised, context length, agent context), with their results and
+fixes, are in the one `doctor` table in
+[runtime.md](runtime.md#how-doctor-relates). One detail that lives only here:
+"Editor agent context" reads the generated models, not the server, and its
+PASS names the entries that work and the tool-use models below 40000 tokens.
 
 With the fake runtime these are skipped with a WARN.
 

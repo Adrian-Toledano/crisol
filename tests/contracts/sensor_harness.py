@@ -7,7 +7,7 @@ The file is ordered classes, functions, then constants.
 """
 
 import shutil
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import pytest
@@ -19,6 +19,7 @@ from crisol.infrastructure.sensors.nvidia_smi_sensor import (
     SENSOR_QUERY,
     NvidiaSmiSensor,
 )
+from tests.contracts.factory import Factory
 
 RECORDED_ROW = "92.50, 61, 2100, 8001, 97, 41, 0x0000000000000004, 3000, 8188"
 
@@ -35,21 +36,6 @@ class SensorHarness:
 
     sensor: GpuSensor
     expects_reading: bool
-
-
-@dataclass(frozen=True, slots=True)
-class SensorFactory:
-    """
-    A named way to build a `SensorHarness`.
-
-    :ivar str name: Label shown in the test ids.
-    :ivar Callable[[], SensorHarness] build: Builds a fresh harness.
-    :ivar bool slow: True when the implementation needs real hardware.
-    """
-
-    name: str
-    build: Callable[[], SensorHarness]
-    slow: bool = False
 
 
 def build_fake_harness() -> SensorHarness:
@@ -117,12 +103,12 @@ def build_nvidia_smi_real_harness() -> SensorHarness:
     return SensorHarness(NvidiaSmiSensor(), True)
 
 
-SENSOR_FACTORIES: list[SensorFactory] = [
-    SensorFactory("fake", build_fake_harness),
-    SensorFactory("fake-empty", build_fake_empty_harness),
-    SensorFactory("nvidia-smi-recorded", build_nvidia_smi_recorded_harness),
-    SensorFactory(
+SENSOR_FACTORIES: list[Factory[SensorHarness]] = [
+    Factory("fake", build_fake_harness),
+    Factory("fake-empty", build_fake_empty_harness),
+    Factory("nvidia-smi-recorded", build_nvidia_smi_recorded_harness),
+    Factory(
         "nvidia-smi-missing-binary", build_nvidia_smi_missing_binary_harness
     ),
-    SensorFactory("nvidia-smi-real", build_nvidia_smi_real_harness, slow=True),
+    Factory("nvidia-smi-real", build_nvidia_smi_real_harness, slow=True),
 ]

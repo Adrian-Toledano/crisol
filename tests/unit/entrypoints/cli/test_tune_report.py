@@ -18,7 +18,6 @@ from crisol.application.tuning.tools import (
     AnalysisReport,
     ResponseAnalysis,
     TuneError,
-    unavailable_tools,
 )
 from crisol.domain.tuning_runs import (
     Coefficient,
@@ -27,6 +26,7 @@ from crisol.domain.tuning_runs import (
     Residuals,
 )
 from crisol.entrypoints.cli.tune_report import report_command
+from tests.unit.application.tuning.tool_support import unavailable_tools
 
 FILE = Path("experiment.yaml")
 

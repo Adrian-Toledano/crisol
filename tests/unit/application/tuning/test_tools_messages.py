@@ -13,8 +13,8 @@ from crisol.application.tuning.tools import (
     StopReason,
     TuneError,
     TuneTools,
-    unavailable_tools,
 )
+from tests.unit.application.tuning.tool_support import unavailable_tools
 
 TOOL_NAMES = tuple(field.name for field in fields(TuneTools))
 
