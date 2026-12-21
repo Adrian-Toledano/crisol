@@ -21,6 +21,7 @@ from pathlib import Path
 from crisol.infrastructure.files import atomic_write
 
 BACKUP_MODE = 0o600
+CHANGED_MESSAGE = "changed while writing; run again"
 
 Edit = Callable[[str | None], str | None]
 Check = Callable[[str, str], None]
@@ -172,13 +173,17 @@ def back_up(real: Path, snapshot: Snapshot) -> Path | None:
     :param Snapshot snapshot: What was read; None text means no file.
     :returns: The backup path, or None when there is no file.
     :rtype: Path | None
-    :raises OSError: If the copy fails; the empty backup is removed.
+    :raises OSError: If the copy fails, or the file vanished since it was
+        read ("changed while writing"); the empty backup is removed.
     """
     if snapshot.text is None:
         return None
     backup = reserve_backup(real)
     try:
         shutil.copy2(real, backup)
+    except FileNotFoundError as error:
+        backup.unlink(missing_ok=True)
+        raise OSError(CHANGED_MESSAGE) from error
     except BaseException:
         backup.unlink(missing_ok=True)
         raise
@@ -235,4 +240,4 @@ def ensure_unchanged(real: Path, snapshot: Snapshot) -> None:
     except FileNotFoundError:
         now = None
     if now != snapshot.signature:
-        raise OSError("changed while writing; run again")
+        raise OSError(CHANGED_MESSAGE)
