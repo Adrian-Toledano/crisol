@@ -22,7 +22,11 @@ from urllib.parse import quote
 
 import httpx
 
-from crisol.infrastructure.llamaswap.runtime import LIST_TIMEOUT, server_root
+from crisol.infrastructure.llamaswap.runtime import (
+    LIST_TIMEOUT,
+    server_root,
+    with_client,
+)
 
 # `/props` loads the model when it is down, so it may wait for the load.
 PROPS_TIMEOUT = httpx.Timeout(120.0, connect=2.0)
@@ -58,10 +62,8 @@ def read_server_state(
         not know the id yet, or answers something that is not JSON.
     :rtype: ServerState | None
     """
-    if client is not None:
-        return ask(client, server_root(base_url), model_id)
-    with httpx.Client(trust_env=False) as own_client:
-        return ask(own_client, server_root(base_url), model_id)
+    root = server_root(base_url)
+    return with_client(client, lambda active: ask(active, root, model_id))
 
 
 def ask(client: httpx.Client, root: str, model_id: str) -> ServerState | None:

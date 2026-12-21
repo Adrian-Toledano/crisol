@@ -11,7 +11,6 @@ import pytest
 
 from crisol.application.evals.gsm8k import (
     check_gsm8k,
-    extract_answer,
     load_gsm8k_items,
     prompt_for,
 )
@@ -145,10 +144,17 @@ def test_extract_answer(text: str, expected: int | None) -> None:
 
     :param str text: A hand-written answer.
     :param expected: The number expected, or None.
-    :returns: None. A pass means the extracted value equals `expected`.
+    :returns: None. A pass means the item with that final number passes,
+        and a text with no number fails with the "no number" detail.
     :rtype: None
     """
-    assert extract_answer(text) == expected
+    item = EvalItem("gsm8k-0", "gsm8k", "q", final_number=expected or 0)
+    passed, detail = check_gsm8k(item, text)
+    if expected is None:
+        assert not passed
+        assert detail.startswith("no number found")
+    else:
+        assert passed
 
 
 def test_extract_answer_non_integer_is_not_equal() -> None:
@@ -158,7 +164,9 @@ def test_extract_answer_non_integer_is_not_equal() -> None:
     :returns: None. A pass means 2.5 is not read as 2 or 3.
     :rtype: None
     """
-    assert extract_answer("#### 2.5") is None
+    for final in (2, 3):
+        item = EvalItem("gsm8k-0", "gsm8k", "q", final_number=final)
+        assert not check_gsm8k(item, "#### 2.5")[0]
 
 
 def test_check_passes_on_marker() -> None:
@@ -256,7 +264,7 @@ def test_a_single_trailing_dot_after_the_marker_number_is_dropped() -> None:
     :returns: None. A pass means 18 is read.
     :rtype: None
     """
-    assert extract_answer("so\n#### 18.") == 18
+    assert check_gsm8k(ITEM, "so\n#### 18.")[0]
 
 
 def test_a_negative_reference_answer_loads_as_a_negative_number(

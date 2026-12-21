@@ -7,8 +7,7 @@ from crisol.application.model_catalog import ModelCatalog
 from crisol.application.model_list import format_size, render_list
 from crisol.domain.model_files import ModelFile
 from crisol.domain.models import ModelRole, ModelSpec, Preset, SharedSettings
-
-GIB = 2**30
+from crisol.domain.sizes import GIB
 
 
 def make_catalog() -> ModelCatalog:

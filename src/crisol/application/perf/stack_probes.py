@@ -23,20 +23,28 @@ from crisol.domain.chat import (
     Role,
 )
 from crisol.domain.errors import ProviderError
-from crisol.domain.perf import PerfProbe, PerfSample, PerfSummary
+from crisol.domain.perf import (
+    PerfProbe,
+    PerfSample,
+    PerfSummary,
+    ProbeGroup,
+    ProbeStatus,
+)
 from crisol.domain.ports import HardwareDetector, LLMProvider, ModelRuntime
 
 Clock = Callable[[], float]
 Sleep = Callable[[float], None]
 Cycle = Callable[[], tuple[PerfSample, ...]]
 
-LOAD_PROBE = PerfProbe("stack.load", "stack", needs_gpu=True)
-UNLOAD_PROBE = PerfProbe("stack.unload", "stack", needs_gpu=True)
-FIRST_TOKEN_PROBE = PerfProbe("stack.first_token", "stack", needs_gpu=True)
-SPEED_PROBE = PerfProbe("stack.tokens_per_s", "stack", needs_gpu=True)
+LOAD_PROBE = PerfProbe("stack.load", ProbeGroup.STACK, needs_gpu=True)
+UNLOAD_PROBE = PerfProbe("stack.unload", ProbeGroup.STACK, needs_gpu=True)
+FIRST_TOKEN_PROBE = PerfProbe(
+    "stack.first_token", ProbeGroup.STACK, needs_gpu=True
+)
+SPEED_PROBE = PerfProbe("stack.tokens_per_s", ProbeGroup.STACK, needs_gpu=True)
 SWAP_PROBES = (
-    PerfProbe("stack.swap.first", "stack", needs_gpu=True),
-    PerfProbe("stack.swap.second", "stack", needs_gpu=True),
+    PerfProbe("stack.swap.first", ProbeGroup.STACK, needs_gpu=True),
+    PerfProbe("stack.swap.second", ProbeGroup.STACK, needs_gpu=True),
 )
 TINY_PROMPT = "Reply with one word."
 TINY_TOKENS = 8
@@ -337,7 +345,7 @@ def refused(probe: PerfProbe, note: str) -> PerfSummary:
     :returns: A summary with status `refused` and no timing.
     :rtype: PerfSummary
     """
-    return empty_summary(probe, "refused", note)
+    return empty_summary(probe, ProbeStatus.REFUSED, note)
 
 
 def failed(probe: PerfProbe, note: str) -> PerfSummary:
@@ -349,7 +357,7 @@ def failed(probe: PerfProbe, note: str) -> PerfSummary:
     :returns: A summary with status `failed` and no timing.
     :rtype: PerfSummary
     """
-    return empty_summary(probe, "failed", note)
+    return empty_summary(probe, ProbeStatus.FAILED, note)
 
 
 def collect(cycle: Cycle, runs: StackRuns) -> list[tuple[PerfSample, ...]]:

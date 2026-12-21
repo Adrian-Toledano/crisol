@@ -15,11 +15,12 @@ import json
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 
 from crisol.application.evals.bfcl import ReturnedCall, check_bfcl
 from crisol.application.evals.gsm8k import check_gsm8k
 from crisol.application.evals.ifeval_checks import check_ifeval
+from crisol.application.runner_support import release_after, utc_now
 from crisol.domain.chat import (
     ChatRequest,
     ChatResult,
@@ -28,7 +29,7 @@ from crisol.domain.chat import (
     Role,
     ToolCall,
 )
-from crisol.domain.evals import EvalItem, EvalResult, one_line
+from crisol.domain.evals import EvalItem, EvalResult, EvalSuite, one_line
 from crisol.domain.models import PRESET_SEPARATOR
 from crisol.domain.ports import LLMProvider, ModelRuntime
 
@@ -50,9 +51,6 @@ NO_CALL_HINT = (
 )
 LENGTH_FINISH = "length"
 TRUNCATED_PREFIX = "truncated: "
-SUITE_IFEVAL = "ifeval"
-SUITE_GSM8K = "gsm8k"
-SUITE_BFCL = "bfcl"
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,24 +128,10 @@ class EvalRunner:
         try:
             results = self._run_items(model_id, items, run_id)
         except BaseException as error:
-            self._release_after(error)
+            release_after(self._runtime, error)
             raise
         self._runtime.unload_all()
         return results
-
-    def _release_after(self, error: BaseException) -> None:
-        """
-        Release the GPU while `error` propagates, without masking it.
-
-        :param BaseException error: The error of the run. If the release
-            fails too, that failure is added to it as a note.
-        :returns: Nothing.
-        :rtype: None
-        """
-        try:
-            self._runtime.unload_all()
-        except Exception as unload_error:
-            error.add_note(f"unload_all also failed: {unload_error}")
 
     def _run_items(
         self, model_id: str, items: Sequence[EvalItem], run_id: str
@@ -272,16 +256,6 @@ class EvalRunner:
         )
 
 
-def utc_now() -> datetime:
-    """
-    Return the current time in UTC.
-
-    :returns: The time, with a UTC offset.
-    :rtype: datetime
-    """
-    return datetime.now(UTC)
-
-
 def score(item: EvalItem, reply: ChatResult) -> tuple[bool, str]:
     """
     Check a reply with the rule of the item's suite.
@@ -296,9 +270,9 @@ def score(item: EvalItem, reply: ChatResult) -> tuple[bool, str]:
     :rtype: tuple[bool, str]
     """
     try:
-        if item.suite == SUITE_IFEVAL:
+        if item.suite == EvalSuite.IFEVAL:
             return score_ifeval(item, reply.message.content)
-        if item.suite == SUITE_GSM8K:
+        if item.suite == EvalSuite.GSM8K:
             return check_gsm8k(item, reply.message.content)
         return score_bfcl(item, reply)
     except ValueError as error:

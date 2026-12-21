@@ -3,7 +3,6 @@
 The file is ordered constants, helpers, then tests.
 """
 
-from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
@@ -18,14 +17,13 @@ from crisol.domain.tuning_runs import (
     RunStatus,
     SensorSample,
 )
+from tests.unit.domain.message_support import Build, message_of
 from tests.unit.domain.test_tuning_runs import (
     PLANNED,
     READING,
     START,
     make_record,
 )
-
-type Build = Callable[[], object]
 
 NON_NEGATIVE_READING_FIELDS = (
     "temp_c",
@@ -113,19 +111,6 @@ ACCEPTED_AT_THE_EDGE: tuple[Build, ...] = (
     lambda: GpuReading(0.0, 0, 0, 0, 0, 0, (), 0, 0),
     lambda: replace(READING, mem_used_mb=READING.mem_total_mb),
 )
-
-
-def message_of(build: Build) -> str:
-    """
-    Build an object that must be refused and return the message.
-
-    :param Build build: Builds the invalid object.
-    :returns: The text of the ValueError.
-    :rtype: str
-    """
-    with pytest.raises(ValueError, match=r".") as caught:
-        build()
-    return str(caught.value)
 
 
 @pytest.mark.parametrize("field", NON_NEGATIVE_READING_FIELDS)

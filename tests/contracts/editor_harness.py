@@ -18,6 +18,7 @@ from crisol.domain.models import EditorRole, ModelCapability
 from crisol.domain.ports import EditorIntegration
 from crisol.infrastructure.editors.continue_editor import ContinueIntegration
 from crisol.infrastructure.editors.copilot_editor import CopilotIntegration
+from tests.contracts.factory import Factory
 
 BASE_URL = "http://127.0.0.1:8080"
 VERSION = "1.2.3"
@@ -76,21 +77,6 @@ class EditorHarness:
     file_name: str
 
 
-@dataclass(frozen=True, slots=True)
-class EditorFactory:
-    """
-    A named way to build an `EditorHarness`.
-
-    :ivar str name: Label shown in the test ids.
-    :ivar Callable[[], EditorHarness] build: Builds a fresh harness.
-    :ivar bool slow: True when the adapter needs real infrastructure.
-    """
-
-    name: str
-    build: Callable[[], EditorHarness]
-    slow: bool = False
-
-
 def build_continue_harness() -> EditorHarness:
     """
     Describe the Continue adapter.
@@ -125,7 +111,7 @@ def build_copilot_harness() -> EditorHarness:
     )
 
 
-EDITOR_FACTORIES: list[EditorFactory] = [
-    EditorFactory("continue", build_continue_harness),
-    EditorFactory("copilot", build_copilot_harness),
+EDITOR_FACTORIES: list[Factory[EditorHarness]] = [
+    Factory("continue", build_continue_harness),
+    Factory("copilot", build_copilot_harness),
 ]

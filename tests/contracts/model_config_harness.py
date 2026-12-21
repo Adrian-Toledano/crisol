@@ -6,7 +6,6 @@ listed in `MODEL_CONFIG_FACTORIES` so the contract suite picks it up.
 The file is ordered constants, classes, then functions.
 """
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -15,6 +14,7 @@ from crisol.domain.models import ConfiguredModel
 from crisol.domain.ports import ModelConfigSource
 from crisol.infrastructure.fakes import FakeModelConfigSource
 from crisol.infrastructure.llamaswap.config_reader import LlamaSwapConfigReader
+from tests.contracts.factory import Factory
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 EXPECTED_MODELS = (
@@ -51,21 +51,6 @@ class ModelConfigHarness:
     missing: ModelConfigSource
 
 
-@dataclass(frozen=True, slots=True)
-class ModelConfigFactory:
-    """
-    A named way to build a `ModelConfigHarness`.
-
-    :ivar str name: Label shown in the test ids.
-    :ivar Callable[[], ModelConfigHarness] build: Builds a fresh harness.
-    :ivar bool slow: True when the implementation needs real infrastructure.
-    """
-
-    name: str
-    build: Callable[[], ModelConfigHarness]
-    slow: bool = False
-
-
 def build_fake_harness() -> ModelConfigHarness:
     """
     Describe FakeModelConfigSource.
@@ -92,7 +77,7 @@ def build_reader_harness() -> ModelConfigHarness:
     )
 
 
-MODEL_CONFIG_FACTORIES: list[ModelConfigFactory] = [
-    ModelConfigFactory("fake", build_fake_harness),
-    ModelConfigFactory("llamaswap-reader", build_reader_harness),
+MODEL_CONFIG_FACTORIES: list[Factory[ModelConfigHarness]] = [
+    Factory("fake", build_fake_harness),
+    Factory("llamaswap-reader", build_reader_harness),
 ]

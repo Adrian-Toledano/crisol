@@ -21,7 +21,7 @@ from crisol.application.tuning.scratch_preset import (
     setting_options,
 )
 from crisol.application.tuning.tools import TuneError
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.model_ids import ModelId
 from crisol.domain.tuning import RunSetting
 

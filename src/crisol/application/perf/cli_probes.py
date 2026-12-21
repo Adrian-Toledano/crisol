@@ -15,10 +15,16 @@ from crisol.application.perf.stats import (
     summarize,
 )
 from crisol.application.perf.timer import time_once, time_runs
-from crisol.domain.perf import PerfProbe, PerfSample, PerfSummary
+from crisol.domain.perf import (
+    PerfProbe,
+    PerfSample,
+    PerfSummary,
+    ProbeGroup,
+    ProbeStatus,
+)
 
 CRISOL = ("crisol",)
-CLI_GROUP = "cli"
+CLI_GROUP = ProbeGroup.CLI
 IMPORT_TARGET = "import crisol.entrypoints.cli.main"
 UI_SERVICE = "open-webui"
 COMPOSE_FILE = "deploy/runtime/compose.yaml"
@@ -185,7 +191,9 @@ def probe_imports(
     probe = PerfProbe("cli.imports", CLI_GROUP, needs_gpu=False)
     if results[0].returncode != 0:
         note = f"exit code {results[0].returncode}"
-        summary = summarize(probe, [sample], 0, status="failed", note=note)
+        summary = summarize(
+            probe, [sample], 0, status=ProbeStatus.FAILED, note=note
+        )
         return ImportProbeResult(summary, ())
     modules = parse_importtime(results[0].stderr, top)
     return ImportProbeResult(summarize(probe, [sample], 0), modules)
@@ -396,8 +404,10 @@ def stopped_summary(
     :rtype: PerfSummary
     """
     if not samples:
-        return empty_summary(probe, "refused", reason)
-    return summarize(probe, samples, warmup, status="partial", note=reason)
+        return empty_summary(probe, ProbeStatus.REFUSED, reason)
+    return summarize(
+        probe, samples, warmup, status=ProbeStatus.PARTIAL, note=reason
+    )
 
 
 def time_start_then_stop(
@@ -477,4 +487,6 @@ def summarize_command(
     if not bad:
         return summarize(probe, samples, warmup)
     note = f"non-zero exit code {bad}"
-    return summarize(probe, samples, warmup, status="partial", note=note)
+    return summarize(
+        probe, samples, warmup, status=ProbeStatus.PARTIAL, note=note
+    )

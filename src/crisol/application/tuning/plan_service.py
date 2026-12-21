@@ -22,7 +22,7 @@ from crisol.application.tuning.store import (
     read_runs,
 )
 from crisol.application.tuning.tools import PlanReport, TuneError
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.tuning import Experiment
 from crisol.domain.tuning_runs import RunRecord
 

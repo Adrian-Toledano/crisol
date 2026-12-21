@@ -37,7 +37,6 @@ from crisol.application.model_edit import (
 )
 from crisol.application.model_list import render_list
 from crisol.application.model_pull import (
-    MIB,
     PullError,
     PullPlan,
     format_progress,
@@ -70,6 +69,7 @@ from crisol.domain.model_files import ModelSource, Progress
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.domain.ports import ModelStore
+from crisol.domain.sizes import MIB
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.completion import complete_model
 from crisol.entrypoints.cli.help_texts import MODEL_HELP

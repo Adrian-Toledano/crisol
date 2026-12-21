@@ -17,9 +17,9 @@ from crisol.application.evals.results_csv import append_eval_results
 from crisol.domain.evals import EvalResult
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.files.atomic_write import write_if_changed
+from tests.unit.entrypoints.cli.cli_support import ANSI_ESCAPE
 
 RUNNER = CliRunner()
-ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 NOW = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
 WIDE = {"COLUMNS": "200"}
 

@@ -9,7 +9,6 @@ The file is ordered constants, functions, then tests.
 
 import csv
 import os
-import re
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -41,26 +40,15 @@ from crisol.infrastructure.fakes import (
     FakeRuntime,
     InMemoryRegistry,
 )
+from tests.unit.entrypoints.cli.cli_support import plain
 
 RUNNER = CliRunner()
-ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 PROMPTS = (
     "cases:\n"
     "  - {name: short, prompt: Hi there., max_tokens: 8}\n"
     "  - {name: long, prompt: Longer text here., max_tokens: 16}\n"
 )
 GPU = GpuInfo(0, "gpu", 8192, 4321, None, ())
-
-
-def plain(text: str) -> str:
-    """
-    Remove colour codes from terminal output.
-
-    :param str text: Output that may hold escape codes.
-    :returns: The text without them.
-    :rtype: str
-    """
-    return ANSI_ESCAPE.sub("", text)
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:

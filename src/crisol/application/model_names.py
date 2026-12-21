@@ -6,6 +6,7 @@ either of those and the preset is one of the base model's presets
 """
 
 from crisol.domain.errors import ModelNotFound
+from crisol.domain.model_ids import join_id
 from crisol.domain.models import PRESET_SEPARATOR, ModelSpec
 from crisol.domain.ports import ModelRegistry
 
@@ -31,7 +32,7 @@ def resolve_runtime_id(registry: ModelRegistry, name: str) -> str:
         raise ModelNotFound(
             f"{name} (unknown preset {preset!r}; known presets: {listing})"
         )
-    return f"{spec.runtime_id}:{preset}"
+    return join_id(spec.runtime_id, preset)
 
 
 def _find_base(

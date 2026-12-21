@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from crisol.domain.editors import EditorEntry
+from crisol.domain.model_ids import base_of
 from crisol.domain.models import ModelCapability
 
 AGENT_CONTEXT_TOKENS = 40000
@@ -93,7 +94,7 @@ def describe_ready(entries: Sequence[EditorEntry]) -> str:
         return "no tool-capable model, so nothing needs an agent window"
     names = ", ".join(f"{e.model_id} ({e.context_length})" for e in ready)
     message = f"agent mode works with {names}"
-    ready_bases = {e.model_id.split(":", 1)[0] for e in ready}
+    ready_bases = {base_of(e.model_id) for e in ready}
     short = [
         f"{base} has {max(sizes)} only"
         for base, sizes in base_windows(entries).items()
@@ -131,6 +132,6 @@ def base_windows(entries: Sequence[EditorEntry]) -> dict[str, list[int]]:
     windows: dict[str, list[int]] = {}
     for entry in entries:
         if ModelCapability.TOOL_USE in entry.capabilities:
-            base = entry.model_id.split(":", 1)[0]
+            base = base_of(entry.model_id)
             windows.setdefault(base, []).append(entry.context_length)
     return windows
