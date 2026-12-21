@@ -4,6 +4,8 @@ The file is ordered tests only.
 """
 
 import importlib
+import inspect
+import pkgutil
 import subprocess
 import sys
 
@@ -22,6 +24,29 @@ def test_every_listed_name_resolves_to_its_group_module() -> None:
     for name, home in bootstrap.HOME_OF_NAME.items():
         module = importlib.import_module(f"crisol.bootstrap.{home}")
         assert getattr(bootstrap, name) is getattr(module, name)
+
+
+def test_every_public_builder_of_a_group_module_is_listed() -> None:
+    """
+    A `build_*` function defined in a group module must be in the map.
+
+    :returns: None. A pass means no builder is missing from
+        `HOME_OF_NAME` or listed under another module's name.
+    :rtype: None
+    """
+    homes = [
+        info.name
+        for info in pkgutil.iter_modules(bootstrap.__path__)
+        if not info.ispkg
+    ]
+    for home in homes:
+        module = importlib.import_module(f"crisol.bootstrap.{home}")
+        for name, member in inspect.getmembers(module, inspect.isfunction):
+            if (
+                name.startswith("build_")
+                and member.__module__ == module.__name__
+            ):
+                assert bootstrap.HOME_OF_NAME.get(name) == home, name
 
 
 def test_an_unknown_name_raises_attribute_error() -> None:
