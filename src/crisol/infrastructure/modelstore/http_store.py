@@ -41,9 +41,10 @@ from crisol.domain.model_files import (
     is_plain_file_name,
     require_length,
 )
+from crisol.domain.sizes import MIB
 
 DEFAULT_BASE_URL = "https://huggingface.co"
-DEFAULT_CHUNK_BYTES = 1024 * 1024
+DEFAULT_CHUNK_BYTES = MIB
 MODEL_SUFFIX = ".gguf"
 PART_SUFFIX = ".part"
 PARTIAL_CONTENT = 206
