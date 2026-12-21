@@ -31,13 +31,15 @@ the browser. Every model has a ttl, so none holds the GPU forever
 report, choose, confirm, apply. See
 [docs/runtime.md](docs/runtime.md#tuning-server-settings-with-crisol-tune).
 
-### Quality eval
+### Bench and eval
 
-![crisol bench eval](docs/img/bench-eval.gif)
+![crisol bench and crisol bench eval](docs/img/bench.gif)
 
-`crisol bench eval` scores models on IFEval, GSM8K and BFCL and prints pass
-counts with a 95 percent range. (`crisol bench` measures speed, load time and
-VRAM.) See [docs/runtime.md](docs/runtime.md#quality-eval-with-crisol-bench-eval).
+`crisol bench` measures speed, load time and VRAM per model, preset and flag
+set, with repeats and a median. `crisol bench eval` scores models on IFEval,
+GSM8K and BFCL and prints pass counts with a 95 percent range. The bars and
+counts in the animation are an example. See
+[docs/runtime.md](docs/runtime.md#quality-eval-with-crisol-bench-eval).
 
 ### Chat
 
