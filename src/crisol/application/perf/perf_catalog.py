@@ -19,21 +19,25 @@ from crisol.application.perf.stack_probes import (
     SWAP_PROBES,
     UNLOAD_PROBE,
 )
-from crisol.domain.perf import PerfProbe
+from crisol.domain.perf import PerfProbe, ProbeGroup
 
 SECONDS_PER_MINUTE = 60
-DEFAULT_GROUPS = ("cli", "memory")
-VRAM_PROBE = PerfProbe("stack.vram", "stack", needs_gpu=True)
-RSS_HELP_PROBE = PerfProbe("memory.rss_help", "memory", needs_gpu=False)
-RSS_PLAN_PROBE = PerfProbe("memory.rss_tune_plan", "memory", needs_gpu=False)
-DOCTOR_PROBE = PerfProbe("cli.doctor", "cli", False, needs_stack=True)
-DOCTOR_DEEP_PROBE = PerfProbe(
-    "cli.doctor_deep", "cli", needs_gpu=True, needs_stack=True
+DEFAULT_GROUPS = (ProbeGroup.CLI, ProbeGroup.MEMORY)
+VRAM_PROBE = PerfProbe("stack.vram", ProbeGroup.STACK, needs_gpu=True)
+RSS_HELP_PROBE = PerfProbe(
+    "memory.rss_help", ProbeGroup.MEMORY, needs_gpu=False
 )
-CONNECT_PROBE = PerfProbe("cli.connect_continue", "cli", False, True)
-MODEL_LIST_PROBE = PerfProbe("cli.model_list", "cli", False, True)
-MODEL_APPLY_PROBE = PerfProbe("cli.model_apply", "cli", False, True)
-UI_START_PROBE = PerfProbe("cli.ui_start", "cli", False, True)
+RSS_PLAN_PROBE = PerfProbe(
+    "memory.rss_tune_plan", ProbeGroup.MEMORY, needs_gpu=False
+)
+DOCTOR_PROBE = PerfProbe("cli.doctor", ProbeGroup.CLI, False, needs_stack=True)
+DOCTOR_DEEP_PROBE = PerfProbe(
+    "cli.doctor_deep", ProbeGroup.CLI, needs_gpu=True, needs_stack=True
+)
+CONNECT_PROBE = PerfProbe("cli.connect_continue", ProbeGroup.CLI, False, True)
+MODEL_LIST_PROBE = PerfProbe("cli.model_list", ProbeGroup.CLI, False, True)
+MODEL_APPLY_PROBE = PerfProbe("cli.model_apply", ProbeGroup.CLI, False, True)
+UI_START_PROBE = PerfProbe("cli.ui_start", ProbeGroup.CLI, False, True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,9 +58,9 @@ class ProbeSpec:
 
 
 CATALOG = (
-    ProbeSpec(PerfProbe("cli.help", "cli", False), 7, 1, 0.6),
-    ProbeSpec(PerfProbe("cli.version", "cli", False), 7, 1, 0.6),
-    ProbeSpec(PerfProbe("cli.imports", "cli", False), 1, 0, 1.5),
+    ProbeSpec(PerfProbe("cli.help", ProbeGroup.CLI, False), 7, 1, 0.6),
+    ProbeSpec(PerfProbe("cli.version", ProbeGroup.CLI, False), 7, 1, 0.6),
+    ProbeSpec(PerfProbe("cli.imports", ProbeGroup.CLI, False), 1, 0, 1.5),
     ProbeSpec(DOCTOR_PROBE, 3, 1, 3.0),
     ProbeSpec(DOCTOR_DEEP_PROBE, 3, 1, 6.0),
     ProbeSpec(CONNECT_PROBE, 3, 1, 2.0),

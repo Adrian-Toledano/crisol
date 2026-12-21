@@ -14,6 +14,7 @@ from crisol.application.tuning.tune_parts import TuneParts
 from crisol.application.tuning.tune_tools import build_tools
 from crisol.domain.evals import EvalItem
 from crisol.domain.tuning import Experiment, Guard, Measurement
+from tests.unit.application.tuning.loader_support import fixed_loader
 from tests.unit.application.tuning.runner_support import Rig, make_rig
 
 MEASUREMENT = Measurement(
@@ -64,16 +65,12 @@ def make_parts_over_rig(
         rig.deps = replace(rig.deps, experiment=wanted)
     experiment = rig.deps.experiment
 
-    def load(path: Path) -> Experiment:
-        del path
-        return experiment
-
     def make_deps(wanted: Experiment, runs_path: Path) -> RunDeps:
         del wanted
         return replace(rig.deps, runs_path=runs_path)
 
     parts = TuneParts(
-        source=ExperimentSource(load, results),
+        source=ExperimentSource(fixed_loader(experiment), results),
         make_deps=make_deps,
         named_edit=rig.deps.edit.edit,
         guard_items=guard_items,

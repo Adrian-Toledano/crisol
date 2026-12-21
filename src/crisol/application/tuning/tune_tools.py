@@ -57,7 +57,7 @@ from crisol.application.tuning.tune_parts import (
     deps_for,
     remove_scratch,
 )
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.tuning_runs import DesignPlan, RunRecord, RunStatus
 
 NOISE_RUNS = 5

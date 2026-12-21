@@ -31,8 +31,7 @@ from typing import Any
 
 import yaml
 
-from crisol.config.settings import ConfigError
-from crisol.domain.errors import ModelNotFound, NoModelForRole
+from crisol.domain.errors import ConfigError, ModelNotFound, NoModelForRole
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelRole, ModelSpec
 from crisol.infrastructure.registry.fields import (

@@ -32,7 +32,7 @@ from crisol.domain.models import (
 )
 from crisol.domain.ports import ModelRegistry
 
-PRESET_SEPARATOR = " · "
+DISPLAY_PRESET_SEPARATOR = " · "
 JINJA_FLAG = "--jinja"
 
 
@@ -141,7 +141,7 @@ def build_entry(
     name = names[base.runtime_id]
     if spec.runtime_id != base.runtime_id:
         preset = spec.runtime_id.removeprefix(f"{base.runtime_id}:")
-        name = f"{name}{PRESET_SEPARATOR}{preset}"
+        name = f"{name}{DISPLAY_PRESET_SEPARATOR}{preset}"
     command = effective_command(spec, shared)
     return EditorEntry(
         name=name,

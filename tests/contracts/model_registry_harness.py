@@ -6,7 +6,6 @@ Each implementation describes itself with a `RegistryHarness` and is listed in
 The file is ordered classes, functions, then constants.
 """
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,6 +13,7 @@ from crisol.domain.models import EditorRole, ModelRole, ModelSpec
 from crisol.domain.ports import ModelRegistry
 from crisol.infrastructure.fakes import InMemoryRegistry
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
+from tests.contracts.factory import Factory
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 
@@ -42,21 +42,6 @@ class RegistryHarness:
         EditorRole.CHAT,
         EditorRole.AUTOCOMPLETE,
     )
-
-
-@dataclass(frozen=True, slots=True)
-class RegistryFactory:
-    """
-    A named way to build a `RegistryHarness`.
-
-    :ivar str name: Label shown in the test ids, for example "in-memory".
-    :ivar Callable[[], RegistryHarness] build: Builds a fresh harness.
-    :ivar bool slow: True when the implementation needs real infrastructure.
-    """
-
-    name: str
-    build: Callable[[], RegistryHarness]
-    slow: bool = False
 
 
 def build_in_memory_harness() -> RegistryHarness:
@@ -106,7 +91,7 @@ def build_yaml_harness() -> RegistryHarness:
     )
 
 
-REGISTRY_FACTORIES: list[RegistryFactory] = [
-    RegistryFactory(name="in-memory", build=build_in_memory_harness),
-    RegistryFactory(name="yaml", build=build_yaml_harness),
+REGISTRY_FACTORIES: list[Factory[RegistryHarness]] = [
+    Factory(name="in-memory", build=build_in_memory_harness),
+    Factory(name="yaml", build=build_yaml_harness),
 ]

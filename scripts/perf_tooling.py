@@ -346,9 +346,7 @@ def time_tests(runner: Runner) -> list[dict[str, str]]:
     """
     Run the fast tests once and take the suite time and the slowest tests.
 
-    The rows, names and status rule are those of `probe_durations` in
-    `crisol.application.perf.profile`. The suite time is the one pytest
-    prints, so no clock is needed.
+    The suite time is the one pytest prints, so no clock is needed.
 
     :param Runner runner: Runs a command.
     :returns: The suite row, then one row per slow test; one failed row
@@ -579,7 +577,11 @@ def stamp_rows(
     return [{**stamp, **row} for row in rows]
 
 
-def append_rows(path: Path, rows: list[dict[str, str]]) -> None:
+def append_rows(
+    path: Path,
+    rows: list[dict[str, str]],
+    known: Sequence[str] = COLUMNS,
+) -> None:
     """
     Append rows to the CSV, creating it or upgrading an older header.
 
@@ -589,13 +591,15 @@ def append_rows(path: Path, rows: list[dict[str, str]]) -> None:
 
     :param Path path: The CSV file.
     :param list rows: The rows; a missing column is written empty.
+    :param Sequence[str] known: The schema columns; `design_metrics.py`
+        passes its own.
     :returns: Nothing.
     :rtype: None
     :raises OSError: If the file cannot be written.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    kept, extras = upgraded_rows(path)
-    columns = (*COLUMNS, *extras)
+    kept, extras = upgraded_rows(path, known)
+    columns = (*known, *extras)
     with tempfile.NamedTemporaryFile(
         "w", newline="", dir=path.parent, prefix=".perf-", delete=False
     ) as handle:
@@ -625,13 +629,16 @@ def write_csv(
     writer.writerows(rows)
 
 
-def upgraded_rows(path: Path) -> tuple[list[dict[str, str]], list[str]]:
+def upgraded_rows(
+    path: Path, known: Sequence[str] = COLUMNS
+) -> tuple[list[dict[str, str]], list[str]]:
     """
     Read the rows already in the file, by column name.
 
     :param Path path: The CSV file, which may not exist.
+    :param Sequence[str] known: The schema columns.
     :returns: The existing rows and the names of the columns that are not
-        in `COLUMNS`, in file order.
+        in `known`, in file order.
     :rtype: tuple[list[dict[str, str]], list[str]]
     """
     if not path.exists():
@@ -640,7 +647,7 @@ def upgraded_rows(path: Path) -> tuple[list[dict[str, str]], list[str]]:
         reader = csv.DictReader(handle)
         rows = [dict(row) for row in reader]
         names = reader.fieldnames or ()
-    return rows, [name for name in names if name not in COLUMNS]
+    return rows, [name for name in names if name not in known]
 
 
 def subprocess_runner(

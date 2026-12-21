@@ -14,9 +14,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from crisol.application.csv_store import Rewrite
 from crisol.application.perf.perf_csv import (
     PerfCsvError,
-    Rewrite,
     append_cells,
     cell,
     number_or_none,
