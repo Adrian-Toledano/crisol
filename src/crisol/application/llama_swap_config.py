@@ -10,37 +10,14 @@ The file is ordered constants, classes, then functions.
 
 from typing import Any
 
-import yaml
-
 from crisol.application.launch_command import build_cmd, expand
 from crisol.domain.models import ModelSpec, SharedSettings
+from crisol.yaml_file import dump_block_yaml
 
 HEADER = (
     "# Generated from config/models.yaml by Crisol: do not edit.\n"
     "# Change config/models.yaml; edits here are overwritten.\n"
 )
-
-
-class BlockDumper(yaml.SafeDumper):
-    """
-    A dumper that writes multi-line text as a literal block (`|`).
-    """
-
-
-def represent_text(dumper: yaml.SafeDumper, value: str) -> yaml.Node:
-    """
-    Represent text, using a literal block when it has a newline.
-
-    :param yaml.SafeDumper dumper: The dumper.
-    :param str value: The text.
-    :returns: The YAML node.
-    :rtype: yaml.Node
-    """
-    style = "|" if "\n" in value else None
-    return dumper.represent_scalar("tag:yaml.org,2002:str", value, style=style)
-
-
-BlockDumper.add_representer(str, represent_text)
 
 
 def generate_llama_swap_config(
@@ -63,7 +40,7 @@ def generate_llama_swap_config(
         document["healthCheckTimeout"] = shared.health_check_timeout
     document["macros"] = {"base": shared.base}
     document["models"] = build_models(specs, shared)
-    body = yaml.dump(document, Dumper=BlockDumper, sort_keys=False, width=1000)
+    body = dump_block_yaml(document)
     return HEADER + body
 
 

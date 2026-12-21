@@ -16,11 +16,14 @@ The file is ordered constants, classes, then functions.
 """
 
 import csv
-import io
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
+from crisol.application.csv_store import (
+    append_lines,
+    is_missing_or_empty,
+)
 from crisol.domain.tuning import Experiment, RunSetting
 from crisol.domain.tuning_runs import (
     PlannedRun,
@@ -93,15 +96,8 @@ def append_run(path: Path, experiment: Experiment, record: RunRecord) -> None:
     :raises OSError: If the file cannot be written.
     """
     check_schema(path, run_columns(experiment), experiment)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    is_new = not path.exists() or path.stat().st_size == 0
-    out = io.StringIO()
-    writer = csv.writer(out)
-    if is_new:
-        writer.writerow(run_columns(experiment))
-    writer.writerow(to_row(experiment, record))
-    with path.open("a", newline="", encoding="utf-8") as handle:
-        handle.write(out.getvalue())
+    lines = [to_row(experiment, record)]
+    append_lines(path, run_columns(experiment), lines)
 
 
 def check_schema(
@@ -124,7 +120,7 @@ def check_schema(
         first row carries another hash. The message names both hashes.
     :raises OSError: If the file cannot be read.
     """
-    if not path.exists() or path.stat().st_size == 0:
+    if is_missing_or_empty(path):
         return
     with path.open(newline="", encoding="utf-8") as handle:
         reader = csv.reader(handle)

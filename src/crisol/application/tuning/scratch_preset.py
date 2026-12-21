@@ -24,7 +24,7 @@ from crisol.application.model_remove import (
     run_remove,
 )
 from crisol.application.tuning.tools import TuneError
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelSpec, Preset
 from crisol.domain.tuning import RunSetting
@@ -59,24 +59,6 @@ def find_leftovers(edit: EditTools) -> tuple[str, ...]:
         for spec in specs
         if any(preset.name == SCRATCH_NAME for preset in spec.presets)
     )
-
-
-def clean_leftovers(tools: RemoveTools) -> tuple[str, ...]:
-    """
-    Remove every scratch preset left by an earlier run.
-
-    :param RemoveTools tools: The model file work.
-    :returns: The ids that were removed; empty when there were none.
-    :rtype: tuple[str, ...]
-    :raises ModelEditError: If a removal fails.
-    :raises ConfigError: If `models.yaml` is invalid.
-    :raises OSError: If the file cannot be read.
-    """
-    found = find_leftovers(tools.edit)
-    for text in found:
-        request = RemoveRequest(ModelId.parse(text), RemoveScope())
-        run_remove(tools, request)
-    return found
 
 
 def clean_scratch(tools: RemoveTools, model: str) -> bool:

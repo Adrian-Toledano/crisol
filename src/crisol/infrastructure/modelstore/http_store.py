@@ -41,9 +41,10 @@ from crisol.domain.model_files import (
     is_plain_file_name,
     require_length,
 )
+from crisol.domain.sizes import MIB
 
 DEFAULT_BASE_URL = "https://huggingface.co"
-DEFAULT_CHUNK_BYTES = 1024 * 1024
+DEFAULT_CHUNK_BYTES = MIB
 MODEL_SUFFIX = ".gguf"
 PART_SUFFIX = ".part"
 PARTIAL_CONTENT = 206
@@ -102,7 +103,7 @@ class HttpModelStore:
             raise ValueError("chunk_bytes must be at least 1")
         self.directory = directory
         self._link = HttpLink(
-            client or httpx.Client(timeout=httpx.Timeout(60.0, connect=10.0)),
+            client or default_client(),
             base_url.rstrip("/"),
             token,
             chunk_bytes,
@@ -117,14 +118,7 @@ class HttpModelStore:
         :returns: The files, empty when the directory is missing.
         :rtype: tuple[ModelFile, ...]
         """
-        if not self.directory.is_dir():
-            return ()
-        paths = sorted(self.directory.glob(f"*{MODEL_SUFFIX}"))
-        return tuple(
-            ModelFile(path.name, path.stat().st_size)
-            for path in paths
-            if path.is_file() and not path.name.startswith(".")
-        )
+        return list_model_files(self.directory)
 
     def inspect(self, source: ModelSource) -> RemoteFile:
         """
@@ -197,13 +191,7 @@ class HttpModelStore:
         :raises ModelFileNotFound: If no listed file has that name.
         :raises ModelStoreError: If the deletion fails.
         """
-        listed = {file.name for file in self.files()}
-        if not is_plain_file_name(name) or name not in listed:
-            raise ModelFileNotFound(name)
-        try:
-            (self.directory / name).unlink()
-        except OSError as error:
-            raise ModelStoreError(f"cannot remove {name}: {error}") from error
+        remove_model_file(self.directory, name)
 
 
 def send(
@@ -264,6 +252,72 @@ def resolve_url(base_url: str, source: ModelSource) -> str:
     return f"{base_url}/{source.repo}/resolve/{source.revision}/{source.file}"
 
 
+def default_client() -> httpx.Client:
+    """
+    Build the HTTP client used when none is given.
+
+    :returns: A client with a 60 second timeout and a 10 second connect
+        timeout.
+    :rtype: httpx.Client
+    """
+    return httpx.Client(timeout=httpx.Timeout(60.0, connect=10.0))
+
+
+def list_model_files(directory: Path) -> tuple[ModelFile, ...]:
+    """
+    List the finished `.gguf` files of a directory, sorted by name.
+
+    Part files and hidden files are ignored.
+
+    :param Path directory: The models directory.
+    :returns: The files, empty when the directory is missing.
+    :rtype: tuple[ModelFile, ...]
+    """
+    if not directory.is_dir():
+        return ()
+    paths = sorted(directory.glob(f"*{MODEL_SUFFIX}"))
+    return tuple(
+        ModelFile(path.name, path.stat().st_size)
+        for path in paths
+        if path.is_file() and not path.name.startswith(".")
+    )
+
+
+def remove_model_file(directory: Path, name: str) -> None:
+    """
+    Delete one finished model file of a directory.
+
+    :param Path directory: The models directory.
+    :param str name: The file name, as listed by `list_model_files`.
+    :returns: Nothing.
+    :rtype: None
+    :raises ModelFileNotFound: If no listed file has that name.
+    :raises ModelStoreError: If the deletion fails.
+    """
+    listed = {file.name for file in list_model_files(directory)}
+    if not is_plain_file_name(name) or name not in listed:
+        raise ModelFileNotFound(name)
+    try:
+        (directory / name).unlink()
+    except OSError as error:
+        raise ModelStoreError(f"cannot remove {name}: {error}") from error
+
+
+def masked_error(token: str | None, error: Exception) -> str:
+    """
+    Format an error as `Type: message` with the token masked.
+
+    :param str | None token: The token to mask, or None.
+    :param Exception error: The error to describe.
+    :returns: The text, with every token occurrence replaced by `***`.
+    :rtype: str
+    """
+    text = f"{type(error).__name__}: {error}"
+    if token:
+        text = text.replace(token, "***")
+    return text
+
+
 def auth_headers(token: str | None, extra: dict[str, str]) -> dict[str, str]:
     """
     Add the bearer token, when there is one, to some headers.
@@ -305,9 +359,7 @@ def unavailable(
     :returns: The domain error.
     :rtype: SourceUnavailable
     """
-    text = f"{type(error).__name__}: {error}"
-    if token:
-        text = text.replace(token, "***")
+    text = masked_error(token, error)
     return SourceUnavailable(f"cannot reach the hub ({text})")
 
 

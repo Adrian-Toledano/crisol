@@ -10,7 +10,7 @@ import pytest
 from crisol.application.model_edit import ModelEditError
 from crisol.application.tuning import tune_parts
 from crisol.application.tuning.tune_parts import remove_scratch
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from tests.unit.application.tuning.runner_support import make_rig
 
 

@@ -14,6 +14,7 @@ from collections.abc import Callable, Sequence
 import psutil
 
 from crisol.domain.hardware import GpuInfo, HardwareProfile
+from crisol.domain.sizes import MIB
 
 Runner = Callable[[Sequence[str], float], str]
 Clock = Callable[[], float]
@@ -211,5 +212,4 @@ def psutil_ram_total_mb() -> int:
     :returns: Total RAM in MiB.
     :rtype: int
     """
-    bytes_per_mb = 1024 * 1024
-    return psutil.virtual_memory().total // bytes_per_mb
+    return psutil.virtual_memory().total // MIB

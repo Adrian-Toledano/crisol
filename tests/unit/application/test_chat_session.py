@@ -444,28 +444,6 @@ def test_provider_failure_on_send_leaves_history_unchanged() -> None:
     assert spy.requests[1].messages == (Message(Role.USER, "one"),)
 
 
-def test_reset_clears_the_turns_but_keeps_the_system_prompt() -> None:
-    """
-    Reset forgets the conversation and keeps the system prompt.
-
-    :returns: Nothing. Passes when only the system message remains and the
-        next request has it once, first.
-    :rtype: None
-    """
-    spy = make_spy()
-    session = make_session(spy, system_prompt=SYSTEM_PROMPT)
-    session.send("one")
-
-    session.reset()
-
-    assert session.messages == (Message(Role.SYSTEM, SYSTEM_PROMPT),)
-    session.send("two")
-    assert spy.requests[1].messages == (
-        Message(Role.SYSTEM, SYSTEM_PROMPT),
-        Message(Role.USER, "two"),
-    )
-
-
 def test_stream_without_a_final_chunk_records_nothing() -> None:
     """
     A stream that ends without `done` is incomplete, so nothing is kept.

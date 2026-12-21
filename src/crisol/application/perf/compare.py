@@ -14,9 +14,10 @@ The file is ordered constants, classes, then functions.
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from crisol.application.perf.commit_rows import rows_of_commit
 from crisol.application.perf.perf_csv import PerfRow
-from crisol.application.perf.report import latest_rows, probe_label
-from crisol.domain.perf import PROBE_GROUPS, PerfSummary
+from crisol.application.perf.report import latest_rows
+from crisol.domain.perf import PROBE_GROUPS, PerfSummary, ProbeStatus
 
 ABOVE = "B above A"
 BELOW = "B below A"
@@ -24,12 +25,6 @@ OVERLAP = "ranges overlap"
 NOT_COMPARABLE = "not comparable"
 ONLY_A = "only in A"
 ONLY_B = "only in B"
-NO_ROWS = "No measurements for these commits.\n"
-HEADER = (
-    "| group | probe | A median (range, s) | B median (range, s) "
-    "| ratio B/A | change |\n"
-    "|---|---|---|---|---|---|\n"
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,8 +62,8 @@ def compare_commits(
         then by probe name.
     :rtype: tuple[Comparison, ...]
     """
-    side_a = latest_rows(rows_of(rows, sha_a))
-    side_b = latest_rows(rows_of(rows, sha_b))
+    side_a = latest_rows(rows_of_commit(rows, sha_a))
+    side_b = latest_rows(rows_of_commit(rows, sha_b))
     keys = sorted(
         side_a.keys() | side_b.keys(),
         key=lambda key: (PROBE_GROUPS.index(key[0]), key[1]),
@@ -76,20 +71,6 @@ def compare_commits(
     return tuple(
         build_comparison(key, side_a.get(key), side_b.get(key)) for key in keys
     )
-
-
-def rows_of(rows: Sequence[PerfRow], sha: str) -> list[PerfRow]:
-    """
-    Keep the rows of one commit.
-
-    :param Sequence[PerfRow] rows: The rows.
-    :param str sha: The whole sha or its leading part, not empty.
-    :returns: The rows whose `git_sha` starts with `sha`.
-    :rtype: list[PerfRow]
-    """
-    if not sha:
-        return []
-    return [item for item in rows if item.git_sha.startswith(sha)]
 
 
 def build_comparison(
@@ -142,7 +123,7 @@ def has_range(summary: PerfSummary) -> bool:
     :rtype: bool
     """
     return (
-        summary.status == "ok"
+        summary.status == ProbeStatus.OK
         and summary.n > 1
         and summary.min_s < summary.max_s
     )
@@ -165,67 +146,3 @@ def ranges_overlap(
     :rtype: bool
     """
     return low_a <= high_b and low_b <= high_a
-
-
-def render_comparison(
-    sha_a: str,
-    sha_b: str,
-    comparisons: Sequence[Comparison],
-) -> str:
-    """
-    Print the comparison as one markdown table.
-
-    :param str sha_a: Commit A as the user named it.
-    :param str sha_b: Commit B as the user named it.
-    :param Sequence[Comparison] comparisons: The comparisons.
-    :returns: Markdown text; a one-line message when there are none.
-    :rtype: str
-    """
-    if not comparisons:
-        return NO_ROWS
-    title = f"## A = {sha_a}, B = {sha_b}\n\n"
-    lines = [render_line(item) for item in comparisons]
-    return title + HEADER + "\n".join(lines) + "\n"
-
-
-def render_line(item: Comparison) -> str:
-    """
-    Print one table line.
-
-    :param Comparison item: The comparison.
-    :returns: The line, without a newline.
-    :rtype: str
-    """
-    return (
-        f"| {item.group} | {probe_label(item.probe)} | {side_text(item.a)} "
-        f"| {side_text(item.b)} | {ratio_text(item.a, item.b)} "
-        f"| {item.verdict} |"
-    )
-
-
-def side_text(summary: PerfSummary | None) -> str:
-    """
-    Write a median and its range, or a dash when not measured.
-
-    :param PerfSummary | None summary: The summary.
-    :returns: Such as `0.500 (0.400 to 0.600)`.
-    :rtype: str
-    """
-    if summary is None:
-        return "-"
-    span = f"{summary.min_s:.3f} to {summary.max_s:.3f}"
-    return f"{summary.median_s:.3f} ({span})"
-
-
-def ratio_text(a: PerfSummary | None, b: PerfSummary | None) -> str:
-    """
-    Write the median of B over the median of A, or a dash.
-
-    :param PerfSummary | None a: The summary in commit A.
-    :param PerfSummary | None b: The summary in commit B.
-    :returns: Such as `1.50x`; `-` when a side is absent or A is zero.
-    :rtype: str
-    """
-    if a is None or b is None or a.median_s <= 0:
-        return "-"
-    return f"{b.median_s / a.median_s:.2f}x"

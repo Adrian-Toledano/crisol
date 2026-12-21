@@ -6,7 +6,6 @@ file is involved.
 The file is ordered constants, functions, then tests.
 """
 
-import importlib.metadata
 import json
 import os
 from pathlib import Path
@@ -15,9 +14,11 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
+import crisol
 from crisol.application.copilot_instructions import copilot_instructions
 from crisol.application.editor_entries import EditorSource, editor_entries
-from crisol.config.settings import ConfigError, Settings
+from crisol.config.settings import Settings
+from crisol.domain.errors import ConfigError
 from crisol.domain.models import ModelRole, ModelSpec, Preset, SharedSettings
 from crisol.entrypoints.cli import connect as connect_module
 from crisol.entrypoints.cli.main import app
@@ -107,9 +108,7 @@ def expected_text(
     entries = editor_entries(
         source.registry, source.shared, models, include_presets
     )
-    return ContinueIntegration().render(
-        entries, BASE_URL, connect_module.package_version()
-    )
+    return ContinueIntegration().render(entries, BASE_URL, crisol.__version__)
 
 
 def enter_empty_dirs(
@@ -179,7 +178,7 @@ def test_continue_version_is_the_package_version(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
-    Check the printed config version is the installed Crisol version.
+    Check the printed config version is the Crisol version.
 
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :returns: Nothing; a pass means the version is not a made-up literal.
@@ -188,25 +187,7 @@ def test_continue_version_is_the_package_version(
     install(monkeypatch)
     result = RUNNER.invoke(app, ["connect", "continue"])
     document = yaml.safe_load(result.stdout)
-    assert document["version"] == importlib.metadata.version("crisol-ai")
-
-
-def test_package_version_falls_back_when_not_installed(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    Check a missing package gives the fallback version.
-
-    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: Nothing; a pass means the version is 0.0.0.
-    :rtype: None
-    """
-
-    def missing(name: str) -> str:
-        raise importlib.metadata.PackageNotFoundError(name)
-
-    monkeypatch.setattr(importlib.metadata, "version", missing)
-    assert connect_module.package_version() == "0.0.0"
+    assert document["version"] == crisol.__version__
 
 
 @pytest.mark.parametrize("name", [BASE_ID, OTHER_ID])

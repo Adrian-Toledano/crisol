@@ -83,7 +83,7 @@ function in `application`, print the result and turn errors into exit code
    `HubModelStore`, `load_hub`, `run_download`, `partial_bytes`.
 5. [config/settings.py](../../src/crisol/config/settings.py)
    `model_download`, then `build_model_store` in
-   [bootstrap.py](../../src/crisol/bootstrap.py).
+   [bootstrap/models.py](../../src/crisol/bootstrap/models.py) (a package since 0.9.0, ADR-0037).
 6. [entrypoints/cli/model.py](../../src/crisol/entrypoints/cli/model.py):
    `list_command`, `show_command`, with
    [application/model_list.py](../../src/crisol/application/model_list.py),

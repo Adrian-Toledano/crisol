@@ -6,8 +6,8 @@ before every task; it is the source of truth. If a request conflicts with the pl
 and stop instead of improvising.
 
 ## Architecture rules (enforced by import-linter, see plan §6)
-- Layers: `domain` → `application` → `infrastructure` / `entrypoints`. `bootstrap.py` is the
-  only module that instantiates adapters.
+- Layers: `domain` → `application` → `infrastructure` / `entrypoints`. The `bootstrap` package (`src/crisol/bootstrap/`, ADR-0037) is the
+  only package that instantiates adapters.
 - `domain` is stdlib only: frozen, slotted dataclasses and `Protocol` ports. No pydantic, httpx or yaml.
 - Define a port only in the phase that first uses it (plan §0, P4).
 - Fakes live in `src/crisol/infrastructure/fakes/`, not in `tests/`.
@@ -41,6 +41,7 @@ and stop instead of improvising.
   3. the `make check` output.
 - The user reviews and may ask for changes; apply them as further commits on the same branch.
 - Check that CI is green on GitHub, not just `make check` locally, before saying work is ready or merging.
+  A PR that changes only `*.md` files has no CI run (`paths-ignore`), so there is nothing to wait for.
 - Work in batches (checkpoints). Do several plan commits in a row, each test-first with its own
   commit, and stop only at the checkpoint. Phase 1 is done (v0.2.0). Phase 3 checkpoints:
   commits 41, 47, 48 (checkpoint A), then 49, 50 (checkpoint B). Phase 2 is dropped (ADR-0034) and commits

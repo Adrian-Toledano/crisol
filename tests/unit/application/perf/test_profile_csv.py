@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from crisol.application.perf.perf_csv import PerfCsvError
+from crisol.application.perf.perf_parts import PerfError
 from crisol.application.perf.profile_csv import (
     COLUMNS,
     ProfileCsvRow,
@@ -305,3 +306,13 @@ def test_select_run_by_sha_takes_the_whole_sha_or_its_start_only() -> None:
     assert select_run(rows, "abc1234") == rows
     assert select_run(rows, "abc") == rows
     assert select_run(rows, "abc1234ff") == ()
+
+
+def test_select_run_by_a_prefix_of_two_commits_is_refused() -> None:
+    """
+    :returns: None. A pass means the error names both commits.
+    :rtype: None
+    """
+    rows = [make_row(sha="abc1111"), make_row(sha="abc2222")]
+    with pytest.raises(PerfError, match="abc1111"):
+        select_run(rows, "abc")

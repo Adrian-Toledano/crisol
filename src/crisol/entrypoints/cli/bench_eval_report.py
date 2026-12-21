@@ -25,7 +25,8 @@ from crisol.application.evals.results_csv import (
     EvalCsvError,
     read_eval_results,
 )
-from crisol.config.settings import ConfigError, load_settings
+from crisol.config.settings import load_settings
+from crisol.domain.errors import ConfigError
 from crisol.entrypoints.cli.bench_report import (
     MISSING,
     longest_word,

@@ -12,9 +12,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-import yaml
-
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.evals import EVAL_SUITES
 from crisol.domain.tuning import (
     Comparator,
@@ -32,6 +30,7 @@ from crisol.domain.tuning import (
     Scale,
 )
 from crisol.domain.tuning_catalog import response_by_name
+from crisol.yaml_file import parse_yaml_bytes
 
 TOP_KEYS = (
     "name",
@@ -249,10 +248,7 @@ def parse_document(path: Path, raw: bytes) -> dict[str, Any]:
     :rtype: dict[str, Any]
     :raises ConfigError: If it is not YAML or not a mapping.
     """
-    try:
-        document = yaml.safe_load(raw.decode("utf-8"))
-    except (UnicodeDecodeError, yaml.YAMLError) as error:
-        raise ConfigError(f"{path}: invalid YAML: {error}") from error
+    document = parse_yaml_bytes(path, raw, ConfigError)
     if not isinstance(document, dict):
         raise ConfigError(f"{path}: the file must be a mapping")
     return document

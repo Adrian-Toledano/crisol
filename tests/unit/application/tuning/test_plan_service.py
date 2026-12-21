@@ -18,7 +18,7 @@ from crisol.application.tuning.store import (
     append_run,
 )
 from crisol.application.tuning.tools import PlanReport, TuneError
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.tuning import (
     Design,
     DesignType,
@@ -27,6 +27,10 @@ from crisol.domain.tuning import (
     FactorKind,
 )
 from crisol.domain.tuning_runs import RunStatus
+from tests.unit.application.tuning.loader_support import (
+    fixed_loader,
+    recording_loader,
+)
 from tests.unit.application.tuning.store_support import (
     make_experiment,
     make_record,
@@ -45,18 +49,7 @@ def source_of(root: Path, experiment: Experiment) -> ExperimentSource:
     :rtype: ExperimentSource
     """
 
-    def load(path: Path) -> Experiment:
-        """
-        Return the fixed experiment.
-
-        :param Path path: Ignored.
-        :returns: The experiment.
-        :rtype: Experiment
-        """
-        del path
-        return experiment
-
-    return ExperimentSource(load, root)
+    return ExperimentSource(fixed_loader(experiment), root)
 
 
 def no_leftover() -> str | None:
@@ -223,16 +216,7 @@ def test_the_loader_receives_the_given_path(tmp_path: Path) -> None:
     """
     seen: list[Path] = []
 
-    def load(path: Path) -> Experiment:
-        """
-        Record the path and return the fixed experiment.
-
-        :param Path path: The file.
-        :returns: The experiment.
-        :rtype: Experiment
-        """
-        seen.append(path)
-        return make_experiment()
+    load = recording_loader(make_experiment(), seen)
 
     plan_experiment(ExperimentSource(load, tmp_path), no_leftover, FILE)
 

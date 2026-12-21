@@ -39,7 +39,7 @@ Everything under `openai_compat/` may import `domain` and `httpx`, never
    how an HTTP error reply becomes a domain error.
 6. [provider.py](../../src/crisol/infrastructure/openai_compat/provider.py):
    how the pieces are joined; note `chat` and `stream_chat` side by side.
-7. [bootstrap.py](../../src/crisol/bootstrap.py): the only place the provider
+7. [bootstrap/ports.py](../../src/crisol/bootstrap/ports.py) (a package since 0.9.0, ADR-0037): the only place the provider
    is built.
 8. [deploy/runtime/](../../deploy/runtime/): the server it will talk to.
 

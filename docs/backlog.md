@@ -94,9 +94,8 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **Reflection loop (dropped) and `crisol server` (deferred).** Plan Phase 2
   (commits 28-40) is dropped (ADR-0034, 2026-12-19): it offers no benefit for
   us. The server (42-46) stays deferred (ADR-0022, Phase 8, relevant but low
-  priority). `fastapi` and `uvicorn` are dropped by a fixed Phase 9 commit
-  (185); the "[P2, deferred]" items in the plan's folder structure remain a
-  Phase 9 candidate.
+  priority). `fastapi` and `uvicorn` were dropped in Phase 9; the
+  "[P2, deferred]" items in the plan's folder structure were deleted.
 - **`bench` with an unknown preset (resolved in v0.6.0).** `crisol bench
   --model <base>:<typo>` now checks the id against the registry before any
   request, so the failure is a short message and not llama-swap's.
@@ -205,8 +204,7 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   runs after Phase 10 so its effect is measured against the Phase 10 baseline.
 - **Phase 10: performance measurement of the project.** Find the bottlenecks
   (CLI timings, model load and swap, tokens/s, VRAM, test and CI time) before
-  optimizing. Draft plan in `docs/plan.md` (Phase 10, commits 207-239, `v0.8.0`);
-  runs first after Phase 7, reuses Phase 6's harness.
+  optimizing. Draft plan in `docs/plan.md` (Phase 10, commits 207-246, released as `v0.8.0`).
 - **Phase 7 open points (2026-12-20).** Built and tested on fakes; the slow
   live test passed on the real GPU in 16 s (after the reload fix 50c3283).
   - `run_feasibility` (the fit estimate of the worst corner) is built but

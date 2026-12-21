@@ -18,16 +18,17 @@ import httpx
 from crisol.domain.errors import (
     ProviderError,
     ProviderUnauthorized,
-    ProviderUnavailable,
 )
 from crisol.domain.models import ServedModel
 from crisol.infrastructure.llamaswap.runtime import (
     API_SUFFIX,
     LIST_TIMEOUT,
+    domain_error,
     error_from_response,
     read_list,
     read_text,
     server_root,
+    with_client,
 )
 
 UNAUTHORIZED = 401
@@ -51,10 +52,9 @@ def read_served_models(
     :raises ProviderError: For any other error reply or a malformed body.
     """
     url = f"{server_root(base_url)}{API_SUFFIX}/models"
-    if client is not None:
-        return parse_entries(fetch(client, url))
-    with httpx.Client(trust_env=False) as own_client:
-        return parse_entries(fetch(own_client, url))
+    return with_client(
+        client, lambda active: parse_entries(fetch(active, url))
+    )
 
 
 def fetch(client: httpx.Client, url: str) -> httpx.Response:
@@ -71,12 +71,8 @@ def fetch(client: httpx.Client, url: str) -> httpx.Response:
     """
     try:
         response = client.get(url, timeout=LIST_TIMEOUT)
-    except httpx.TransportError as error:
-        raise ProviderUnavailable(
-            f"cannot reach llama-swap: {error}"
-        ) from error
     except (httpx.HTTPError, httpx.InvalidURL) as error:
-        raise ProviderError(f"HTTP error: {error}") from error
+        raise domain_error(error) from error
     if response.status_code == UNAUTHORIZED:
         raise ProviderUnauthorized("llama-swap refused the key (401)")
     if response.is_error:

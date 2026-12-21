@@ -35,6 +35,7 @@ from crisol.domain.tuning import Experiment
 from crisol.domain.tuning_runs import GpuReading
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes import FakeGpuSensor, FakeLLMProvider
+from tests.unit.bootstrap_support import patch_bootstrap
 
 real_run_deps = bootstrap.build_run_deps
 REPO = Path(__file__).parents[2]
@@ -180,11 +181,11 @@ def build_flow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Flow:
         encoding="utf-8",
     )
     monkeypatch.setenv("CRISOL_CONFIG", str(config))
-    monkeypatch.setattr(
-        bootstrap, "build_provider", lambda _s: SpeedProvider(models)
+    patch_bootstrap(
+        monkeypatch, "build_provider", lambda _s: SpeedProvider(models)
     )
-    monkeypatch.setattr(bootstrap, "build_gpu_sensor", fake_sensor)
-    monkeypatch.setattr(bootstrap, "build_run_deps", instant_run_deps)
+    patch_bootstrap(monkeypatch, "build_gpu_sensor", fake_sensor)
+    patch_bootstrap(monkeypatch, "build_run_deps", instant_run_deps)
     return Flow(experiment, models, results)
 
 

@@ -27,10 +27,9 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from crisol.domain.errors import ModelConfigError
 from crisol.domain.models import ConfiguredModel
+from crisol.yaml_file import read_yaml_file
 
 INHERIT_TTL = -1
 
@@ -82,12 +81,7 @@ def load_document(path: Path) -> dict[str, Any]:
     :raises ModelConfigError: If it cannot be read, is not YAML, or is not
         a mapping.
     """
-    try:
-        document = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError) as error:
-        raise ModelConfigError(f"{path}: cannot read: {error}") from error
-    except yaml.YAMLError as error:
-        raise ModelConfigError(f"{path}: invalid YAML: {error}") from error
+    document = read_yaml_file(path, ModelConfigError)
     if document is None:
         return {}
     if not isinstance(document, dict):

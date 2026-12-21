@@ -16,11 +16,11 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from crisol import bootstrap
 from crisol.domain.models import RunningModel
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.exec_result import ExecResult
 from crisol.infrastructure.fakes.runtime import FakeRuntime
+from tests.unit.bootstrap_support import patch_bootstrap
 from tests.unit.entrypoints.cli.docker_support import Docker
 
 RUNNER = CliRunner()
@@ -87,7 +87,7 @@ def use_docker(monkeypatch: pytest.MonkeyPatch, mode: str) -> Docker:
     :rtype: Docker
     """
     docker = Docker(mode)
-    monkeypatch.setattr(bootstrap, "run_captured", docker)
+    patch_bootstrap(monkeypatch, "run_captured", docker)
     return docker
 
 
@@ -107,7 +107,7 @@ def use_runtime(
     """
     loaded = [RunningModel(name, "ready", None) for name in running]
     fake = FakeRuntime(available=running, running=loaded, reachable=reachable)
-    monkeypatch.setattr(bootstrap, "build_runtime", lambda _s: fake)
+    patch_bootstrap(monkeypatch, "build_runtime", lambda _s: fake)
 
 
 @pytest.fixture
@@ -227,7 +227,7 @@ def test_a_failed_docker_timeout_is_not_a_pass(
             raise subprocess.TimeoutExpired(list(argv), 1)
         return ExecResult(0, "abc\n")
 
-    monkeypatch.setattr(bootstrap, "run_captured", hang)
+    patch_bootstrap(monkeypatch, "run_captured", hang)
     result = RUNNER.invoke(app, APPLY)
     assert result.exit_code == 1
     assert "timed out" in result.output

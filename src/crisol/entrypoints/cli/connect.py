@@ -12,7 +12,6 @@ standard error when no listed model has a window big enough for agent mode.
 The file is ordered constants, then functions.
 """
 
-import importlib.metadata
 import os
 import sys
 from pathlib import Path
@@ -20,6 +19,7 @@ from typing import Annotated
 
 import typer
 
+import crisol
 from crisol.application.agent_context import (
     AGENT_HINT,
     agent_context_gap,
@@ -27,10 +27,10 @@ from crisol.application.agent_context import (
 )
 from crisol.application.copilot_instructions import copilot_instructions
 from crisol.application.editor_entries import EditorSource, editor_entries
-from crisol.bootstrap import build_editor_source, build_editors
-from crisol.config.settings import ConfigError, Settings, load_settings
+from crisol.bootstrap.models import build_editor_source, build_editors
+from crisol.config.settings import Settings, load_settings
 from crisol.domain.editors import EditorEntry, VsCodeEdition
-from crisol.domain.errors import ModelNotFound
+from crisol.domain.errors import ConfigError, ModelNotFound
 from crisol.domain.ports import EditorIntegration
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.completion import complete_model
@@ -97,8 +97,6 @@ CONTINUE_EDITOR = "continue"
 COPILOT_EDITOR = "copilot"
 CONTINUE_SKIP_LABEL = "skipped (name exists; --yes replaces)"
 COPILOT_SKIP_LABEL = "skipped (id exists; --yes replaces)"
-PACKAGE_NAME = "crisol-ai"
-UNKNOWN_VERSION = "0.0.0"
 NOT_FOUND_HINT = "run 'crisol model list' to see the ids"
 INVALID_HINT = (
     "add a model with 'crisol model add', or give each one a context "
@@ -253,19 +251,6 @@ def default_path(
     return editor.locate(edition, sys.platform, os.environ, Path.home())
 
 
-def package_version() -> str:
-    """
-    Read the installed Crisol version.
-
-    :returns: The package version, or "0.0.0" when it is not installed.
-    :rtype: str
-    """
-    try:
-        return importlib.metadata.version(PACKAGE_NAME)
-    except importlib.metadata.PackageNotFoundError:
-        return UNKNOWN_VERSION
-
-
 def rendered(
     models: tuple[str, ...], include_presets: bool, editor: EditorIntegration
 ) -> tuple[str, tuple[EditorEntry, ...]]:
@@ -285,7 +270,7 @@ def rendered(
         settings = load_settings()
         source = build_editor_source(settings)
         entries = build_entries(source, models, include_presets)
-        text = editor.render(entries, settings.base_url, package_version())
+        text = editor.render(entries, settings.base_url, crisol.__version__)
         return text, entries
     except ModelNotFound as error:
         exit_with_error(f"unknown model: {error.model}; {NOT_FOUND_HINT}")

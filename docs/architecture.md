@@ -1,16 +1,15 @@
 # Architecture
 
-This describes what exists today: v0.6.1 is prepared (Phase 6, `bench eval`) and v0.6.0 is released (Phase 6, bench hardening; before it Phase 5a, released as v0.5.0, the editor
-connect commands, see docs/editor.md; before it Phase 4, model
-management, v0.4.0, plus the Open WebUI start wait fix in v0.4.1). The target design is in `docs/plan.md`; the
-rules are ADR-0002. Parts that arrive in later phases are marked.
+This describes what exists today, at v0.9.0 (each release is in
+`CHANGELOG.md`). The target design is in `docs/plan.md`; the rules are
+ADR-0002.
 
 ## Layers
 
 ```mermaid
 flowchart LR
     entrypoints["entrypoints (CLI)"]
-    bootstrap["bootstrap.py"]
+    bootstrap["bootstrap (package)"]
     application["application"]
     infrastructure["infrastructure"]
     domain["domain"]
@@ -37,7 +36,7 @@ Only the arrows that carry the rule are drawn: `entrypoints` and
   ports (`compose`, `files`, `gguf`) and the fakes.
 - `entrypoints`: the CLI. Reaches adapters only through `bootstrap`.
 - `config`: reads the user's settings (`Settings`, `load_settings`).
-- `bootstrap.py`: the one module that instantiates adapters.
+- `bootstrap/`: the one package that instantiates adapters, one module per command group (ADR-0037).
 
 `import-linter` enforces this in CI (`make check`). A forbidden import fails
 the build; it is not left to discipline.
@@ -66,7 +65,8 @@ the build; it is not left to discipline.
 | `NvidiaSmiDetector` | `src/crisol/infrastructure/hardware/` |
 | Fakes for every port | `src/crisol/infrastructure/fakes/` |
 | `Settings` | `src/crisol/config/settings.py` |
-| `Container`, `build_container` | `src/crisol/bootstrap.py` |
+| The one shared YAML reader and dumper, which every layer may use | `src/crisol/yaml_file.py` |
+| `Container`, `build_container` | `src/crisol/bootstrap/container.py` |
 | CLI root and `version` | `src/crisol/entrypoints/cli/main.py` |
 | `crisol chat` | `src/crisol/entrypoints/cli/chat.py` |
 | `crisol doctor` | `src/crisol/entrypoints/cli/doctor.py` |
@@ -101,9 +101,139 @@ the build; it is not left to discipline.
 | Tuning package: design, effects, fit and residuals, choose, confirm, apply gate, run store | `src/crisol/application/tuning/` |
 | `crisol tune plan\|noise\|run\|report\|choose\|confirm\|apply` | `src/crisol/entrypoints/cli/tune*.py` |
 | Example experiment | `config/tune/ctx-kv-batch.yaml` |
+| Performance measurement: probes, catalog, `perf.csv`, compare and profiles (Phase 10, v0.8.0) | `src/crisol/application/perf/` |
+| `crisol perf run\|report\|compare\|profile` | `src/crisol/entrypoints/cli/perf*.py` |
+| The tooling timing script (check, mutate, CI timings) | `scripts/perf_tooling.py` |
+| Design metrics per commit (appends to `design.csv`; `make design-metrics`) | `scripts/design_metrics.py` |
 
 Not built: the reflection loop and the SQLite run store (dropped,
 ADR-0034) and the HTTP server (deferred, ADR-0022). See the phases in the plan.
+
+## Two sides, and one chat call
+
+### Two sides
+
+The driving side is whoever starts an action; the driven side is what Crisol
+calls out to. `application` talks to ports (interfaces in `domain`), and the
+adapters in `infrastructure` implement those ports. Every port also has a fake
+in `infrastructure/fakes`, which `bootstrap` picks when the setting says
+"fake". The next three diagrams cut that picture into pieces. The reflection
+loop and the SQLite run store are dropped (ADR-0034), the HTTP server is
+deferred (ADR-0022), and none is drawn.
+
+Ports and adapters: who calls whom.
+
+```mermaid
+flowchart LR
+    cli["CLI commands<br/>chat, doctor, bench, model, runtime, ui"]
+    app["application<br/>ChatSession, doctor checks, bench runner,<br/>model use cases, runtime control, UiController"]
+    ports["domain ports<br/>LLMProvider, ModelRegistry, ModelRuntime,<br/>HardwareDetector, ModelConfigSource, ModelStore,<br/>EditorIntegration, GpuSensor"]
+    adapters["infrastructure<br/>adapters and fakes"]
+
+    cli --> app
+    app --> ports
+    adapters -.->|implements| ports
+```
+
+Legend: an arrow into `ports` means "implements".
+
+Adapters and what they reach (an arrow is a call out of the process or a
+file access).
+
+```mermaid
+flowchart LR
+    subgraph adapters["infrastructure adapters"]
+        provider["OpenAICompatProvider"]
+        runtime["LlamaSwapRuntime"]
+        smi["NvidiaSmiDetector"]
+        reader["LlamaSwapConfigReader"]
+        registry["YamlModelRegistry"]
+        stores["HttpModelStore, HubModelStore"]
+    end
+
+    subgraph driven["driven side"]
+        swap["llama-swap (HTTP, port 8080)"]
+        nvidia["nvidia-smi (subprocess)"]
+        swapyaml["llama-swap.yaml (file)"]
+        modelsyaml["config/models.yaml (file)"]
+        hf["Hugging Face (download)"]
+    end
+
+    provider --> swap
+    runtime --> swap
+    smi --> nvidia
+    reader --> swapyaml
+    registry --> modelsyaml
+    stores --> hf
+```
+
+Open WebUI and Docker Compose. There is no port for them: `bootstrap`
+injects plain functions into `UiController` and the doctor checks, so
+`application` never imports them.
+
+```mermaid
+flowchart LR
+    ctl["application<br/>UiController, Open WebUI doctor checks"]
+    fns["infrastructure/compose<br/>run_command, port_in_use,<br/>http_status, read_env_file"]
+
+    subgraph stack["docker compose stack"]
+        webui["Open WebUI (port 3001)"]
+        swap["llama-swap (port 8080)"]
+    end
+
+    ctl -->|"functions injected by bootstrap"| fns
+    fns -->|"ui start, stop"| stack
+    fns -->|"doctor GET"| webui
+    webui -->|"only model backend"| swap
+```
+
+The `llama-swap.yaml`
+file is read by llama-swap and also by `LlamaSwapConfigReader` (the
+`ModelConfigSource` adapter), so `crisol doctor` can check each model's ttl.
+The browser opener is `webbrowser.open` from the standard library.
+`bootstrap` builds `NvidiaSmiDetector` when the `hardware` setting is
+"nvidia-smi" (default "fake"), and `LlamaSwapConfigReader` when `runtime` is
+"llamaswap". It builds `YamlModelRegistry`, which reads `config/models.yaml`,
+when `registry` is "yaml" (default "fake"), and the model store named by
+`model_download` ("http", "hub" or "fake"). The model files, the generated
+`llama-swap.yaml` and the runtime commands are drawn in
+[Phase 4 section below](#phase-4-how-models-are-managed).
+
+### One `crisol chat` call
+
+What happens when the user runs `crisol chat "hello"`. Text is printed as
+each chunk arrives, not after the full reply.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Chat as chat_command
+    participant Boot as bootstrap.build_container
+    participant Session as ChatSession
+    participant Port as LLMProvider port
+    participant Prov as OpenAICompatProvider
+    participant Swap as llama-swap
+
+    User->>Chat: crisol chat "hello"
+    Chat->>Chat: load_settings()
+    Chat->>Boot: build_container(settings)
+    Boot-->>Chat: Container (provider, registry, runtime, ...)
+    Chat->>Session: ChatSession(provider, registry)
+    Chat->>Session: stream(text, alias)
+    Session->>Port: stream_chat(request)
+    Port->>Prov: stream_chat(request)
+    Prov->>Swap: POST chat completions (stream)
+    loop each chunk
+        Swap-->>Prov: SSE event
+        Prov-->>Session: ChatChunk
+        Session-->>Chat: ChatChunk
+        Chat-->>User: console.print(chunk.delta)
+    end
+    Chat-->>User: footer (tokens, speed)
+```
+
+Legend: `LLMProvider` is the port; `OpenAICompatProvider` is the adapter that
+`build_container` picks when `provider` is `openai_compat` (otherwise a fake).
 
 ## Phase 4: how models are managed
 
@@ -253,13 +383,13 @@ and the items of `docs/dod.md` that apply are ticked.
 2. Implement the adapter under `src/crisol/infrastructure/<name>/`. It may
    import `domain` and third-party libraries, never `application`,
    `entrypoints` or `bootstrap`.
-3. Add one branch for it in `build_container` (`src/crisol/bootstrap.py`) and
+3. Add one branch for it in `build_container` (`src/crisol/bootstrap/container.py`) and
    its name to the `provider` values in `Settings`.
 4. Tests that need a server, a GPU or Docker are marked `slow`.
 
 ### A new model store (a `ModelStore` adapter)
 Same as a provider, using `tests/contracts/model_store_harness.py` and
-`test_model_store.py`, one branch in `build_model_store` (`bootstrap.py`) and
+`test_model_store.py`, one branch in `build_model_store` (`bootstrap/models.py`) and
 a value for the `model_download` setting.
 
 ### A new model registry implementation
@@ -280,6 +410,9 @@ Only in the phase that first uses it (plan rule P4). Add the `Protocol` to
 harness and contract test in `tests/contracts/`, and a fake in
 `src/crisol/infrastructure/fakes/`. Export it from `crisol.domain`.
 
-### Later phases
-A new loop stage, a new stop policy and a new doctor check get
-their recipes when their extension points exist (Phases 1 and 2).
+### A new doctor check
+A new doctor check follows the checks in `src/crisol/application/doctor/`:
+a class with `run()`, added to the list built in
+`src/crisol/entrypoints/cli/doctor.py`, and a row in the one table in
+`docs/runtime.md`. The reflection loop (and its stages) is dropped
+(ADR-0034).

@@ -15,7 +15,7 @@ Flow for a checkpoint:
 2. For each plan commit, call `crisol-coder` with: the plan section, the exact
    commit title from plan section 4, and the files it may touch. Run the
    coders one after the other, never in parallel, because commits share
-   bootstrap.py, CHANGELOG.md and tests/contracts/harness.py.
+   bootstrap/__init__.py, CHANGELOG.md and tests/contracts/harness.py.
 3. When a coder returns a stop condition, stop and ask the user. The
    conditions are: the plan is silent or conflicts; a new port, dependency or
    ADR is needed; the user's hardware or a choice is needed; a failure is not

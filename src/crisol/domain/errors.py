@@ -4,7 +4,18 @@ Adapters translate the failures of their own libraries into these errors, so
 the application layer never sees a raw `httpx` exception.
 """
 
-from crisol.domain.models import ModelRole
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from crisol.domain.models import ModelRole
+
+
+class ConfigError(Exception):
+    """
+    The configuration could not be loaded or is invalid.
+
+    The message names the file, or the field, that is at fault.
+    """
 
 
 class ProviderError(Exception):
@@ -59,7 +70,7 @@ class NoModelForRole(Exception):
     :ivar ModelRole role: The role that has no model.
     """
 
-    def __init__(self, role: ModelRole) -> None:
+    def __init__(self, role: "ModelRole") -> None:
         """
         Build the error.
 

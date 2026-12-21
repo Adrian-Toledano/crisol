@@ -29,11 +29,8 @@ The file is ordered classes, then functions.
 from pathlib import Path
 from typing import Any
 
-import yaml
-
-from crisol.config.settings import ConfigError
-from crisol.domain.errors import ModelNotFound, NoModelForRole
-from crisol.domain.model_ids import ModelId
+from crisol.domain.errors import ConfigError, ModelNotFound, NoModelForRole
+from crisol.domain.model_ids import ModelId, join_id
 from crisol.domain.models import ModelRole, ModelSpec
 from crisol.infrastructure.registry.fields import (
     check_keys,
@@ -46,6 +43,7 @@ from crisol.infrastructure.registry.fields import (
     parse_shared,
     parse_source,
 )
+from crisol.yaml_file import read_yaml_file
 
 TOP_KEYS = frozenset({"models", "shared"})
 ENTRY_KEYS = frozenset(
@@ -226,7 +224,7 @@ def runtime_ids(spec: ModelSpec) -> tuple[str, ...]:
     :returns: The base id, then `<id>:<preset>` for each preset.
     :rtype: tuple[str, ...]
     """
-    presets = tuple(f"{spec.runtime_id}:{p.name}" for p in spec.presets)
+    presets = tuple(join_id(spec.runtime_id, p.name) for p in spec.presets)
     return (spec.runtime_id, *presets)
 
 
@@ -240,12 +238,7 @@ def read_document(path: Path) -> dict[str, Any]:
     :raises ConfigError: If the file cannot be read, is not YAML, is not a
         mapping or has an unknown top-level key.
     """
-    try:
-        document = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError) as error:
-        raise ConfigError(f"{path}: cannot read: {error}") from error
-    except yaml.YAMLError as error:
-        raise ConfigError(f"{path}: invalid YAML: {error}") from error
+    document = read_yaml_file(path, ConfigError)
     if not isinstance(document, dict):
         raise ConfigError(f"{path}: 'models' must be a non-empty list")
     check_keys(str(path), document, TOP_KEYS)

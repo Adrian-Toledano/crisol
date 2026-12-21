@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from crisol.infrastructure.files import atomic_write
 from crisol.infrastructure.files import safe_write as module
 from crisol.infrastructure.files.safe_write import safe_write
 
@@ -440,37 +441,22 @@ def test_text_is_written_as_utf_8_bytes(tmp_path: Path) -> None:
     assert target.read_bytes() == ACCENTED.encode("utf-8")
 
 
-def test_the_temp_file_is_written_and_read_back_as_utf_8_untranslated(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_the_text_is_written_as_utf_8_bytes_untranslated(
+    tmp_path: Path,
 ) -> None:
     """
-    Check the encoding and newline arguments are explicit, so a different
-    locale or platform cannot change the bytes.
+    Check the bytes on disk are the UTF-8 text, newlines untouched, so a
+    different locale or platform cannot change them.
 
-    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :param Path tmp_path: A scratch directory.
-    :returns: Nothing; a pass means `fdopen` got utf-8 and newline "" and
-        the read-back got utf-8.
+    :returns: Nothing; a pass means the file holds the exact UTF-8 bytes of
+        a text with a CRLF and a non-ASCII letter.
     :rtype: None
     """
-    opened: list[dict[str, object]] = []
-    read: list[object] = []
-    real_fdopen = os.fdopen
-    real_read_text = Path.read_text
-
-    def spy_fdopen(descriptor: int, mode: str, **kwargs: object) -> object:
-        opened.append(kwargs)
-        return real_fdopen(descriptor, mode, **kwargs)  # type: ignore[call-overload]
-
-    def spy_read_text(self: Path, encoding: str | None = None) -> str:
-        read.append(encoding)
-        return real_read_text(self, encoding=encoding)
-
-    monkeypatch.setattr(os, "fdopen", spy_fdopen)
-    monkeypatch.setattr(Path, "read_text", spy_read_text)
-    safe_write(tmp_path / "f.txt", to_new, accept, BLANK)
-    assert opened == [{"encoding": "utf-8", "newline": ""}]
-    assert read == ["utf-8"]
+    text = "caf\u00e9\r\nline\n"
+    target = tmp_path / "f.txt"
+    safe_write(target, lambda _old: text, accept, BLANK)
+    assert target.read_bytes() == text.encode("utf-8")
 
 
 def test_the_temp_file_is_hidden_beside_the_target_and_gone_after(
@@ -525,7 +511,7 @@ def test_a_reserved_backup_is_private_whatever_the_umask(
     Check the empty backup is created with mode 600, not the default.
 
     :param Path tmp_path: A scratch directory.
-    :returns: Nothing; a pass means the new file has `BACKUP_MODE` even
+    :returns: Nothing; a pass means the new file has mode 0o600 even
         with an empty umask.
     :rtype: None
     """
@@ -534,7 +520,7 @@ def test_a_reserved_backup_is_private_whatever_the_umask(
         backup = module.reserve_backup(tmp_path / "f.txt")
     finally:
         os.umask(previous)
-    assert stat.S_IMODE(backup.stat().st_mode) == module.BACKUP_MODE
+    assert stat.S_IMODE(backup.stat().st_mode) == 0o600
 
 
 def test_a_vanished_temp_file_does_not_hide_the_real_error(
@@ -554,7 +540,7 @@ def test_a_vanished_temp_file_does_not_hide_the_real_error(
             leftover.unlink()
         raise OSError("chmod failed")
 
-    monkeypatch.setattr(module, "mode_of", vanish_and_fail)
+    monkeypatch.setattr(atomic_write, "mode_of", vanish_and_fail)
     with pytest.raises(OSError, match=r"^chmod failed$"):
         safe_write(tmp_path / "f.txt", to_new, accept, BLANK)
 
@@ -636,3 +622,186 @@ def test_the_error_texts_are_the_ones_the_cli_prints(
         with pytest.raises(OSError, match=r".") as raised:
             safe_write(path, to_new, check, BLANK)
         assert str(raised.value) == message
+
+
+def test_the_check_gets_the_text_read_back_from_the_temp_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check the check sees what is on disk, not the text handed in.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means that when the temp file holds other
+        bytes than asked, the check receives those bytes.
+    :rtype: None
+    """
+    original = atomic_write.write_temp
+
+    def write_other(real: Path, _data: bytes) -> Path:
+        return original(real, b"on disk\n")
+
+    monkeypatch.setattr(atomic_write, "write_temp", write_other)
+    target = tmp_path / "f.txt"
+    target.write_text(OLD)
+    seen: list[str] = []
+
+    def record(written: str, _old: str) -> None:
+        seen.append(written)
+
+    safe_write(target, to_new, record, BLANK)
+    assert seen == ["on disk\n"]
+
+
+def test_a_failed_copy_leaves_no_empty_backup(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check the reserved empty backup is removed when the copy fails.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the empty backup existed when the
+        copy failed and no `f.txt.bak-*` is left afterwards.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    target.write_text(OLD)
+    present: list[bool] = []
+
+    def refuse(_source: Path, destination: Path) -> None:
+        present.append(destination.exists())
+        raise OSError("copy refused")
+
+    monkeypatch.setattr(shutil, "copy2", refuse)
+    with pytest.raises(OSError, match=r"^copy refused$"):
+        safe_write(target, to_new, accept, BLANK)
+    assert present == [True]
+    assert list(tmp_path.glob("f.txt.bak-*")) == []
+    assert entries(tmp_path) == ["f.txt"]
+
+
+def test_a_file_deleted_after_the_backup_aborts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check a target that vanishes before the swap is not recreated.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means OSError "changed while writing", no
+        target, no temp file and no backup.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    target.write_text(OLD)
+    original = module.back_up
+
+    def back_up_then_delete(
+        real: Path, snapshot: module.Snapshot
+    ) -> Path | None:
+        backup = original(real, snapshot)
+        real.unlink()
+        return backup
+
+    monkeypatch.setattr(module, "back_up", back_up_then_delete)
+    with pytest.raises(OSError, match="changed while writing"):
+        safe_write(target, to_new, accept, BLANK)
+    assert entries(tmp_path) == []
+
+
+def test_an_edit_with_the_same_size_but_another_mtime_aborts(
+    tmp_path: Path,
+) -> None:
+    """
+    Check the mtime alone is enough to see the file changed.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means OSError and the editor's bytes kept.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    target.write_text(OLD)
+    before = target.stat().st_mtime_ns
+
+    def same_size_later(_written: str, _old: str) -> None:
+        target.write_text("OLD\n")
+        os.utime(target, ns=(before + 10**9, before + 10**9))
+
+    with pytest.raises(OSError, match="changed while writing"):
+        safe_write(target, to_new, same_size_later, BLANK)
+    assert target.read_text() == "OLD\n"
+    assert entries(tmp_path) == ["f.txt"]
+
+
+def test_an_edit_with_the_same_mtime_but_another_size_aborts(
+    tmp_path: Path,
+) -> None:
+    """
+    Check the size alone is enough to see the file changed.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means OSError and the editor's bytes kept.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    target.write_text(OLD)
+    before = target.stat().st_mtime_ns
+
+    def longer_same_time(_written: str, _old: str) -> None:
+        target.write_text("old and longer\n")
+        os.utime(target, ns=(before, before))
+
+    with pytest.raises(OSError, match="changed while writing"):
+        safe_write(target, to_new, longer_same_time, BLANK)
+    assert target.read_text() == "old and longer\n"
+    assert entries(tmp_path) == ["f.txt"]
+
+
+def test_an_interrupt_in_the_check_removes_the_temp_file(
+    tmp_path: Path,
+) -> None:
+    """
+    Check Ctrl-C during the check leaves the directory as it was.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means KeyboardInterrupt comes through, the
+        old bytes stay and only the file is in the directory.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    target.write_text(OLD)
+
+    def interrupt(_written: str, _old: str) -> None:
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        safe_write(target, to_new, interrupt, BLANK)
+    assert target.read_text() == OLD
+    assert entries(tmp_path) == ["f.txt"]
+
+
+def test_an_interrupt_after_the_backup_removes_it_and_the_temp_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Check Ctrl-C between the backup and the swap cleans both up.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means KeyboardInterrupt comes through, the
+        old bytes stay, and no backup or temp file is left.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    target.write_text(OLD)
+
+    def interrupt(_real: Path, _snapshot: module.Snapshot) -> None:
+        assert list(tmp_path.glob("f.txt.bak-*"))
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(module, "ensure_unchanged", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        safe_write(target, to_new, accept, BLANK)
+    assert target.read_text() == OLD
+    assert entries(tmp_path) == ["f.txt"]

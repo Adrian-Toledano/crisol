@@ -13,21 +13,25 @@ part of `COLUMNS` (versions only append columns). Appending to such a
 file first rewrites it with the current header and padded rows, in one
 atomic step; a header that is not one of those is refused.
 
-The generic helpers (`append_cells`, `migrate_header`, `read_dicts`)
-take the columns or return cells by name, so another file with the same
-convention (the profile CSV) reuses them.
+The generic helpers (`append_cells`, `read_dicts`) take the columns or
+return cells by name, so another file with the same convention (the
+profile CSV) reuses them.
 
 The file is ordered constants, classes, then functions.
 """
 
 import csv
-import io
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from crisol.domain.perf import PerfSummary
+from crisol.application.csv_store import (
+    Rewrite,
+    append_lines,
+    migrate_header,
+)
+from crisol.domain.perf import PerfSummary, ProbeStatus
 
 COLUMNS = (
     "timestamp",
@@ -56,9 +60,6 @@ REQUIRED_COLUMNS = (
     "median_s",
     "max_s",
 )
-
-Rewrite = Callable[[Path, str], object]
-"""Replace a file with the text, atomically; raises OSError on failure."""
 
 
 class PerfCsvError(Exception):
@@ -135,48 +136,18 @@ def append_cells(
     :raises PerfCsvError: If the header is not a known one.
     :raises OSError: If the file cannot be written.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    is_new = not path.exists() or path.stat().st_size == 0
-    if not is_new:
-        migrate_header(path, columns, rewrite)
-    with path.open("a", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle)
-        if is_new:
-            writer.writerow(columns)
-        writer.writerows(lines)
-
-
-def migrate_header(
-    path: Path,
-    columns: Sequence[str],
-    rewrite: Rewrite,
-) -> None:
-    """
-    Bring an older file to the current header, and refuse unknown ones.
-
-    :param Path path: The existing, non-empty CSV file.
-    :param Sequence[str] columns: The current header.
-    :param Rewrite rewrite: The atomic replace.
-    :returns: Nothing.
-    :rtype: None
-    :raises PerfCsvError: If the header is neither current nor a leading
-        part of it.
-    :raises OSError: If the file cannot be read or replaced.
-    """
-    with path.open(newline="", encoding="utf-8") as handle:
-        rows = list(csv.reader(handle))
-    header = tuple(rows[0]) if rows else ()
-    if header == tuple(columns):
-        return
-    if header != tuple(columns[: len(header)]):
-        raise PerfCsvError(f"{path}: unknown header {list(header)}")
-    padding = [""] * (len(columns) - len(header))
-    out = io.StringIO()
-    writer = csv.writer(out, lineterminator="\r\n")
-    writer.writerow(columns)
-    for row in rows[1:]:
-        writer.writerow([*row, *padding])
-    rewrite(path, out.getvalue())
+    append_lines(
+        path,
+        columns,
+        lines,
+        lambda found: migrate_header(
+            found,
+            columns,
+            lambda header: header == tuple(columns[: len(header)]),
+            rewrite,
+            PerfCsvError,
+        ),
+    )
 
 
 def to_cells(row: PerfRow) -> list[str]:
@@ -293,7 +264,7 @@ def build_row(cells: dict[str, str]) -> PerfRow:
         max_s=float(required["max_s"]),
         rss_peak_mb=number_or_none(cells.get("rss_peak_mb") or ""),
         vram_mb=int_or_none(cells.get("vram_mb") or ""),
-        status=cells.get("status") or "ok",
+        status=cells.get("status") or ProbeStatus.OK,
         note=cells.get("note") or "",
     )
     return PerfRow(

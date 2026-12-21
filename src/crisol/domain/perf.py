@@ -5,9 +5,33 @@ in the application layer.
 """
 
 from dataclasses import dataclass
+from enum import StrEnum
 
-PROBE_GROUPS = ("cli", "stack", "memory", "tooling")
-PROBE_STATUSES = ("ok", "partial", "failed", "refused")
+
+class ProbeGroup(StrEnum):
+    """
+    The probe groups, spelled as in the `group` column of `perf.csv`.
+    """
+
+    CLI = "cli"
+    STACK = "stack"
+    MEMORY = "memory"
+    TOOLING = "tooling"
+
+
+class ProbeStatus(StrEnum):
+    """
+    The probe statuses, spelled as in the `status` column of `perf.csv`.
+    """
+
+    OK = "ok"
+    PARTIAL = "partial"
+    FAILED = "failed"
+    REFUSED = "refused"
+
+
+PROBE_GROUPS = tuple(group.value for group in ProbeGroup)
+PROBE_STATUSES = tuple(status.value for status in ProbeStatus)
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,7 +128,7 @@ class PerfSummary:
     max_s: float
     rss_peak_mb: float | None = None
     vram_mb: int | None = None
-    status: str = "ok"
+    status: str = ProbeStatus.OK
     note: str = ""
 
     def __post_init__(self) -> None:

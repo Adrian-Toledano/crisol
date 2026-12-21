@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from crisol.config.experiment_file import load_experiment
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.tuning import (
     Comparator,
     Design,

@@ -7,6 +7,81 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-20
+
+### Performance
+
+Interleaved old/new runs, 15 each, medians, v0.8.1 (tree 9eb0cc2) against
+Phase 9, on a machine under background load:
+
+- `crisol --version`: 0.256 s to 0.259 s (same).
+- `crisol --help`: 0.266 s to 0.272 s (same).
+- `crisol perf --help`: 0.477 s to 0.422 s (12% faster).
+- `crisol model --help`: 0.481 s to 0.415 s (14% faster).
+- `crisol runtime --help`: 0.472 s to 0.363 s (23% faster).
+- `import crisol.bootstrap`: 344 ms to 8.6 ms (about 40 times faster,
+  measured with `-X importtime`).
+- Fast test suite: about 23 s in `make check` (22.9 s at v0.8.1, same
+  within noise).
+
+The full numbers are in the PR #48 description.
+
+### Added
+
+- `make review-hints` and `make design-metrics`. The second runs
+  `scripts/design_metrics.py` and appends one row per commit to
+  `design.csv`.
+- A new import-linter contract: `application` and `infrastructure` may
+  not import `crisol.config`.
+
+### Changed
+
+- `bootstrap` is a package with a lazy facade (ADR-0037); `domain.models`
+  stays off the CLI start-up path.
+- An unreadable or non-mapping settings file now raises `ConfigError`
+  naming the file.
+- `ConfigError` moved to `domain/errors.py`; it is no longer re-exported
+  from `crisol.config.settings`.
+- One shared YAML reader, `crisol/yaml_file.py`.
+- The `pyproject.toml` description matches what the project does now.
+
+### Fixed
+
+- `crisol perf compare`, `report` and `profile` stop with an error that
+  lists the candidates when a short sha fits more than one commit, instead
+  of mixing the rows of different commits.
+- The run notice says "1 probe", not "1 probes".
+- `scripts/mutate_progress.py` writes its log in `CRISOL_PERF_DIR` like
+  `crisol perf` does.
+
+### Documentation
+
+- `CRISOL_CONFIG` (the settings file to read) is documented in
+  `docs/runtime.md`.
+
+### Removed
+
+- The runtime dependencies `fastapi` and `uvicorn` (nothing imported them;
+  the server is deferred, ADR-0022), and the dev dependencies `openai` and
+  `pytest-cov` (nothing used them; `make review-hints` fetches `coverage`
+  itself). Dev `huggingface-hub` stays, because mypy needs it to type the
+  Hub adapter. Nine
+  packages leave the lock file: `coverage`, `fastapi`, `jiter`, `openai`,
+  `opentelemetry-api`, `pytest-cov`, `sniffio`, `starlette`, `uvicorn`
+  (four core, five dev).
+- Dead code: `ChatSession.reset`, `extract_answer`, `CHECKED_IDS`,
+  `THROTTLE_COLUMN`, `SUITE_BFCL`, `tuning/free_vram.py`, the
+  `crisol.domain` re-export facade and others.
+- `docs/salvage.md` and plan section 1.
+
+### Internal
+
+- CI skips changes that touch only markdown files.
+- A shared CSV store.
+- `EvalSuite`, `ProbeGroup` and `ProbeStatus` enums.
+- The plan went from 2,916 to about 1,150 lines; released phases are
+  archived.
+
 ## [0.8.1] - 2026-12-20
 
 Cheap time savings found by the Phase 10 baseline. No behavior change.
@@ -757,7 +832,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.8.1...v0.9.0
 [0.7.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.6.0...v0.6.1

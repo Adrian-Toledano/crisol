@@ -21,11 +21,12 @@ from crisol.application.bench.runner import (
     DEFAULT_REPEATS,
     BenchRunner,
 )
-from crisol.bootstrap import Container, build_container
+from crisol.bootstrap.container import Container, build_container
 from crisol.config.bench_cases import load_bench_cases
-from crisol.config.settings import ConfigError, Settings, load_settings
+from crisol.config.settings import Settings, load_settings
 from crisol.domain.bench import BenchCase, BenchResult
 from crisol.domain.errors import (
+    ConfigError,
     ModelConfigError,
     ProviderError,
 )

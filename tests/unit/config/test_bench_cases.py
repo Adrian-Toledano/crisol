@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 from crisol.config.bench_cases import load_bench_cases
-from crisol.config.settings import ConfigError
 from crisol.domain.bench import BenchCase
+from crisol.domain.errors import ConfigError
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 REPO_PROMPTS = REPO_ROOT / "config" / "bench" / "prompts.yaml"

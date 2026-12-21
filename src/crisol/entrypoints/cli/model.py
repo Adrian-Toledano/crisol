@@ -37,7 +37,6 @@ from crisol.application.model_edit import (
 )
 from crisol.application.model_list import render_list
 from crisol.application.model_pull import (
-    MIB,
     PullError,
     PullPlan,
     format_progress,
@@ -55,21 +54,27 @@ from crisol.application.model_remove import (
     run_remove,
 )
 from crisol.application.model_show import render_show
-from crisol.bootstrap import (
+from crisol.bootstrap.models import (
     build_apply_tools,
     build_edit_tools,
-    build_hardware,
     build_header_parser,
     build_model_catalog,
     build_model_store,
     build_remove_tools,
 )
-from crisol.config.settings import ConfigError, Settings, load_settings
-from crisol.domain.errors import InvalidGguf, ModelNotFound, ModelStoreError
+from crisol.bootstrap.ports import build_hardware
+from crisol.config.settings import Settings, load_settings
+from crisol.domain.errors import (
+    ConfigError,
+    InvalidGguf,
+    ModelNotFound,
+    ModelStoreError,
+)
 from crisol.domain.model_files import ModelSource, Progress
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.domain.ports import ModelStore
+from crisol.domain.sizes import MIB
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.completion import complete_model
 from crisol.entrypoints.cli.help_texts import MODEL_HELP

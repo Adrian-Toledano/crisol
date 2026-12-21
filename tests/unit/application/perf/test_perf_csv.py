@@ -10,11 +10,11 @@ from pathlib import Path
 
 import pytest
 
+from crisol.application.csv_store import Rewrite
 from crisol.application.perf.perf_csv import (
     COLUMNS,
     PerfCsvError,
     PerfRow,
-    Rewrite,
     build_row,
     read_rows,
 )
@@ -367,6 +367,55 @@ def test_an_unknown_header_is_refused_and_left_alone(
         append_rows(path, [make_row()])
 
     assert path.read_bytes().decode("utf-8") == text
+
+
+def test_a_reordered_or_non_prefix_header_is_refused(
+    tmp_path: Path,
+) -> None:
+    """
+    Headers made of our columns, but not a leading part, are refused.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means PerfCsvError is raised for the
+        columns reordered and for a subset that is not a prefix, the file
+        stays byte for byte and the rewrite is never called.
+    :rtype: None
+    """
+    reordered = (COLUMNS[1], COLUMNS[0], *COLUMNS[2:])
+    subset = ("git_sha", "timestamp")
+    for header in (reordered, subset):
+        path = tmp_path / f"{len(header)}.csv"
+        text = ",".join(header) + "\r\n"
+        write_text(path, text)
+        calls: list[Path] = []
+
+        def spy(target: Path, _text: str, seen: list[Path] = calls) -> None:
+            seen.append(target)
+
+        with pytest.raises(PerfCsvError, match="unknown header"):
+            append_rows(path, [make_row()], spy)
+
+        assert path.read_bytes().decode("utf-8") == text
+        assert calls == []
+
+
+def test_a_one_column_prefix_header_is_upgraded(tmp_path: Path) -> None:
+    """
+    The shortest leading part of the columns is still an older header.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means the file gets the current header and
+        the new row.
+    :rtype: None
+    """
+    path = tmp_path / "perf.csv"
+    write_text(path, f"{COLUMNS[0]}\r\n")
+
+    append_rows(path, [make_row()])
+
+    cells = read_cells(path)
+    assert tuple(cells[0]) == COLUMNS
+    assert len(cells) == 2
 
 
 def test_a_failed_upgrade_leaves_the_old_file_and_appends_nothing(

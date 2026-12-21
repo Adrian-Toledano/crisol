@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.model_files import ModelSource
 from crisol.domain.models import (
     EditorRole,

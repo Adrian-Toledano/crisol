@@ -5,7 +5,6 @@ The root only registers subcommands. Phase 0 has one, `version`.
 The file is ordered constants, functions, then tests.
 """
 
-import re
 from importlib.metadata import entry_points
 
 import typer.main
@@ -15,9 +14,9 @@ from typer.testing import CliRunner
 
 import crisol
 from crisol.entrypoints.cli.main import app
+from tests.unit.entrypoints.cli.cli_support import ANSI_ESCAPE
 
 RUNNER = CliRunner()
-ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 RAW_REST_FIELDS = (":param", ":returns:", ":rtype:", ":raises")
 
 

@@ -26,6 +26,7 @@ from crisol.config.settings import Settings
 from crisol.entrypoints.cli.perf_tools import PerfTools, assemble_perf_tools
 from crisol.infrastructure.perf.system import read_git_sha
 from tests.unit.application.perf.perf_support import ScriptedHardware
+from tests.unit.bootstrap_support import patch_bootstrap
 
 REPO = Path(__file__).parents[2]
 FOREIGN_LIMIT_MB = 1000
@@ -90,7 +91,7 @@ def use_hardware(
     :rtype: None
     """
     hardware = ScriptedHardware(used, processes)
-    monkeypatch.setattr(bootstrap, "build_hardware", lambda _s: hardware)
+    patch_bootstrap(monkeypatch, "build_hardware", lambda _s: hardware)
     monkeypatch.setattr(time, "sleep", lambda _s: None)
 
 
@@ -146,7 +147,7 @@ def test_outside_a_checkout_the_baseline_has_no_place(
         None and the fixtures are looked for from the working folder.
     :rtype: None
     """
-    monkeypatch.setattr(bootstrap, "find_repo_root", lambda: None)
+    patch_bootstrap(monkeypatch, "find_repo_root", lambda: None)
     parts = build_parts(tmp_path)
     assert parts.files.baseline_doc is None
     assert parts.files.fixtures == Path("tests/fixtures/perf")
@@ -254,7 +255,7 @@ def test_the_ui_probe_checks_the_port_of_crisols_open_webui(
         asked.append((host, port))
         return True
 
-    monkeypatch.setattr(bootstrap, "port_in_use", taken)
+    patch_bootstrap(monkeypatch, "port_in_use", taken)
     assert build_parts(tmp_path).port_taken() is True
     assert asked == [(UI_HOST, UI_PORT)]
 
@@ -349,7 +350,7 @@ def test_the_gpu_blocker_gets_the_settle_time_and_the_runtime(
     :rtype: None
     """
     runtime = object()
-    monkeypatch.setattr(bootstrap, "build_runtime", lambda _s: runtime)
+    patch_bootstrap(monkeypatch, "build_runtime", lambda _s: runtime)
     blocker = build_parts(tmp_path).gpu_blocker
     assert isinstance(blocker, partial)
     assert blocker.args[2] == bootstrap.PERF_GPU_SETTLE_S
@@ -369,7 +370,7 @@ def test_a_folder_needs_both_marks_to_be_the_repository(
     parents = bootstrap.REPO_PARENTS
     deep = tmp_path.joinpath(*["d"] * parents)
     fake = types.SimpleNamespace(__file__=str(deep / "crisol.py"))
-    monkeypatch.setattr(bootstrap, "crisol", fake)
+    patch_bootstrap(monkeypatch, "crisol", fake)
     deep.mkdir(parents=True)
     assert bootstrap.find_repo_root() is None
     (tmp_path / "pyproject.toml").write_text("")
@@ -393,16 +394,16 @@ def test_the_facts_use_utc_the_cpu_and_the_repository(
     :rtype: None
     """
     seen: list[object] = []
-    monkeypatch.setattr(bootstrap, "read_cpu_name", lambda: "cpu-x")
-    monkeypatch.setattr(
-        bootstrap, "describe_machine", lambda cpu, _h: f"m {cpu}"
+    patch_bootstrap(monkeypatch, "read_cpu_name", lambda: "cpu-x")
+    patch_bootstrap(
+        monkeypatch, "describe_machine", lambda cpu, _h: f"m {cpu}"
     )
 
     def dirty(repo: Path) -> bool:
         seen.append(repo)
         return True
 
-    monkeypatch.setattr(bootstrap, "read_git_dirty", dirty)
+    patch_bootstrap(monkeypatch, "read_git_dirty", dirty)
     facts = bootstrap.build_perf_facts(
         perf_settings(tmp_path), ScriptedHardware((0,)), tmp_path
     )

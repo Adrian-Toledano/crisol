@@ -44,6 +44,7 @@ from tests.unit.application.perf.perf_support import (
     ScriptedHardware,
     SpeedProvider,
 )
+from tests.unit.bootstrap_support import patch_bootstrap
 
 REPO = Path(__file__).parents[2]
 RUNNER = CliRunner()
@@ -160,18 +161,18 @@ def build_rig(
     hardware = ScriptedHardware([used_mb], processes=1 if used_mb else 0)
     provider = SpeedProvider(fakes)
     runtime = FakeRuntime(available=fakes)
-    monkeypatch.setattr(bootstrap, "build_hardware", lambda _s: hardware)
-    monkeypatch.setattr(bootstrap, "build_provider", lambda _s: provider)
-    monkeypatch.setattr(bootstrap, "build_runtime", lambda _s: runtime)
-    monkeypatch.setattr(bootstrap, "run_exec", rig.children)
-    monkeypatch.setattr(bootstrap, "run_peak_kb", peak_of_any_command)
+    patch_bootstrap(monkeypatch, "build_hardware", lambda _s: hardware)
+    patch_bootstrap(monkeypatch, "build_provider", lambda _s: provider)
+    patch_bootstrap(monkeypatch, "build_runtime", lambda _s: runtime)
+    patch_bootstrap(monkeypatch, "run_exec", rig.children)
+    patch_bootstrap(monkeypatch, "run_peak_kb", peak_of_any_command)
 
     def port(host: str, number: int) -> bool:
         rig.ports.append((host, number))
         return port_taken
 
-    monkeypatch.setattr(bootstrap, "port_in_use", port)
-    monkeypatch.setattr(bootstrap, "find_repo_root", lambda: tmp_path)
+    patch_bootstrap(monkeypatch, "port_in_use", port)
+    patch_bootstrap(monkeypatch, "find_repo_root", lambda: tmp_path)
     return rig
 
 
@@ -211,7 +212,7 @@ def set_commit(monkeypatch: pytest.MonkeyPatch, sha: str) -> None:
     :returns: Nothing.
     :rtype: None
     """
-    monkeypatch.setattr(bootstrap, "read_git_sha", lambda _folder: sha)
+    patch_bootstrap(monkeypatch, "read_git_sha", lambda _folder: sha)
 
 
 def perf_command(*arguments: str, code: int = 0) -> str:

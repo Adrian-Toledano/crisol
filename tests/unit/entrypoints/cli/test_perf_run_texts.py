@@ -37,10 +37,10 @@ def test_the_notice_of_a_plain_run_is_one_sentence_each() -> None:
     :rtype: None
     """
     plain = perf_run.run_notice((HELP,), 4.0, None)
-    assert plain == f"This will time 1 probes, about 4 minutes. {CPU_ONLY}"
+    assert plain == f"This will time 1 probe, about 4 minutes. {CPU_ONLY}"
     counted = perf_run.run_notice((HELP,), 4.0, 7)
     assert counted == (
-        f"This will time 1 probes, 7 runs each, about 4 minutes. {CPU_ONLY}"
+        f"This will time 1 probe, 7 runs each, about 4 minutes. {CPU_ONLY}"
     )
 
 
@@ -52,7 +52,7 @@ def test_the_notice_of_a_gpu_run_says_the_gpu_must_be_free() -> None:
     """
     text = perf_run.run_notice((LOAD,), 1.0, None)
     assert text == (
-        "This will time 1 probes, about 1 minute. "
+        "This will time 1 probe, about 1 minute. "
         "The stack probes unload the loaded models first. "
         f"{GPU_NEEDED}"
     )
@@ -214,4 +214,4 @@ def test_the_repeat_count_is_in_the_notice_the_user_sees() -> None:
     perf_run.run_command(
         console, make_tools(Calls()), ("cli",), yes=True, repeats=7
     )
-    assert "1 probes, 7 runs each, about 4 minutes." in buffer.getvalue()
+    assert "1 probe, 7 runs each, about 4 minutes." in buffer.getvalue()

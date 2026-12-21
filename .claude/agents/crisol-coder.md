@@ -22,7 +22,7 @@ Order of work:
 
 Style rules (all enforced in review):
 - Domain is stdlib only. Sync code only. Layers: domain, application,
-  infrastructure/entrypoints. Only bootstrap.py builds adapters.
+  infrastructure/entrypoints. Only the `bootstrap` package builds adapters.
 - Python 3.12, ruff line length 79, mypy --strict. No whitespace before ":"
   (assign slice bounds to a variable first).
 - File order: constants, classes, functions, tests last.

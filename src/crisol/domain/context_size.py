@@ -7,6 +7,7 @@ The file is ordered constants, then functions.
 """
 
 CONTEXT_PADDING = 256
+CONTEXT_FLAGS = ("--ctx-size", "-c")
 
 
 def padded_context(size: int) -> int:

@@ -18,8 +18,9 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
-from crisol.bootstrap import build_perf_parts
-from crisol.config.settings import ConfigError, load_settings
+from crisol.bootstrap.perf import build_perf_parts
+from crisol.config.settings import load_settings
+from crisol.domain.errors import ConfigError
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.help_texts import PERF_HELP
 from crisol.entrypoints.cli.perf_compare import compare_command

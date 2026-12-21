@@ -169,7 +169,7 @@ def test_asks_first_with_length(terminal: Calls) -> None:
     """
     calls = Calls()
     text = run_it(make_tools(calls))
-    assert "1 probes" in text
+    assert "1 probe," in text
     assert "about 4 minutes" in text
     assert len(terminal.questions) == 1
     assert calls.runs == [("cli.help", None)]
@@ -646,15 +646,26 @@ def test_the_notice_is_written_in_full() -> None:
     """
     cpu = perf_run.run_notice((HELP,), 0.2, None)
     assert cpu == (
-        "This will time 1 probes, less than a minute. It does not use the GPU."
+        "This will time 1 probe, less than a minute. It does not use the GPU."
     )
     gpu = perf_run.run_notice((LOAD,), 4.0, 2)
     assert gpu == (
-        "This will time 1 probes, 2 runs each, about 4 minutes. "
+        "This will time 1 probe, 2 runs each, about 4 minutes. "
         "The stack probes unload the loaded models first. "
         "The GPU must be free: close games, video and other "
         "programs that use it, or the measurements are not valid."
     )
+
+
+def test_the_notice_says_probes_for_more_than_one() -> None:
+    """
+    Check the plural of the probe count.
+
+    :returns: None; a pass means two probes read "2 probes".
+    :rtype: None
+    """
+    text = perf_run.run_notice((HELP, HELP), 0.2, None)
+    assert text.startswith("This will time 2 probes, ")
 
 
 def test_the_stack_notice_is_written_in_full() -> None:

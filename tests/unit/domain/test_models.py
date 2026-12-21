@@ -12,7 +12,6 @@ from datetime import timedelta
 
 import pytest
 
-import crisol.domain
 from crisol.domain.errors import NoModelForRole
 from crisol.domain.models import (
     ConfiguredModel,
@@ -160,19 +159,6 @@ def test_no_model_for_role_remembers_the_role() -> None:
     error = NoModelForRole(ModelRole.CRITIC)
     assert error.role is ModelRole.CRITIC
     assert "critic" in str(error)
-
-
-def test_model_entities_are_exported_from_the_domain_package() -> None:
-    """
-    The domain package re-exports the model entities and error.
-
-    :returns: Nothing. Passes when each name is in `__all__` and importable.
-    :rtype: None
-    """
-    exported_names = ("ModelRole", "ModelSpec", "NoModelForRole")
-    for name in exported_names:
-        assert name in crisol.domain.__all__
-        assert hasattr(crisol.domain, name)
 
 
 def test_running_model_keeps_its_fields() -> None:

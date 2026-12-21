@@ -426,3 +426,35 @@ def test_the_progress_line_is_unknown_before_any_work_is_done() -> None:
     state = script.State(modules_total=3, started=0.0)
     line = script.progress_line(state, 5.0)
     assert line == "modules 0/3, mutants 0/0, elapsed 5s, left unknown"
+
+
+def test_default_log_follows_the_perf_dir_variable(tmp_path: Path) -> None:
+    """
+    The log is `mutate_progress.csv` in `CRISOL_PERF_DIR`, else the
+    default perf folder.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means both names are as documented.
+    :rtype: None
+    """
+    given = {"CRISOL_PERF_DIR": str(tmp_path)}
+    assert script.default_log(given) == tmp_path / "mutate_progress.csv"
+    home = Path("~/.local/share/crisol/perf/mutate_progress.csv")
+    assert script.default_log({}) == home.expanduser()
+
+
+def test_main_logs_in_the_perf_dir_when_no_log_option_is_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Without `--log` the run writes into `CRISOL_PERF_DIR`.
+
+    :param Path tmp_path: A scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: Sets the variable.
+    :returns: None; a pass means the log file is in that folder.
+    :rtype: None
+    """
+    monkeypatch.setenv("CRISOL_PERF_DIR", str(tmp_path))
+    world = Scripted({})
+    script.main(["src/a.py"], world.environment())
+    assert (tmp_path / "mutate_progress.csv").exists()

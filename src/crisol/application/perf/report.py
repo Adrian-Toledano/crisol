@@ -13,9 +13,10 @@ The file is ordered constants, then functions.
 
 from collections.abc import Iterable, Sequence
 
+from crisol.application.perf.commit_rows import rows_of_commit
 from crisol.application.perf.perf_csv import PerfRow
 from crisol.application.perf.stack_probes import SPEED_PROBE
-from crisol.domain.perf import PROBE_GROUPS
+from crisol.domain.perf import PROBE_GROUPS, ProbeStatus
 
 NO_ROWS = "No measurements.\n"
 UNKNOWN = "unknown"
@@ -72,7 +73,7 @@ def render_baseline_doc(rows: Sequence[PerfRow], git_sha: str) -> str:
         rows.
     :rtype: str
     """
-    chosen = [r for r in rows if git_sha and r.git_sha.startswith(git_sha)]
+    chosen = rows_of_commit(rows, git_sha)
     body = render_report(chosen)
     if not chosen:
         return body
@@ -131,7 +132,7 @@ def latest_rows(rows: Sequence[PerfRow]) -> dict[ProbeKey, PerfRow]:
         summary = item.summary
         key = (summary.group, summary.probe)
         kept = latest.get(key)
-        if kept is None or summary.status == "ok" or not is_ok(kept):
+        if kept is None or summary.status == ProbeStatus.OK or not is_ok(kept):
             latest[key] = item
     return latest
 
@@ -144,7 +145,7 @@ def is_ok(row: PerfRow) -> bool:
     :returns: True when its status is ok.
     :rtype: bool
     """
-    return row.summary.status == "ok"
+    return row.summary.status == ProbeStatus.OK
 
 
 def sections(

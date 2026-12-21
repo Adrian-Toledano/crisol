@@ -10,10 +10,9 @@ from crisol.application.model_catalog import (
 )
 from crisol.domain.model_files import ModelFile
 from crisol.domain.models import ModelSpec, SharedSettings
+from crisol.domain.sizes import GIB, MIB
 
 HEADER = ("ID", "FILE", "SIZE", "CONTEXT", "ROLES", "TTL")
-MIB = 2**20
-GIB = 2**30
 COLUMN_GAP = "  "
 
 

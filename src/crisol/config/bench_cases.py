@@ -8,10 +8,9 @@ The file is ordered functions only.
 from pathlib import Path
 from typing import Any
 
-import yaml
-
-from crisol.config.settings import ConfigError
 from crisol.domain.bench import BenchCase
+from crisol.domain.errors import ConfigError
+from crisol.yaml_file import read_yaml_file
 
 
 def load_bench_cases(path: Path) -> list[BenchCase]:
@@ -42,12 +41,7 @@ def read_entries(path: Path) -> list[Any]:
     :raises ConfigError: If the file cannot be read, is not YAML, or has
         no non-empty `cases` list.
     """
-    try:
-        document = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError) as error:
-        raise ConfigError(f"{path}: cannot read: {error}") from error
-    except yaml.YAMLError as error:
-        raise ConfigError(f"{path}: invalid YAML: {error}") from error
+    document = read_yaml_file(path, ConfigError)
     entries = document.get("cases") if isinstance(document, dict) else None
     if not isinstance(entries, list) or not entries:
         raise ConfigError(f"{path}: 'cases' must be a non-empty list")
