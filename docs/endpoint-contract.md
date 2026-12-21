@@ -9,9 +9,10 @@ Sources: the code in `src/crisol/infrastructure/openai_compat/`,
 for this document, so each sentence is "from the code" unless it says
 otherwise. Where the code only shows what Crisol sends or reads, that is not
 a promise about what the server does. Statements that depend on the server
-are marked **not verified live**; the live test exists
-(`tests/integration/test_live_endpoint_contract.py`, marked `slow`) and
-awaits its first live run.
+are marked **not verified live**; the live test
+(`tests/integration/test_live_endpoint_contract.py`, marked `slow`) passed
+9 of 9 against a real llama-swap on 2026-12-21 (11 s), so what it checks is
+verified live. The capability fields of `/v1/models` are not covered by it.
 
 ## Address and key
 
@@ -188,7 +189,7 @@ Error bodies may be `{"error": {...}}`, `{"error": "text"}` or not JSON.
 ## Guarantees a test could check
 
 The live test (`tests/integration/test_live_endpoint_contract.py`, `slow`)
-checks these and awaits its first live run. Each one needs only status,
+checks these; it passed live on 2026-12-21. Each one needs only status,
 JSON shape or framing, never the generated text, as `doctor --deep` already
 does for some of them.
 

@@ -694,12 +694,21 @@ Both runs gave the same pass count and the same completion tokens (120,891,
 no quality here. This says nothing about long-context tool use. Each run took
 about 28 minutes.
 
-The full thinking-on run of `qwen3-8b-q4_k_m` was not run: it is estimated at
-about an hour (not measured) and the machine is the owner's personal PC. To
-run it, with the GPU free:
+The 8B (`qwen3-8b-q4_k_m`, thinking on, 2026-12-21, one run each) was run
+suite by suite on the owner's PC with a 60-minute cap:
+
+| Model | Think | IFEval | GSM8K | BFCL |
+|---|---|---|---|---|
+| `qwen3-8b-q4_k_m` | on | not run (see below) | 47/50 (94%, 84-98%) | 38/40 (95%, 83-99%) |
+
+BFCL took about 5 minutes and GSM8K about 25. The 8B scores the same on BFCL
+as the 1.7B and 3 items more on GSM8K, which is inside the noise of 50 items.
+IFEval was stopped after 10 of 97 items: at that speed (about 32 s per item)
+it takes about 50 minutes, which does not fit the cap. To run it later, with
+the GPU free:
 
 ```bash
-uv run crisol bench eval -m qwen3-8b-q4_k_m --yes
+uv run crisol bench eval -m qwen3-8b-q4_k_m --suite ifeval --yes
 uv run crisol bench eval report
 ```
 

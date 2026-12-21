@@ -148,24 +148,18 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   only for programs the user actually runs; their config formats are unverified. The
   generic `crisol connect env` covers any other client (see Done).
   Roo Code is skipped (its repository is archived, `docs/research/phase-5-editor-integration.md`).
-- **Live test of the endpoint contract (2026-12-21).** The contract is written
-  (`docs/endpoint-contract.md`, v0.9.1). The test exists
-  (`tests/integration/test_live_endpoint_contract.py`, marked `slow`) and awaits its first
-  live run in a GPU window: `uv run pytest -m slow tests/integration/test_live_endpoint_contract.py`
-  (`CRISOL_BASE_URL` optional, default `http://127.0.0.1:8080/v1`). After it passes, mark the
-  "not verified live" lines of the contract and remove this entry.
 - **Tool-selection eval, remaining part.** `crisol bench eval --suite bfcl`
   scores 40 copied BFCL items (Apache-2.0, `config/bench/bfcl/`). The 1.7B and
   its `agent` preset are measured (38/40 each, `docs/runtime.md`). Still open:
   the 8B (next entry), the BFCL rules not yet ported (see `bfcl.py`) and more
   categories than `simple_python` and `multiple`.
-- **Run the full real eval, 8B part (agent preset done 2026-12-21).** The 1.7B
-  base and its `agent` preset have full thinking-on runs (same scores, see
-  `docs/runtime.md`). Still open: the full thinking-on run of
-  `qwen3-8b-q4_k_m` (estimated about an hour, not measured). With the GPU free
-  and a time cap agreed with the owner: `crisol bench eval -m qwen3-8b-q4_k_m
-  --yes`, then `crisol bench eval report` and fill the table in
-  `docs/runtime.md`.
+- **Run the full real eval, 8B part: IFEval only (2026-12-21).** BFCL and
+  GSM8K are measured for `qwen3-8b-q4_k_m` with thinking on (see
+  `docs/runtime.md`). IFEval was stopped after 10 of 97 items: at that speed
+  it takes about 50 minutes, over the 60-minute cap of the window. With the GPU
+  free and a 60-minute cap agreed with the owner: `crisol bench eval -m
+  qwen3-8b-q4_k_m --suite ifeval --yes`, then `crisol bench eval report` and
+  fill the IFEval cell in `docs/runtime.md`.
 - **`bench eval` progress per item (done 2026-12-19).** It prints one line
   per finished item (`ifeval 12/97 ifeval-136 passed`) and asks before a run
   of more than 60 items per model (`--yes` skips it).
