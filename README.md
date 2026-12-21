@@ -146,4 +146,5 @@ The full plan and the phases: [docs/plan.md](docs/plan.md).
 
 Crisol is licensed under the Apache License 2.0 ([LICENSE](LICENSE)). The
 evaluation data and checks copied from other projects keep their own licenses;
-they are listed in [NOTICE](NOTICE).
+they are listed in [NOTICE](NOTICE). What Crisol runs or depends on, and
+what was checked, is in [docs/licenses.md](docs/licenses.md).
