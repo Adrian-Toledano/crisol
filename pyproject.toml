@@ -31,7 +31,6 @@ dev = [
   "types-PyYAML",
   "types-psutil",
   "import-linter>=2.0",
-  "huggingface-hub>=2.8,<3",
 ]
 
 [build-system]
