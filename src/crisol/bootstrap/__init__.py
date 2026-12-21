@@ -55,7 +55,7 @@ from crisol.application.perf.perf_runners import ExecCommands
 from crisol.application.perf.perf_store import describe_machine
 from crisol.application.perf.resource_probes import foreign_gpu_blocker
 from crisol.application.perf.stack_probes import GpuGuard, StackTools
-from crisol.application.runtime_control import RuntimeTools
+from crisol.application.runtime_control import RuntimeTools as RuntimeTools
 from crisol.application.safe_write import SafeWriter as SafeWriter
 from crisol.application.tuning.guard_items import load_guard_items
 from crisol.application.tuning.plan_service import ExperimentSource
@@ -126,6 +126,9 @@ from crisol.bootstrap.ports import (
 )
 from crisol.bootstrap.ports import (
     build_runtime as build_runtime,
+)
+from crisol.bootstrap.runtime import (
+    build_runtime_tools as build_runtime_tools,
 )
 from crisol.config.bench_cases import load_bench_cases
 from crisol.config.experiment_file import load_experiment
@@ -341,17 +344,6 @@ def build_container(settings: Settings) -> Container:
         editor_source=build_editor_source(settings),
         deep_probes=build_deep_probes(settings),
     )
-
-
-def build_runtime_tools(settings: Settings) -> RuntimeTools:
-    """
-    Create what `crisol runtime` needs: the runtime and the hardware.
-
-    :param Settings settings: Supplies `runtime`, `base_url`, `hardware`.
-    :returns: The pair.
-    :rtype: RuntimeTools
-    """
-    return RuntimeTools(build_runtime(settings), build_hardware(settings))
 
 
 def build_ui_controller(compose_file: Path) -> UiController:
