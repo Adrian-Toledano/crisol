@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `connect --write`: a target file deleted while the check runs is now refused
+  with "changed while writing; run again" instead of a raw "No such file"
+  error; no temp file or backup is left.
+
 ## [0.9.0] - 2026-12-20
 
 ### Performance
