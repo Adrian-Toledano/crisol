@@ -15,9 +15,7 @@
       "Bash(tail:*)",
       "Bash(wc:*)",
       "Bash(grep:*)",
-      "Bash(rg:*)",
-      "Bash(make review-hints)",
-      "Bash(make design-metrics)"
+      "Bash(rg:*)"
     ]
   }
 }
