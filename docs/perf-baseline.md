@@ -47,6 +47,8 @@
 
 ## tooling
 
+The `tooling.*` rows are `partial` because pytest exited with code 1 in that run (the suite row's note is `exit code 1`), so the script marks the suite and every test row `partial`; the failing test was not recorded. Measured at the 0.7.1 code; 0.8.0 adds only the timestamp fix.
+
 | probe | n | median (s) | range (s) | ratio to baseline | status |
 |---|---|---|---|---|---|
 | tooling.suite.fast | 1 | 36.390 | 36.390 to 36.390 | - | partial |

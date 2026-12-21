@@ -985,6 +985,9 @@ Run them in this order. Every `run` says how long it takes and asks first;
    `partial`, not `ok`. `make mutate-progress FILES=...` is `make mutate` with
    a progress line and the time left. Both scripts are standard library only
    and write to the same CSV.
+   A test run whose pytest exit code is not 0 marks the suite row and every
+   test row `partial` (note `exit code N`); that is why the first baseline's
+   `tooling.*` rows are `partial`.
 
 ### Profiles
 
