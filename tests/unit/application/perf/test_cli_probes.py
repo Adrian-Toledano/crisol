@@ -19,6 +19,7 @@ from crisol.application.perf.cli_probes import (
     probe_ui_start,
     probe_version,
 )
+from tests.unit.application.perf.perf_support import TickClock
 
 RUNS = 3
 WARMUP = 1
@@ -69,33 +70,6 @@ class FakeRunner:
         :rtype: list[tuple[str, ...]]
         """
         return [call for call in self.calls if call[0] == "crisol"]
-
-
-class TickClock:
-    """
-    A clock that moves one second at every reading.
-
-    :ivar float now: The current reading.
-    """
-
-    def __init__(self) -> None:
-        """
-        Start at zero.
-
-        :returns: Nothing.
-        :rtype: None
-        """
-        self.now = 0.0
-
-    def __call__(self) -> float:
-        """
-        Advance and return the time.
-
-        :returns: The new reading.
-        :rtype: float
-        """
-        self.now += 1.0
-        return self.now
 
 
 def test_help_probe_runs_crisol_help_with_one_warmup() -> None:

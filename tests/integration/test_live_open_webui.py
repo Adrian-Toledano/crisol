@@ -31,6 +31,7 @@ from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.llamaswap.config_reader import LlamaSwapConfigReader
 from crisol.infrastructure.llamaswap.runtime import LlamaSwapRuntime
 from tests.contracts.live_server import require_live_server
+from tests.integration.docker_support import docker
 
 pytestmark = pytest.mark.slow
 
@@ -98,23 +99,6 @@ def require_docker() -> None:
     probe = docker("info")
     if probe.returncode != 0:
         pytest.skip("docker is not usable by this user")
-
-
-def docker(*args: str) -> subprocess.CompletedProcess[str]:
-    """
-    Run the docker CLI and capture its text output.
-
-    :param str args: The arguments after `docker`.
-    :returns: The finished process.
-    :rtype: subprocess.CompletedProcess[str]
-    """
-    return subprocess.run(
-        ("docker", *args),
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=60,
-    )
 
 
 def port_is_busy() -> bool:

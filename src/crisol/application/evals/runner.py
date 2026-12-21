@@ -52,7 +52,6 @@ LENGTH_FINISH = "length"
 TRUNCATED_PREFIX = "truncated: "
 SUITE_IFEVAL = "ifeval"
 SUITE_GSM8K = "gsm8k"
-SUITE_BFCL = "bfcl"
 
 
 @dataclass(frozen=True, slots=True)

@@ -3,11 +3,12 @@
 The file is ordered constants, classes, then tests.
 """
 
+import csv
 from dataclasses import replace
 from pathlib import Path
 
 from crisol.application.tuning.run_one import foreign_baseline, run_one
-from crisol.application.tuning.samples import read_samples, samples_path
+from crisol.application.tuning.samples import samples_path
 from crisol.application.tuning.store import read_runs
 from crisol.domain.chat import Role
 from crisol.domain.errors import ProviderUnavailable
@@ -316,12 +317,11 @@ def test_the_run_and_its_readings_are_stored(tmp_path: Path) -> None:
     rig = make_rig(tmp_path)
     run(rig)
     rows = read_runs(rig.deps.runs_path, rig.deps.experiment)
-    stored = read_samples(
-        samples_path(rig.deps.runs_path), rig.deps.experiment
-    )
+    with samples_path(rig.deps.runs_path).open(newline="") as handle:
+        stored = list(csv.DictReader(handle))
     assert [r.planned.order for r in rows] == [1]
     assert stored
-    assert {order for order, _ in stored} == {1}
+    assert {row["run_order"] for row in stored} == {"1"}
 
 
 def test_unavailable_power_is_left_out_not_recorded_as_zero(

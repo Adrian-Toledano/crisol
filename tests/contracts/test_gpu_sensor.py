@@ -11,41 +11,13 @@ import time
 import pytest
 
 from crisol.domain.tuning_runs import GpuReading
-from tests.contracts.sensor_harness import (
-    SENSOR_FACTORIES,
-    SensorFactory,
-    SensorHarness,
-)
+from tests.contracts.factory import harness_fixture
+from tests.contracts.sensor_harness import SENSOR_FACTORIES, SensorHarness
 
 pytestmark = pytest.mark.contract
 
 
-def parametrize_factory(factory: SensorFactory) -> pytest.ParameterSet:
-    """
-    Turn a factory into a pytest parameter with a readable id and marks.
-
-    :param SensorFactory factory: The implementation to run against.
-    :returns: A parameter whose id is the factory name, marked `slow` when
-        the factory needs real hardware.
-    :rtype: pytest.ParameterSet
-    """
-    marks = [pytest.mark.slow] if factory.slow else []
-    return pytest.param(factory, id=factory.name, marks=marks)
-
-
-@pytest.fixture(
-    params=[parametrize_factory(factory) for factory in SENSOR_FACTORIES]
-)
-def sensor_harness(request: pytest.FixtureRequest) -> SensorHarness:
-    """
-    A fresh harness for each implementation in SENSOR_FACTORIES.
-
-    :param pytest.FixtureRequest request: Holds the factory in `param`.
-    :returns: The harness built by that factory.
-    :rtype: SensorHarness
-    """
-    factory: SensorFactory = request.param
-    return factory.build()
+sensor_harness = harness_fixture(SENSOR_FACTORIES)
 
 
 def test_read_returns_a_reading_or_none(

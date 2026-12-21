@@ -10,7 +10,6 @@ The file is ordered constants, functions, then tests.
 """
 
 import shutil
-import subprocess
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -25,6 +24,7 @@ from crisol.infrastructure.llamaswap.validate import (
     validate_candidate,
     write_validated,
 )
+from tests.integration.docker_support import docker
 
 pytestmark = pytest.mark.slow
 
@@ -43,23 +43,6 @@ models:
     cmd: /app/llama-server --port ${PORT} --model ${NOPE}
 """
 LIVE_TEXT = "models: {}\n"
-
-
-def docker(*args: str) -> subprocess.CompletedProcess[str]:
-    """
-    Run the docker CLI and capture its text output.
-
-    :param str args: The arguments after `docker`.
-    :returns: The finished process.
-    :rtype: subprocess.CompletedProcess[str]
-    """
-    return subprocess.run(
-        ("docker", *args),
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=60,
-    )
 
 
 def pinned_image() -> str:
