@@ -26,6 +26,23 @@ GROUP_MODULES = (
     "doctor_sources",
 )
 
+# mutmut rewrites each mutated module and adds trampoline names to it
+# (`x_build_*__mutmut_*`, `xǁ...`, `mutants_*`). They are not part of
+# the facade, so the listing test ignores them.
+MUTMUT_PREFIXES = ("x_", "xǁ", "mutants")
+
+
+def is_mutmut_name(name: str) -> bool:
+    """
+    Tell whether mutmut added the name to a mutated module.
+
+    :param str name: A top-level name of a group module.
+    :returns: True for names that contain `mutmut` or start with a
+        mutmut prefix.
+    :rtype: bool
+    """
+    return "mutmut" in name or name.startswith(MUTMUT_PREFIXES)
+
 
 def public_names_defined_in(home: str) -> set[str]:
     """
@@ -54,7 +71,11 @@ def public_names_defined_in(home: str) -> set[str]:
             node.target, ast.Name
         ):
             names.add(node.target.id)
-    return {name for name in names if not name.startswith("_")}
+    return {
+        name
+        for name in names
+        if not name.startswith("_") and not is_mutmut_name(name)
+    }
 
 
 def test_every_listed_name_resolves_to_its_group_module() -> None:
