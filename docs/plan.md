@@ -2313,7 +2313,7 @@ The template in `docs/dod.md`, plus:
 - [x] `docs/runtime.md` says how to run each sitting and how long it takes
 - [x] The backlog items "Execution-time measurement" and "Per-call timeouts" are updated
       with the numbers
-- [ ] `make check` green, CI green on GitHub, mutation and docs checks at each checkpoint
+- [x] `make check` green, CI green on GitHub, mutation and docs checks at each checkpoint
 
 #### Risks
 
