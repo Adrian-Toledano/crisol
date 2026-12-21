@@ -56,35 +56,9 @@ Further opinionated calls (each gets an ADR):
 
 ---
 
-## 1. Salvage audit checklist (timebox: 60 min, output: `docs/salvage.md`)
+## 1. (removed)
 
-**Rule:** a rewrite must be justified by this table, not by feel.
-
-**A. Inventory (10 min)**
-- [ ] `git log --stat` / file tree: list every file with LOC and last-modified date.
-- [ ] Tag each file: `prompt` · `config` (Modelfile, compose, env) · `algorithm` · `glue/IO` · `UI` · `script` · `notes`.
-- [ ] Note the runtime it assumes (llama.cpp server? flags? quantization? context size?).
-
-**B. Does it run? (10 min, hard stop)**
-- [ ] Try the documented start path. Record: works / works with fixes (list them) / broken.
-- [ ] If broken after 10 min, stop. "Broken" is a valid finding.
-
-**C. Score each non-trivial module (25 min).** One row per module:
-
-| Module | Pure? (no I/O) | Tests? | Clear inputs/outputs? | Coupled to runtime/UI? | I understand it in <5 min? | Verdict |
-|---|---|---|---|---|---|---|
-
-Verdict rules:
-- **KEEP as data** (copy verbatim into `config/`): prompts, system messages, Modelfiles, sampling params that worked, docker-compose for Open WebUI, benchmark notes, model choices (e.g. which Qwen3 quant fit your VRAM).
-- **PORT** (rewrite behind a port, with a characterization test written *first* from the old behavior): any algorithm that is pure or nearly pure with a clear contract (prompt assembly, output parsing, critique scoring, chunking).
-- **DISCARD**: glue code, custom daemons, ad-hoc UI, anything where "I understand it in <5 min" = no **and** tests = no.
-
-**D. Root-cause the rot (10 min). This is the most valuable part.**
-- [ ] For each pain point ("couldn't change X without breaking Y"), write one line: *what coupling caused it*.
-- [ ] Map each cause to the ADR/guard in this plan that prevents it. If none prevents it, add a guard or ADR.
-
-**E. Decide (5 min)**
-- [ ] Count KEEP/PORT/DISCARD. Write a 3-line decision in `docs/salvage.md`. Port items become Phase 0–2 tasks.
+The salvage audit was never run and Phase 2 is dropped; this section and `docs/salvage.md` were removed. Section numbers below are unchanged because other documents cite them.
 
 ---
 
@@ -112,7 +86,6 @@ crisol/
 │   ├── architecture.md                 [P0] diagram + "how to add a new X"
 │   ├── runtime.md                      [P1] idle policy, why, how to verify
 │   ├── backlog.md                      [P0] deferred ideas + one-line rationale
-│   ├── salvage.md                      [P0] audit output
 │   ├── dod.md                          [P0] Definition-of-Done template
 │   └── adr/0000-template.md …          [P0+]
 ├── (deferred, no files yet: the OpenAI-compatible server, ADR-0022; dropped: the reflection loop, ADR-0034)
