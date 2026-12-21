@@ -24,8 +24,8 @@ from crisol.application.model_remove import (
     render_remove_report,
     run_remove,
 )
-from crisol.config.settings import ConfigError
 from crisol.domain.errors import (
+    ConfigError,
     ModelFileNotFound,
     ModelStoreError,
     ProviderUnavailable,

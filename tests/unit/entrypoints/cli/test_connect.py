@@ -17,7 +17,8 @@ from typer.testing import CliRunner
 import crisol
 from crisol.application.copilot_instructions import copilot_instructions
 from crisol.application.editor_entries import EditorSource, editor_entries
-from crisol.config.settings import ConfigError, Settings
+from crisol.config.settings import Settings
+from crisol.domain.errors import ConfigError
 from crisol.domain.models import ModelRole, ModelSpec, Preset, SharedSettings
 from crisol.entrypoints.cli import connect as connect_module
 from crisol.entrypoints.cli.main import app

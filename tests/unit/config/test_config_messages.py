@@ -9,7 +9,8 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from crisol.config.experiment_file import Section, load_experiment
-from crisol.config.settings import ConfigError, describe_validation_error
+from crisol.config.settings import describe_validation_error
+from crisol.domain.errors import ConfigError
 from tests.unit.config.test_experiment_file import MINIMAL, write
 
 

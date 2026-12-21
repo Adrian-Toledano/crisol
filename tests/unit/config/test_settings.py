@@ -13,12 +13,8 @@ import pytest
 from pydantic import ValidationError
 
 import crisol.config
-from crisol.config.settings import (
-    ConfigError,
-    Settings,
-    default_config_path,
-    load_settings,
-)
+from crisol.config.settings import Settings, default_config_path, load_settings
+from crisol.domain.errors import ConfigError
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 EXAMPLE_CONFIG = REPO_ROOT / "config" / "crisol.example.yaml"
@@ -439,7 +435,7 @@ def test_config_package_exports_the_public_names() -> None:
     :returns: Nothing. Passes when each name is in `__all__` and importable.
     :rtype: None
     """
-    for name in ("ConfigError", "Settings", "load_settings"):
+    for name in ("Settings", "load_settings"):
         assert name in crisol.config.__all__
         assert hasattr(crisol.config, name)
 
