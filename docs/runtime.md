@@ -384,7 +384,7 @@ The `doctor` editor checks are in the table of "How `doctor` relates", below.
 | Models folder matches the .env | `CRISOL_MODELS_DIR` and `MODELS_DIR` in the `.env` | WARN if they differ; "not checked" when it cannot tell | Set both to the same folder, then `crisol ui start` |
 | TTL policy | the llama-swap YAML | WARN if a model has no ttl or `ttl: 0` | Set a `ttl` on the model ([ADR-0005](adr/0005-finite-ttl-one-resident-model.md)); set `llama_swap_config` if the file cannot be read |
 | Multiple models running | running models | WARN if more than one | Remove llama-swap groups or matrix entries |
-| Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs | `crisol runtime unload --all`, then recreate the container if it stays held |
+| Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs, or "could not tell whether a process holds the GPU" when the compute query failed and nothing runs | `crisol runtime unload --all`, then recreate the container if it stays held |
 | Open WebUI reachable | `GET http://127.0.0.1:3001` (2 s) | WARN if it does not answer 2xx (the UI is optional) | `crisol ui start`; on the first start wait a minute or two |
 | Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) | Pin a versioned tag in `deploy/runtime/.env` ([ADR-0015](adr/0015-runtime-stack-in-pinned-docker-compose.md)); run from the checkout root |
 | No # in cmd blocks | the `models.*.cmd` and `macros.*` text in the llama-swap config | WARN naming each model or macro with a line that starts with `#` (the config cannot be read is also a WARN) | Remove the `#` line in `config/models.yaml`, then `crisol model apply` |
@@ -829,8 +829,10 @@ domain default stays 300 for a file that does not set it. The limit is
 covered by unit tests. The limit of 300 was run live (every run was dirty);
 1000 has not been run live. The spike data is in `docs/research/phase-7-spikes.md`.
 
-Known limits: `tune run` and `tune noise` do not call the fit check first,
-they print only the measured responses, and a failed run is not retried
+Known limits: `tune run` and `tune noise` do not call the fit check first.
+`tune run` prints the measured responses and then estimate lines (main
+effects and an effect bar); `tune noise` prints only the measured responses
+and its own mean, sd, cv and smallest visible effect. A failed run is not retried
 automatically (run the block again to resume).
 
 Known limits of the analysis (from review, recorded so nobody reads more into
