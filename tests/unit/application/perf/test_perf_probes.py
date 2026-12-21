@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from crisol.application.perf import perf_probes
+from crisol.application.perf.cli_probes import ImportProbeResult
 from crisol.application.perf.perf_catalog import spec_of
 from crisol.application.perf.perf_parts import BenchSetup, PerfError
 from crisol.application.perf.perf_probes import (
@@ -19,6 +21,7 @@ from crisol.application.perf.perf_probes import (
     run_memory_probe,
     run_probe,
 )
+from crisol.application.perf.stats import ModuleImport
 from crisol.domain.bench import BenchCase
 from crisol.domain.perf import PerfProbe, PerfSummary
 from tests.unit.application.perf.perf_support import (
@@ -134,7 +137,7 @@ def test_the_memory_probe_fails_when_no_peak_could_be_read(
     rig = make_rig(tmp_path, peak_kb=0)
     summary = run(rig, "memory.rss_help", 1)
     assert summary.status == "failed"
-    assert "peak" in summary.note
+    assert summary.note == "the peak memory of the child could not be read"
 
 
 def test_the_tune_plan_memory_probe_plans_the_shipped_example(
@@ -302,6 +305,7 @@ def test_vram_stages_are_in_the_summary(tmp_path: Path) -> None:
     assert summary.vram_mb == 5400
     assert "400" in summary.note
     assert "420" in summary.note
+    assert summary.note.endswith("; a VRAM read costs about 20 ms")
 
 
 def test_an_engine_that_is_down_fails_the_probe_with_a_note(
@@ -517,3 +521,20 @@ def test_an_unknown_default_model_says_it_cannot_be_found(
     rig = make_rig(tmp_path)
     with pytest.raises(PerfError, match="cannot find the model"):
         default_model_id(replace(rig.parts, default_model="ghost"))
+
+
+def test_the_import_note_divides_microseconds_by_exactly_1000(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :param pytest.MonkeyPatch monkeypatch: Swaps the import probe.
+    :returns: None. A pass means 5 000 000 us of self time is written
+        as 5000.0 ms.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    base = import_summary(rig.parts)
+    result = ImportProbeResult(base, (ModuleImport("big", 5_000_000, 1),))
+    monkeypatch.setattr(perf_probes, "probe_imports", lambda *_: result)
+    assert import_summary(rig.parts).note == "big 5000.0 ms"
