@@ -194,8 +194,7 @@ The notes that used to sit in it live here:
 - The domain has no per-request residency field. A model with no `ttl`, or
   `ttl: 0`, never unloads.
 - Batch jobs release the GPU themselves: `crisol bench` calls
-  `ModelRuntime.unload_all()` when it finishes (`loop eval` will do the same
-  once it exists).
+  `ModelRuntime.unload_all()` when it finishes.
 
 How to verify: run `crisol doctor --provider openai_compat` with the
 settings `runtime: llamaswap` and `hardware: nvidia-smi` (the defaults are

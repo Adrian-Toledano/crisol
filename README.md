@@ -5,27 +5,19 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
 > Demo GIF: deferred (not recorded yet; there is no image here).
 
-Status: v0.6.1 is prepared (Phase 6, `crisol bench eval`; its full real run is deferred, see docs/runtime.md). v0.6.0 is released (Phase 6, bench hardening and `crisol bench report`; before it Phase 5a, released as v0.5.0, VS Code through Continue.dev and Copilot
-Chat), on top of Phase 4 (model management, v0.4.0, with a fix in v0.4.1) and
-Phase 3 (v0.3.0): chat, `doctor`, `bench`, the thinking switch, a model
-registry in `config/models.yaml`, Open WebUI on llama-swap (`crisol ui`),
-and the `crisol model` and `crisol runtime` commands. v0.4.1 adds the
-wait in `crisol ui` for Open WebUI before opening the browser.
+Status: v0.8.1 (see [CHANGELOG.md](CHANGELOG.md) for each release). It has chat,
+`doctor`, `bench` and `bench eval`, the thinking switch, a model registry in
+`config/models.yaml`, Open WebUI on llama-swap (`crisol ui`), `crisol model` and
+`crisol runtime`, `crisol connect` for VS Code (Continue.dev and Copilot Chat,
+guide: [docs/editor.md](docs/editor.md)), `crisol tune` and `crisol perf`.
+The reflection loop is dropped (ADR-0034) and `crisol server` is deferred
+(ADR-0022).
 
-Phase 4 was run end to end once by hand on 2026-12-18 on a throwaway
-llama-swap with Qwen3-0.6B (add, pull, apply, chat with a preset id,
-runtime, doctor, remove). Phase 3 was verified live on an RTX 4060 (8 GB)
-with llama-swap v280 and Qwen3-1.7B and Qwen3-8B, and Open WebUI v0.14.0
-once (login, the 8B model in the picker, a reply from the model). The
-reflection loop is dropped (ADR-0034) and `crisol server` is deferred (ADR-0022). Phase 5a, VS Code through Continue.dev and Copilot Chat (`crisol connect
-continue`, `crisol connect copilot`, plan §4, ADR-0029, guide:
-[docs/editor.md](docs/editor.md)); both commands print
-their settings, or with `--write` merge them into the editor's file (with a
-backup). The doctor also checks the editor entries of `/v1/models`, `doctor
---deep` sends the requests an editor sends, and `--model` tab-completes.
-Copilot Chat was tried in a real VS Code session on 2026-12-19 (Agent mode
-answers with `Qwen3 1.7B · agent`); Continue is not installed and untested, and
-tool-call quality is unverified. The guide ends with the checklist.
+Checked by hand: Phase 3 on an RTX 4060 (8 GB) with llama-swap v280, Qwen3-1.7B
+and Qwen3-8B, and Open WebUI v0.14.0; Phase 4 on a throwaway llama-swap with
+Qwen3-0.6B (2026-12-18); Copilot Chat in a real VS Code session (2026-12-19,
+Agent mode answers with `Qwen3 1.7B · agent`). Continue is not installed and
+untested, and tool-call quality is unverified.
 
 Not verified or not done yet:
 
@@ -152,7 +144,7 @@ Problems:
 Step times are the plan's estimates, except where a measured number is
 given. Measured (warm cache, 2026-12-13, fresh clone on the maintainer's
 machine, Docker and the model already present, llama-swap already running):
-`make setup` 0.7 s (uv cache warm), `crisol --help` 1.0 s, `crisol ui
+`make setup` 0.7 s (uv cache warm), `crisol --help` 1.0 s (0.26 s since v0.8.1, see `docs/perf-baseline.md`), `crisol ui
 --help` 0.4 s, `crisol doctor` 0.6 s, `crisol chat "hello" --no-think` 1.0 s
 (model already loaded). Downloads are reported, not capped (ADR-0023); on the
 maintainer's connection (16.9 Mbit/s, about 2.1 MB/s):
@@ -258,7 +250,7 @@ for short, fast replies. `--think` sends nothing: it only cancels
    Run `crisol ui` from the root of the checkout. Port 3001 must be free:
    stop any other Open WebUI container first. The first account you create
    is the admin. `uv run crisol ui stop` stops Open WebUI and keeps your
-   chats. `crisol server` is deferred (ADR-0022). Coming from v0.3.x: run
+   chats. Coming from v0.3.x: run
    `crisol ui start` once so the llama-swap container is recreated with the
    new config folder mount (see "Model management" in
    [docs/runtime.md](docs/runtime.md#model-management)).
@@ -320,7 +312,7 @@ uv run crisol doctor --provider fake
 
 Every command has `--help` with its options.
 
-Deferred (ADR-0022): `crisol server`. Dropped (ADR-0034): `crisol loop run`, `crisol loop eval`.
+Not built: `crisol server` (deferred, ADR-0022) and the reflection loop (dropped, ADR-0034).
 Tab completion: `crisol --install-completion` installs it for your shell (restart the shell). Then
 `crisol chat --model <TAB>` (also `bench`, `bench eval`, `model show|pull|set|remove`, `runtime unload` and
 `connect continue|copilot --model`) completes aliases and runtime ids, and `<id>:<TAB>` the presets. In
