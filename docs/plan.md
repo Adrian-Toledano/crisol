@@ -2436,6 +2436,26 @@ Answered 2026-12-20 (the user accepted every recommendation):
 15. **Parallel coders:** at most 4, six only for small independent pieces; the coordinator
     cannot see the token budget, so it stays frugal unless told the reset is near.
 
+### v0.8.1: cheap time savings (before Phase 9)
+
+Status: **in build (2026-12-20).** Decision (user): do the cheap time savings first as a
+small release `v0.8.1`, then start Phase 9. Phase 9 then looks for more speed through
+structure. Source: the Phase 10 baseline (`docs/perf-baseline.md`, backlog "Speed-up
+candidates").
+
+Pieces (independent, each in its own worktree, merged `--no-ff` into `hotfix/cheap-speedups`):
+
+| Piece | Change | Touches | Measured by |
+|---|---|---|---|
+| S1 | The tune-flow test (`tests/integration/test_tune_flow.py`, about 10 s of the 38 s fast suite) stops waiting: find why it is slow (real settle sleeps or waits) and inject zero waits | tests only | `tooling.test.call.*` and `tooling.suite.fast` |
+| S2 | Start-up of every CLI command (about 0.45 s): import heavy modules only in the command that needs them | `src/` only, existing tests unchanged | `cli.help`, `cli.version`, `cli.doctor`, `cli.model_list` |
+| S3 | Tests with real short sleeps use a fake clock or zero waits | tests only | the slowest-tests list |
+
+Rules: a commit changes `src/` or tests, never both; behavior and public text (`--help`,
+settings, CSV headers) stay identical; each piece reports before and after numbers from
+`crisol perf run` / `make perf-tooling ARGS=tests` and `crisol perf compare`. The release
+note lists the gains. No new dependency, port or ADR; GPU not used.
+
 ### Phase 11: Long GPU measurement runs on a separate computer → provisional
 
 Status: placeholder (2026-12-20). No commits, no code, no version yet (the next free minor
