@@ -20,6 +20,7 @@ from crisol.application.doctor.check import (
     CheckResult,
     Status,
 )
+from crisol.domain.model_ids import join_id
 from crisol.domain.models import ProbeOutcome, ProbeResult
 from crisol.domain.ports import ModelRegistry
 
@@ -215,7 +216,7 @@ def pick_target(registry: ModelRegistry) -> DeepTarget | None:
     specs = registry.list()
     for spec in specs:
         if spec.presets:
-            preset_id = f"{spec.runtime_id}:{spec.presets[0].name}"
+            preset_id = join_id(spec.runtime_id, spec.presets[0].name)
             return DeepTarget(spec.runtime_id, preset_id, True)
     if specs:
         return DeepTarget(specs[0].runtime_id, specs[0].runtime_id, False)
