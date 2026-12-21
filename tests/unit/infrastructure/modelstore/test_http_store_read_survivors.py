@@ -128,6 +128,18 @@ def test_trailing_slash_of_the_base_url_is_dropped() -> None:
     assert seen[0].url.path == "/acme/models-GGUF/resolve/main/a-model.gguf"
 
 
+def test_only_slashes_are_stripped_from_the_base_url() -> None:
+    """
+    A base URL that ends in a letter keeps it.
+
+    :returns: Nothing. Passes when the stored URL is the given one minus
+        the trailing slash.
+    :rtype: None
+    """
+    store = store_for(refuse, True, base_url=f"{HUB}/mirrorX/")
+    assert store._link.base_url == f"{HUB}/mirrorX"
+
+
 def test_inspect_does_not_follow_the_redirect() -> None:
     """
     The HEAD reply of the hub itself is read even if the client follows.
