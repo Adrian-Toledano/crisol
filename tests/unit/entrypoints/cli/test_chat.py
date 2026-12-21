@@ -9,7 +9,6 @@ The file is ordered constants, classes, functions, then tests.
 import errno
 import io
 import os
-import re
 from collections.abc import Callable, Iterator
 from datetime import timedelta
 from pathlib import Path
@@ -44,9 +43,9 @@ from crisol.infrastructure.fakes import (
     FakeRuntime,
     InMemoryRegistry,
 )
+from tests.unit.entrypoints.cli.cli_support import plain
 
 RUNNER = CliRunner()
-ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 UNUSED_LOCAL_URL = "http://127.0.0.1:1/v1"
 ALL_ROLES = frozenset(ModelRole)
 DEFAULT_SPEC = ModelSpec("qwen3-8b-q4_k_m", "id-dense", ALL_ROLES, None)
@@ -203,17 +202,6 @@ def clean_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     names = ("CRISOL_CONFIG", "CRISOL_PROVIDER", "CRISOL_BASE_URL")
     for name in (*names, "CRISOL_THINK"):
         monkeypatch.delenv(name, raising=False)
-
-
-def plain(text: str) -> str:
-    """
-    Remove colour codes from terminal output.
-
-    :param str text: Output that may hold escape codes.
-    :returns: The text without them.
-    :rtype: str
-    """
-    return ANSI_ESCAPE.sub("", text)
 
 
 def test_one_shot_prints_the_reply() -> None:
