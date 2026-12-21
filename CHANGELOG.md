@@ -37,6 +37,9 @@ connect env (F) and the endpoint contract (G).
 
 ### Fixed
 
+- BFCL scoring: a returned list shaped like `["object", [["a", 1]]]` no longer
+  scores as correct against an accepted object `{"a": 1}` (objects are tagged
+  with a marker no JSON value can equal).
 - `connect --write`: a target file deleted while the check runs is now refused
   with "changed while writing; run again" instead of a raw "No such file"
   error; no temp file or backup is left.
