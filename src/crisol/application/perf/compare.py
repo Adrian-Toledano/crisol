@@ -14,6 +14,7 @@ The file is ordered constants, classes, then functions.
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from crisol.application.perf.commit_rows import rows_of_commit
 from crisol.application.perf.perf_csv import PerfRow
 from crisol.application.perf.report import latest_rows
 from crisol.domain.perf import PROBE_GROUPS, PerfSummary, ProbeStatus
@@ -83,7 +84,7 @@ def rows_of(rows: Sequence[PerfRow], sha: str) -> list[PerfRow]:
     """
     if not sha:
         return []
-    return [item for item in rows if item.git_sha.startswith(sha)]
+    return rows_of_commit(rows, sha)
 
 
 def build_comparison(

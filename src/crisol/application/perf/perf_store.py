@@ -10,6 +10,7 @@ The file is ordered constants, then functions.
 from dataclasses import replace
 from pathlib import Path
 
+from crisol.application.perf.commit_rows import rows_of_commit
 from crisol.application.perf.compare import Comparison, compare_commits
 from crisol.application.perf.perf_csv import PerfRow, append_rows, read_rows
 from crisol.application.perf.perf_parts import PerfError, PerfParts
@@ -99,7 +100,7 @@ def rows_of_run(rows: tuple[PerfRow, ...], sha: str | None) -> list[PerfRow]:
     """
     if sha is None:
         return list(rows)
-    return [row for row in rows if sha and row.git_sha.startswith(sha)]
+    return rows_of_commit(rows, sha)
 
 
 def compare_summaries(

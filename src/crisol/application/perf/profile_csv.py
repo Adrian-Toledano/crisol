@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from crisol.application.csv_store import Rewrite
+from crisol.application.perf.commit_rows import rows_of_commit
 from crisol.application.perf.perf_csv import (
     PerfCsvError,
     append_cells,
@@ -202,7 +203,7 @@ def select_run(
     :rtype: tuple[ProfileCsvRow, ...]
     """
     if sha is not None:
-        rows = [row for row in rows if sha and row.git_sha.startswith(sha)]
+        rows = rows_of_commit(rows, sha)
     latest: dict[str, datetime] = {}
     for row in rows:
         stamp = row.timestamp or NEVER

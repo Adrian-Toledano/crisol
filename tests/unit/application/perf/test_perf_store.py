@@ -376,3 +376,19 @@ def test_the_machine_text_has_the_cpu_only_when_it_is_known() -> None:
     """
     hardware = FakeHardware(HardwareProfile((), 16000))
     assert describe_machine("", hardware) == "16000 MiB RAM; no GPU"
+
+
+def test_reading_with_a_prefix_of_two_commits_is_refused(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means the error names both commits and no
+        rows are mixed.
+    :rtype: None
+    """
+    parts = make_rig(tmp_path).parts
+    save_summary(with_sha(parts, "abc1111"), summary("cli.help", 9.0))
+    save_summary(with_sha(parts, "abc2222"), summary("cli.help", 1.0))
+    with pytest.raises(PerfError, match="abc2222"):
+        read_summaries(parts, "abc")
