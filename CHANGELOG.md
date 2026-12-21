@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `make review-hints` and `make design-metrics`. The second runs
+  `scripts/design_metrics.py` and appends one row per commit to
+  `design.csv`.
+- A new import-linter contract: `application` and `infrastructure` may
+  not import `crisol.config`.
+
+### Changed
+
+- `bootstrap` is a package with a lazy facade (ADR-0037); `domain.models`
+  stays off the CLI start-up path.
+- An unreadable or non-mapping settings file now raises `ConfigError`
+  naming the file.
+- `ConfigError` moved to `domain/errors.py`; it is still importable from
+  `crisol.config.settings`.
+- One shared YAML reader, `crisol/yaml_file.py`.
+- The `pyproject.toml` description matches what the project does now.
+
 ### Fixed
 
 - `crisol perf compare`, `report` and `profile` stop with an error that
@@ -24,10 +43,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - The runtime dependencies `fastapi` and `uvicorn` (nothing imported them;
-  the server is deferred, ADR-0022), and the dev dependencies `openai` and
-  `pytest-cov` (nothing used them; `make review-hints` fetches `coverage`
-  itself). Four core packages leave the lock file: `fastapi`, `starlette`,
-  `opentelemetry-api`, `uvicorn`.
+  the server is deferred, ADR-0022), and the dev dependencies `openai`,
+  `pytest-cov` and `huggingface-hub` (nothing used them; `make
+  review-hints` fetches `coverage` itself; the `hf` extra stays). Nine
+  packages leave the lock file: `coverage`, `fastapi`, `jiter`, `openai`,
+  `opentelemetry-api`, `pytest-cov`, `sniffio`, `starlette`, `uvicorn`
+  (four core, five dev).
+- Dead code: `ChatSession.reset`, `extract_answer`, `CHECKED_IDS`,
+  `THROTTLE_COLUMN`, `SUITE_BFCL`, `tuning/free_vram.py`, the
+  `crisol.domain` re-export facade and others.
+- `docs/salvage.md` and plan section 1.
+
+### Internal
+
+- CI skips changes that touch only markdown files.
+- A shared CSV store.
+- `EvalSuite`, `ProbeGroup` and `ProbeStatus` enums.
+- The plan went from 2,916 to about 1,150 lines; released phases are
+  archived.
 
 ## [0.8.1] - 2026-12-20
 
