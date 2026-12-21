@@ -158,7 +158,9 @@ def make_env(
     :returns: The environment.
     :rtype: object
     """
-    git_log = f"git -C {root} log -200 --numstat --format=@@commit -- src"
+    git_log = (
+        f"git -C {root} log -200 --numstat --pretty=tformat:@@commit -- src"
+    )
     default = FakeRunner(
         {f"git -C {root} rev-parse HEAD": SHA_A + "\n", git_log: NUMSTAT}
     )

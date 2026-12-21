@@ -435,7 +435,7 @@ def churn_rows(env: Environment) -> list[Row]:
         "log",
         f"-{CHURN_COMMITS}",
         "--numstat",
-        "--format=@@commit",
+        "--pretty=tformat:@@commit",
         "--",
         "src",
     )
