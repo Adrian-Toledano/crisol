@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-21
+
+The no-GPU backlog batch: safe write (B), BFCL (H), baseline (E), doctor (D),
+connect env (F) and the endpoint contract (G).
+
 ### Added
 
 - `docs/endpoint-contract.md`: what other tools can rely on at
@@ -863,7 +868,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.8.1...v0.9.0
 [0.7.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.6.1...v0.7.0

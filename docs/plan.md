@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.9.0). Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
+> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.9.1). Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -884,7 +884,7 @@ note lists the gains. No new dependency, port or ADR; GPU not used.
 
 ### v0.9.1: backlog batch, no GPU (approved 2026-12-21)
 
-Status: **approved by the user 2026-12-21; in progress on `hotfix/backlog-batch`.** A patch release of the small
+Status: **built, v0.9.1 prepared (2026-12-21); approved by the user 2026-12-21.** A patch release of the small
 items in `docs/backlog.md` that need no GPU and no choice from the user. Commit numbers
 247-259 are slots; titles are proposals. Each piece is one `crisol-coder` in its own
 worktree and branch, test first, `make check` before every commit.
