@@ -10,11 +10,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+from crisol.infrastructure.perf import system
 from crisol.infrastructure.perf.system import (
     DEFAULT_TIMEOUT_S,
+    GIT_TIMEOUT_S,
     TIMEOUT_CODE,
     FileStateGuard,
     parse_cpu_name,
+    read_cpu_name,
     read_git_dirty,
     read_git_sha,
     run_exec,
@@ -218,3 +223,83 @@ def test_state_guard_restore_without_save_changes_nothing(
     target.write_text("keep")
     FileStateGuard((target,)).restore()
     assert target.read_text() == "keep"
+
+
+def test_run_exec_failures_have_empty_output_and_name_the_program() -> None:
+    """
+    :returns: None. A pass means a missing program and a timeout both give
+        empty standard output and a message that starts with the program,
+        not with its first argument.
+    :rtype: None
+    """
+    _, out, err = run_exec(["no-such-program-crisol", "arg"])
+    assert (out, err) == ("", "no-such-program-crisol: command not found")
+    sleeper = [sys.executable, "-c", "import time; time.sleep(30)"]
+    _, out, err = run_exec(sleeper, timeout_s=0.2)
+    assert out == ""
+    assert err.startswith(sys.executable + ": timed out after 0.2 s")
+
+
+def test_run_peak_kb_is_zero_unless_the_helper_gives_a_number(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    :param pytest.MonkeyPatch monkeypatch: Replaces the child runner.
+    :returns: None. A pass means a clean exit with text that is not a
+        number, and a failed exit with a number, each give 0.
+    :rtype: None
+    """
+    monkeypatch.setattr(system, "run_exec", lambda *_: (0, "abc\n", ""))
+    assert run_peak_kb(["x"]) == 0
+    monkeypatch.setattr(system, "run_exec", lambda *_: (1, "123\n", ""))
+    assert run_peak_kb(["x"]) == 0
+
+
+def test_git_readers_use_the_git_timeout_and_the_exit_code(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """
+    :param pytest.MonkeyPatch monkeypatch: Replaces the child runner.
+    :param Path tmp_path: A folder to ask about.
+    :returns: None. A pass means both git readers pass the short git
+        timeout, and a failed git gives an empty sha and a clean tree.
+    :rtype: None
+    """
+    seen: list[object] = []
+
+    def fake(_args: object, timeout_s: object = None) -> tuple[int, str, str]:
+        seen.append(timeout_s)
+        return (1, "abc\n", "")
+
+    monkeypatch.setattr(system, "run_exec", fake)
+    assert read_git_sha(tmp_path) == ""
+    assert read_git_dirty(tmp_path) is False
+    assert seen == [GIT_TIMEOUT_S, GIT_TIMEOUT_S]
+
+
+def test_read_cpu_name_is_empty_when_the_file_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """
+    :param pytest.MonkeyPatch monkeypatch: Points the reader elsewhere.
+    :param Path tmp_path: A folder with no cpuinfo.
+    :returns: None. A pass means an unreadable file gives an empty name
+        and a readable one gives the parsed name.
+    :rtype: None
+    """
+    monkeypatch.setattr(system, "CPUINFO", tmp_path / "missing")
+    assert read_cpu_name() == ""
+    present = tmp_path / "cpuinfo"
+    present.write_text(CPUINFO, encoding="utf-8")
+    monkeypatch.setattr(system, "CPUINFO", present)
+    assert read_cpu_name() == "Test CPU @ 3.20GHz"
+
+
+def test_parse_cpu_name_keeps_colons_inside_the_value() -> None:
+    """
+    :returns: None. A pass means only the first colon splits the line.
+    :rtype: None
+    """
+    assert parse_cpu_name("model name\t: A: B 3:20\n") == "A: B 3:20"
