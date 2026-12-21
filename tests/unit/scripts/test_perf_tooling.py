@@ -8,11 +8,13 @@ The file is ordered constants, functions, then tests.
 """
 
 import ast
+import contextlib
 import csv
 import dataclasses
 import importlib.util
 import json
 import os
+import signal
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -220,6 +222,25 @@ def gh_replies() -> dict[str, object]:
         "gh run view 1 --json jobs": result(0, json.dumps({"jobs": run1})),
         "gh run view 3 --json jobs": result(0, json.dumps({"jobs": run3})),
     }
+
+
+def wait_until_gone(pid: int) -> bool:
+    """
+    Poll until no process has the id `pid`, for at most two seconds.
+
+    :param int pid: The process id to watch.
+    :returns: True once the process is gone, False when it is still there
+        at the deadline.
+    :rtype: bool
+    """
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.02)
+    return False
 
 
 def test_columns_hold_every_summary_field() -> None:
@@ -579,24 +600,25 @@ def test_runner_kills_the_whole_group_on_timeout(tmp_path: Path) -> None:
     """
     A timeout kills the grandchildren too, not only the child.
 
+    The background `sleep` has its output sent away, so it does not hold
+    the runner's pipe: if only the child were killed the runner would
+    return at once and the `sleep` would still be alive.
+
     :param Path tmp_path: A temporary folder.
     :returns: Nothing; a pass means the background `sleep` is gone and the
         code is 124.
     :rtype: None
     """
     pidfile = tmp_path / "pid"
-    script = f"sleep 60 & echo $! > {pidfile}; wait"
-    result = tooling.subprocess_runner(("sh", "-c", script), 0.15)
+    script = f"sleep 60 >/dev/null & echo $! > {pidfile}; wait"
+    result = tooling.subprocess_runner(("sh", "-c", script), 1.0)
     assert result.returncode == tooling.TIMEOUT_CODE
     pid = int(pidfile.read_text())
-    for _ in range(40):
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return
-        time.sleep(0.05)
-    os.kill(pid, 9)
-    raise AssertionError("the grandchild survived the timeout")
+    try:
+        assert wait_until_gone(pid), "the grandchild survived the timeout"
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGKILL)
 
 
 def test_check_runs_are_niced_and_capped_at_ten_minutes() -> None:
