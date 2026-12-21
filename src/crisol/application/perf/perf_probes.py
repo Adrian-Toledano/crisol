@@ -52,9 +52,9 @@ from crisol.application.perf.stack_probes import (
 )
 from crisol.application.perf.stats import empty_summary, summarize
 from crisol.application.perf.timer import time_once
-from crisol.config.settings import ConfigError
 from crisol.domain.bench import BenchResult
 from crisol.domain.errors import (
+    ConfigError,
     ModelConfigError,
     ModelNotFound,
     ProviderError,

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import yaml
 
-from crisol.config.settings import ConfigError
+from crisol.domain.errors import ConfigError
 from crisol.domain.models import (
     DEFAULT_EDITOR_ROLES,
     ModelSpec,
