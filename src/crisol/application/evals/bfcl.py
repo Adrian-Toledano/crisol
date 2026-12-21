@@ -195,13 +195,14 @@ def _function_schema(item: EvalItem, name: str) -> dict[str, object]:
 
     :param EvalItem item: The item.
     :param str name: The unescaped function name.
-    :returns: The `parameters` object, or an empty dict if not found.
+    :returns: The `parameters` object, or an empty dict if the function is
+        not found or declares no `parameters`.
     :rtype: dict[str, object]
     """
     for text in item.tools:
         function = json.loads(text)["function"]
         if unescape_name(function["name"]) == name:
-            return dict(function["parameters"])
+            return dict(function.get("parameters", {}))
     return {}
 
 
