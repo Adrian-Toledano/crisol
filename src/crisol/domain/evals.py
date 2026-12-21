@@ -19,7 +19,21 @@ class EvalSuite(StrEnum):
 
 EVAL_SUITES = tuple(suite.value for suite in EvalSuite)
 
-type AnswerValue = str | int | float | bool | tuple[AnswerValue, ...] | None
+type AnswerValue = (
+    str | int | float | bool | tuple[AnswerValue, ...] | AnswerObject | None
+)
+
+
+@dataclass(frozen=True, slots=True)
+class AnswerObject:
+    """
+    A nested object as an answer value, hashable and immutable.
+
+    :ivar tuple[tuple[str, AnswerValue], ...] pairs: The object's
+        (key, value) pairs. Their order carries no meaning for scoring.
+    """
+
+    pairs: tuple[tuple[str, AnswerValue], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

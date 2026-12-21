@@ -681,6 +681,29 @@ def test_a_failed_copy_leaves_no_empty_backup(
     assert entries(tmp_path) == ["f.txt"]
 
 
+def test_a_file_deleted_during_the_check_is_reported_as_changed(
+    tmp_path: Path,
+) -> None:
+    """
+    Check a target deleted before the backup gets the changed refusal.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means OSError "changed while writing" (not
+        FileNotFoundError), no target, no temp file and no backup.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    target.write_text(OLD)
+
+    def deleted(_written: str, _old: str) -> None:
+        target.unlink()
+
+    with pytest.raises(OSError, match="changed while writing") as caught:
+        safe_write(target, to_new, deleted, BLANK)
+    assert not isinstance(caught.value, FileNotFoundError)
+    assert entries(tmp_path) == []
+
+
 def test_a_file_deleted_after_the_backup_aborts(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -805,3 +828,22 @@ def test_an_interrupt_after_the_backup_removes_it_and_the_temp_file(
         safe_write(target, to_new, accept, BLANK)
     assert target.read_text() == OLD
     assert entries(tmp_path) == ["f.txt"]
+
+
+def test_a_file_gone_before_the_copy_keeps_its_cause(
+    tmp_path: Path,
+) -> None:
+    """
+    Check the "changed while writing" error chains the original error.
+
+    :param Path tmp_path: A scratch directory.
+    :returns: Nothing; a pass means the cause is a `FileNotFoundError`
+        and the empty backup is removed.
+    :rtype: None
+    """
+    target = tmp_path / "f.txt"
+    snapshot = module.Snapshot(OLD, None)
+    with pytest.raises(OSError, match="changed while writing") as caught:
+        module.back_up(target, snapshot)
+    assert isinstance(caught.value.__cause__, FileNotFoundError)
+    assert entries(tmp_path) == []

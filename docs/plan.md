@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.9.0). Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
+> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.9.1). Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -884,7 +884,7 @@ note lists the gains. No new dependency, port or ADR; GPU not used.
 
 ### v0.9.1: backlog batch, no GPU (approved 2026-12-21)
 
-Status: **approved by the user 2026-12-21; in progress on `hotfix/backlog-batch`.** A patch release of the small
+Status: **built, v0.9.1 prepared (2026-12-21); approved by the user 2026-12-21.** A patch release of the small
 items in `docs/backlog.md` that need no GPU and no choice from the user. Commit numbers
 247-259 are slots; titles are proposals. Each piece is one `crisol-coder` in its own
 worktree and branch, test first, `make check` before every commit.
@@ -896,15 +896,15 @@ worktree and branch, test first, `make check` before every commit.
 - **Use case or feature:** features of the platform only; nothing acts on the machine.
 - **Existing tools considered:** none replaces these; they are Crisol's own plumbing.
 - **Checked against the code (2026-12-21):** "`tune run` does not call `run_feasibility`"
-  is already done (`tune_tools.py`), so it is closed in the backlog and not built.
+  is already done (`tune_tools.py`), and "the bench CSV does not record the think switch" is already done (the `think` column); both are closed in the backlog and not built.
 
 #### Pieces
 
 | Piece | Commits (slots) | Files it may touch | Notes |
 |---|---|---|---|
 | B safe write | 247 `fix(editors): a target deleted during the check is reported as changed while writing` | `src/crisol/application/safe_write.py`, `src/crisol/infrastructure/files/safe_write.py`, their tests | Behavior fix with a test; `back_up` runs before `ensure_unchanged` today. |
-| C think column | 248 `feat(bench): record the think switch in the bench CSV` | `src/crisol/application/bench/{results_csv,runner,report}.py`, `src/crisol/domain/bench.py`, tests, ADR-0032 note | Appends one column; old headers stay valid (see `results_csv.py`). |
-| D compose check | 249 `feat(doctor): warn about # inside compose cmd blocks` | `src/crisol/application/doctor/` (new check), its tests, `docs/runtime.md` table | One home for the doctor table is `runtime.md`. |
+| ~~C think column~~ | dropped (2026-12-21) | none | Already built: `results_csv.py` has had a `think` column since `V2_COLUMNS`; the backlog entry was stale and is removed by piece A. |
+| D compose check | 249 `feat(doctor): warn about # inside llama-swap cmd blocks` | `src/crisol/application/doctor/` (new check), `src/crisol/entrypoints/cli/doctor.py` (registration) and its tests, `docs/runtime.md` table | Corrected 2026-12-21: the `cmd: |` blocks are in the generated `llama-swap.yaml`, not in the compose file. The check names the model and key, no line numbers. One home for the doctor table is `runtime.md`. |
 | E baseline file | 250 `feat(config): load Experiment.baseline from the experiment file` | `src/crisol/config/experiment_file.py`, tests, `docs/runtime.md` | |
 | F generic connect | 251-253 `feat(connect): print the base URL, key placeholder and models as environment variables` (+ `--write` is NOT added) | `src/crisol/entrypoints/cli/connect.py`, `src/crisol/application/` (one new module), tests, `docs/editor.md`, README command table | Any OpenAI-compatible client; no per-tool code. |
 | G endpoint contract | 254 `docs: the endpoint contract` | new `docs/endpoint-contract.md` | Text only now: model ids, presets, tool calls, streaming. The live test of it waits for a GPU window. |
@@ -912,7 +912,7 @@ worktree and branch, test first, `make check` before every commit.
 | A backlog | 257 `docs: remove the done entries from the backlog` | `docs/backlog.md` | Last, after the others, so it lists what really finished. |
 | Z release | 258-259 `chore: release 0.9.1` (version, CHANGELOG) | `pyproject.toml`, `src/crisol/__init__.py`, `CHANGELOG.md`, README, `docs/architecture.md` | After all pieces; `v0.9.1` tag only on the user's word. |
 
-Merge order: B, H, C, E, D, F, G, A, Z. They share `docs/runtime.md`, `CHANGELOG.md` and
+Merge order: B, H, E, D, F, G, A, Z. They share `docs/runtime.md`, `CHANGELOG.md` and
 `tests/contracts/harness.py` only lightly; the coordinator resolves conflicts.
 
 #### Left out on purpose (each needs a decision or a live check)

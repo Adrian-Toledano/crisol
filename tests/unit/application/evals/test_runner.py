@@ -493,7 +493,6 @@ def test_a_rule_that_cannot_be_applied_fails_the_item_with_a_reason() -> None:
     ("arguments", "start"),
     [
         ("{not json", "unreadable tool call: arguments are not JSON ("),
-        ("", "unreadable tool call: arguments are not JSON ("),
         ("[1, 2]", "unreadable tool call: arguments are not a JSON object"),
     ],
 )

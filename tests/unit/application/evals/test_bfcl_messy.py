@@ -233,6 +233,48 @@ def test_messy_tool_output_is_scored_by_the_bfcl_rule(
     assert "\n" not in detail
 
 
+@pytest.mark.parametrize("arguments", ["", "  \n", "{}"])
+def test_empty_arguments_are_no_arguments(arguments: str) -> None:
+    """
+    An empty or blank arguments text scores as `{}` for a function with no
+    parameters, as servers send it for a call without arguments.
+
+    :param str arguments: The raw arguments text.
+    :returns: None; a pass means the call passes.
+    :rtype: None
+    """
+    tool = {
+        "type": "function",
+        "function": {
+            "name": "ping",
+            "description": "Ping.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    }
+    item = EvalItem(
+        "bf-none",
+        "bfcl",
+        "Ping.",
+        calls=(ExpectedCall("ping", ()),),
+        tools=(json.dumps(tool),),
+    )
+    passed, detail = score_bfcl(item, make_reply((("ping", arguments),), ""))
+    assert passed, detail
+
+
+def test_empty_arguments_miss_a_required_parameter() -> None:
+    """
+    An empty arguments text for a function that needs parameters fails as a
+    missing required parameter, not as invalid JSON.
+
+    :returns: None; a pass means the reason is not "not JSON".
+    :rtype: None
+    """
+    passed, detail = score_bfcl(ITEM, make_reply(((NAME, ""),), ""))
+    assert passed is False
+    assert "not JSON" not in detail
+
+
 def test_a_call_written_in_the_text_is_not_parsed() -> None:
     """
     A reply with text and no structured call says the server may lack

@@ -19,8 +19,6 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 - **AMD/Intel GPU detection.** No such hardware yet.
 - **Pixel-level desktop automation.** DOM automation covers the web-UI-testing
   use case first.
-- **`doctor` check for `#` in compose `cmd` blocks.** A comment inside a YAML
-  block scalar leaks into the `llama-server` launch arguments.
 - **README rework: move details out, present the project better (asked 2026-12-19).**
   The README is 553 lines and mixes the pitch, the install steps, the usage and
   the whole architecture. Move the architecture section, the long command
@@ -39,13 +37,10 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   `llama-swap.yaml`.
 - **Execution-time measurement.** Time the calls of the runtime, the hardware
   detector, the provider and the `doctor` checks to find bottlenecks later;
-  `bench` measures inference only. Done in v0.8.0: `crisol perf run|report|
-  compare|profile` and `make perf-tooling`; first baseline in
-  `docs/perf-baseline.md` (RTX 4060, N 1 to 7): `crisol --help`
-  0.48 s, `doctor` 0.70 s, `doctor --deep` 4.3 s, load 1.4 s, unload 0.14 s,
-  first token 39 ms, 107.8 tokens/s, first call after a swap 2.63 s and the
-  second 0.18 s, fast suite 36 s. Still open: `cli.ui_start` has no row, and
-  the timings of `make check`, `make mutate` and the CI jobs are not taken.
+  `bench` measures inference only. The tooling is done (v0.8.0, see Done).
+  Still open: `cli.ui_start` has no measured row (the probe refuses without
+  the stack), and the timings of `make check`, `make mutate` and the CI jobs
+  are not taken.
 - **Recovery for degraded hardware detection.** If
   `nvidia-smi --query-compute-apps` fails, the whole detection returns
   `gpus=()` today. Improve it: retry, keep the GPUs and mark compute processes
@@ -66,8 +61,6 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   are far above the measured times, so they cost nothing today. Not yet
   changed: the decision to lower them waits for a slower disk or a larger
   model, and for more than N 3.
-- **Bench CSV column for the think switch.** `bench` honors `think` but the
-  CSV does not record it, so runs with and without thinking look alike.
 - **A real MoE model.** The `code-moe` placeholder was removed from the
   registry; `docs/examples/models-moe.yaml` shows the entry. Pick a GGUF
   (needs a model and license choice), add it and tune it with `bench`.
@@ -145,20 +138,16 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   existing agent or browser-automation tool (Open WebUI tools, an open-source
   browser agent) already works with Crisol as the model server (UNVERIFIED).
   Reference: `docs/research/phase-5b-tool-loop.md`.
-- **A generic `connect` output (2026-12-21).** One output (base URL, key placeholder,
-  model ids and presets, as environment variables) that any OpenAI-compatible client can
-  use, so a tool needs no connector of its own. Named connectors (Cline, Zed, Aider, JetBrains)
-  are built only for programs the user actually runs; their config formats are unverified.
+- **Named connectors (2026-12-21).** Cline, Zed, Aider and JetBrains connectors are built
+  only for programs the user actually runs; their config formats are unverified. The
+  generic `crisol connect env` covers any other client (see Done).
   Roo Code is skipped (its repository is archived, `docs/research/phase-5-editor-integration.md`).
-- **A documented endpoint contract (2026-12-21).** Other tools build on the endpoint
-  `http://127.0.0.1:8080/v1`; write down what Crisol guarantees (model ids, presets, tool
-  calls, streaming) and test it.
+- **Live test of the endpoint contract (2026-12-21).** The contract is written
+  (`docs/endpoint-contract.md`, v0.9.1); a test against a real llama-swap that checks what
+  it promises (model ids, presets, tool calls, streaming) is still open and needs the GPU.
 - **Agent tool-use quality per model and preset (2026-12-21).** Measure it with
   `crisol bench eval --suite bfcl` on the 1.7B, its agent preset and the 8B (needs the GPU,
   Phase 11).
-- **Tool-call support in `LLMProvider`.** Built in Phase 6 Step 2
-  (`ChatRequest.tools`, `ToolCall`, the reply's `tool_calls`), because the BFCL
-  items needed it. A Crisol tool loop is still not built (P4, ADR-0031).
 - **Tool-selection eval (Phase 6, Step 2).** Partly done: `crisol bench eval
   --suite bfcl` scores 40 copied BFCL items (Apache-2.0, `config/bench/bfcl/`)
   for the right function and arguments, through the endpoint and `tools`.
@@ -209,22 +198,10 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   `connect continue` emit `maxTokens` in `defaultCompletionOptions` (a code
   change with its own commit); otherwise record that a 1.7B model is not
   reliable for Continue edits and try the 8B.
-- **Phase 9: consolidation review.** Read the whole codebase and remove
-  repeated or unused code, ports, options and docs, in behavior-preserving
-  commits. Draft plan in `docs/plan.md` (Phase 9, commits 176-206, `v0.9.0`);
-  runs after Phase 10 so its effect is measured against the Phase 10 baseline.
-- **Phase 10: performance measurement of the project.** Find the bottlenecks
-  (CLI timings, model load and swap, tokens/s, VRAM, test and CI time) before
-  optimizing. Draft plan in `docs/plan.md` (Phase 10, commits 207-246, released as `v0.8.0`).
 - **Phase 7 open points (2026-12-20).** Built and tested on fakes; the slow
   live test passed on the real GPU in 16 s (after the reload fix 50c3283).
-  - `run_feasibility` (the fit estimate of the worst corner) is built but
-    `tune run` does not call it.
   - `tune run` and `tune noise` print only the measured responses, not the
     estimates.
-  - The table of KV bytes per element is written twice (the fit check and the
-    tuning estimate); merge them.
-  - `Experiment.baseline` cannot be loaded from the file yet.
   - A failed run is not retried automatically; run the block again to resume.
   - Review notes, known limits of the analysis (see `docs/runtime.md`): the
     pure error ignores the block term (safe direction, can hide effects;
@@ -247,11 +224,6 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   first-class part of the project and their speed sets how fast we can
   iterate (see the candidate additions in the plan, Phase 10). Not
   implemented yet.
-- **BFCL scoring limits (phase-7b-checks.md, section 2).** A nested object
-  cannot be an accepted answer (`AnswerValue` has no dict; the 40 shipped
-  items have none), and a function with no parameters is untested because no
-  shipped item has one. Both need a dict case or a new item before such items
-  are added. Open limits; no code change planned.
 - **Energy of short requests reads low (phase-7b-checks.md, section 3).** The
   power reading is smoothed over about 2.4 s, so a decode under 10 s misses
   part of the power rise. `tune plan` warns about it; the value is not
@@ -267,6 +239,24 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 
 ## Done
 
+- `doctor` warns about a `#` line inside a `cmd` or macro block of the llama-swap
+  config (v0.9.1).
+- Generic `crisol connect env` (built, v0.9.1): prints the base URL, a key
+  placeholder, the default model and the model ids as environment variables
+  for any OpenAI-compatible client.
+- Endpoint contract written, `docs/endpoint-contract.md` (v0.9.1).
+- BFCL scoring accepts a nested object as an answer value and a function with
+  no parameters (v0.9.1).
+- `Experiment.baseline` loads from the experiment file (v0.9.1).
+- Phase 9, consolidation review (v0.9.0): the KV bytes-per-element table is
+  one table in `domain/kv_cache.py`; unit tests no longer read `CRISOL_*`
+  variables from the shell; the process-kill test checks the grandchild.
+- Phase 10, performance measurement (v0.8.0): `crisol perf run|report|compare|
+  profile` and `make perf-tooling`; first baseline in `docs/perf-baseline.md`.
+- Phase 7: `crisol tune run` runs the worst corner first (`run_feasibility`).
+- `bench` records the think switch in its CSV (`think` column).
+- Tool-call support in `LLMProvider` (Phase 6 Step 2: `ChatRequest.tools`,
+  `ToolCall`); a Crisol tool loop is not built (ADR-0031).
 - Phase 7, `crisol tune` (v0.7.0): designed experiments for server settings,
   the `GpuSensor` port and power reading (ADR-0035).
 - `connect continue --write` and `connect copilot --write` (plan commit 79 and
@@ -280,14 +270,6 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
   (released in v0.4.1).
 - Open WebUI on llama-swap (v0.3.0) and the doctor checks for it.
 
-## Tests must not depend on `CRISOL_*` variables in the shell
-
-Found 2026-12-20 while timing the fast suite: with `CRISOL_PROVIDER`, `CRISOL_RUNTIME`,
-`CRISOL_REGISTRY` and `CRISOL_HARDWARE` set (as a real GPU run needs), at least
-`tests/unit/config/test_settings.py::test_registry_settings_default_to_the_fake_and_the_repo_file`
-fails. Fix: an autouse fixture that removes every `CRISOL_*` variable for unit tests, with a
-test that proves it. Phase 9 candidate (test review).
-
 ## Speed-up candidates from the Phase 10 baseline
 
 Done in v0.8.1: the tune-flow test (10.1 s to 0.46 s, it no longer really sleeps) and the
@@ -295,11 +277,3 @@ start-up lazy import (`cli.help` 0.51 s to 0.26 s, `cli.version` 0.44 s to 0.20 
 remaining start-up (about 0.2 s) is typer, rich and click themselves. Still open: tests with
 real short sleeps could use a fake clock. Measure with `crisol perf profile tests` and
 compare with `crisol perf compare`.
-
-## A process-kill test that does not prove the group kill
-
-Found by a coder during v0.8.1:
-`test_runner_kills_the_whole_group_on_timeout` (`tests/unit/scripts/test_perf_tooling.py`)
-still passes when `killpg` is replaced by `process.kill()`, because `communicate()` waits for
-the orphan anyway. Strengthen it: a test that asserts the grandchild is dead without waiting
-for it.

@@ -5,7 +5,7 @@ Open WebUI, with a GPU idle policy so no model holds the GPU forever.
 
 > Demo GIF: deferred (not recorded yet; there is no image here).
 
-Status: v0.9.0 (see [CHANGELOG.md](CHANGELOG.md) for each release). It has chat,
+Status: v0.9.1 (see [CHANGELOG.md](CHANGELOG.md) for each release). It has chat,
 `doctor`, `bench` and `bench eval`, the thinking switch, a model registry in
 `config/models.yaml`, Open WebUI on llama-swap (`crisol ui`), `crisol model` and
 `crisol runtime`, `crisol connect` for VS Code (Continue.dev and Copilot Chat,
@@ -308,6 +308,7 @@ uv run crisol doctor --provider fake
 | `crisol ui` / `ui start\|stop\|open` | Starts or stops Open WebUI on llama-swap and opens the browser. |
 | `crisol model list\|show\|add\|set\|pull\|remove\|apply` | Manages the models in `config/models.yaml` and generates `llama-swap.yaml` ([runtime.md](docs/runtime.md)). |
 | `crisol connect continue\|copilot [--write]` | Prints or writes the VS Code settings for the local models ([docs/editor.md](docs/editor.md)). |
+| `crisol connect env [--model ID] [--presets]` | Prints `export` lines (base URL, key placeholder, default model) and the model ids, for any OpenAI-compatible client ([docs/editor.md](docs/editor.md)). |
 | `crisol runtime status` / `unload <id>\|--all` | Shows the loaded models and the GPU memory; unloads models. |
 
 Every command has `--help` with its options.
@@ -341,6 +342,7 @@ in [docs/architecture.md](docs/architecture.md#how-to-add-a-new-x).
 
 ## Roadmap and changelog
 
+- Endpoint contract for other tools: [docs/endpoint-contract.md](docs/endpoint-contract.md).
 - Roadmap: deferred ideas are in [docs/backlog.md](docs/backlog.md) and the
   phases in [docs/plan.md](docs/plan.md).
 - Changelog: [CHANGELOG.md](CHANGELOG.md).

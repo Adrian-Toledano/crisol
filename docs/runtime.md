@@ -154,7 +154,7 @@ prompt), 3432 to 3436 MiB VRAM used; `qwen3-8b-q4_k_m` 49.6 and 47.4 tok/s,
 6444 to 6452 MiB. The VRAM figure is the whole GPU, so it includes about
 500 to 650 MiB used by the desktop; after the ttl or `crisol runtime unload --all` it
 returned to 506 MiB. On that day `doctor` was 7 PASS with the 1.7B as the default (it had 7
-checks then; it has 15 without `--deep`, see "How `doctor` relates").
+checks then; it has 16 without `--deep`, see "How `doctor` relates").
 
 ## Hardware tuning notes (RTX 4060 8 GB, i7-8700)
 
@@ -374,7 +374,7 @@ The `doctor` editor checks are in the table of "How `doctor` relates", below.
 
 ## How `doctor` relates
 
-`crisol doctor` checks the policy above. This is the one table of its checks (what each looks at, what a bad result is, and the fix); the README, the editor guide and the plan link here. The fifteen checks that run without `--deep`, in the order they run (an orphaned-GPU check that finds no GPU says "skipped: no GPU detected"):
+`crisol doctor` checks the policy above. This is the one table of its checks (what each looks at, what a bad result is, and the fix); the README, the editor guide and the plan link here. The sixteen checks that run without `--deep`, in the order they run (an orphaned-GPU check that finds no GPU says "skipped: no GPU detected"):
 
 | Check | Looks at | Result | Fix |
 |---|---|---|---|
@@ -387,6 +387,7 @@ The `doctor` editor checks are in the table of "How `doctor` relates", below.
 | Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs | `crisol runtime unload --all`, then recreate the container if it stays held |
 | Open WebUI reachable | `GET http://127.0.0.1:3001` (2 s) | WARN if it does not answer 2xx (the UI is optional) | `crisol ui start`; on the first start wait a minute or two |
 | Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) | Pin a versioned tag in `deploy/runtime/.env` ([ADR-0015](adr/0015-runtime-stack-in-pinned-docker-compose.md)); run from the checkout root |
+| No # in cmd blocks | the `models.*.cmd` and `macros.*` text in the llama-swap config | WARN naming each model or macro with a line that starts with `#` (the config cannot be read is also a WARN) | Remove the `#` line in `config/models.yaml`, then `crisol model apply` |
 | Editor endpoint answers | `GET /v1/models` | FAIL if it does not answer (a 401 counts as an answer) | `docker compose -f deploy/runtime/compose.yaml up -d` |
 | Editor key consistent | `GET /v1/models` without a key | FAIL on a 401 (a key problem); WARN when nothing answers | Remove `apiKeys` from the llama-swap config (crisol sends no key) |
 | Editor models listed | the generated config and `/v1/models` | FAIL naming each generated id (presets too) that is not listed | `crisol model apply`, then check that llama-swap loaded it |
@@ -735,6 +736,12 @@ Rules of use:
 - A short run is a hint, not proof. Every table shows its range, and the
   report never calls an effect real when it is smaller than the noise.
 
+The experiment file has an optional `baseline` section,
+`baseline: {flags: ["-b 512"], context_length: 4096}`. Both keys are
+optional; the flag lines are appended after the base flags of the model.
+Without the section the baseline is the model's current setting. Unknown
+keys and bad values are refused with the place named.
+
 The commands, in order:
 
 1. `crisol tune plan FILE` shows the design (runs, blocks, aliasing,
@@ -833,7 +840,6 @@ a result than it holds):
   about 2.4 s. `tune plan` warns when `max_tokens` divided by the assumed
   speed is under 10 s and energy is a response.
 - The block is coded as a numeric column in the model, not as a category.
-- `Experiment.baseline` cannot be loaded from the experiment file yet.
 
 ## Measuring performance
 

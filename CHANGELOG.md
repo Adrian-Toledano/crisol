@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-21
+
+The no-GPU backlog batch: safe write (B), BFCL (H), baseline (E), doctor (D),
+connect env (F) and the endpoint contract (G).
+
+### Added
+
+- `docs/endpoint-contract.md`: what other tools can rely on at
+  `http://127.0.0.1:8080/v1` (paths, model ids and presets, streaming,
+  thinking, tool calls, key, timeouts, and what is not guaranteed).
+- `crisol connect env` prints `export OPENAI_BASE_URL`, `OPENAI_API_KEY` (the
+  placeholder `unused`) and `OPENAI_MODEL`, plus the model ids as comments,
+  for any OpenAI-compatible client.
+- The experiment file takes an optional `baseline` section (`flags` and
+  `context_length`), so the settings that runs are compared against can be
+  chosen instead of the model's current ones. Unknown keys and bad values
+  are refused with the place named.
+- `crisol doctor` warns about a line starting with `#` inside a `cmd` or
+  macro block of the llama-swap config.
+
+### Changed
+
+- BFCL items can accept a nested object as an answer value
+  (`AnswerObject`, compared by keys and standardized values, key order
+  ignored). No shipped item changes.
+- BFCL scoring accepts a function that declares no `parameters` key (it
+  raised `KeyError`); a function with no parameters is now tested.
+
+### Fixed
+
+- BFCL scoring: a returned list shaped like `["object", [["a", 1]]]` no longer
+  scores as correct against an accepted object `{"a": 1}` (objects are tagged
+  with a marker no JSON value can equal).
+- `connect --write`: a target file deleted while the check runs is now refused
+  with "changed while writing; run again" instead of a raw "No such file"
+  error; no temp file or backup is left.
+- BFCL scoring reads an empty or blank arguments text as no arguments (`{}`)
+  instead of failing it as invalid JSON.
+
 ## [0.9.0] - 2026-12-20
 
 ### Performance
@@ -832,7 +871,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.8.1...v0.9.0
 [0.7.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.6.1...v0.7.0

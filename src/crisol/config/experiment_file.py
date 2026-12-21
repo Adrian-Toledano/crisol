@@ -27,6 +27,7 @@ from crisol.domain.tuning import (
     Limit,
     Measurement,
     Objective,
+    RunSetting,
     Scale,
 )
 from crisol.domain.tuning_catalog import response_by_name
@@ -43,8 +44,9 @@ TOP_KEYS = (
     "design",
     "measurement",
     "guard",
+    "baseline",
 )
-TOP_REQUIRED = TOP_KEYS
+TOP_REQUIRED = TOP_KEYS[:-1]
 FACTOR_KEYS = (
     "name",
     "kind",
@@ -69,6 +71,7 @@ MEASUREMENT_KEYS = (
 )
 COOLDOWN_KEYS = ("gpu_temp_c", "timeout_s")
 GUARD_FILE_KEYS = ("eval", "test", "items", "think")
+BASELINE_KEYS = ("flags", "context_length")
 
 
 class Section:
@@ -280,7 +283,7 @@ def build_experiment(document: dict[str, Any], raw: bytes) -> Experiment:
         measurement=build_measurement(top.child("measurement")),
         guard=build_guard(top.child("guard")),
         file_hash=hashlib.sha256(raw).hexdigest(),
-        baseline=None,
+        baseline=build_baseline(top),
     )
     return experiment
 
@@ -526,6 +529,32 @@ def build_guard(item: Section) -> Guard:
         items=read_int(item, "items", defaults),
         think=bool(item.items.get("think", defaults.think)),
     )
+
+
+def build_baseline(top: Section) -> RunSetting | None:
+    """
+    Build the optional baseline setting.
+
+    :param Section top: The top-level section.
+    :returns: The setting, or None when the file has no `baseline`.
+    :rtype: RunSetting | None
+    :raises ValueError: If a key is unknown or a value is invalid.
+    """
+    if "baseline" not in top.items:
+        return None
+    item = top.child("baseline")
+    item.allow(BASELINE_KEYS)
+    flags = item.items.get("flags", [])
+    if not isinstance(flags, list) or not all(
+        isinstance(line, str) for line in flags
+    ):
+        raise ValueError(f"{item.where}.flags: must be a list of text")
+    context = (
+        item.integer("context_length")
+        if ("context_length" in item.items)
+        else None
+    )
+    return item.build(RunSetting, tuple(flags), context)
 
 
 def read_int(item: Section, key: str, defaults: Any, field: str = "") -> int:
