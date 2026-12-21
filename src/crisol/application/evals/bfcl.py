@@ -17,10 +17,10 @@ pinned in the attribution file) for the single-call categories
 
 Not ported, and UNVERIFIED against real use: the "variable" rule (a value
 of the accepted answers' type is allowed in place of the declared type),
-the `dict` and list-of-dict checkers (the shipped items hold no object
-parameter), and the one-level limit on nested type checks (this module
-recurses). Quirks kept from the original: `True == 1` in the accepted-value
-test, and array order matters.
+the type check of an object's inner values (an object is compared whole
+against the accepted `AnswerObject` values), and the one-level limit on
+nested type checks (this module recurses). Quirks kept from the original:
+`True == 1` in the accepted-value test, and array order matters.
 
 The file is ordered constants, classes, then functions.
 """
@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from crisol.domain.evals import (
+    AnswerObject,
     AnswerValue,
     EvalItem,
     EvalSuite,
@@ -150,14 +151,17 @@ def _escaped_tool_text(tool: dict[str, dict[str, object]]) -> str:
 
 def _freeze(value: object) -> AnswerValue:
     """
-    Turn lists into tuples, recursively.
+    Turn lists into tuples and objects into `AnswerObject`, recursively.
 
     :param object value: A JSON value.
-    :returns: The same value with tuples for lists.
+    :returns: The same value with tuples for lists and `AnswerObject`
+        for objects.
     :rtype: AnswerValue
     """
     if isinstance(value, list | tuple):
         return tuple(_freeze(v) for v in value)
+    if isinstance(value, dict):
+        return AnswerObject(tuple((k, _freeze(v)) for k, v in value.items()))
     return value  # type: ignore[return-value]
 
 
@@ -191,13 +195,14 @@ def _function_schema(item: EvalItem, name: str) -> dict[str, object]:
 
     :param EvalItem item: The item.
     :param str name: The unescaped function name.
-    :returns: The `parameters` object, or an empty dict if not found.
+    :returns: The `parameters` object, or an empty dict if the function is
+        not found or declares no `parameters`.
     :rtype: dict[str, object]
     """
     for text in item.tools:
         function = json.loads(text)["function"]
         if unescape_name(function["name"]) == name:
-            return dict(function["parameters"])
+            return dict(function.get("parameters", {}))
     return {}
 
 
@@ -333,7 +338,8 @@ def _is_accepted(value: object, accepted: tuple[AnswerValue, ...]) -> bool:
 
 def _standard(value: object) -> object:
     """
-    Standardize strings and turn lists into tuples, recursively.
+    Standardize strings, turn lists into tuples and objects into sorted
+    key-value tuples, recursively.
 
     :param object value: A value.
     :returns: The comparable form.
@@ -341,6 +347,11 @@ def _standard(value: object) -> object:
     """
     if isinstance(value, str):
         return standardize_string(value)
+    if isinstance(value, AnswerObject):
+        return _standard(dict(value.pairs))
+    if isinstance(value, dict):
+        pairs = [(str(k), _standard(v)) for k, v in value.items()]
+        return ("object", tuple(sorted(pairs, key=lambda p: p[0])))
     if isinstance(value, list | tuple):
         return tuple(_standard(v) for v in value)
     return value
