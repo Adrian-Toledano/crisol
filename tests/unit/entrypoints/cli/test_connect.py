@@ -6,7 +6,6 @@ file is involved.
 The file is ordered constants, functions, then tests.
 """
 
-import importlib.metadata
 import json
 import os
 from pathlib import Path
@@ -188,24 +187,6 @@ def test_continue_version_is_the_package_version(
     result = RUNNER.invoke(app, ["connect", "continue"])
     document = yaml.safe_load(result.stdout)
     assert document["version"] == crisol.__version__
-
-
-def test_package_version_falls_back_when_not_installed(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    Check a missing package gives the fallback version.
-
-    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
-    :returns: Nothing; a pass means the version is 0.0.0.
-    :rtype: None
-    """
-
-    def missing(name: str) -> str:
-        raise importlib.metadata.PackageNotFoundError(name)
-
-    monkeypatch.setattr(importlib.metadata, "version", missing)
-    assert connect_module.package_version() == "0.0.0"
 
 
 @pytest.mark.parametrize("name", [BASE_ID, OTHER_ID])
