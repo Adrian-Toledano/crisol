@@ -1,6 +1,6 @@
 # Licenses of what Crisol uses
 
-Checked on 2026-12-21 from the sources named below. This is a technical check
+Checked on 2026-12-21 from the sources named below (the license files on GitHub, the model cards on Hugging Face and the Docker documentation). This is a technical check
 by the maintainer, not legal advice. Crisol itself is under the Apache License
 2.0 ([LICENSE](../LICENSE)). Material copied into this repository is listed in
 [NOTICE](../NOTICE), with the license text next to each data set under
@@ -33,6 +33,27 @@ Crisol, and never bundle its code in this repository, without checking this
 clause again.** Contributing to Open WebUI itself needs its contributor
 agreement; Crisol does not do that.
 
+## Docker and the GPU toolkit (installed by `install-prereqs.sh`)
+
+The script installs Docker Engine from Docker's apt repository
+(`docker-ce`, `docker-ce-cli`, `containerd.io`, the buildx and compose
+plugins) and `nvidia-container-toolkit`. It does not install Docker Desktop.
+
+- Docker Engine (moby), Docker Compose and the NVIDIA container toolkit:
+  Apache-2.0 (the `LICENSE` files of `moby/moby`, `docker/compose` and
+  `NVIDIA/nvidia-container-toolkit`). Docker's documentation states that the
+  licensing of the open-source Docker and Moby projects, such as Docker
+  Engine, is not changing.
+- Docker Desktop (not used by Crisol; it is a Windows and macOS product
+  and an option on Linux) is under the Docker Subscription Service Agreement.
+  Per the Docker Desktop license page it is free for personal use, education,
+  non-commercial open-source projects and small businesses (fewer than 250
+  employees and under 10 million dollars of annual revenue); larger
+  organizations need a paid subscription. If someone runs Crisol with Docker
+  Desktop at work, that rule is theirs to check.
+- Crisol does not redistribute Docker or the NVIDIA toolkit: the script adds
+  their repositories and the user installs the packages.
+
 ## Python dependencies
 
 Read from the installed package metadata of the locked environment. None is
@@ -61,4 +82,5 @@ subset and a port of its checks), GSM8K (MIT, 50 problems), BFCL (Apache-2.0,
   clause, so do not assume a newer version keeps the same terms.
 - When a model other than Qwen3 becomes a default or is added to the
   examples: read the model card license.
+- When `install-prereqs.sh` changes the packages it installs.
 - When a dependency is added to `pyproject.toml`.
