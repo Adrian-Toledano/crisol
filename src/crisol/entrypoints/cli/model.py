@@ -78,8 +78,13 @@ from crisol.domain.sizes import MIB
 from crisol.entrypoints.cli.common import exit_with_error
 from crisol.entrypoints.cli.completion import complete_model
 from crisol.entrypoints.cli.help_texts import MODEL_HELP
+from crisol.entrypoints.cli.model_route import route_command
 
 model_app = typer.Typer(no_args_is_help=True, help=MODEL_HELP)
+model_app.command(
+    name="route",
+    help="Show which model the routing rules pick, without sending anything.",
+)(route_command)
 
 
 AliasOption = Annotated[

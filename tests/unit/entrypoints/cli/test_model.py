@@ -130,6 +130,7 @@ def test_model_help_lists_the_commands() -> None:
         "list",
         "pull",
         "remove",
+        "route",
         "set",
         "show",
     ]

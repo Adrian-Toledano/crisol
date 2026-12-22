@@ -27,6 +27,7 @@ from crisol.domain.ports import (
     EditorIntegration,
     ModelStore,
 )
+from crisol.domain.routing import RoutePolicy
 from crisol.infrastructure.compose.commands import (
     run_captured,
 )
@@ -46,6 +47,7 @@ from crisol.infrastructure.llamaswap.validate import (
 )
 from crisol.infrastructure.modelstore.http_store import HttpModelStore
 from crisol.infrastructure.modelstore.hub_store import HubModelStore
+from crisol.infrastructure.registry.routing_reader import read_route_policy
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 from crisol.infrastructure.registry.yaml_writer import (
     delete_entry,
@@ -107,6 +109,22 @@ def build_model_catalog(settings: Settings) -> ModelCatalog:
         registry = YamlModelRegistry(settings.models_file)
         return ModelCatalog(registry.list(), registry.shared)
     return ModelCatalog(build_fake_registry(settings).list(), SharedSettings())
+
+
+def build_route_policy(settings: Settings) -> RoutePolicy | None:
+    """
+    Read the routing policy the `model route` dry run applies.
+
+    :param Settings settings: Supplies `registry` and `models_file`.
+    :returns: The `routing:` block of `models_file` for "yaml"; None when
+        the file has no block, and for the fake registry, which has no file.
+    :rtype: RoutePolicy | None
+    :raises ConfigError: If `registry` is "yaml" and the file or the block
+        is invalid.
+    """
+    if settings.registry != "yaml":
+        return None
+    return read_route_policy(settings.models_file)
 
 
 def build_safe_writer() -> SafeWriter:

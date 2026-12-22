@@ -1039,7 +1039,7 @@ endpoint.
 | 262 | `feat(application): choose a model from size and code-fence rules` | new `src/crisol/application/model_router.py`, its tests |
 | 263 | `feat(application): keep the loaded model unless a rule is hard` | `src/crisol/application/model_router.py`, its tests |
 | 264 | `feat(infrastructure): read the routing block from the models file` | `src/crisol/infrastructure/registry/` (reader), `config/models.yaml`, tests; rejects `auto` as `default_model` |
-| 265 | `feat(cli): add crisol model route for a dry run` | `src/crisol/entrypoints/cli/model.py`, `src/crisol/bootstrap/` (one builder), tests; one text and the 187 eval questions, no GPU |
+| 265 | `feat(cli): add crisol model route for a dry run` | `src/crisol/entrypoints/cli/model.py` (registers it), new `src/crisol/entrypoints/cli/model_route.py` and `src/crisol/application/model_route.py` (text), `src/crisol/bootstrap/` (`build_route_policy`), tests; one text and the 187 eval questions, no GPU |
 | 266 | `feat(cli): accept --model auto in chat and print the choice` | `src/crisol/entrypoints/cli/chat.py`, `ChatSession`, tests |
 | 267 | `feat(evals): resolve auto per item in crisol bench eval` | `src/crisol/application/evals/`, `src/crisol/entrypoints/cli/bench.py`, tests |
 | 268 | `docs: record the dry-run split and set the router pass mark` | `docs/runtime.md`, `docs/research/model-router.md`, this section |
