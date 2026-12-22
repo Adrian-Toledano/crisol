@@ -146,6 +146,26 @@ uv run crisol model apply
 sha256sum ~/models/Qwen3-1.7B-Q4_K_M.gguf   # compare with the hash above
 ```
 
+### Light models on the CPU (not shipped as defaults)
+
+Measured on the i7-8700 with `backend: cpu`, 6 threads, context 8192,
+thinking off (2026-12-21; details in `docs/research/light-models.md`,
+section 6). The CPU backend is an opt-in (ADR-0039); the default provider
+stays the fake one.
+
+| Model | Decode tok/s | Prompt tok/s | BFCL /20 | IFEval /30 |
+|---|---|---|---|---|
+| Qwen3.5-0.8B Q4_K_M (the light model, 0.53 GB) | 41.3 | 287.4 | 9 | 15 |
+| Qwen3.5-2B Q4_K_M (better quality, 1.28 GB) | 19.7 | 136.8 | 14 | 21 |
+| Qwen3-1.7B Q8_0 (zero-download fallback) | 14.2 | 82.5 | 18 | 22 |
+
+The 0.8B is for short, simple answers: it can invent details and often
+answers in plain text instead of a tool call. Neither Qwen3.5 file is in
+`config/models.yaml`; register one with `crisol model add` (the repository is
+`unsloth/Qwen3.5-0.8B-GGUF`, file `Qwen3.5-0.8B-Q4_K_M.gguf`). Anything you
+download is under its own licence and your responsibility
+(`docs/licenses.md`).
+
 ### Measured on the RTX 4060 (8 GB), 2026-12-14
 
 `crisol bench` with thinking off (`think: false`), context 16384, one model

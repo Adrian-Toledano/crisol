@@ -1,6 +1,6 @@
 # ADR-0039: The CPU backend is an explicit opt-in
 
-- Status: Proposed
+- Status: Accepted (2026-12-21)
 - Date: 2026-12-22
 
 ## Context
@@ -46,3 +46,10 @@ budget on the CPU backend (the owner left the figure to the design).
   note suggests a "shared memory" field for the iGPU case. That is a change
   to a port entity and would need its own ADR; it is left out of Phase 13
   because the CPU case does not need it.
+- Measured (2026-12-21, commit 278, i7-8700, 6 threads): Qwen3.5-0.8B Q4_K_M
+  decodes at 41.3 tok/s (BFCL 9/20, IFEval 15/30, GSM8K 17/30); Qwen3.5-2B
+  19.7 tok/s (14/20, 21/30); Qwen3-1.7B Q8_0 14.2 tok/s (18/20, 22/30). The
+  light model is Qwen3.5-0.8B (Apache-2.0), small and fast enough to be the
+  opt-in default for CPU use, as the decision required; the 2B is the
+  better-quality option, the 1.7B the zero-download fallback. Details in
+  `docs/research/light-models.md`, section 6.
