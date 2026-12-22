@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-22
+
 ### Changed
 
 - `make mutate` is about 50 percent faster on the two-module benchmark (about
@@ -1295,7 +1297,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.2...v1.0.0
