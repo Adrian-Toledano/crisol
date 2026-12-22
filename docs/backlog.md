@@ -24,9 +24,19 @@ Decide first, then build. The decision note is `docs/research/light-models.md`.
 
 ## Consolidation phase after Phase 14 (owner idea, 2026-12-22)
 
-A phase with no new feature. It follows the "test what has never run" pass
-below, and is meant to repeat every few phases.
+Like Phase 9 (the consolidation review, v0.9.0): no new feature, code and
+documentation both. It follows the "test what has never run" pass below and is
+meant to repeat every few phases.
 
+- **Code, the Phase 9 method.** A read-only review of the whole code base
+  writes a findings file the owner reads; only the findings he approves become
+  behavior-preserving refactor commits, each through the usual tests, mutation
+  and docs checks. Phases 10 to 14 added a lot of code fast (perf, router,
+  CPU backend, faster evals): look for duplicated helpers, long functions,
+  unused code and modules that grew past their purpose. No feature, no new port.
+  It ends by re-running `crisol perf` and `crisol perf compare` against the
+  baseline, so the effect is a number, not a belief (needs a GPU window, asked
+  first). The Phase 9 method is in `docs/plan.md`, section "Phase 9".
 - **Documentation freshness, enforced by tests, not by memory.** A fast test
   (standard library only, no new dependency) that fails when the docs go stale:
   every `crisol ...` command quoted in a doc exists in `--help`; every file path
@@ -35,9 +45,8 @@ below, and is meant to repeat every few phases.
 - **A full `docs-auditor` pass over all the docs**, not only the ones a phase
   changed.
 - **Tidy:** group the CHANGELOG entries by phase; fix ADR statuses (Proposed
-  becomes Accepted once built); refresh `docs/status.md`-style summaries and
-  this backlog (drop done items, check the old ones against the code); remove
-  dead code and unused fixtures; look at mutation survivors left over.
+  becomes Accepted once built); check the old backlog items against the code;
+  remove dead code and unused fixtures; look at mutation survivors left over.
 - **Then the README review and the quiz** (owner), with the quiz questions in
   `docs/research/quiz-questions.md`.
 
