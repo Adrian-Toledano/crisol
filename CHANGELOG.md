@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- CI runs on every pull request, docs-only ones too (no `paths-ignore`), so the
-  required `check` job always reports.
+- CI runs on every pull request. A pull request that changes only `*.md` files
+  skips the slow steps, so the required `check` job still reports in seconds.
 - CI: read-only `contents` permission, actions pinned to commit SHAs and
   checkout no longer persists credentials. Added `SECURITY.md`,
   `CONTRIBUTING.md`, `.github/CODEOWNERS` and weekly Dependabot updates for
