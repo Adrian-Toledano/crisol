@@ -173,8 +173,8 @@ it from spreading:
 - A contract change shows where it reaches. The licence notice before a model
   pull added one method to the model-store contract. The fake and the two real
   adapters all had to implement it, and one contract test checked all three.
-- A refactor is safe because the fast tests catch a slip. The first Phase 15
-  batch changed 11 things in the code and ran 5,656 tests in about 34 seconds.
+- A refactor is safe because the fast tests catch a slip. A recent
+  cleanup fixed 13 review findings and ran 5,656 tests in about 34 seconds.
 
 Projects like this usually rot through coupling: logic that imports an HTTP
 client, a command that talks to Docker directly. Discipline alone does not hold
