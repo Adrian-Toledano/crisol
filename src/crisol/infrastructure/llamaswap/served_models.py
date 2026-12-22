@@ -30,6 +30,7 @@ from crisol.infrastructure.llamaswap.runtime import (
     server_root,
     with_client,
 )
+from crisol.infrastructure.whole_number import is_count
 
 UNAUTHORIZED = 401
 
@@ -139,6 +140,6 @@ def read_context_length(value: object) -> int | None:
     :returns: A positive length, or None if missing or not one.
     :rtype: int | None
     """
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+    if not is_count(value) or value <= 0:
         return None
     return value

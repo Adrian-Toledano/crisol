@@ -45,6 +45,7 @@ from crisol.infrastructure.registry.fields import (
     parse_shared,
     parse_source,
 )
+from crisol.infrastructure.whole_number import is_count
 from crisol.yaml_file import read_yaml_file
 
 TOP_KEYS = frozenset({"models", "shared", "routing"})
@@ -369,6 +370,6 @@ def parse_context_length(where: str, raw: Any) -> int | None:
     """
     if raw is None:
         return None
-    if isinstance(raw, bool) or not isinstance(raw, int):
+    if not is_count(raw):
         raise ConfigError(f"{where}: context_length must be int")
     return raw

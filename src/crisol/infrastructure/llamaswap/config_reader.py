@@ -29,6 +29,7 @@ from typing import Any
 
 from crisol.domain.errors import ModelConfigError
 from crisol.domain.models import ConfiguredModel
+from crisol.infrastructure.whole_number import is_count
 from crisol.yaml_file import read_yaml_file
 
 INHERIT_TTL = -1
@@ -228,7 +229,7 @@ def read_seconds(
         not), or if it is `globalTTL` and negative.
     """
     value = mapping.get(key, default)
-    if isinstance(value, bool) or not isinstance(value, int):
+    if not is_count(value):
         raise ModelConfigError(f"{path}: {owner}: {key} must be an integer")
     if key == "globalTTL" and value < 0:
         raise ModelConfigError(f"{path}: globalTTL must not be negative")

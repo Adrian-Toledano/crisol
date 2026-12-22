@@ -28,6 +28,7 @@ from crisol.domain.errors import (
     ProviderUnavailable,
 )
 from crisol.domain.models import RunningModel
+from crisol.infrastructure.whole_number import is_count
 
 API_SUFFIX = "/v1"
 # Listing is quick, so a hung server must not block callers like `doctor`.
@@ -297,7 +298,7 @@ def to_running_model(entry: object) -> RunningModel:
         a `RunningModel` cannot hold.
     """
     ttl = entry.get("ttl", 0) if isinstance(entry, Mapping) else None
-    if isinstance(ttl, bool) or not isinstance(ttl, int) or ttl < 0:
+    if not is_count(ttl) or ttl < 0:
         raise ProviderError("llama-swap entry has an invalid 'ttl'")
     model_id = read_text(entry, "model")
     state = read_text(entry, "state")

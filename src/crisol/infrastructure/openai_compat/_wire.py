@@ -11,7 +11,7 @@ rule: each public function comes first, followed by the helpers it calls.
 import json
 from collections.abc import Mapping
 from datetime import timedelta
-from typing import Any, TypeGuard
+from typing import Any
 
 from crisol.domain.chat import (
     ChatRequest,
@@ -24,6 +24,7 @@ from crisol.domain.chat import (
     Usage,
 )
 from crisol.domain.errors import ProviderError
+from crisol.infrastructure.whole_number import is_count
 
 
 def build_request_body(request: ChatRequest, stream: bool) -> dict[str, Any]:
@@ -297,18 +298,6 @@ def build_usage(prompt_tokens: object, completion_tokens: object) -> Usage:
         return Usage(prompt_tokens, completion_tokens)
     except ValueError as error:
         raise ProviderError(f"malformed usage: {error}") from error
-
-
-def is_count(value: object) -> TypeGuard[int]:
-    """
-    Tell whether a JSON value is a whole number (a bool is not one).
-
-    :param object value: Any value decoded from JSON.
-    :returns: True for an int that is not a bool; type checkers then see
-        an `int`.
-    :rtype: TypeGuard[int]
-    """
-    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def parse_fingerprint(payload: object) -> str:
