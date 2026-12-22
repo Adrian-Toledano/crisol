@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol tune` retries a run once when the server was unreachable or
+  answered 502, 503 or 504. Only the last attempt is recorded; a success
+  after a retry is marked "retried once after: ..." in `runs.csv`. Other
+  failures are not retried.
 - `crisol perf` stops a sitting when other programs grab GPU memory after it
   starts. The first foreign-memory reading within the limit of the sitting
   is kept; a later GPU probe is refused when other programs hold more than
