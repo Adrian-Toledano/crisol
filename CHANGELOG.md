@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol bench eval` copies the stored result of an item whose model, preset,
+  thinking switch, server build, id and prompt are unchanged instead of
+  requesting it, in full runs too, and prints `reused N of M`; `--fresh` turns
+  it off (needed after replacing the weights under the same model id).
+- `eval.csv` has two more columns, `item_hash` (prompt, tools and answer
+  budget) and `mode` (`quick` or `full`); older files migrate when next
+  appended to and their rows read as empty. `eval report` shows the mode and
+  no longer lets a quick run hide a full one; `eval compare` names the mode of
+  each side and notes a quick-against-full pair.
+- `crisol bench eval --against MODEL` stops a suite as soon as the count of
+  passes decides it against the stored score of a reference model on the
+  same items ("worse than the reference" or "at least as good on this
+  sample"); no stored rows of the reference is an error.
 - `crisol bench eval` prints, after each suite, a margin line: the number of
   items run out of the suite ("sample" when it is not all of it), the 95
   percent range as plus or minus points, and how many replies were cut.

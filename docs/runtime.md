@@ -675,6 +675,24 @@ wider and its scores are not comparable with thinking-on ones. Its answer budget
 combined with `--limit`. The IFEval strata are the first instruction id; the
 BFCL strata are the id category (`simple_python`, `multiple`), because the
 function names are almost all different; GSM8K has none.
+Reuse of stored results (full runs too): an item whose model, preset,
+thinking switch, server build, id and item hash (prompt, tools, answer
+budget) match a row already in the CSV is copied into the new run, not
+requested, and `reused N of M` is printed for each entry. The build is read
+by one one-token request first, so a result with an unknown build is never
+reused, and a quick (512-token) result is not reused by a full run. Two
+presets of one model never share results. Replacing the weights under the same
+model id is not seen: add `--fresh` to ask for every item again. `auto`
+entries are never reused.
+`--against MODEL` names a reference model (alias, id, or `<base>:<preset>`)
+whose stored rows on the same items are the score to beat. A suite stops as
+soon as the run cannot reach that score ("worse than the reference, decided
+at item i of n") or already has it ("at least as good on this sample"); the
+items left are not run and not saved. This is a count on the items run, not a
+test of the whole suite. The reference needs rows with the same thinking
+switch for every item of the run, so run it first on the same sample (`--quick`
+for both); without them the command stops before any request and says so. Not
+with `-m auto`.
 `--think/--no-think` is recorded in each row. The server's prompt cache is
 off for every request.
 
@@ -709,9 +727,16 @@ the first time each model is used and the GPU is released at the end. A real
 go-ahead.
 
 Columns of `eval.csv`: `at`, `model`, `preset`, `think`, `suite`, `item_id`,
-`passed`, `detail`, `completion_tokens`, `server_build` and `run_id`. The
-`run_id` is the same for every row of one `bench eval` entry (one model or
-preset), so two runs of the same id can be told apart. A reply cut at the
+`passed`, `detail`, `completion_tokens`, `server_build`, `run_id`,
+`item_hash` and `mode`. The `run_id` is the same for every row of one
+`bench eval` entry (one model or preset), so two runs of the same id can be
+told apart. `item_hash` is a short hash of the item's prompt, its tools and
+the answer budget it ran with. `mode` is `quick` (the fixed sample) or `full`;
+a quick row is still a valid row of the full run. An older file without the
+two columns is migrated when it is next appended to, and its rows read with
+both empty. `eval report` shows the mode and keeps a quick and a full run of
+the same model as two rows; `eval compare` names the mode of each side and
+notes when one is quick and the other full. A reply cut at the
 token limit is marked as truncated in `detail`; a truncated reply usually
 fails, so many of them mean the limit, not the model, decided the score.
 

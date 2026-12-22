@@ -26,8 +26,8 @@ from crisol.domain.models import PRESET_SEPARATOR
 SMALL_RUN_ITEMS = 30
 PERCENT = 100.0
 
-RunKey = tuple[str, str, bool | None, str]
-BaseKey = tuple[str, bool | None, str]
+RunKey = tuple[str, str, bool | None, str, str]
+BaseKey = tuple[str, bool | None, str, str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +35,7 @@ class EvalRun:
     """
     The results of one run.
 
-    :ivar RunKey key: Model, preset, think switch and suite.
+    :ivar RunKey key: Model, preset, think switch, suite and run mode.
     :ivar tuple[EvalResult, ...] results: The run's results, in order.
     :ivar datetime at: The time of the run's last result.
     """
@@ -63,6 +63,7 @@ class EvalReportRow:
         in percentage points; None for a base row or without a base run.
     :ivar bool | None overlaps: Whether the range meets the base run's;
         None under the same conditions as `delta_points`.
+    :ivar str mode: `quick`, `full`, or empty for rows of an older file.
     """
 
     model: str
@@ -75,6 +76,7 @@ class EvalReportRow:
     at: datetime
     delta_points: float | None
     overlaps: bool | None
+    mode: str = ""
 
     @property
     def small(self) -> bool:
@@ -96,8 +98,10 @@ def build_eval_report(
     """
     Build the report rows.
 
-    The base run of a preset run is the newest run of the base model, for
-    the same suite and think switch, that is not later than the preset run.
+    A quick and a full run are different combinations, so one never hides
+    the other. The base run of a preset run is the newest run of the base
+    model, for the same suite, think switch and mode, that is not later
+    than the preset run.
 
     :param Sequence[EvalResult] results: Every CSV row, in file order.
     :param Sequence[str] models: Keep only these base ids (or full ids);
@@ -162,10 +166,16 @@ def run_key(result: EvalResult) -> RunKey:
     Name the combination a result belongs to.
 
     :param EvalResult result: The result.
-    :returns: Model, preset, think switch and suite.
+    :returns: Model, preset, think switch, suite and run mode.
     :rtype: RunKey
     """
-    return result.model, result.preset, result.think, result.suite
+    return (
+        result.model,
+        result.preset,
+        result.think,
+        result.suite,
+        result.mode,
+    )
 
 
 def latest_runs(runs: Sequence[EvalRun]) -> list[EvalRun]:
@@ -189,9 +199,9 @@ def base_runs(runs: Sequence[EvalRun]) -> dict[BaseKey, list[EvalRun]]:
     """
     found: dict[BaseKey, list[EvalRun]] = {}
     for run in runs:
-        model, preset, think, suite = run.key
+        model, preset, think, suite, mode = run.key
         if not preset:
-            found.setdefault((model, think, suite), []).append(run)
+            found.setdefault((model, think, suite, mode), []).append(run)
     return found
 
 
@@ -206,7 +216,7 @@ def make_row(
     :returns: The row.
     :rtype: EvalReportRow
     """
-    model, preset, think, suite = run.key
+    model, preset, think, suite, mode = run.key
     rate = pass_rate(run.results)
     reference = find_base(run, bases)
     return EvalReportRow(
@@ -222,6 +232,7 @@ def make_row(
         if reference is None
         else (rate.rate - reference.rate) * PERCENT,
         overlaps=None if reference is None else ranges_meet(rate, reference),
+        mode=mode,
     )
 
 
@@ -237,12 +248,12 @@ def find_base(
         for a base run or when there is none.
     :rtype: Rate | None
     """
-    model, preset, think, suite = run.key
+    model, preset, think, suite, mode = run.key
     if not preset:
         return None
     earlier = [
         base
-        for base in bases.get((model, think, suite), [])
+        for base in bases.get((model, think, suite, mode), [])
         if base.at <= run.at
     ]
     return pass_rate(earlier[-1].results) if earlier else None

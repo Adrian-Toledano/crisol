@@ -19,6 +19,8 @@ from crisol.application.evals.runner import (
     THINK_MAX_TOKENS,
     EvalRunner,
     ItemProgress,
+    item_hash,
+    reuse_index,
 )
 from crisol.domain.chat import (
     ChatChunk,
@@ -30,6 +32,7 @@ from crisol.domain.chat import (
 from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.evals import (
     EvalItem,
+    EvalResult,
     ExpectedCall,
     ExpectedInstruction,
 )
@@ -617,3 +620,192 @@ def test_a_max_tokens_option_replaces_the_answer_budget() -> None:
         sent = item_requests(provider)
         assert [r.options.max_tokens for r in sent] == [512]
         assert provider.requests[0].options.max_tokens == 1
+
+
+def test_a_suite_stops_when_its_verdict_against_the_reference_is_set() -> None:
+    """
+    With a reference of 3 over 3 items, the first failure (the fake
+    answer is wrong) decides it: one request, one result, the decision on
+    that progress report, and a suite without a reference is run whole.
+
+    :returns: Nothing. Passes when the skipped items are never requested.
+    :rtype: None
+    """
+    heard: list[ItemProgress] = []
+    items = tuple(replace(GSM8K, item_id=f"gs-{n}") for n in range(3))
+    provider = FakeLLMProvider(known_models=[MODEL])
+    runner = EvalRunner(
+        provider,
+        LoggedRuntime(),
+        clock=fixed_clock,
+        on_item=heard.append,
+        against={"gsm8k": 3},
+    )
+    results = runner.run(MODEL, (*items, IFEVAL))
+    assert [r.item_id for r in results] == ["gs-0", "if-1"]
+    assert len(item_requests(provider)) == 2
+    assert heard[0].decision.startswith("worse than the reference")
+    assert heard[1].decision == ""
+
+
+def test_results_carry_the_item_hash_and_the_mode() -> None:
+    """
+    Every result has the hash of its item and budget and the run mode,
+    `full` unless the runner was given another.
+
+    :returns: Nothing. Passes when the fields match `item_hash` and the
+        mode of the runner.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(known_models=[MODEL])
+    plain = make_runner(provider, think=False).run(MODEL, ALL_ITEMS)
+    quick = EvalRunner(
+        provider, LoggedRuntime(), think=False, mode="quick"
+    ).run(MODEL, (GSM8K,))
+    assert {r.mode for r in plain} == {"full"}
+    assert quick[0].mode == "quick"
+    for result, item in zip(plain, ALL_ITEMS, strict=True):
+        assert result.item_hash == item_hash(item, NO_THINK_MAX_TOKENS)
+
+
+def test_the_item_hash_follows_the_prompt_the_tools_and_the_budget() -> None:
+    """
+    The same item and budget hash alike; a change of prompt, tools or
+    budget changes the hash.
+
+    :returns: Nothing. Passes when only equal inputs give equal hashes.
+    :rtype: None
+    """
+    base = item_hash(BFCL, 512)
+    assert item_hash(replace(BFCL), 512) == base
+    assert item_hash(replace(BFCL, prompt="Other?"), 512) != base
+    assert item_hash(replace(BFCL, tools=("{}",)), 512) != base
+    assert item_hash(BFCL, 1024) != base
+    assert item_hash(replace(BFCL, item_id="bf-2"), 512) == base
+
+
+def test_the_hash_uses_the_budget_the_request_was_sent_with() -> None:
+    """
+    A quick runner (512 tokens) and a think runner (4096) record
+    different hashes for the same item.
+
+    :returns: Nothing. Passes when the hashes follow the sent budgets.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(known_models=[MODEL])
+    quick = make_runner(provider, think=False, max_tokens=512)
+    thinking = make_runner(provider, think=True)
+    assert quick.run(MODEL, (GSM8K,))[0].item_hash == item_hash(GSM8K, 512)
+    hashed = thinking.run(MODEL, (GSM8K,))[0].item_hash
+    assert hashed == item_hash(GSM8K, THINK_MAX_TOKENS)
+
+
+def reuse_runner(
+    provider: FakeLLMProvider,
+    stored: list[EvalResult],
+    think: bool | None = False,
+) -> EvalRunner:
+    """
+    Build a runner that may reuse the stored results.
+
+    :param FakeLLMProvider provider: The provider.
+    :param list[EvalResult] stored: Results of an earlier run.
+    :param bool | None think: The thinking switch.
+    :returns: The runner.
+    :rtype: EvalRunner
+    """
+    return EvalRunner(
+        provider,
+        LoggedRuntime(),
+        clock=fixed_clock,
+        think=think,
+        reuse=reuse_index(stored),
+    )
+
+
+def test_an_unchanged_item_is_copied_not_requested() -> None:
+    """
+    A second run on the same model, preset, think, build and item copies
+    the stored result under its own run id and sends no item request.
+
+    :returns: Nothing. Passes when only the probe is sent, the results
+        equal the first ones but for the run id and mode, and the count
+        of reused items is the number of items.
+    :rtype: None
+    """
+    first_provider = FakeLLMProvider(known_models=[MODEL], fingerprint="b1")
+    first = make_runner(first_provider, think=False).run(MODEL, ALL_ITEMS)
+    provider = FakeLLMProvider(known_models=[MODEL], fingerprint="b1")
+    runner = EvalRunner(
+        provider,
+        LoggedRuntime(),
+        clock=lambda: datetime(2026, 12, 23, tzinfo=UTC),
+        think=False,
+        mode="quick",
+        reuse=reuse_index(first),
+    )
+    again = runner.run(MODEL, ALL_ITEMS)
+    assert item_requests(provider) == []
+    assert runner.reused == len(ALL_ITEMS)
+    for old, new in zip(first, again, strict=True):
+        assert new == replace(old, at=new.at, run_id=new.run_id, mode="quick")
+        assert new.run_id != old.run_id
+
+
+def test_a_change_of_build_think_or_item_asks_again() -> None:
+    """
+    Another server build, another thinking switch or a changed prompt is
+    not the same request, so the item is sent.
+
+    :returns: Nothing. Passes when each change sends the item.
+    :rtype: None
+    """
+    stored = make_runner(
+        FakeLLMProvider(known_models=[MODEL], fingerprint="b1"), think=False
+    ).run(MODEL, (GSM8K,))
+    other_build = FakeLLMProvider(known_models=[MODEL], fingerprint="b2")
+    reuse_runner(other_build, stored).run(MODEL, (GSM8K,))
+    other_think = FakeLLMProvider(known_models=[MODEL], fingerprint="b1")
+    reuse_runner(other_think, stored, think=True).run(MODEL, (GSM8K,))
+    changed = FakeLLMProvider(known_models=[MODEL], fingerprint="b1")
+    edited = replace(GSM8K, prompt="How many now?")
+    reuse_runner(changed, stored).run(MODEL, (edited,))
+    for provider in (other_build, other_think, changed):
+        assert len(item_requests(provider)) == 1
+
+
+def test_two_presets_of_one_model_never_share_results() -> None:
+    """
+    A stored result of `m1:agent` is not used for `m1:chat` or for `m1`.
+
+    :returns: Nothing. Passes when the other ids send their item, and the
+        same preset does not.
+    :rtype: None
+    """
+    ids = ["m1", "m1:agent", "m1:chat"]
+    stored = make_runner(
+        FakeLLMProvider(known_models=ids, fingerprint="b1"), think=False
+    ).run("m1:agent", (GSM8K,))
+    for other, sent in (("m1:chat", 1), ("m1", 1), ("m1:agent", 0)):
+        provider = FakeLLMProvider(known_models=ids, fingerprint="b1")
+        reuse_runner(provider, stored).run(other, (GSM8K,))
+        assert len(item_requests(provider)) == sent
+
+
+def test_an_unknown_build_is_never_reused() -> None:
+    """
+    Without a build id the result cannot be tied to a server, so it is
+    asked again.
+
+    :returns: Nothing. Passes when the item is sent in spite of a stored
+        result.
+    :rtype: None
+    """
+    stored = make_runner(
+        FakeLLMProvider(known_models=[MODEL]), think=False
+    ).run(MODEL, (GSM8K,))
+    provider = FakeLLMProvider(known_models=[MODEL])
+    runner = reuse_runner(provider, stored)
+    runner.run(MODEL, (GSM8K,))
+    assert len(item_requests(provider)) == 1
+    assert runner.reused == 0

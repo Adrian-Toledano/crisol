@@ -62,6 +62,7 @@ COLUMNS = (
     Column("preset", lambda row: row.preset or MISSING),
     Column("suite", lambda row: row.suite),
     Column("think", lambda row: think_text(row.think)),
+    Column("mode", lambda row: row.mode or MISSING),
     Column("passed", lambda row: passed_text(row), numeric=True),
     Column("rate", lambda row: f"{row.rate.rate:.0%}", numeric=True),
     Column("95% range", lambda row: range_text(row), numeric=True),

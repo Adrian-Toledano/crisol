@@ -11,9 +11,10 @@ with padded rows. A header that is not a known one raises `EvalCsvError`
 and the file is never touched. Rows are only added, never changed.
 
 Column order: `at`, `model`, `preset`, `think`, `suite`, `item_id`,
-`passed`, `detail`, `completion_tokens`, `server_build`, then `run_id`, the
-last one. A run is the rows that share a `run_id` (one `crisol bench eval`
-entry), split by suite.
+`passed`, `detail`, `completion_tokens`, `server_build`, `run_id`, then
+`item_hash` and `mode` (ADR-0040; an older file has neither and its rows read
+with both empty). A run is the rows that share a `run_id` (one
+`crisol bench eval` entry), split by suite.
 
 The file is ordered constants, classes, then functions.
 """
@@ -43,8 +44,11 @@ COLUMNS = (
     "completion_tokens",
     "server_build",
     "run_id",
+    "item_hash",
+    "mode",
 )
-OLDER_HEADERS: tuple[tuple[str, ...], ...] = ()
+# The first version, before `item_hash` and `mode` (ADR-0040).
+OLDER_HEADERS: tuple[tuple[str, ...], ...] = (COLUMNS[:-2],)
 BOOLEAN_TEXTS = ("true", "false")
 
 
@@ -140,6 +144,8 @@ def to_row(result: EvalResult) -> list[str]:
         else str(result.completion_tokens),
         result.server_build,
         result.run_id,
+        result.item_hash,
+        result.mode,
     ]
 
 
@@ -201,6 +207,8 @@ def parse_row(path: Path, number: int, row: dict[str, str]) -> EvalResult:
             completion_tokens=int(tokens) if tokens else None,
             server_build=row["server_build"],
             run_id=row["run_id"],
+            item_hash=row.get("item_hash") or "",
+            mode=row.get("mode") or "",
         )
     except (KeyError, TypeError, ValueError) as error:
         raise EvalCsvError(f"{path}: row {number}: {error}") from error

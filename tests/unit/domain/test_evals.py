@@ -381,3 +381,19 @@ def test_each_invalid_value_has_its_exact_message(
     """
     with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
         build()
+
+
+def test_a_result_mode_is_empty_quick_or_full() -> None:
+    """
+    The run mode is a known word or empty (an old row); anything else is
+    refused.
+
+    :returns: None when quick, full and empty are accepted, and another
+        word raises ValueError naming the field.
+    :rtype: None
+    """
+    when = datetime(2026, 12, 22, tzinfo=UTC)
+    for mode in ("", "quick", "full"):
+        EvalResult("a", "gsm8k", True, "d", "m", when, mode=mode)
+    with pytest.raises(ValueError, match="mode"):
+        EvalResult("a", "gsm8k", True, "d", "m", when, mode="fast")
