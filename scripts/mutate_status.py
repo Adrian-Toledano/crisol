@@ -6,7 +6,8 @@ it has not run). This script reads those files and never changes them, so
 it does not alter what the run measures. It works on a run in progress and
 on a finished one.
 
-Run it with `python3 scripts/mutate_status.py [FILES...]`. Name the files
+Run it with `python3 scripts/mutate_status.py [FILES...]`, add `--watch`
+to print again every 10 seconds until the run ends. Name the files
 of the run (as given to `make mutate`) to get the exact total: mutmut
 writes a meta file for every module, and without the names only modules
 with at least one result are counted.
@@ -14,8 +15,11 @@ with at least one result are counted.
 The file is ordered constants, classes, then functions.
 """
 
+import argparse
 import json
-from collections.abc import Sequence
+import sys
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,6 +39,7 @@ TIMEOUT_CODES = frozenset({36, 24, -24, 152, 255})
 OTHER_CODES = frozenset({5, 33, 34, 37})
 PENDING_CODES = frozenset({None, 2})
 STATS_FILE = "mutmut-stats.json"
+WATCH_SECONDS = 10.0
 MIN_DONE_FOR_ESTIMATE = 5
 MINUTE = 60
 HOUR = 3600
@@ -82,6 +87,21 @@ class ModuleStatus:
         :rtype: int
         """
         return self.total - self.counts["pending"]
+
+
+@dataclass(frozen=True, slots=True)
+class Environment:
+    """
+    The outside world of the script.
+
+    :ivar Callable[[], float] clock: Returns seconds since the epoch.
+    :ivar Callable[[str], None] say: Prints text.
+    :ivar Callable[[float], None] sleep: Waits for some seconds.
+    """
+
+    clock: Callable[[], float]
+    say: Callable[[str], None]
+    sleep: Callable[[float], None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,6 +194,67 @@ class RunStatus:
         if not unfinished:
             return None
         return max(unfinished, key=lambda module: module.modified).name
+
+
+def main(argv: Sequence[str], env: Environment) -> int:
+    """
+    Run the script.
+
+    :param Sequence[str] argv: Command-line arguments.
+    :param Environment env: The injected outside world.
+    :returns: 0.
+    :rtype: int
+    """
+    args = parse_args(argv)
+    files = split_files(args.files)
+    show(args.folder, files, env)
+    while args.watch and not read_run(args.folder, files).finished:
+        env.sleep(args.interval)
+        show(args.folder, files, env)
+    return 0
+
+
+def parse_args(argv: Sequence[str]) -> argparse.Namespace:
+    """
+    Read the command line.
+
+    :param Sequence[str] argv: Command-line arguments.
+    :returns: The files, the folder, `--watch` and `--interval`.
+    :rtype: argparse.Namespace
+    """
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("files", nargs="*", help="modules of the run")
+    parser.add_argument("--folder", type=Path, default=MUTANTS_DIR)
+    parser.add_argument("--watch", action="store_true")
+    parser.add_argument("--interval", type=float, default=WATCH_SECONDS)
+    return parser.parse_args(argv)
+
+
+def split_files(words: Sequence[str]) -> tuple[str, ...]:
+    """
+    Split the file arguments at commas, as `make mutate FILES=` does.
+
+    :param Sequence[str] words: The file arguments.
+    :returns: The module paths.
+    :rtype: tuple[str, ...]
+    """
+    parts = [part for word in words for part in word.split(",")]
+    return tuple(part for part in parts if part)
+
+
+def show(folder: Path, files: Sequence[str], env: Environment) -> None:
+    """
+    Print the status of the run once.
+
+    :param Path folder: The `mutants/` folder.
+    :param Sequence[str] files: The module paths of the run.
+    :param Environment env: The injected outside world.
+    :returns: Nothing.
+    :rtype: None
+    """
+    run = read_run(folder, files)
+    timing = timing_of(run, run_started(folder), env.clock())
+    env.say(format_status(run, timing if run.total else None))
 
 
 def classify(code: int | None) -> str:
@@ -421,3 +502,20 @@ def format_duration(seconds: float) -> str:
     if whole < HOUR:
         return f"{whole // MINUTE}m{whole % MINUTE:02d}s"
     return f"{whole // HOUR}h{whole % HOUR // MINUTE:02d}m"
+
+
+def real_environment() -> Environment:
+    """
+    Build the environment of a real run.
+
+    :returns: The clock, output and sleep of this machine.
+    :rtype: Environment
+    """
+    return Environment(clock=time.time, say=print, sleep=time.sleep)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:], real_environment()))
+    except KeyboardInterrupt:
+        sys.exit(0)

@@ -11,6 +11,7 @@ import importlib.util
 import json
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 
@@ -433,3 +434,98 @@ def test_a_report_with_timing_has_the_timing_line_last(
     lines = script.format_status(run, timing).splitlines()
     assert lines[-1] == "elapsed 10s, left unknown"
     assert lines[-2] == f"module {MODULE_A}"
+
+
+def environment(
+    out: list[str], clock: Callable[[], float] = lambda: 200.0
+) -> object:
+    """
+    Build a scripted environment.
+
+    :param list[str] out: Receives every printed line.
+    :param Callable[[], float] clock: Returns the time.
+    :returns: An environment whose sleep does nothing.
+    :rtype: object
+    """
+    return script.Environment(
+        clock=clock, say=out.append, sleep=lambda _seconds: None
+    )
+
+
+def test_main_prints_the_status_once(tmp_path: Path) -> None:
+    """
+    Run the script once.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means one report is printed with the timing
+        of the folder given and the exit code is 0.
+    :rtype: None
+    """
+    write_meta(tmp_path / "mutants", MODULE_A, [1] * 10 + [None] * 10)
+    stats = tmp_path / "mutants" / "mutmut-stats.json"
+    stats.write_text("{}", encoding="utf-8")
+    os.utime(stats, (100.0, 100.0))
+    out: list[str] = []
+    argv = ["--folder", str(tmp_path / "mutants"), MODULE_A]
+    assert script.main(argv, environment(out)) == 0
+    assert len(out) == 1
+    assert out[0].splitlines()[0] == "mutants 10/20 (50%), running"
+    assert out[0].splitlines()[-1] == "elapsed 1m40s, left about 1m40s"
+
+
+def test_main_splits_comma_separated_files(tmp_path: Path) -> None:
+    """
+    Take files as `make mutate` does.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means a comma list names two modules.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1])
+    write_meta(tmp_path, MODULE_B, [None])
+    out: list[str] = []
+    argv = ["--folder", str(tmp_path), f"{MODULE_A},{MODULE_B}"]
+    script.main(argv, environment(out))
+    assert out[0].splitlines()[0] == "mutants 1/2 (50%), running"
+
+
+def test_watch_reprints_until_the_run_finishes(tmp_path: Path) -> None:
+    """
+    Watch a run that ends after two looks.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the status is printed until it says
+        finished, then the script stops with exit code 0.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1, None])
+    out: list[str] = []
+    sleeps: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        write_meta(tmp_path, MODULE_A, [1, 1])
+
+    env = script.Environment(clock=lambda: 5.0, say=out.append, sleep=sleep)
+    argv = ["--folder", str(tmp_path), "--watch", "--interval", "10", MODULE_A]
+    assert script.main(argv, env) == 0
+    assert [text.splitlines()[0] for text in out] == [
+        "mutants 1/2 (50%), running",
+        "mutants 2/2 (100%), finished",
+    ]
+    assert sleeps == [10.0]
+
+
+def test_the_default_folder_and_interval_are_mutants_and_ten_seconds() -> None:
+    """
+    Read the defaults of the command line.
+
+    :returns: None. A pass means no arguments give `mutants` and 10
+        seconds, as the Makefile targets rely on.
+    :rtype: None
+    """
+    args = script.parse_args([])
+    assert args.folder == Path("mutants")
+    assert args.interval == 10.0
+    assert args.watch is False
+    assert args.files == []
