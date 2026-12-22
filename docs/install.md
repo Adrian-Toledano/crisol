@@ -73,6 +73,22 @@ Problems:
 - `could not select device driver "nvidia"`: the toolkit step was not
   applied; run `make docker-setup ARGS=--yes` again.
 
+## Quick path
+
+Two scripts do the steps of the Quickstart below, except the system software
+(Docker and the GPU toolkit: `make docker-setup ARGS=--yes`, run by you). Neither
+uses sudo or overwrites a file you have; both take `--dry-run`.
+
+```bash
+./install.sh      # update the checkout, uv sync --locked, create the settings
+                  # (real server if an NVIDIA GPU and Docker compose are found,
+                  # fake provider otherwise), ~/models and deploy/runtime/.env
+./quickstart.sh   # download the default model if missing (asks first, --yes
+                  # skips the question), start the server, doctor, first chat
+```
+
+Run `./install.sh` again any time to update. Not tested yet on a clean machine.
+
 ## Quickstart
 
 Step times are the plan's estimates, except where a measured number is

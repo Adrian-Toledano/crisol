@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README Quickstart is three commands: clone, `./install.sh`,
+  `./quickstart.sh`.
+
 ### Added
 
 - `./install.sh` installs or updates Crisol in one step: `git pull --ff-only`
