@@ -1,0 +1,47 @@
+# ADR-0039: The CPU backend is an explicit opt-in
+
+- Status: Proposed
+- Date: 2026-12-22
+
+## Context
+
+Crisol runs models only with llama.cpp CUDA on an NVIDIA GPU. A machine
+without that GPU can only use the fake provider. The owner asked for models
+that run on the CPU, aimed at a light model (`docs/research/light-models.md`).
+Owner decisions (2026-12-21/22):
+
+- CPU first. Integrated graphics (Vulkan) stays a future option, so the
+  backend must be a setting and not a hard-coded assumption.
+- The light model is chosen from measurements on the owner's CPU (BFCL and
+  IFEval with `crisol bench eval`), not from the estimates in the note.
+- The default provider stays the fake provider. The CPU backend is not a
+  fallback and does not change the no-GPU path of the install docs: someone
+  who knows what it does turns it on.
+- The light model must be small enough to be the opt-in default for CPU use.
+
+Alternatives considered: Vulkan first (hardware and driver differences per
+machine, more risk); both at once (about two batches of work, more
+combinations); CPU as the automatic fallback (rejected by the owner).
+
+## Decision
+
+Add a `backend` setting (`cuda` by default, `cpu` opt-in; later `vulkan`).
+With `cpu`, the runtime uses the llama-swap CPU image, the model flags carry
+no GPU assumptions, and the hardware detector reports system RAM with no GPU
+as a normal result, not an error. The default provider and the default
+backend do not change.
+
+## Consequences
+
+- Easier: a machine without an NVIDIA GPU can run a real model, and Vulkan
+  later is one more value of the same setting plus an image.
+- Harder: tune, perf and doctor get a no-GPU path; the perf baselines stay
+  NVIDIA numbers and a CPU run needs its own rows.
+- To verify: the pinned CPU image tag `v280-cpu-b13119` is inferred from the
+  llama-swap naming and is NOT verified (check with `docker manifest inspect`
+  in commit 270 before relying on it).
+- Open question (stop point): the hardware result for "no GPU" needs no new
+  port if `HardwareProfile.gpus == ()` plus `ram_total_mb` is enough. The
+  note suggests a "shared memory" field for the iGPU case. That is a change
+  to a port entity and would need its own ADR; it is left out of Phase 13
+  because the CPU case does not need it.
