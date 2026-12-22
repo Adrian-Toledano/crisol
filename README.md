@@ -121,10 +121,10 @@ The arrows show who may import whom. Each part has one job:
 - **entrypoints:** the command line (`crisol chat`, `crisol doctor` and the
   rest). It reads what you type, calls a use case and prints the result. It
   holds the commands, the help texts and the output formatting.
-- **bootstrap:** the wiring. It reads your settings, picks the real or the
-  fake adapter and builds it. It holds one module per command group, and it is
-  the only place that creates adapters.
-- **application:** what Crisol does. It holds the use cases: the chat session,
+- **bootstrap:** the tools to do the work. It reads your settings, picks the
+  real or the fake adapter and builds it. It holds one module per command
+  group, and it is the only place that creates adapters.
+- **application:** what to do. It holds the use cases: the chat session,
   the doctor checks, the bench and eval runners, the model pull and apply, the
   tuning and the model router. It reaches the outside only through ports.
 - **infrastructure:** the code that talks to the outside. It holds the
@@ -136,21 +136,29 @@ The arrows show who may import whom. Each part has one job:
   are the interfaces the outside must meet. It uses only the standard library.
 
 **How they relate.** A command goes down the stack. The entrypoint asks
-bootstrap for the built parts and hands them to a use case in application. The
-use case calls a port defined in domain, and an adapter in infrastructure
-answers it. Entrypoints never import infrastructure. Application and
-infrastructure never import each other. Both import only domain. Bootstrap is
-what lets this hold: someone has to create the adapters, and this one place
-does it.
+bootstrap for the tools and hands them to a use case in application. The use
+case calls a port defined in domain, and an adapter in infrastructure answers
+it. Entrypoints never import infrastructure. Application and infrastructure
+never import each other. Both import only domain.
 
-**Why this shape.** Projects like this usually rot through coupling: logic
-that imports an HTTP client, a command that talks to Docker directly.
-Discipline alone does not hold over months, so seven import-linter contracts
-fail the build when a forbidden import appears. The payoff is that the use
-cases run in tests without a GPU, a network or Docker, against the fakes in
-`infrastructure/fakes/`, and that swapping an engine means writing one adapter
-and changing `bootstrap`. The cost is some indirection compared with a plain
-script, accepted on purpose. See [architecture](docs/architecture.md) and
+**Why bootstrap picks the adapter.** Infrastructure holds real adapters and
+fake ones. The use cases cannot tell them apart, so the choice has to live in
+one place. Three things depend on it:
+
+- Crisol runs without a GPU. With the default settings the provider is the
+  fake one, so `crisol chat` answers with canned text on any machine.
+- The tests run in seconds. More than 5,000 of them run in about half a minute,
+  because they use the fakes: no GPU, no network, no Docker. Contract tests run
+  the same checks on the real adapter and on its fake, so a fake that drifts
+  from the real one fails a test.
+- Swapping an engine means writing one adapter and changing bootstrap. The use
+  cases stay as they are.
+
+Projects like this usually rot through coupling: logic that imports an HTTP
+client, a command that talks to Docker directly. Discipline alone does not hold
+over months, so seven import-linter contracts fail the build when a forbidden
+import appears. The cost is some indirection compared with a plain script,
+accepted on purpose. See [architecture](docs/architecture.md) and
 [why enforced](docs/adr/0002-clean-architecture-enforced.md).
 
 ### Tests and process
