@@ -154,7 +154,7 @@ own. To use it:
 
 1. Set `backend: cpu` in the Crisol settings (or `CRISOL_BACKEND=cpu`).
 2. In `deploy/runtime/.env` keep `LLAMA_SWAP_CPU_TAG` at a pinned tag (the
-   example is `v280-cpu-b13119`; the floating `cpu` tag is refused by
+   example is `v280-cpu-b13119`; the floating `cpu` tag is flagged (WARN) by
    `crisol doctor`).
 3. Register a light model (below), then `crisol model apply`, which writes
    `--n-gpu-layers 0` and an explicit `--threads` into the llama-swap config.

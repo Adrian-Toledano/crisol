@@ -1,7 +1,7 @@
 # ADR-0039: The CPU backend is an explicit opt-in
 
 - Status: Accepted (2026-12-21)
-- Date: 2026-12-22
+- Date: 2026-12-21
 
 ## Context
 

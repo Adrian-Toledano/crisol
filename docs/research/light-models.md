@@ -1,7 +1,7 @@
 # Light models without an NVIDIA GPU: decision note
 
-Status: **waiting for the owner's decision** (2026-12-21). Nothing is
-implemented. This note is for a reader who is not an expert in GPUs; each
+Status: **decided 2026-12-22** (ADR-0039 Accepted, v0.12.0); sections 1-5 are the pre-decision analysis, written
+before the CPU backend was built. This note is for a reader who is not an expert in GPUs; each
 technical term is explained the first time it appears.
 
 Owner priority (2026-12-21):

@@ -1090,13 +1090,13 @@ fake fallback in the install docs. The light model must be small enough to ship 
 default for CPU use.
 
 **Bar lowered (owner, 2026-12-22).** The light model only has to answer questions; it does
-not have to call tools. First measurement on the owner's i7-8700, 6 threads, CPU only,
+not have to call tools. First measurement (superseded by `docs/research/light-models.md` section 6, which has the final figures) on the owner's i7-8700, 6 threads, CPU only,
 thinking off, small samples (BFCL 20, IFEval 30, not comparable with the full runs of the
 1.7B): Qwen3.5-0.8B generates about 45 tokens per second (BFCL 9/20, IFEval 12/30);
 Qwen3.5-2B about 21 tokens per second (BFCL 13/20, IFEval 18/30). The 2B returned plain text
 instead of a tool call in 7 of 20 BFCL items. With tools out of scope the choice rests on
-answer quality and speed: the 2B is the candidate default, the 0.8B the super-light option,
-to be confirmed in commit 278 against the existing Qwen3-1.7B (same CPU, same items).
+answer quality and speed: the 2B was the candidate default and the 0.8B the super-light option; commit 278 chose the
+Qwen3.5-0.8B as the light model (owner decision), compared with the Qwen3-1.7B on the same items.
 
 **Light model chosen (owner, 2026-12-22).** Qwen3.5-0.8B (0.53 GB, Apache-2.0) is the light
 model, because it answers basic questions. Check on the owner's CPU, 8 plain questions, greedy,
@@ -1372,7 +1372,7 @@ The ADRs that exist are the files in `docs/adr/`; this table is a short index. A
 | 0036 Performance measurement | Phase 10: how time is measured, `crisol perf`, `perf.csv` (docs/adr/0036). |
 | 0037 bootstrap as a package | `bootstrap.py` becomes the `bootstrap` package with a lazy facade (docs/adr/0037). |
 | 0038 Model router on the client | Phase 12: a rule function chooses the model, sticky, no proxy (docs/adr/0038). |
-| 0039 CPU backend as an opt-in (Accepted) | A `backend` setting (`cuda` default, `cpu` opt-in, Vulkan later); the fake provider stays the default and the no-GPU fallback (docs/adr/0039). |
+| 0039 CPU backend as an opt-in (Accepted) | A `backend` setting (`cuda` default, `cpu` opt-in, Vulkan later); the fake provider stays the default; the CPU backend is never an automatic fallback (docs/adr/0039). |
 | 0040 Faster evals (Accepted) | A fixed stratified sample (`--quick`), no-think, early stop against a reference by an exact count rule, reuse of unchanged results; parallel requests and shorter prompts rejected (docs/adr/0040). |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model and DOM automation before pixels (separate web-testing project, ADR-0031). |
 
