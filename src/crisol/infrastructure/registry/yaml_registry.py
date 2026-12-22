@@ -33,6 +33,7 @@ from typing import Any
 from crisol.domain.errors import ConfigError, ModelNotFound, NoModelForRole
 from crisol.domain.model_ids import ModelId, join_id
 from crisol.domain.models import ModelRole, ModelSpec
+from crisol.domain.routing import AUTO
 from crisol.infrastructure.registry.fields import (
     check_keys,
     parse_capabilities,
@@ -282,6 +283,10 @@ def build_spec(path: Path, position: int, entry: Any) -> ModelSpec:
     runtime_id = entry.get("id")
     if not isinstance(alias, str):
         raise ConfigError(f"{where}: alias must be text")
+    if alias == AUTO:
+        raise ConfigError(
+            f"{where}: alias '{AUTO}' is reserved for the model router"
+        )
     if not isinstance(runtime_id, str):
         raise ConfigError(f"{where}: id must be text")
     check_plain_id(where, runtime_id)

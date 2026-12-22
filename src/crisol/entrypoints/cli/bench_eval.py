@@ -20,7 +20,7 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
-from crisol.application.evals.auto import AutoRouter
+from crisol.application.evals.auto import EvalAutoRouter
 from crisol.application.evals.compare import Rate, pass_rate
 from crisol.application.evals.results_csv import (
     EvalCsvError,
@@ -314,18 +314,18 @@ def resolve_entries(
 
 def auto_router(
     container: Container, policy: RoutePolicy | None
-) -> AutoRouter | None:
+) -> EvalAutoRouter | None:
     """
     Build the router of an `auto` entry.
 
     :param Container container: Supplies the registry.
     :param RoutePolicy | None policy: The policy, or None without `auto`.
     :returns: The router, or None when there is no policy.
-    :rtype: AutoRouter | None
+    :rtype: EvalAutoRouter | None
     """
     if policy is None:
         return None
-    return AutoRouter(
+    return EvalAutoRouter(
         policy, lambda alias: resolve_model_id(container.registry, alias)
     )
 
@@ -497,7 +497,7 @@ def run_entry(
     runner: EvalRunner,
     model_id: str,
     items: Sequence[EvalItem],
-    router: AutoRouter | None = None,
+    router: EvalAutoRouter | None = None,
 ) -> list[EvalResult]:
     """
     Score one model; on failure say which one stopped the run.
@@ -505,7 +505,7 @@ def run_entry(
     :param EvalRunner runner: The runner.
     :param str model_id: The runtime id, or `auto`.
     :param Sequence[EvalItem] items: The items.
-    :param AutoRouter | None router: Chooses the model per item when the
+    :param EvalAutoRouter | None router: Chooses the model per item when the
         entry is `auto`.
     :returns: One result per item.
     :rtype: list[EvalResult]

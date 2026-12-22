@@ -12,7 +12,7 @@ from typing import Annotated, NoReturn
 import typer
 from rich.console import Console
 
-from crisol.application.chat_auto import AUTO_MODEL, AutoRouter
+from crisol.application.chat_auto import ChatAutoRouter
 from crisol.application.chat_session import ChatSession
 from crisol.bootstrap.container import build_container
 from crisol.bootstrap.models import build_route_policy
@@ -24,6 +24,7 @@ from crisol.domain.errors import (
     ProviderError,
     ProviderUnavailable,
 )
+from crisol.domain.routing import AUTO
 from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
@@ -183,7 +184,7 @@ def chat_command(
     :raises typer.Exit: With code 1 when a domain error happens.
     """
     try:
-        session = open_session(provider, think, model == AUTO_MODEL)
+        session = open_session(provider, think, model == AUTO)
         converse(session, Console(), prompt, model)
     except (ProviderError, NoModelForRole, ConfigError) as error:
         fail(error)
@@ -215,7 +216,7 @@ def open_session(
                 f"--model auto needs a routing: block in "
                 f"{settings.models_file}"
             )
-        router = AutoRouter(policy, container.runtime, container.registry)
+        router = ChatAutoRouter(policy, container.runtime, container.registry)
     return ChatSession(
         container.provider, container.registry, options=options, router=router
     )
@@ -284,7 +285,7 @@ def show_reply(
     :raises ProviderError: If the provider fails.
     :raises NoModelForRole: If there is no default chat model.
     """
-    if alias == AUTO_MODEL:
+    if alias == AUTO:
         alias = show_route(session, console, text)
     writer = ReplyWriter(console)
     final: ChatChunk | None = None

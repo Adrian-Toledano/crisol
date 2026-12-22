@@ -6,7 +6,7 @@ the model through the `LLMProvider` and `ModelRegistry` ports only.
 
 from collections.abc import Generator
 
-from crisol.application.chat_auto import AutoRouter
+from crisol.application.chat_auto import ChatAutoRouter
 from crisol.application.model_names import resolve_runtime_id
 from crisol.domain.chat import (
     ChatChunk,
@@ -39,7 +39,7 @@ class ChatSession:
         registry: ModelRegistry,
         system_prompt: str | None = None,
         options: GenerationOptions | None = None,
-        router: AutoRouter | None = None,
+        router: ChatAutoRouter | None = None,
     ) -> None:
         """
         Build an empty session.
@@ -50,7 +50,7 @@ class ChatSession:
             None for no system message.
         :param GenerationOptions | None options: Sampling options for every
             request. None means the server defaults.
-        :param AutoRouter | None router: Chooses the model of each turn
+        :param ChatAutoRouter | None router: Chooses the model of each turn
             for `route`, or None when the session is not routed.
         :returns: Nothing.
         :rtype: None
