@@ -38,7 +38,7 @@ wait for an answer, and a change of mind costs one small commit.
 - a licence or the model a project ships;
 - anything that touches the owner's running stack, config or real data files;
 - CPU or GPU time, downloads and anything that changes how his machine behaves;
-- merging a code PR, and every release and tag;
+- merging a code PR that the standing grant below does not cover, and every release and tag;
 - public wording (README, licence notices) and anything hard to undo;
 - a failure not fixed after two tries, or a plan that is silent or in conflict.
 
@@ -118,6 +118,14 @@ This takes effect when the owner approves this policy and the stop rule in
   item left, a fresh-checkout `make check` passes and, for Phases 14 and 13, the
   measured results are inside the limits written in the plan. Merged branches
   are deleted afterwards. Phase 15 (consolidation) is not covered.
+- **Small code PRs (owner, 2026-12-22):** the coordinator squash-merges a code
+  PR itself, and tells the owner afterwards, when all of these hold: CI is green
+  on the exact head commit; a fresh locked checkout passes `make check`; the
+  review finds no real bug left; and the change is small, adds no port and no
+  dependency, and changes no default or behavior a user would notice beyond the
+  fix or feature it names. Merged branches are deleted afterwards. Still asked:
+  anything that adds a port or a dependency, anything that changes a default,
+  every tag and release, and Phase 15.
 - **Machine time:** 75 minutes in total for the router eval and the quick-eval
   timing (Phase 14), the CPU measurement and the CPU baseline run (Phase 13), and
   the real-stack tests. A run starts only when the GPU has no model loaded and
