@@ -100,6 +100,26 @@ BAD_BLOCKS = {
         "    - {when: {code_fence: true}, use: big, hard: 1}\n",
         "hard must be true or false",
     ),
+    "phrases not a list": (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {prompt_contains: exactly}, use: big}\n",
+        "prompt_contains must be a list of text",
+    ),
+    "phrase not text": (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {prompt_contains: [3]}, use: big}\n",
+        "prompt_contains must be a list of text",
+    ),
+    "phrases empty": (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {prompt_contains: []}, use: big}\n",
+        "routing rule 1: prompt_contains must list at least one phrase",
+    ),
+    "phrase blank": (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {prompt_contains: ['a', ' ']}, use: big}\n",
+        "routing rule 1: prompt_contains must not hold a blank phrase",
+    ),
     "use missing": (
         "routing:\n  default: small\n  rules:\n"
         "    - {when: {code_fence: true}}\n",
@@ -196,6 +216,28 @@ def test_a_full_block_builds_the_policy(tmp_path: Path) -> None:
             RouteRule(6000, None, None, "big", hard=True),
             RouteRule(None, None, True, "big"),
             RouteRule(None, 400, None, "small"),
+        ),
+    )
+
+
+def test_a_phrase_list_builds_a_rule(tmp_path: Path) -> None:
+    """
+    `prompt_contains` becomes a tuple of phrases, with other conditions.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: ``None``; a pass means the rule carries the phrases in order.
+    :rtype: None
+    """
+    block = (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {prompt_contains: [at least, exactly],"
+        " prompt_chars_over: 50}, use: big}\n"
+    )
+    policy = read_route_policy(write_models(tmp_path, block))
+    assert policy is not None
+    assert policy.rules == (
+        RouteRule(
+            50, None, None, "big", prompt_contains=("at least", "exactly")
         ),
     )
 

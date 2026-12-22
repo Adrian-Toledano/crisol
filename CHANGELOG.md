@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Router signal `prompt_contains` for the `routing:` block (ADR-0038): a
+  rule matches when the last user message contains any listed phrase,
+  ignoring case, as a plain substring. An empty list or a blank phrase is a
+  config error. The decision reason names the phrase found.
+
 ## [0.12.0] - 2026-12-21
 
 Phase 13, the CPU backend (ADR-0039), an opt-in; the default is unchanged.

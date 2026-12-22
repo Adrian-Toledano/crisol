@@ -3,9 +3,10 @@
 
 The block holds `default` (a registered alias), optionally `sticky` (a
 bool) and `rules`, a list of `{when, use, hard}`. `when` takes any of
-`prompt_chars_over`, `prompt_chars_under` (integers) and `code_fence` (a
-bool). Every alias must be registered, and none may be `auto`. An absent
-block means no policy.
+`prompt_chars_over`, `prompt_chars_under` (integers), `code_fence` (a
+bool) and `prompt_contains` (a non-empty list of non-blank phrases).
+Every alias must be registered, and none may be `auto`. An
+absent block means no policy.
 
 The file is ordered constants, then functions.
 """
@@ -24,7 +25,12 @@ from crisol.infrastructure.registry.yaml_registry import (
 BLOCK_KEYS = frozenset({"default", "sticky", "rules"})
 RULE_KEYS = frozenset({"when", "use", "hard"})
 WHEN_KEYS = frozenset(
-    {"prompt_chars_over", "prompt_chars_under", "code_fence"}
+    {
+        "prompt_chars_over",
+        "prompt_chars_under",
+        "code_fence",
+        "prompt_contains",
+    }
 )
 
 
@@ -125,9 +131,27 @@ def parse_rule(where: str, raw: Any) -> RouteRule:
             parse_optional_flag(where, "code_fence", when.get("code_fence")),
             use,
             hard=parse_flag(where, "hard", raw.get("hard")),
+            prompt_contains=parse_phrases(where, when.get("prompt_contains")),
         )
     except ValueError as error:
         raise ConfigError(f"{where}: {error}") from error
+
+
+def parse_phrases(where: str, raw: Any) -> tuple[str, ...] | None:
+    """
+    Check the optional list of phrases of `prompt_contains`.
+
+    :param str where: The file and place, for messages.
+    :param Any raw: The value, or None when absent.
+    :returns: The phrases in order, or None when absent.
+    :rtype: tuple[str, ...] | None
+    :raises ConfigError: If it is present and not a list of text.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or not all(isinstance(p, str) for p in raw):
+        raise ConfigError(f"{where}: prompt_contains must be a list of text")
+    return tuple(raw)
 
 
 def parse_flag(where: str, name: str, raw: Any) -> bool:

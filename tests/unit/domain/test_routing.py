@@ -60,6 +60,7 @@ def test_rule_defaults_to_not_hard() -> None:
         {"prompt_chars_under": 1},
         {"code_fence": True},
         {"code_fence": False},
+        {"prompt_contains": ("exactly",)},
     ],
 )
 def test_rule_accepts_any_single_condition(
@@ -76,9 +77,27 @@ def test_rule_accepts_any_single_condition(
         "prompt_chars_over": None,
         "prompt_chars_under": None,
         "code_fence": None,
+        "prompt_contains": None,
     }
     base.update(condition)
     assert make_rule(**base).use == "big"
+
+
+@pytest.mark.parametrize(
+    "phrases", [(), ("",), ("  ",), ("exactly", " ")], ids=str
+)
+def test_rule_rejects_an_empty_or_blank_phrase_list(
+    phrases: tuple[str, ...],
+) -> None:
+    """
+    Check that ``prompt_contains`` needs at least one real phrase.
+
+    :param tuple phrases: An empty list, or one with a blank phrase.
+    :returns: ``None``; a pass means ``ValueError`` names the field.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="prompt_contains"):
+        make_rule(prompt_chars_over=None, prompt_contains=phrases)
 
 
 def test_rule_without_a_condition_is_rejected() -> None:

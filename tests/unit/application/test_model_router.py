@@ -345,3 +345,124 @@ def test_last_user_text_is_empty_without_a_user_message() -> None:
     :rtype: None
     """
     assert last_user_text((Message(Role.ASSISTANT, "hello"),)) == ""
+
+
+def words(*phrases: str, use: str = "big") -> RouteRule:
+    """
+    Build a rule that matches when the prompt contains a phrase.
+
+    :param str phrases: The phrases, any of which matches.
+    :param str use: The model the rule picks.
+    :returns: The rule.
+    :rtype: RouteRule
+    """
+    return RouteRule(None, None, None, use, prompt_contains=tuple(phrases))
+
+
+def test_prompt_contains_matches_a_phrase_and_names_it() -> None:
+    """
+    A listed phrase in the last user message matches the rule.
+
+    :returns: ``None``; a pass means the model and the matched phrase are
+        in the decision.
+    :rtype: None
+    """
+    rule = words("at least", "exactly")
+    decision = choose_model(policy(rule), user("Use exactly 3 words"), None)
+    assert decision.model == "big"
+    assert decision.reason == "rule 1: prompt contains 'exactly'"
+
+
+def test_prompt_contains_ignores_case() -> None:
+    """
+    The phrase and the prompt are compared without case.
+
+    :returns: ``None``; a pass means an upper-case prompt matches.
+    :rtype: None
+    """
+    decision = choose_model(
+        policy(words("Format As")), user("FORMAT AS x"), None
+    )
+    assert decision.model == "big"
+
+
+def test_prompt_contains_is_a_plain_substring() -> None:
+    """
+    The match is a substring, with no word boundary and no pattern.
+
+    :returns: ``None``; a pass means a phrase inside a word matches and a
+        dot is not a wildcard.
+    :rtype: None
+    """
+    assert (
+        choose_model(policy(words("act")), user("exactly"), None).model
+        == "big"
+    )
+    assert (
+        choose_model(policy(words("a.t")), user("act"), None).model == "base"
+    )
+
+
+def test_prompt_contains_without_a_listed_phrase_does_not_match() -> None:
+    """
+    A prompt with none of the phrases falls through to the default.
+
+    :returns: ``None``; a pass means the default is chosen.
+    :rtype: None
+    """
+    decision = choose_model(policy(words("exactly")), user("hello"), None)
+    assert decision.model == "base"
+
+
+def test_prompt_contains_reads_only_the_last_user_message() -> None:
+    """
+    An earlier user message and an assistant reply do not count.
+
+    :returns: ``None``; a pass means the default is chosen.
+    :rtype: None
+    """
+    messages = (
+        Message(Role.USER, "exactly"),
+        Message(Role.ASSISTANT, "exactly"),
+        Message(Role.USER, "hello"),
+    )
+    assert (
+        choose_model(policy(words("exactly")), messages, None).model == "base"
+    )
+
+
+def test_prompt_contains_needs_every_other_condition() -> None:
+    """
+    The phrase list is one condition; the others must hold too.
+
+    :returns: ``None``; a pass means a phrase with a failing size
+        condition does not match.
+    :rtype: None
+    """
+    rule = RouteRule(100, None, None, "big", prompt_contains=("exactly",))
+    assert choose_model(policy(rule), user("exactly"), None).model == "base"
+
+
+def test_first_matching_rule_wins_with_phrases() -> None:
+    """
+    An earlier rule that matches beats a later phrase rule.
+
+    :returns: ``None``; a pass means rule 1 is chosen.
+    :rtype: None
+    """
+    rules = (RouteRule(None, None, False, "plain"), words("exactly"))
+    decision = choose_model(policy(*rules), user("exactly"), None)
+    assert decision.model == "plain"
+
+
+def test_a_phrase_rule_can_be_hard_in_sticky_mode() -> None:
+    """
+    A hard phrase rule overrides the loaded model; a soft one does not.
+
+    :returns: ``None``; a pass means hard switches and soft keeps.
+    :rtype: None
+    """
+    hard = RouteRule(None, None, None, "big", True, ("exactly",))
+    soft = words("exactly")
+    assert choose_model(sticky(hard), user("exactly"), "base").model == "big"
+    assert choose_model(sticky(soft), user("exactly"), "base").model == "base"
