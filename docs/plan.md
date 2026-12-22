@@ -1003,6 +1003,60 @@ Open points: which computer, its GPU, how it is reached, and who pays the GPU ti
 
 ---
 
+### Phase 13: the CPU backend → `v0.11.0`
+
+Status: plan (2026-12-22), nothing built. Source: `docs/research/light-models.md`; ADR-0039.
+Version: Phase 12 (the model router) takes `v0.10.0`, so this is `v0.11.0`. Commit numbers
+continue after 269; if the Phase 12 block ends below 269, renumber this block on merge.
+
+**Goal.** Run a light model on the CPU of a machine without an NVIDIA GPU, as an explicit
+opt-in for someone who knows what it does. The default provider stays the fake provider.
+
+**Owner decisions (2026-12-21/22).** CPU first; integrated graphics (Vulkan) is a future
+option, so the backend is a setting. The light model is chosen from measurements (BFCL and
+IFEval with `crisol bench eval`, on the owner's CPU), candidates Qwen3-0.6B, 1.7B and maybe
+4B plus any newer candidate the research update finds. The CPU backend does not replace the
+fake fallback in the install docs. The light model must be small enough to ship as the opt-in
+default for CPU use.
+
+**Scope.** A `backend` setting; a CPU compose file; CPU runner flags; a "no GPU" hardware
+result that tune, perf, doctor and fit-check handle; the measurement and the light model;
+docs.
+
+**Left out.** Vulkan, SYCL, OpenVINO, ROCm and any `/dev/dri` passing; a "shared memory"
+field in `HardwareProfile` (needs an ADR, see ADR-0039); CPU performance baselines beyond
+one row set; making CPU the automatic fallback; new ports (none is planned; if one turns out
+to be needed, stop and ask).
+
+| # | Commit title | Files (verified) | What it does |
+|---|---|---|---|
+| 270 | `feat: backend setting (cuda or cpu)` | `src/crisol/config/settings.py`, `src/crisol/bootstrap/` | New `backend: Literal["cuda","cpu"] = "cuda"`; rejected values fail validation; default unchanged. |
+| 271 | `feat: CPU compose file for the llama-swap image` | `deploy/runtime/compose.yaml` or a new `deploy/runtime/compose.cpu.yaml`, `deploy/runtime/.env.example` | No NVIDIA device block; tag `v280-cpu-b13119` (NOT verified: check with `docker manifest inspect` first; if it does not exist, pick the real tag and record it in ADR-0039). |
+| 272 | `feat: runner flags for the CPU backend` | `src/crisol/application/llama_swap_config.py`, `config/models.yaml`, `deploy/runtime/llama-swap.yaml` | With `cpu`: `--n-gpu-layers 0` and `--threads`, no `--flash-attn on`, no q8 KV cache assumption. CUDA output byte-identical. |
+| 273 | `feat: hardware profile with no GPU is a normal result` | `src/crisol/infrastructure/hardware/nvidia_smi.py`, `src/crisol/domain/hardware.py` (docstring only), `src/crisol/bootstrap/ports.py` | With `backend=cpu` the detector returns `gpus=()` and system RAM; contract test `tests/contracts/` over every detector. |
+| 274 | `fix: fit check uses system RAM when there is no GPU` | `src/crisol/application/fit_check.py` | Budget is free system RAM, no CUDA overhead constant; message names RAM. |
+| 275 | `fix: runtime status prints a RAM line without a GPU` | `src/crisol/application/runtime_control.py` | RAM line instead of "GPU memory ... nvidia-smi". |
+| 276 | `fix: tune and perf do not crash without a GPU sensor` | `src/crisol/bootstrap/tune.py`, `src/crisol/application/tuning/` (`measure.py`, `run_one.py`, `start_state.py`, `residuals.py`), `src/crisol/application/perf/` (`resource_probes.py`, `stack_probes.py`, `perf_probes.py`) | No `TuneError` on the CPU backend: GPU measures are skipped with a stated reason, GPU-layer factors are not offered. Largest commit; split further if it exceeds one behavior. |
+| 277 | `feat: doctor checks for the CPU backend` | `src/crisol/application/doctor/residency_checks.py`, `server_checks.py` | The GPU residency check has a no-GPU path (SKIP with reason); the CPU image is checked. |
+| 278 | `docs: record the CPU measurement and pick the light model` | `docs/research/light-models.md`, `docs/runtime.md`, `config/models.yaml`, `docs/licenses.md`, `docs/adr/0039-cpu-backend-as-an-opt-in.md` | Needs the owner's go-ahead for the downloads. Runs on the CPU only, no NVIDIA GPU. Records BFCL and IFEval for the candidates, decode and prefill speed, and the chosen light model with its licence; ADR-0039 becomes Accepted. |
+| 279 | `docs: CPU install path, CHANGELOG, release v0.11.0` | `docs/install.md`, `docs/runtime.md`, `README.md`, `CHANGELOG.md`, `pyproject.toml` | Says plainly: the default stays fake; the CPU backend is opt-in. |
+
+**Checkpoints.** A: 270-275 (setting, compose, flags, detector, fit check, status). B: 276-277
+(tune, perf, doctor). C: 278-279 (measurement, docs, release). C needs the owner.
+
+**How to test without a GPU.** Everything in 270-277 runs with the fake hardware detector and
+fake runtime: unit tests on the flag text, the settings, the fit-check numbers and the
+detector contract; the doctor and tune tests inject a profile with `gpus=()`. Tests that
+start the CPU container are marked `@pytest.mark.slow` (they need Docker, not a GPU). Model
+quality is never asserted in unit tests: it is the commit 278 measurement.
+
+**Risks.** The CPU image tag is unverified. The perf baselines do not transfer from the GPU.
+Tune is the largest item (note section 2).
+
+**Open questions.** (1) The final commit numbers depend on where Phase 12 ends. (2) Whether
+a "shared memory" field is needed is deferred to the Vulkan phase (ADR-0039).
+
+
 ## 5. First 10 tests
 
 | # | Test | Why first |
@@ -1135,6 +1189,7 @@ The ADRs that exist are the files in `docs/adr/`; this table is a short index. A
 | 0035 Tuning by designed experiments | Two-level factorial designs with center points and replicates, stdlib only, CLI only, server settings only in V1; the best point maximizes one response within limits and must pass a confirmation and a quality guard before a preset is written. |
 | 0036 Performance measurement | Phase 10: how time is measured, `crisol perf`, `perf.csv` (docs/adr/0036). |
 | 0037 bootstrap as a package | `bootstrap.py` becomes the `bootstrap` package with a lazy facade (docs/adr/0037). |
+| 0039 CPU backend as an opt-in | A `backend` setting (`cuda` default, `cpu` opt-in, Vulkan later); the fake provider stays the default and the no-GPU fallback (docs/adr/0039). |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model and DOM automation before pixels (separate web-testing project, ADR-0031). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)
