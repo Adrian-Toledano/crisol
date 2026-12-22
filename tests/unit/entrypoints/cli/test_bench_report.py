@@ -18,7 +18,12 @@ from typer.testing import CliRunner, Result
 from crisol.application.bench.report import ReportRow
 from crisol.domain.bench import BenchResult
 from crisol.domain.chat import Timings
-from crisol.entrypoints.cli.bench_report import cells, make_table
+from crisol.entrypoints.cli.bench_report import (
+    cells,
+    gen_text,
+    make_table,
+    report_command,
+)
 from crisol.entrypoints.cli.main import app
 from tests.unit.csv_support import append_results
 from tests.unit.entrypoints.cli.cli_support import ANSI_ESCAPE
@@ -637,3 +642,52 @@ def test_an_id_without_hyphens_is_folded_not_cut() -> None:
     lines = render([replace(FULL_ROW, model=model), EMPTY_ROW], 80)
     pieces = [lines[3].split(" ")[0], *lines[4:6]]
     assert "".join(pieces) == model
+
+
+def test_report_command_defaults_list_the_latest_run_without_wide_columns(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    :param Path tmp_path: A temporary directory.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param pytest.CaptureFixture[str] capsys: The pytest fixture.
+    :returns: None; a pass means calling the command with its defaults
+        shows only the newest of two runs and none of the wide columns.
+    :rtype: None
+    """
+    monkeypatch.setenv("COLUMNS", "400")
+    path = tmp_path / "bench.csv"
+    append_results(
+        path, [make_result(gen=17.5), make_result(gen=33.5, minutes=5)]
+    )
+    report_command(csv=path)
+    text = capsys.readouterr().out
+    assert "33.5" in text
+    assert "17.5" not in text
+    assert "fingerprint" not in text
+    assert "build" not in text
+
+
+def test_the_table_columns_are_left_or_right_and_the_model_folds() -> None:
+    """
+    :returns: None; a pass means text columns are left-aligned, numeric
+        ones right-aligned, and every column folds long cells.
+    :rtype: None
+    """
+    table = make_table([FULL_ROW])
+    by_title = {str(column.header): column for column in table.columns}
+    assert by_title["model"].justify == "left"
+    assert by_title["case"].justify == "left"
+    assert by_title["gen tok/s"].justify == "right"
+    assert {column.overflow for column in table.columns} == {"fold"}
+
+
+def test_gen_text_writes_an_infinite_speed_in_lower_case() -> None:
+    """
+    :returns: None; a pass means the speed uses the lower-case `f` spec.
+    :rtype: None
+    """
+    row = replace(FULL_ROW, gen_tps=float("inf"))
+    assert gen_text(row) == "inf*"
