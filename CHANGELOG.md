@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `crisol bench eval runs` lists the runs in the eval CSV (id, rows, models,
+  suites, mode, date), and `crisol bench eval remove-run <run_id>` removes
+  every row of one run after showing what it holds and asking (`--yes` skips
+  the question). The other rows are kept byte for byte and the file is
+  replaced atomically, so nobody has to edit the CSV by hand.
+
 ### Changed
 
 - The `huggingface-hub` pin is written once (the `hf` extra); the dev group uses the

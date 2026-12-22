@@ -32,11 +32,15 @@ and stop instead of improvising.
   `config/`, `deploy/`, version or release change) is squash-merged by the coordinator when CI is
   green, without asking; tell the user afterwards. A PR whose files are all `*.md` skips CI
   (`paths-ignore` in `.github/workflows/ci.yml`; the code reads no `.md` file), so it has no
-  checks to wait for.
+  checks to wait for. Exception: a PR that edits `README.md`, a licence notice or other public
+  wording is not merged by the coordinator; tier 3 of `docs/decision-policy.md` keeps that with
+  the owner.
   Standing rule (user, 2026-12-22): the coordinator also squash-merges a small code PR, and tells
   the user afterwards, when CI is green on the exact head commit, a fresh locked checkout passes
   `make check`, the review finds no real bug left, and the change adds no port or dependency and
-  changes no default. Tags, releases and Phase 15 still need the user (`docs/decision-policy.md`).
+  changes no default. Tags and releases still need the user. In Phase 15 the coordinator applies the findings the
+  owner approved and the low-risk behavior-preserving ones; release, tags and structural changes stay
+  with the owner (`docs/decision-policy.md`).
 - Run `make check` before every commit. Do not commit if it fails.
 - Once the code works and `make check` passes, commit it on the work branch, then tell the user so they can review.
   Present, in this order:
@@ -47,10 +51,8 @@ and stop instead of improvising.
 - Check that CI is green on GitHub, not just `make check` locally, before saying work is ready or merging.
   A PR that changes only `*.md` files has no CI run (`paths-ignore`), so there is nothing to wait for.
 - Work in batches (checkpoints). Do several plan commits in a row, each test-first with its own
-  commit, and stop only at the checkpoint. Phase 1 is done (v0.2.0). Phase 3 checkpoints:
-  commits 41, 47, 48 (checkpoint A), then 49, 50 (checkpoint B). Phase 2 is dropped (ADR-0034) and commits
-  42-46 (the server) stay deferred (ADR-0022). Phase 4 (plan commits 51-73, v0.4.0) checkpoints: 51-61 (checkpoint A),
-  62-68 (checkpoint B1), then 69-73 (checkpoint B2). Phase numbers are the order of ideation, not of execution (plan §4).
+  commit, and stop only at the checkpoint. The status of finished phases is in `docs/plan.md`, `CHANGELOG.md` and the git tags.
+  Phase numbers are the order of ideation, not of execution (plan §4).
   The user reviews the decisions and the
   report; style is enforced by tools and by the conventions below. Since 2026-12-13 the user no
   longer reads the tests closely. Test quality is therefore checked by `crisol-reviewer` and
