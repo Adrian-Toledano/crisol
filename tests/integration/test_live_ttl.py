@@ -15,8 +15,8 @@ test started is removed, by name, even when the test fails.
 `CRISOL_LIVE_TTL_BACKEND` is `cuda` (default, needs the NVIDIA runtime) or
 `cpu` (no GPU).
 
-The file is ordered by the stepdown rule: constants, the class, the test,
-the fixture, then the helpers in the order they are called.
+The file is ordered constants, classes, functions (the fixture, then the
+helpers in the order they are called), then the test.
 """
 
 import os
@@ -74,29 +74,6 @@ class LiveSetup:
     swap_config: Path
     port: int
     environment: dict[str, str]
-
-
-@pytest.mark.usefixtures("live")
-def test_live_ttl_unloads_the_model_after_the_idle_time() -> None:
-    """
-    A chat loads the model, and after the 5 s ttl it is unloaded.
-
-    The `live` fixture starts the throwaway server first.
-
-    :returns: Nothing. Passes when the status first shows nothing loaded,
-        then (right after a chat) shows the model with `unloads after 5 s
-        idle`, and within 40 s shows "no model is
-        loaded". The generated text is not read.
-    :rtype: None
-    """
-    loaded_text = f"unloads after {TTL_SECONDS} s idle"
-    unload_deadline_seconds = 40.0
-    assert NOTHING_LOADED in crisol(["runtime", "status"])
-    crisol(["chat", "hi", "--no-think"])
-    status = crisol(["runtime", "status"])
-    assert ALIAS in status
-    assert loaded_text in status
-    assert unloaded_within(unload_deadline_seconds)
 
 
 @pytest.fixture
@@ -393,3 +370,26 @@ def unloaded_within(seconds: float) -> bool:
             return True
         time.sleep(poll_seconds)
     return False
+
+
+@pytest.mark.usefixtures("live")
+def test_live_ttl_unloads_the_model_after_the_idle_time() -> None:
+    """
+    A chat loads the model, and after the 5 s ttl it is unloaded.
+
+    The `live` fixture starts the throwaway server first.
+
+    :returns: Nothing. Passes when the status first shows nothing loaded,
+        then (right after a chat) shows the model with `unloads after 5 s
+        idle`, and within 40 s shows "no model is
+        loaded". The generated text is not read.
+    :rtype: None
+    """
+    loaded_text = f"unloads after {TTL_SECONDS} s idle"
+    unload_deadline_seconds = 40.0
+    assert NOTHING_LOADED in crisol(["runtime", "status"])
+    crisol(["chat", "hi", "--no-think"])
+    status = crisol(["runtime", "status"])
+    assert ALIAS in status
+    assert loaded_text in status
+    assert unloaded_within(unload_deadline_seconds)
