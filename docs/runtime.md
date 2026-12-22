@@ -1160,6 +1160,11 @@ end. llama-swap reloads its config by polling, so a change costs about 2 to
 setting before it sends a request. If a crash leaves the scratch preset,
 `tune plan` reports it and the next run removes it.
 
+Against the real stack, point `tune run` at the `llama-swap.yaml` that the
+stack mounts: `CRISOL_LLAMA_SWAP_CONFIG=<that path> crisol tune run FILE`. From
+another checkout it edits a copy the server never reads, and the run stops with
+"server did not pick up the settings".
+
 What the numbers mean:
 
 - Power comes from the `nvidia-smi` power samples. On this GPU

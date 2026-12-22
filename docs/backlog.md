@@ -263,16 +263,11 @@ Not Crisol work; kept as notes so the idea is not lost.
   `crisol connect continue` for this (2026-12-22).
 - **Short ttl:** a model with a short ttl unloads as set, and a live test of it must not
   wait 15 minutes: use `make live-ttl` with a 5 s ttl.
-- **`crisol bench eval runs`:** the run id wraps onto a second line in a narrow terminal.
-- **Duplicate separator constants:** `ID_SEPARATOR` and `PRESET_SEPARATOR` are still
-  defined in `application/model_names.py`, `cli/bench_models.py` and `cli/completion.py`;
-  moving them to `domain/model_ids.py` is low risk and optional.
-- **`crisol perf run`:** on a real stack it timed only the `cli` and `memory` groups
-  (5 probes, under a minute); the `stack` group did not run, so the stack baseline was
-  not compared.
-- **`crisol tune run`:** it works against the real stack only when it reads the
-  `llama-swap.yaml` that the stack mounts (`CRISOL_LLAMA_SWAP_CONFIG`); from another
-  checkout the server never picks up the settings.
+- **`crisol perf run` and the stack group:** a plain `perf run` leaves out the `stack`
+  group on purpose (it needs the stack up and a free GPU, and it unloads the loaded
+  models); `--group stack` runs it (`docs/runtime.md`). Open question for the owner:
+  keep it so, or add an `--all` flag. The stack baseline is not measured yet (needs a
+  GPU window).
 
 ## Done
 
