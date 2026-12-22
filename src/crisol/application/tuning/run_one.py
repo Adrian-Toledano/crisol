@@ -15,7 +15,12 @@ reads the running server's settings (`/props`) is what makes a second
 change of the same scratch id safe.
 
 A run that fails keeps its reason, a run that starts dirty is not
-measured; both are recorded and never raise. Only `KeyboardInterrupt`
+measured; both are recorded and never raise. A run that fails because the
+server was unreachable or answered 502, 503 or 504 (`ProviderUnavailable`)
+is tried once more, after a short pause; only the result of the last
+attempt is recorded, and a success after a retry says so in `error`. A
+refusal of the request, a setting the server never picks up and a dirty
+start are final: they are not retried. Only `KeyboardInterrupt`
 passes through, so a block can stop on Ctrl-C.
 
 The file is ordered constants, classes, then functions.
@@ -43,7 +48,7 @@ from crisol.application.tuning.store import append_run
 from crisol.application.tuning.tools import TuneError
 from crisol.domain.chat import ChatRequest, GenerationOptions, Message, Role
 from crisol.domain.context_size import padded_context
-from crisol.domain.errors import ProviderError
+from crisol.domain.errors import ProviderError, ProviderUnavailable
 from crisol.domain.gguf import GgufHeader
 from crisol.domain.model_ids import ModelId
 from crisol.domain.ports import GpuSensor, LLMProvider, ModelRuntime
@@ -61,6 +66,8 @@ CACHE_K_FLAGS = ("--cache-type-k", "-ctk")
 CACHE_V_FLAGS = ("--cache-type-v", "-ctv")
 DEFAULT_CACHE_TYPE = "f16"
 RESERVE_MB = 512
+RETRY_PAUSE_S = 5.0
+RETRY_NOTE = "retried once after"
 UNKNOWN_BUILD = "unknown"
 SETTLE_POLL_S = 0.5
 SETTLE_TIMEOUT_S = 5.0
@@ -145,12 +152,7 @@ def run_one(deps: RunDeps, planned: PlannedRun) -> RunRecord:
     setting = setting_of(deps.experiment, planned)
     started_at = deps.now()
     began = deps.clock()
-    try:
-        outcome = attempt(deps, setting)
-        error = ""
-    except (TuneError, ProviderError) as failure:
-        outcome = failed_outcome()
-        error = str(failure) or type(failure).__name__
+    outcome, error = attempt_with_retry(deps, setting)
     record = RunRecord(
         planned=planned,
         status=outcome.status,
@@ -164,6 +166,60 @@ def run_one(deps: RunDeps, planned: PlannedRun) -> RunRecord:
     )
     store_run(deps, record, outcome)
     return record
+
+
+def attempt_with_retry(
+    deps: RunDeps, setting: RunSetting
+) -> tuple[Outcome, str]:
+    """
+    Do the run, once more when the server was briefly unavailable.
+
+    :param RunDeps deps: What the run needs.
+    :param RunSetting setting: The settings to apply.
+    :returns: The outcome and the note for the `error` column: empty for
+        a clean first attempt, the reason for a failure, or the retry
+        note with the first reason when the second attempt worked.
+    :rtype: tuple[Outcome, str]
+    """
+    try:
+        return attempt(deps, setting), ""
+    except ProviderUnavailable as first:
+        return retry_once(deps, setting, reason_of(first))
+    except (TuneError, ProviderError) as failure:
+        return failed_outcome(), reason_of(failure)
+
+
+def retry_once(
+    deps: RunDeps, setting: RunSetting, first_reason: str
+) -> tuple[Outcome, str]:
+    """
+    Do the run a second and last time.
+
+    :param RunDeps deps: What the run needs.
+    :param RunSetting setting: The settings to apply.
+    :param str first_reason: Why the first attempt failed.
+    :returns: The outcome and the note: the retry note when it worked, the
+        reason of both failures when it did not. Nothing of the first
+        attempt is kept.
+    :rtype: tuple[Outcome, str]
+    """
+    deps.sleep(RETRY_PAUSE_S)
+    try:
+        return attempt(deps, setting), f"{RETRY_NOTE}: {first_reason}"
+    except (TuneError, ProviderError) as failure:
+        reason = f"{reason_of(failure)} (after a retry; first: {first_reason})"
+        return failed_outcome(), reason
+
+
+def reason_of(failure: Exception) -> str:
+    """
+    Write why a run failed.
+
+    :param Exception failure: The error.
+    :returns: Its message, or its class name when it has none.
+    :rtype: str
+    """
+    return str(failure) or type(failure).__name__
 
 
 def setting_of(experiment: Experiment, planned: PlannedRun) -> RunSetting:

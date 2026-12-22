@@ -298,7 +298,8 @@ class RunRecord:
     :ivar datetime started_at: When the run started.
     :ivar float duration_s: Wall time of the run in seconds, zero or more.
     :ivar str error: Why the run failed; required (not blank) when the
-        status is FAILED, empty otherwise.
+        status is FAILED. An OK run that needed a second attempt carries a
+        note saying so; empty otherwise.
     """
 
     planned: PlannedRun
