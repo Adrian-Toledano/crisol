@@ -230,21 +230,85 @@ on an i7-8700 (quick samples, wide ranges; short simple answers only). See
 
 ## Usage
 
-| Command | What it does |
-|---|---|
-| `crisol chat [PROMPT]` | Streams a reply; without a prompt it starts a conversation. `--think/--no-think` is the thinking switch; `--model auto` routes each turn ([runtime.md](docs/runtime.md)). |
-| `crisol doctor [--deep]` | Checks the setup; exit 1 on a FAIL. `--deep` loads a model ([table](docs/runtime.md#how-doctor-relates)). |
-| `crisol bench` / `bench report` | Times the fixed prompts and appends to `bench.csv`; shows the CSV ([runtime.md](docs/runtime.md)). |
-| `crisol bench eval` / `eval report` / `eval compare` | Scores models on IFEval, GSM8K and BFCL, shows and compares the results ([runtime.md](docs/runtime.md)). |
-| `crisol perf run\|report\|compare\|profile` | Times the CLI, stack and memory probes ([runtime.md](docs/runtime.md#measuring-performance)). |
-| `crisol tune plan\|noise\|run\|report\|choose\|confirm\|apply` | Finds server settings with a designed experiment ([runtime.md](docs/runtime.md)). |
-| `crisol ui` / `ui start\|stop\|open` | Starts or stops Open WebUI on llama-swap and opens the browser. |
-| `crisol model list\|show\|add\|set\|pull\|remove\|apply` | Manages the models in `config/models.yaml` and generates `llama-swap.yaml` ([runtime.md](docs/runtime.md)). |
-| `crisol model route "<text>"` / `--eval` | Dry run of the routing rules: which model a text, or each bundled eval question, would go to. Sends nothing ([runtime.md](docs/runtime.md)). |
-| `crisol connect continue\|copilot [--write]` | Prints or writes the VS Code settings for the local models ([docs/editor.md](docs/editor.md)). |
-| `crisol connect env [--model ID] [--presets]` | Prints `export` lines (base URL, key placeholder, default model) and the model ids, for any OpenAI-compatible client ([docs/editor.md](docs/editor.md)). |
-| `crisol runtime status` / `unload <id>\|--all` | Shows the loaded models and the GPU memory; unloads models. |
-| `crisol runtime recover [--yes]` | Use it when `crisol doctor` warns that the GPU is held and no model is running. It unloads every model and restarts the llama-swap container, which frees the GPU. Open WebUI is not touched. It asks first; `--yes` skips the question. |
+Legend: `<x>` is required, `[x]` is optional, `a|b` means pick one.
+Type `crisol` first, then the form. A repeatable option (`-m`, `--suite`) can appear more than once.
+
+**Chat**
+
+| Command | Use it to | Example |
+|---|---|---|
+| `crisol chat [prompt] [-m <model>] [--think\|--no-think]` | Ask once with a prompt, or talk with no prompt. `-m auto` picks a model each turn ([runtime.md](docs/runtime.md)). | `crisol chat "Hello" --no-think` |
+
+**Check**
+
+| Command | Use it to | Example |
+|---|---|---|
+| `crisol doctor [--deep] [--json]` | Check the setup. Exit code 1 means a FAIL. `--deep` loads a model ([table](docs/runtime.md#how-doctor-relates)). | `crisol doctor --deep` |
+
+**Measure**
+
+Speed first, then answer quality ([runtime.md](docs/runtime.md)).
+
+| Command | Use it to | Example |
+|---|---|---|
+| `crisol bench [-m <model>] [--presets] [--repeat <n>]` | Time the fixed prompts. Results go to `bench.csv`. | `crisol bench -m qwen3-8b-q4_k_m` |
+| `crisol bench report [-m <model>] [--all] [--wide]` | Show `bench.csv` as a table. | `crisol bench report --all` |
+| `crisol bench eval [-m <model>] [--suite ifeval\|gsm8k\|bfcl] [--quick]` | Score models on IFEval, GSM8K and BFCL (public question sets). `--quick` runs a small sample. | `crisol bench eval --quick` |
+| `crisol bench eval report [-m <model>] [--suite <name>]` | Show the scores with their ranges. | `crisol bench eval report` |
+| `crisol bench eval compare <a> <b>` | Compare two models item by item. | `crisol bench eval compare qwen3-8b-q4_k_m qwen3-8b-q4_k_m:long` |
+| `crisol perf run [--group cli\|stack\|memory] [--yes]` | Time Crisol itself ([details](docs/runtime.md#measuring-performance)). | `crisol perf run --group cli` |
+| `crisol perf report [--group <name>] [--sha <commit>]` | Show the stored times. | `crisol perf report` |
+| `crisol perf compare <before> <after>` | Compare two commits. | `crisol perf compare abc1234 def5678` |
+| `crisol perf profile [command]...` | Show the slowest functions of a command. | `crisol perf profile doctor` |
+
+**Tune**
+
+A tune experiment tries server settings in a planned order. Run the steps in this order. Every step takes the experiment file ([runtime.md](docs/runtime.md)).
+
+| Command | Use it to | Example |
+|---|---|---|
+| `crisol tune plan <file>` | Show the plan. Runs nothing. | `crisol tune plan config/tune/ctx-kv-batch.yaml` |
+| `crisol tune noise <file> [--yes]` | Repeat the baseline to see how much it varies. | `crisol tune noise config/tune/ctx-kv-batch.yaml` |
+| `crisol tune run <file> [--block <n>] [--max-minutes <m>] [--yes]` | Run one block. It resumes where it stopped. | `crisol tune run config/tune/ctx-kv-batch.yaml --block 1` |
+| `crisol tune report <file>` | Show the effects of each setting. | `crisol tune report config/tune/ctx-kv-batch.yaml` |
+| `crisol tune choose <file>` | Show the best point. Writes nothing. | `crisol tune choose config/tune/ctx-kv-batch.yaml` |
+| `crisol tune confirm <file> [--yes]` | Run the best point and the baseline, then check quality. | `crisol tune confirm config/tune/ctx-kv-batch.yaml` |
+| `crisol tune apply <file> [--yes]` | Save the result as a preset. It never overwrites. | `crisol tune apply config/tune/ctx-kv-batch.yaml` |
+
+**Models**
+
+The list lives in `config/models.yaml` ([runtime.md](docs/runtime.md)). A preset is a named set of settings, written `<base>:<preset>`.
+
+| Command | Use it to | Example |
+|---|---|---|
+| `crisol model list` | List models and presets, and whether each file is on disk. | `crisol model list` |
+| `crisol model show <model>` | Show one model's settings and bench numbers. | `crisol model show qwen3-8b-q4_k_m:long` |
+| `crisol model add <model> [--alias <a>] [--file <f>] [--repo <r>] [--ctx-size <n>] [--flag <f>] [--role chat\|code\|critic] [--ttl <s>]` | Register a new model or preset. | `crisol model add qwen3-8b-q4_k_m:long --ctx-size 32768` |
+| `crisol model set <model> [same options as add]` | Change an existing model or preset. | `crisol model set qwen3-8b-q4_k_m --ttl 600` |
+| `crisol model pull <model> [--dry-run] [--vram <size>] [--force] [--yes]` | Check that the model fits, show its licence, then download it. | `crisol model pull qwen3-8b-q4_k_m --dry-run` |
+| `crisol model remove <model> [--file\|--presets\|--all]` | Remove a file, the presets or the entry. A base id needs one flag. A preset takes none. | `crisol model remove qwen3-8b-q4_k_m:long` |
+| `crisol model apply [-y]` | Write `llama-swap.yaml` from `models.yaml`. It asks before it unloads a running model. | `crisol model apply` |
+| `crisol model route [text] [--eval] [--show] [--tools] [--loaded <alias>]` | Dry run of the routing rules. Show which model a text, or each bundled eval question, would get. Sends nothing. | `crisol model route "write a function"` |
+
+**Editors**
+
+All three print by default. Add `--write` to save instead, where the command has it ([docs/editor.md](docs/editor.md)). Each takes `[-m <model>] [--presets]`.
+
+| Command | Use it to | Example |
+|---|---|---|
+| `crisol connect continue [--write] [--path <file>] [--yes]` | Set up the Continue extension in VS Code. | `crisol connect continue --write` |
+| `crisol connect copilot [--write] [--editor code\|insiders\|vscodium] [--path <file>] [--yes]` | Set up Copilot Chat in VS Code. | `crisol connect copilot --write --editor code` |
+| `crisol connect env` | Print `export` lines for any OpenAI-compatible client. | `crisol connect env -m qwen3-8b-q4_k_m` |
+
+**Runtime**
+
+| Command | Use it to | Example |
+|---|---|---|
+| `crisol ui [start\|stop\|open]` | Start Open WebUI (a browser chat) and open it. With no word it does both. | `crisol ui stop` |
+| `crisol runtime status` | Show the loaded models and the GPU memory. | `crisol ui [start\|stop\|open]` | Start Open WebUI (a browser chat) and open it. With no word it does both. | `crisol ui stop` |
+| `crisol runtime status` |
+| `crisol runtime unload <model>\|--all` | Unload one model or all of them. | `crisol runtime unload --all` |
+| `crisol runtime recover [--yes]` | Free a GPU that stays held. Use it when `crisol doctor` warns and no model runs. It unloads every model and restarts the llama-swap container. Open WebUI is not touched. It asks first. | `crisol runtime recover` |
 
 Every command has `--help` with its options.
 
