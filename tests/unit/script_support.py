@@ -13,6 +13,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+STUB_BYTES = "stub-model-bytes"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COPIED_FILES = (
     "install.sh",
@@ -31,6 +32,18 @@ BASIC_TOOLS = (
     "grep",
     "tail",
     "sha256sum",
+    "mv",
+    "rm",
+    "mktemp",
+    "printf",
+)
+CURL_BODY = (
+    'out=""\n'
+    'while [ "$#" -gt 0 ]; do\n'
+    '  if [ "$1" = "-o" ]; then out="$2"; fi\n'
+    "  shift\n"
+    "done\n"
+    f'[ -n "$out" ] && printf %s "{STUB_BYTES}" > "$out"'
 )
 STUB_NAMES = ("uv", "git", "nvidia-smi", "docker", "curl", "sudo")
 
@@ -69,6 +82,7 @@ def make_sandbox(
     gpu: bool,
     docker: bool,
     git_clean: bool = True,
+    curl_ok: bool = True,
 ) -> Sandbox:
     """
     Build a sandbox.
@@ -77,6 +91,7 @@ def make_sandbox(
     :param bool gpu: whether the nvidia-smi stub works.
     :param bool docker: whether the docker stub works.
     :param bool git_clean: whether the git stub reports a clean tree.
+    :param bool curl_ok: whether the curl stub succeeds.
     :returns: the sandbox.
     :rtype: Sandbox
     """
@@ -91,7 +106,7 @@ def make_sandbox(
     bin_dir.mkdir()
     log = tmp_path / "calls.log"
     link_basic_tools(bin_dir)
-    working = {"nvidia-smi": gpu, "docker": docker}
+    working = {"nvidia-smi": gpu, "docker": docker, "curl": curl_ok}
     for name in STUB_NAMES:
         write_stub(bin_dir, name, working.get(name, True), git_clean)
     return Sandbox(root=root, home=home, bin=bin_dir, log=log)
@@ -126,6 +141,8 @@ def write_stub(bin_dir: Path, name: str, works: bool, git_clean: bool) -> None:
     lines = ["#!/bin/sh", f'echo "{name} $*" >> "$STUB_LOG"']
     if name == "git":
         lines.append(git_body(git_clean))
+    if name == "curl":
+        lines.append(CURL_BODY)
     lines.append(f"exit {status}")
     path = bin_dir / name
     path.write_text("\n".join(lines) + "\n")
@@ -155,6 +172,7 @@ def run_script(
     script: str,
     *args: str,
     stdin: int | None = subprocess.DEVNULL,
+    extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """
     Run a script of the sandbox with the stub PATH.
@@ -163,6 +181,7 @@ def run_script(
     :param str script: ``install.sh`` or ``quickstart.sh``.
     :param str args: the script arguments.
     :param int | None stdin: the stdin of the process (never a tty).
+    :param dict[str, str] | None extra_env: more environment variables.
     :returns: the finished process, text mode.
     :rtype: subprocess.CompletedProcess[str]
     """
@@ -170,6 +189,7 @@ def run_script(
         "PATH": str(box.bin),
         "HOME": str(box.home),
         "STUB_LOG": str(box.log),
+        **(extra_env or {}),
     }
     return subprocess.run(
         [str(box.root / script), *args],

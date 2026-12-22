@@ -19,7 +19,7 @@ CONFIG_FILE="${HOME}/.config/crisol/config.yaml"
 ENV_FILE="${ROOT}/deploy/runtime/.env"
 MODEL_FILE="Qwen3-1.7B-Q8_0.gguf"
 MODEL_URL="https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/${MODEL_FILE}"
-MODEL_SHA256="061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a"
+MODEL_SHA256="${CRISOL_MODEL_SHA256:-061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a}"
 
 main() {
   parse_args "$@"
@@ -89,9 +89,18 @@ ensure_model() {
     return
   fi
   confirm_download "${path}"
+  download_model "${path}"
+}
+
+download_model() {
+  local path="$1" part="$1.part"
   run mkdir -p "$(dirname "${path}")"
-  run curl -L -C - -o "${path}" "${MODEL_URL}"
-  verify_model "${path}"
+  if ! run curl -fL -C - -o "${part}" "${MODEL_URL}"; then
+    echo "The download failed; run again to resume: ${part}" >&2
+    exit 1
+  fi
+  verify_model "${part}"
+  run mv "${part}" "${path}"
 }
 
 confirm_download() {
@@ -119,7 +128,8 @@ verify_model() {
     return
   fi
   if ! echo "${MODEL_SHA256}  ${path}" | sha256sum -c --quiet -; then
-    echo "The download is corrupt: ${path}" >&2
+    rm -f "${path}"
+    echo "The download is corrupt (sha256 differs), removed: ${path}" >&2
     exit 1
   fi
 }

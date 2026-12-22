@@ -3,24 +3,35 @@
 The file is ordered constants, functions, tests.
 """
 
+import hashlib
 from pathlib import Path
 
-from tests.unit.script_support import Sandbox, make_sandbox, run_script
+from tests.unit.script_support import (
+    STUB_BYTES,
+    Sandbox,
+    make_sandbox,
+    run_script,
+)
 
 MODEL_NAME = "Qwen3-1.7B-Q8_0.gguf"
+STUB_SHA = hashlib.sha256(STUB_BYTES.encode()).hexdigest()
+SHA_ENV = {"CRISOL_MODEL_SHA256": STUB_SHA}
 REAL_CONFIG = "provider: openai_compat\n"
 
 
-def ready_box(tmp_path: Path, *, with_model: bool) -> Sandbox:
+def ready_box(
+    tmp_path: Path, *, with_model: bool, curl_ok: bool = True
+) -> Sandbox:
     """
     Build a sandbox with GPU, Docker and real-server settings.
 
     :param Path tmp_path: the pytest temporary folder.
     :param bool with_model: whether the default GGUF already exists.
+    :param bool curl_ok: whether the curl stub succeeds.
     :returns: the sandbox.
     :rtype: Sandbox
     """
-    box = make_sandbox(tmp_path, gpu=True, docker=True)
+    box = make_sandbox(tmp_path, gpu=True, docker=True, curl_ok=curl_ok)
     config = box.home / ".config/crisol/config.yaml"
     config.parent.mkdir(parents=True)
     config.write_text(REAL_CONFIG)
@@ -126,17 +137,72 @@ def test_quickstart_without_a_terminal_aborts_before_download(
 
 def test_quickstart_yes_downloads_without_asking(tmp_path: Path) -> None:
     """
-    Check --yes starts the download without a prompt.
+    Check --yes downloads to a .part file, verifies it and moves it in.
 
     :param Path tmp_path: the pytest temporary folder.
-    :returns: None; a pass means one curl call to the models folder.
+    :returns: None; a pass means exit 0, one curl call with -f and the
+        .part path, and the final model file with no .part left.
     :rtype: None
     """
     box = ready_box(tmp_path, with_model=False)
-    run_script(box, "quickstart.sh", "--yes")
+    done = run_script(box, "quickstart.sh", "--yes", extra_env=SHA_ENV)
+    final = box.home / "models" / MODEL_NAME
     downloads = [call for call in box.calls() if call.startswith("curl")]
+    assert done.returncode == 0, done.stderr
     assert len(downloads) == 1
-    assert str(box.home / "models" / MODEL_NAME) in downloads[0]
+    assert " -fL " in downloads[0] or " -f " in downloads[0]
+    assert f"-o {final}.part" in downloads[0]
+    assert final.read_text() == STUB_BYTES
+    assert not Path(f"{final}.part").exists()
+
+
+def test_quickstart_bad_sha_leaves_no_model_file(tmp_path: Path) -> None:
+    """
+    Check a checksum mismatch removes the .part and keeps no model file.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 1, a clear message, no files.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=False)
+    done = run_script(box, "quickstart.sh", "--yes")
+    final = box.home / "models" / MODEL_NAME
+    assert done.returncode == 1
+    assert "corrupt" in done.stderr
+    assert not final.exists()
+    assert not Path(f"{final}.part").exists()
+
+
+def test_quickstart_failed_curl_leaves_no_model_file(tmp_path: Path) -> None:
+    """
+    Check a failed download exits 1 and never creates the model file.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 1, a message, no model file and no
+        server start.
+    :rtype: None
+    """
+    box_fail = ready_box(tmp_path, with_model=False, curl_ok=False)
+    done = run_script(box_fail, "quickstart.sh", "--yes", extra_env=SHA_ENV)
+    final = box_fail.home / "models" / MODEL_NAME
+    assert done.returncode == 1
+    assert "download failed" in done.stderr
+    assert not final.exists()
+    assert not any("up -d" in call for call in box_fail.calls())
+
+
+def test_quickstart_existing_model_skips_the_check(tmp_path: Path) -> None:
+    """
+    Check a model the user already has is not checked against the hash.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 0 although the hash does not match.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=True)
+    done = run_script(box, "quickstart.sh")
+    assert done.returncode == 0, done.stderr
+    assert "corrupt" not in done.stderr
 
 
 def test_quickstart_dry_run_prints_commands_only(tmp_path: Path) -> None:
