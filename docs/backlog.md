@@ -69,8 +69,8 @@ this pass.
 - The CPU backend end to end on a machine without an NVIDIA GPU (Phase 13).
 - The items already listed under "Not verified on a real server": `model_download:
   hub`, a gated Hugging Face repo with a token, `model pull --force`, models
-  larger than 1.7B in the download path, a ttl expiring; `ttl: 0` and a "/" in
-  ids; Open WebUI default model and order.
+  larger than 1.7B in the download path, a ttl expiring; Open WebUI default
+  model (browser part).
 - README rendering on GitHub and the GIF pacing.
 
 ## Router follow-up: more signals (owner, 2026-12-22)
@@ -180,8 +180,9 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   Still open: `cli.ui_start` has no measured row (the probe refuses without
   the stack), and the timings of `make check`, `make mutate` and the CI jobs
   are not taken.
-- **Before Phase 15 (owner, 2026-12-22): live check of `ttl: 0` and "/" in model ids**, as a small PR. Neither was verified
-  against a real llama-swap v280.
+- **Live check of `ttl: 0` and "/" in model ids (done 2026-12-22).** `ttl: 0`
+  never unloads and a "/" in an id works against llama-swap v280 (see
+  `docs/runtime.md`). Only a `ttl: 0` model unloaded by a swap is untested.
 - **Cold-start onboarding target (decided 2026-12-14, ADR-0023).** The goal
   is now the setup excluding downloads (under 2 minutes), timed on a clean
   machine, with the total recorded in the README; downloads are reported,
@@ -201,10 +202,11 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
 - **`bench` with an unknown preset (resolved in v0.6.0).** `crisol bench
   --model <base>:<typo>` now checks the id against the registry before any
   request, so the failure is a short message and not llama-swap's.
-- **Before Phase 15 (owner, 2026-12-22): Open WebUI default model and order, unverified.** Whether the model
-  picker of Open WebUI starts on `default_model` and follows the order of
-  `models.yaml` (which `model apply` writes in file order) has not been
-  checked in the UI.
+- **Open WebUI default model and order (API checked 2026-12-22).** The picker
+  is alphabetical (llama-swap sorts `/v1/models`) and Crisol sets no default
+  model in Open WebUI. Unverified, needs a browser: whether the new-chat page
+  preselects the default. Owner decision: add `DEFAULT_MODELS` to
+  `compose.yaml` (a small code change)?
 - **Not verified on a real server (v0.4.0).** `model_download: hub`, a gated
   Hugging Face repo with a token, `model pull --force`, models larger than
   the 0.6B and 1.7B used so far, and a ttl expiring. The paths run on
