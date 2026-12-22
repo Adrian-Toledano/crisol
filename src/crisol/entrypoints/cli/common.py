@@ -12,8 +12,9 @@ from typing import TYPE_CHECKING, NoReturn
 import typer
 
 from crisol.config.settings import Settings
-from crisol.domain.errors import ProviderUnavailable
+from crisol.domain.errors import ConfigError, ProviderUnavailable
 from crisol.domain.evals import EvalSuite
+from crisol.domain.routing import RoutePolicy
 
 if TYPE_CHECKING:
     from rich.console import Console
@@ -118,6 +119,25 @@ def fail(error: Exception) -> NoReturn:
         hint = "Hint: run `crisol doctor` to check the server."
         message = f"{message}\n{hint}"
     exit_with_error(message)
+
+
+def require_route_policy(
+    policy: RoutePolicy | None, settings: Settings, complaint: str
+) -> RoutePolicy:
+    """
+    Return the routing policy, or fail when the models file has none.
+
+    :param RoutePolicy | None policy: What `build_route_policy` returned.
+    :param Settings settings: Supplies the models file.
+    :param str complaint: The message; `{models_file}` stands for the
+        path of the models file.
+    :returns: The policy.
+    :rtype: RoutePolicy
+    :raises ConfigError: With the complaint when there is no policy.
+    """
+    if policy is None:
+        raise ConfigError(complaint.format(models_file=settings.models_file))
+    return policy
 
 
 def summarize_help(app: typer.Typer) -> None:

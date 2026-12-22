@@ -28,6 +28,7 @@ from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
     fail,
+    require_route_policy,
     think_option,
 )
 from crisol.entrypoints.cli.completion import complete_model
@@ -209,12 +210,11 @@ def open_session(
     options = GenerationOptions(think=think_option(chosen))
     router = None
     if auto:
-        policy = build_route_policy(settings)
-        if policy is None:
-            raise ConfigError(
-                f"--model auto needs a routing: block in "
-                f"{settings.models_file}"
-            )
+        policy = require_route_policy(
+            build_route_policy(settings),
+            settings,
+            "--model auto needs a routing: block in {models_file}",
+        )
         router = ChatAutoRouter(policy, container.runtime, container.registry)
     return ChatSession(
         container.provider, container.registry, options=options, router=router

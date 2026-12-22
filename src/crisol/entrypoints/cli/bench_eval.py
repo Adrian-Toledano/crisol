@@ -70,6 +70,7 @@ from crisol.entrypoints.cli.common import (
     apply_provider,
     exit_with_error,
     fail,
+    require_route_policy,
     say,
     stdin_is_tty,
     think_option,
@@ -513,19 +514,17 @@ def policy_for(settings: Settings, names: Sequence[str]) -> RoutePolicy | None:
     :param Sequence[str] names: The names asked for.
     :returns: The policy, or None when `auto` was not asked for.
     :rtype: RoutePolicy | None
-    :raises typer.Exit: With code 1 when `auto` is asked for and the models
-        file has no `routing:` block.
-    :raises ConfigError: If the `routing:` block is invalid.
+    :raises ConfigError: If `auto` is asked for and the models file has no
+        `routing:` block, or the block is invalid.
     """
     if AUTO not in names:
         return None
-    policy = build_route_policy(settings)
-    if policy is None:
-        exit_with_error(
-            f"no routing: block in {settings.models_file}, "
-            "`-m auto` has nothing to route with"
-        )
-    return policy
+    return require_route_policy(
+        build_route_policy(settings),
+        settings,
+        "no routing: block in {models_file}, "
+        "`-m auto` has nothing to route with",
+    )
 
 
 def resolve_entries(
