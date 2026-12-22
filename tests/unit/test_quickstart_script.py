@@ -6,6 +6,8 @@ The file is ordered constants, functions, tests.
 import hashlib
 from pathlib import Path
 
+import pytest
+
 from tests.unit.script_support import (
     STUB_BYTES,
     Sandbox,
@@ -16,6 +18,13 @@ from tests.unit.script_support import (
 MODEL_NAME = "Qwen3-1.7B-Q8_0.gguf"
 STUB_SHA = hashlib.sha256(STUB_BYTES.encode()).hexdigest()
 SHA_ENV = {"CRISOL_MODEL_SHA256": STUB_SHA}
+ENV_LINES = (
+    'MODELS_DIR="{home}/mm"',
+    "MODELS_DIR='{home}/mm'",
+    "MODELS_DIR={home}/mm   # where the files live",
+    'MODELS_DIR="{home}/mm"  # quoted, then a comment',
+    "MODELS_DIR=~/mm",
+)
 REAL_CONFIG = "provider: openai_compat\nruntime: llamaswap\n"
 
 
@@ -146,6 +155,27 @@ def test_quickstart_falls_back_when_runtime_is_fake(tmp_path: Path) -> None:
     run_script(box, "quickstart.sh")
     assert "uv run crisol chat hello --provider fake" in box.calls()
     assert not any("up -d" in call for call in box.calls())
+
+
+@pytest.mark.parametrize("line", ENV_LINES)
+def test_quickstart_reads_models_dir_forms(tmp_path: Path, line: str) -> None:
+    """
+    Check quotes, a trailing comment and a leading ~ in MODELS_DIR work.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :param str line: the .env line template.
+    :returns: None; a pass means the model in that folder is found and no
+        download starts.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=False)
+    folder = box.home / "mm"
+    folder.mkdir()
+    (folder / MODEL_NAME).write_text("x")
+    write_env(box, line.format(home=box.home) + "\n")
+    done = run_script(box, "quickstart.sh")
+    assert f"Model found: {folder}/{MODEL_NAME}" in done.stdout
+    assert not any(call.startswith("curl") for call in box.calls())
 
 
 def test_quickstart_runs_the_real_path_when_model_exists(

@@ -84,7 +84,24 @@ models_dir() {
   if [ -f "${ENV_FILE}" ]; then
     value="$(sed -n 's/^MODELS_DIR=//p' "${ENV_FILE}" | tail -n 1)"
   fi
+  value="$(clean_env_value "${value}")"
+  case "${value}" in
+    "~") value="${HOME}" ;;
+    "~/"*) value="${HOME}/${value#"~/"}" ;;
+  esac
   echo "${value:-${HOME}/models}"
+}
+
+clean_env_value() {
+  local value="$1" comment trimmed
+  comment='[[:space:]][[:space:]]*#.*$'
+  trimmed='^[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$'
+  value="$(printf '%s' "${value}" | sed -e "s/${comment}//" -e "s/${trimmed}/\\1/")"
+  case "${value}" in
+    \"*\") value="${value#\"}"; value="${value%\"}" ;;
+    \'*\') value="${value#\'}"; value="${value%\'}" ;;
+  esac
+  printf '%s' "${value}"
 }
 
 ensure_model() {
