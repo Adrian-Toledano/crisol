@@ -22,7 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   profile has no GPU and the system RAM, which is a normal result.
 - With `backend: cpu`, `crisol model apply` writes CPU runner flags into the
   llama-swap config: `--n-gpu-layers 0`, an explicit `--threads`, and no
-  `--flash-attn` or `--cache-type-*`. The CUDA output is unchanged.
+  `--flash-attn` or `--cache-type-*` (also the short `-fa`, `-ctk`, `-ctv`
+  and the `--flag=value` spelling). The CUDA output is unchanged.
 - `deploy/runtime/compose.cpu.yaml` starts the llama-swap CPU image
   (`LLAMA_SWAP_CPU_TAG` in `.env`) with no NVIDIA device, for `backend: cpu`.
 - New `backend` setting (`cuda` by default, or `cpu`) for the llama-swap

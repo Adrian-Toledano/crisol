@@ -12,6 +12,8 @@ import shlex
 QUOTE_TRIGGERS = (" ", "\t", "\n", "'", '"')
 LAYERS_FLAGS = ("--n-gpu-layers", "-ngl")
 DROPPED_FLAGS = ("--flash-attn", "--cache-type-k", "--cache-type-v")
+SHORT_GPU_FLAGS = ("-fa", "-ctk", "-ctv")
+GPU_ONLY_FLAGS = DROPPED_FLAGS + SHORT_GPU_FLAGS
 THREADS_FLAG = "--threads"
 DEFAULT_THREADS = 6
 
@@ -62,12 +64,24 @@ def cpu_words(words: list[str]) -> list[str]:
         if skipping and not word.startswith("-"):
             skipping = False
             continue
-        skipping = word in DROPPED_FLAGS
-        if skipping:
+        if is_gpu_only(word):
+            skipping = "=" not in word
             continue
+        skipping = False
         kept.append("0" if previous in LAYERS_FLAGS else word)
         previous = word
     return kept
+
+
+def is_gpu_only(word: str) -> bool:
+    """
+    Tell whether a word is a GPU-only flag, in either spelling.
+
+    :param str word: One word of a command.
+    :returns: True for `--flash-attn`, `-fa=on` and the like.
+    :rtype: bool
+    """
+    return word.split("=", 1)[0] in GPU_ONLY_FLAGS
 
 
 def join_words(words: list[str]) -> str:

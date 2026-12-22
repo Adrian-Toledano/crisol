@@ -10,7 +10,11 @@ from pathlib import Path
 
 import yaml
 
-from crisol.application.cpu_flags import cpu_base, cpu_line
+from crisol.application.cpu_flags import (
+    DEFAULT_THREADS,
+    cpu_base,
+    cpu_line,
+)
 from crisol.application.llama_swap_config import generate_llama_swap_config
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
@@ -135,3 +139,57 @@ def test_quoted_arguments_stay_one_argument() -> None:
     assert "${PORT}" in cpu_base(base).split()
     line = shlex.split(cpu_line("--flash-attn on --alias 'a  b'"))
     assert line == ["--alias", "a  b"]
+
+
+def test_cpu_base_adds_the_default_thread_count() -> None:
+    """
+    A base without `--threads` gets the default count, as a number.
+
+    :returns: None; a pass means the value after `--threads` is the
+        default thread count.
+    :rtype: None
+    """
+    words = cpu_base("/app/llama-server --jinja").split()
+    assert words[words.index("--threads") + 1] == str(DEFAULT_THREADS)
+
+
+def test_a_dropped_flag_followed_by_a_flag_keeps_that_flag() -> None:
+    """
+    A GPU flag with no value does not eat the flag after it.
+
+    :returns: None; a pass means only the GPU flag is gone.
+    :rtype: None
+    """
+    assert cpu_line("--flash-attn --jinja") == "--jinja"
+
+
+def test_only_the_value_of_a_dropped_flag_is_dropped() -> None:
+    """
+    The word after the value of a GPU flag is kept.
+
+    :returns: None; a pass means the later word stays.
+    :rtype: None
+    """
+    assert cpu_line("--flash-attn on extra") == "extra"
+
+
+def test_short_gpu_flags_are_dropped_with_their_values() -> None:
+    """
+    The short spellings `-fa`, `-ctk` and `-ctv` go like the long ones.
+
+    :returns: None; a pass means only the unrelated flag stays.
+    :rtype: None
+    """
+    assert cpu_line("-fa on -ctk q8_0 -ctv q8_0 --jinja") == "--jinja"
+
+
+def test_gpu_flags_in_the_equals_spelling_are_dropped() -> None:
+    """
+    A `--flag=value` word is dropped alone, and keeps the next word.
+
+    :returns: None; a pass means no GPU flag and no value is left, and
+        the following word is kept.
+    :rtype: None
+    """
+    line = "--flash-attn=on --cache-type-k=q8_0 -ctv=a=b -fa=x=y=z keep"
+    assert cpu_line(line) == "keep"
