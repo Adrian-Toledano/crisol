@@ -36,8 +36,10 @@ Decide first, then build. The decision note is `docs/research/light-models.md`.
   that are not on the checked list (Apache-2.0 or MIT) get a plain warning that
   the licence is the user's responsibility. Open a PR for it once Phase 13 is
   released (owner, 2026-12-22).
-- **After Phase 13: test the three-command quickstart on a real clean
-  machine.** The scripts are tested only in a sandbox with stubbed tools.
+- **HIGH PRIORITY: test the three-command quickstart on a real clean
+  machine** (owner, 2026-12-22). `install.sh` and `quickstart.sh` are merged but
+  tested only in a sandbox with stubbed tools: never run on a clean machine,
+  never with the real download prompt, never with `git pull` on a real remote.
 
 ## Priority (user, 2026-12-21)
 
