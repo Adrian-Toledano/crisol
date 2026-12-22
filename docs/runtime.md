@@ -137,7 +137,8 @@ Trade-offs against `qwen3-1.7b-q8_0`:
 
 To enable it (nothing applied), use the normal flow (see "Model
 management"): register it, download it (the fit check runs first), and
-generate the llama-swap config.
+generate the llama-swap config. The pull shows the licence of the model
+card and asks to continue; `--yes` skips the question.
 
 ```bash
 uv run crisol model add qwen3-1.7b-q4_k_m --repo unsloth/Qwen3-1.7B-GGUF --file Qwen3-1.7B-Q4_K_M.gguf --ctx-size 16384
@@ -182,7 +183,7 @@ answers in plain text instead of a tool call. Neither Qwen3.5 file is in
 
 ```bash
 uv run crisol model add qwen3.5-0.8b-q4_k_m --repo unsloth/Qwen3.5-0.8B-GGUF --file Qwen3.5-0.8B-Q4_K_M.gguf --ctx-size 8192
-uv run crisol model pull qwen3.5-0.8b-q4_k_m
+uv run crisol model pull qwen3.5-0.8b-q4_k_m --yes   # --yes: no licence question
 uv run crisol model apply
 ```
 
@@ -336,7 +337,7 @@ The flow for a new model:
 
 ```bash
 uv run crisol model add qwen3-8b-q4_k_m --repo Qwen/Qwen3-8B-GGUF --file Qwen3-8B-Q4_K_M.gguf --ctx-size 16384
-uv run crisol model pull qwen3-8b-q4_k_m      # checks the fit, then downloads
+uv run crisol model pull qwen3-8b-q4_k_m      # checks the fit, shows the licence and asks (--yes skips), then downloads
 uv run crisol model apply                      # writes llama-swap.yaml
 uv run crisol chat "hello" --model qwen3-8b-q4_k_m
 ```

@@ -270,6 +270,7 @@ class ModelStore(Protocol):
     def inspect(self, source: ModelSource) -> RemoteFile: ...    # size + sha256, no download
     def download(self, source: ModelSource) -> Iterator[Progress]: ...
     def remove(self, name: str) -> None: ...   # unknown name raises ModelFileNotFound (ADR-0019, ADR-0025)
+    def licence(self, source: ModelSource) -> str | None: ...  # card licence tag, lower case, None if no tag; no download (ADR-0041)
 
 class ModelConfigSource(Protocol):
     """Which models the engine is configured to serve. Since 0.2 (added in v0.2.0).
@@ -1374,6 +1375,7 @@ The ADRs that exist are the files in `docs/adr/`; this table is a short index. A
 | 0038 Model router on the client | Phase 12: a rule function chooses the model, sticky, no proxy (docs/adr/0038). |
 | 0039 CPU backend as an opt-in (Accepted) | A `backend` setting (`cuda` default, `cpu` opt-in, Vulkan later); the fake provider stays the default; the CPU backend is never an automatic fallback (docs/adr/0039). |
 | 0040 Faster evals (Accepted) | A fixed stratified sample (`--quick`), no-think, early stop against a reference by an exact count rule, reuse of unchanged results; parallel requests and shorter prompts rejected (docs/adr/0040). |
+| 0041 Read the licence before a pull (Accepted) | `ModelStore.licence` reads the `license:` tag of the card; `crisol model pull` shows it, warns for a licence not checked in `docs/licenses.md`, asks to continue (`--yes` skips); an unreadable card is "licence unknown" (docs/adr/0041). |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model and DOM automation before pixels (separate web-testing project, ADR-0031). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)
