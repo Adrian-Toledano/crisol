@@ -170,7 +170,7 @@ def print_route(
         decision = choose_model(policy, messages, loaded, has_tools=tools)
         typer.echo(render_decision(decision))
         return
-    from crisol.entrypoints.cli.bench_eval import load_items
+    from crisol.entrypoints.cli.eval_items import load_items
 
     items = load_items(settings, tuple(SuiteChoice), None)
     routed = route_items(policy, items, loaded)
