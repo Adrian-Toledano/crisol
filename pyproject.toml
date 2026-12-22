@@ -31,7 +31,7 @@ dev = [
   "mypy>=1.10",
   "types-PyYAML",
   "import-linter>=2.0",
-  "huggingface-hub>=2.8,<3",
+  "crisol-ai[hf]",
 ]
 
 [build-system]
