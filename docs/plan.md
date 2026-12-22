@@ -1249,6 +1249,16 @@ Batch 1 (PR #105) is merged. Batch 2 (shared helpers in the CLI, application and
 CSV) is in PR #108. The splits of `bench_eval.py` and `model.py` are still pending.
 The `v0.13.0` release needs the owner.
 
+### Roadmap after Phase 15 (owner, 2026-12-22)
+
+| Order | Release | What | Who decides |
+|---|---|---|---|
+| 1 | `v0.13.0` | Phase 15 consolidation (above), then a live smoke run on the real stack (GPU window granted by the owner) | owner tags |
+| 2 | `v0.13.1` | README "Usage" table made clearer: exact form of each command, required and optional arguments, one example, when to use it | owner reviews the README; agents only help edit |
+| 3 | `v1.0.0` | The first stable release | owner |
+
+The `v1.0.0` scope is not written yet. It is decided with the owner after `v0.13.1`.
+
 
 ## 5. First 10 tests
 
