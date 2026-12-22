@@ -111,7 +111,11 @@ Without an NVIDIA GPU and Docker, `install.sh` keeps the fake provider and
 run `make docker-setup ARGS=--yes` yourself.
 
 No GPU: `uv run crisol chat "hello" --provider fake` answers with canned text
-([try it](docs/install.md#no-gpu-try-it-anyway)). Then
+([try it](docs/install.md#no-gpu-try-it-anyway)). The default stays the fake
+provider. A light model on the CPU is an opt-in: `backend: cpu`,
+`deploy/runtime/compose.cpu.yaml` and Qwen3.5-0.8B, about 41 tokens per second
+on an i7-8700 (quick samples, wide ranges; short simple answers only). See
+[docs/install.md](docs/install.md#cpu-backend-opt-in). Then
 [GPU idle policy](docs/install.md#gpu-idle-policy) explains the model ttl.
 
 ## Usage
