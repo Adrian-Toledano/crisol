@@ -785,6 +785,46 @@ the first time each model is used and the GPU is released at the end. A real
 `auto` run loads both models in turn, so it needs the GPU and the owner's
 go-ahead.
 
+**Measured: quick against full (plan commit 287, 2026-12-21).** One PC
+(8 GB card, `--parallel 1`), one request at a time, no-think for both modes,
+`llama-swap` config as shipped. Seconds are wall clock of one `bench eval`
+entry, all three suites.
+
+| Run | Model | Items | Seconds |
+|---|---|---|---|
+| quick | `qwen3-1.7b-q8_0` | 80 | 128 |
+| quick | `qwen3-8b-q4_k_m` | 80 | 340 |
+| quick, rerun, `reused 80 of 80` | `qwen3-1.7b-q8_0` | 80 | 1.9 |
+| full | `qwen3-1.7b-q8_0` | 187 | 380 |
+| full | `qwen3-8b-q4_k_m` | 187 | 967 |
+
+A quick run takes about a third of the full time (1.7B: 128 of 380 s; 8B:
+340 of 967 s), so 8B goes from 16 to under 6 minutes. A rerun that reuses
+every item takes seconds, because it only reads the build and copies rows.
+The 8B per-item cost is the reason: about 2.5 times the 1.7B.
+
+| Suite | Model | Quick (n, range) | Full (n, range) |
+|---|---|---|---|
+| ifeval | 1.7B | 23/30, 77%, 59-88% | 61/97, 63%, 53-72% |
+| ifeval | 8B | 24/30, 80%, 63-90% | 77/97, 79%, 70-86% |
+| gsm8k | 1.7B | 24/30, 80%, 63-90% | 41/50, 82%, 69-90% |
+| gsm8k | 8B | 29/30, 97%, 83-99% | 45/50, 90%, 79-96% |
+| bfcl | 1.7B | 18/20, 90%, 70-97% | 37/40, 92%, 80-97% |
+| bfcl | 8B | 20/20, 100%, 84-100% | 40/40, 100%, 91-100% |
+
+Agreement: the full score of every one of the six model and suite cells lies
+inside the quick 95 percent range, and the order of the two models (8B at
+least as good as 1.7B) is the same in all three suites. What quick cannot do
+is separate close models: on IFEval it shows 80 against 77 percent (a gap of
+3 points, inside the noise), where the full run shows 79 against 63 percent
+(paired, +16.5 points, 95 percent range +7.2 to +25.8, sign test p 0.002,
+distinguishable). The quick IFEval sample is kinder to the 1.7B than the
+whole suite (77 against 63 percent). GSM8K and BFCL are not distinguishable
+in either mode (full: p 0.289 and 0.250). So a quick run is a screen that
+rules out clearly worse models and spots large gaps; read a close result
+with the printed range, or run the full suite. The sizes 30, 30 and 20
+(ADR-0040) hold for that use.
+
 Columns of `eval.csv`: `at`, `model`, `preset`, `think`, `suite`, `item_id`,
 `passed`, `detail`, `completion_tokens`, `server_build`, `run_id`,
 `item_hash` and `mode`. The `run_id` is the same for every row of one

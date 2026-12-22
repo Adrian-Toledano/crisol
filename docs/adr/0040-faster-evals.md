@@ -1,6 +1,6 @@
 # ADR-0040: Faster evals
 
-- Status: Proposed
+- Status: Accepted (2026-12-21, after the measurement below)
 - Date: 2026-12-22
 
 ## Context
@@ -46,7 +46,7 @@ the same thinking switch. If none match, the command exits with one line saying 
 reference run with the same items and budget is needed, and suggests running the reference with
 `--quick`. A stopped suite prints "stopped early at n=12 of 97", and `reused N of M` counts
 the items the run was meant to do, not the rows written. The sample sizes are a first guess,
-checked in plan commit 287; the status stays Proposed until then.
+checked in plan commit 287 (below).
 
 ## Consequences
 
@@ -57,3 +57,18 @@ tables. Reuse is wrong if weights change under the same model id; `--fresh` is t
 the help says so. Parallel requests stay a later option, after a machine with room exists
 (Phase 11). If commit 287 shows the quick ranking disagrees with the full one, the sizes
 change or this ADR is rejected.
+
+## Measurement (plan commit 287, 2026-12-21)
+
+One PC, 8 GB card, one request at a time, no-think in both modes. Quick runs took 128 s
+(`qwen3-1.7b-q8_0`) and 340 s (`qwen3-8b-q4_k_m`) for 80 items; the full suites took 380 s and
+967 s for 187 items, so a quick run is about a third of the time. A rerun of the 1.7B quick run
+printed `reused 80 of 80` and took 1.9 s.
+
+The full score of all six model and suite cells lies inside the quick 95 percent range, and the
+order of the two models is the same in the three suites. Quick cannot separate close models: on
+IFEval it gave 80 against 77 percent where the full run gave 79 against 63 percent (paired
+difference +16.5 points, sign test p 0.002). The 30-item IFEval sample also scored the 1.7B 14
+points above the full suite (inside its range). So the sizes 30, 30 and 20 hold for what this
+ADR claims (a screen that rules out clearly worse models and large gaps), and not for ranking
+close models; the output already says so. No size change. The table is in `docs/runtime.md`.
