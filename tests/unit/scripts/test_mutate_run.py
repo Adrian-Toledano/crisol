@@ -7,6 +7,7 @@ The file is ordered constants, helpers, then tests.
 """
 
 import importlib.util
+import runpy
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -171,3 +172,138 @@ def test_main_restricts_then_runs_the_mutmut_command(
     argv = [*FILES, "--", "run", "crisol.a.*"]
     script.main(argv, lambda: (configuration, cli))
     assert seen == [["mutmut", "run", "crisol.a.*"], list(FILES)]
+
+
+def test_main_without_a_reader_notes_it_and_still_runs(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    Check an unpatchable mutmut prints a note and still runs its cli.
+
+    :param pytest.MonkeyPatch monkeypatch: Restores `sys.argv`.
+    :param pytest.CaptureFixture[str] capsys: Captures the note.
+    :returns: None; a pass means the note says the run is slower and the
+        cli saw `mutmut run`.
+    :rtype: None
+    """
+    monkeypatch.setattr(sys, "argv", ["original"])
+    seen: list[list[str]] = []
+    argv = [*FILES, "--", "run"]
+    bare = SimpleNamespace()
+    script.main(argv, lambda: (bare, lambda: seen.append(list(sys.argv))))
+    assert seen == [["mutmut", "run"]]
+    assert "slower" in capsys.readouterr().out
+
+
+def test_main_prints_nothing_when_patching_works(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    Check a successful patch is silent.
+
+    :param pytest.MonkeyPatch monkeypatch: Restores `sys.argv`.
+    :param pytest.CaptureFixture[str] capsys: Captures the output.
+    :returns: None; a pass means nothing was printed.
+    :rtype: None
+    """
+    monkeypatch.setattr(sys, "argv", ["original"])
+    script.main(
+        [*FILES, "--", "run"], lambda: (fake_configuration(), lambda: None)
+    )
+    assert capsys.readouterr().out == ""
+
+
+def test_main_splits_before_loading_mutmut() -> None:
+    """
+    Check a bad command line fails before mutmut is imported.
+
+    :returns: None; a pass means `ValueError` and `load` never called.
+    :rtype: None
+    """
+    calls: list[str] = []
+
+    def load() -> Any:
+        calls.append("load")
+
+    with pytest.raises(ValueError, match="--"):
+        script.main(["run"], load)
+    assert calls == []
+
+
+def test_only_the_first_double_dash_splits_the_command() -> None:
+    """
+    Check later `--` stay with the mutmut arguments.
+
+    :returns: None; a pass means the files and `("run", "--", "x")`.
+    :rtype: None
+    """
+    argv = [*FILES, "--", "run", "--", "x"]
+    assert script.split_command(argv) == (FILES, ("run", "--", "x"))
+
+
+def test_no_files_return_the_configured_only_mutate() -> None:
+    """
+    Check an empty file list returns the configured `only_mutate`.
+
+    :returns: None; a pass means the configured value, not an empty list
+        made by the wrapper.
+    :rtype: None
+    """
+    configured = ["src/x.py"]
+
+    def original() -> Callable[[str, Any], Any]:
+        return lambda _key, _default: configured
+
+    reader = script.restricted_reader(original, ())()
+    assert reader("only_mutate", []) is configured
+
+
+def test_load_mutmut_imports_the_two_modules_and_returns_the_cli(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check the module names imported and the cli returned.
+
+    :param pytest.MonkeyPatch monkeypatch: Replaces `import_module`.
+    :returns: None; a pass means both names and the `__main__` cli.
+    :rtype: None
+    """
+    names: list[str] = []
+    modules = {
+        "mutmut.configuration": SimpleNamespace(cli="wrong"),
+        "mutmut.__main__": SimpleNamespace(cli="right"),
+    }
+
+    def fake_import(name: str) -> Any:
+        names.append(name)
+        return modules[name]
+
+    monkeypatch.setattr(script.importlib, "import_module", fake_import)
+    configuration, cli = script.load_mutmut()
+    assert names == ["mutmut.configuration", "mutmut.__main__"]
+    assert configuration is modules["mutmut.configuration"]
+    assert cli == "right"
+
+
+def test_the_module_guard_passes_the_arguments_after_the_script(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Check running the file as a script hands `sys.argv[1:]` to mutmut.
+
+    :param pytest.MonkeyPatch monkeypatch: Fakes `sys.argv` and mutmut.
+    :returns: None; a pass means the fake cli saw `mutmut run`.
+    :rtype: None
+    """
+    seen: list[list[str]] = []
+    configuration = fake_configuration()
+    entry = SimpleNamespace(cli=lambda: seen.append(list(sys.argv)))
+    modules = {
+        "mutmut.configuration": configuration,
+        "mutmut.__main__": entry,
+    }
+    for name, module in modules.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), *FILES, "--", "run"])
+    runpy.run_path(str(SCRIPT), run_name="__main__")
+    assert seen == [["mutmut", "run"]]

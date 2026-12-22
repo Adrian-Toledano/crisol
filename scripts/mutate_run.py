@@ -32,6 +32,10 @@ READER_NAME = "_config_reader"
 RESET_NAME = "reset_config"
 ONLY_MUTATE = "only_mutate"
 PROGRAM = "mutmut"
+NOTE = (
+    "mutate_run: mutmut has no _config_reader, running unrestricted "
+    "(the run will be slower)"
+)
 Loader = Callable[[], tuple[Any, Callable[[], Any]]]
 
 
@@ -43,11 +47,13 @@ def main(argv: Sequence[str], load: Loader) -> None:
     :param Loader load: Returns mutmut's configuration module and its cli.
     :returns: None; mutmut's cli ends the process with its own exit code.
     :rtype: None
+    :raises ValueError: When argv has no `--`.
+    :raises ImportError: When mutmut is not installed.
     """
     files, mutmut_args = split_command(argv)
     configuration, cli = load()
     if not restrict_generation(configuration, files):
-        print("mutate_run: mutmut has no _config_reader, running unrestricted")
+        print(NOTE)
     sys.argv = [PROGRAM, *mutmut_args]
     cli()
 
@@ -123,6 +129,7 @@ def load_mutmut() -> tuple[ModuleType, Callable[[], Any]]:
 
     :returns: The module and the `cli` command.
     :rtype: tuple[ModuleType, Callable[[], Any]]
+    :raises ImportError: When mutmut is not installed.
     """
     configuration = importlib.import_module("mutmut.configuration")
     entry = importlib.import_module("mutmut.__main__")
