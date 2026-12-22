@@ -430,6 +430,8 @@ def timing_line(timing: Timing) -> str:
     elapsed = format_duration(timing.elapsed)
     if timing.left is None:
         return f"elapsed {elapsed}, left unknown"
+    if timing.left == 0:
+        return f"elapsed {elapsed}, nothing left"
     return f"elapsed {elapsed}, left about {format_duration(timing.left)}"
 
 

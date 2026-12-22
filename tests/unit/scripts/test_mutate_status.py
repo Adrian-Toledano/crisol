@@ -413,6 +413,9 @@ def test_the_report_shows_elapsed_and_time_left() -> None:
     no_start = script.Timing(elapsed=None, left=None)
     assert script.timing_line(known) == "elapsed 2m05s, left about 1h01m"
     assert script.timing_line(no_estimate) == "elapsed 30s, left unknown"
+    assert script.timing_line(script.Timing(9.0, 0.0)) == (
+        "elapsed 9s, nothing left"
+    )
     assert script.timing_line(no_start) == (
         "elapsed unknown, mutmut is collecting test statistics"
     )
