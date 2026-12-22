@@ -8,10 +8,8 @@ from functools import partial
 from crisol.application.doctor.deep_checks import DeepProbes
 from crisol.application.doctor.editor_checks import ServedSource
 from crisol.application.doctor.model_checks import EnvSource, FilesSource
-from crisol.application.doctor.ui_checks import (
-    TagSource,
-    UrlProbe,
-)
+from crisol.application.doctor.ui_checks import TagSource
+from crisol.application.ui import UrlProbe
 from crisol.bootstrap.models import build_model_store
 from crisol.config.settings import Settings
 from crisol.infrastructure.compose.probes import http_status, read_env_file

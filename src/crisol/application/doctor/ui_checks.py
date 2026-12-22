@@ -11,9 +11,8 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from crisol.application.doctor.check import FAKE_SKIPPED, CheckResult, Status
-from crisol.application.ui import UI_URL
+from crisol.application.ui import UI_URL, UrlProbe
 
-UrlProbe = Callable[[str], int | None]
 TagSource = Callable[[], Mapping[str, str] | None]
 
 # One tag per image in `deploy/runtime/.env` (ADR-0015).
