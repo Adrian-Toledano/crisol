@@ -110,6 +110,20 @@ pick the model, he passes `--model` himself.
   machine** (owner, 2026-12-22). `install.sh` and `quickstart.sh` are merged but
   tested only in a sandbox with stubbed tools: never run on a clean machine,
   never with the real download prompt, never with `git pull` on a real remote.
+- **HIGH PRIORITY: full real-path quickstart test, one dedicated window**
+  (owner, 2026-12-21). The throwaway-container test (fresh clone, `uv`
+  install, `install.sh`, `quickstart.sh --dry-run` and `--yes` with the fake
+  provider fallback, the ask-first prompts) runs right after the v0.12.0 tag
+  inside the 10 minutes of CPU the owner granted. What it cannot cover needs
+  one separate window of about 30 minutes on a quiet evening, with the owner's
+  yes to three things: the 1.8 GB model download (about 3 GB of disk), a short
+  real GPU load (needs a time limit), and Open WebUI down for about a minute
+  while the real stack is replaced and restored (the script starts a stack on
+  ports 3001 and 8080, which the running stack holds). Checks: the real
+  download prompt and the sha256 check, image pulls, `docker compose up`, a
+  chat through Open WebUI, `crisol doctor`, and `git pull` on a real remote.
+  Do not leave this pending: ask the owner for the window as soon as the
+  v0.12.0 release is done.
 
 ## Priority (user, 2026-12-21)
 
