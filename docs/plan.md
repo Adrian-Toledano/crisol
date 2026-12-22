@@ -1075,9 +1075,9 @@ the research note, section 5.
 ### Phase 13: the CPU backend → `v0.12.0`
 
 Status: plan (2026-12-22), nothing built. Source: `docs/research/light-models.md`; ADR-0039.
-Version: execution order is Phase 12 (`v0.10.0`, done), Phase 14 (`v0.11.0`), then this phase, so
-this is `v0.12.0`. Commit numbers continue after 269; if the Phase 12 block ends below 269,
-renumber this block on merge.
+Execution order (owner, 2026-12-22): Phase 12 (`v0.10.0`), then Phase 14 (`v0.11.0`), then this
+phase (`v0.12.0`), then Phase 15, the consolidation (`v0.13.0`). Commit numbers are stable
+slots and do not follow the execution order (as in Phase 9); they continue after 269.
 
 **Goal.** Run a light model on the CPU of a machine without an NVIDIA GPU, as an explicit
 opt-in for someone who knows what it does. The default provider stays the fake provider.
@@ -1097,6 +1097,14 @@ Qwen3.5-2B about 21 tokens per second (BFCL 13/20, IFEval 18/30). The 2B returne
 instead of a tool call in 7 of 20 BFCL items. With tools out of scope the choice rests on
 answer quality and speed: the 2B is the candidate default, the 0.8B the super-light option,
 to be confirmed in commit 278 against the existing Qwen3-1.7B (same CPU, same items).
+
+**Light model chosen (owner, 2026-12-22).** Qwen3.5-0.8B (0.53 GB, Apache-2.0) is the light
+model, because it answers basic questions. Check on the owner's CPU, 8 plain questions, greedy,
+thinking off: the main answer was right in 8 of 8 and each took 0 to 3 seconds, but 3 answers
+added invented details (a wrong author name and birth year for Don Quixote, "largest city in
+Europe" for Paris). It is for short simple answers, not for facts that matter. Commit 278
+records this with the IFEval number, picks the exact file and writes its licence in
+`docs/licenses.md`; the 2B stays as the better-quality option for those who want it.
 
 **Scope.** A `backend` setting; a CPU compose file; CPU runner flags; a "no GPU" hardware
 result that tune, perf, doctor and fit-check handle; the measurement and the light model;
