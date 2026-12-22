@@ -720,22 +720,18 @@ no quality here. This says nothing about long-context tool use. Each run took
 about 28 minutes.
 
 The 8B (`qwen3-8b-q4_k_m`, thinking on, 2026-12-21, one run each) was run
-suite by suite on the owner's PC with a 60-minute cap:
+suite by suite on the owner's PC, each suite under a time cap:
 
 | Model | Think | IFEval | GSM8K | BFCL |
 |---|---|---|---|---|
-| `qwen3-8b-q4_k_m` | on | not run (see below) | 47/50 (94%, 84-98%) | 38/40 (95%, 83-99%) |
+| `qwen3-8b-q4_k_m` | on | 84/97 (87%, 78-92%) | 47/50 (94%, 84-98%) | 38/40 (95%, 83-99%) |
 
-BFCL took about 5 minutes and GSM8K about 25. The 8B scores the same on BFCL
-as the 1.7B and 3 items more on GSM8K, which is inside the noise of 50 items.
-IFEval was stopped after 10 of 97 items: at that speed (about 32 s per item)
-it takes about 50 minutes, which does not fit the cap. To run it later, with
-the GPU free:
-
-```bash
-uv run crisol bench eval -m qwen3-8b-q4_k_m --suite ifeval --yes
-uv run crisol bench eval report
-```
+BFCL took about 5 minutes, GSM8K about 25 and IFEval about 38. On IFEval the
+8B is 18 items ahead of the 1.7B (87% against 68%), and the two 95% ranges
+(78-92% and 58-76%) do not overlap, so this difference is real and not noise.
+On GSM8K the 8B has 3 more items (inside the noise of 50 items) and on BFCL
+the score is the same. The 8B is the better choice when following detailed
+instructions matters; for the other two suites the 1.7B is as good here.
 
 Without `--limit` and without `--no-think` the scores can go in the full table.
 A `--limit 20` or `--no-think` run is a first look only.

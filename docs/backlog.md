@@ -99,10 +99,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   existing agent or browser-automation tool (Open WebUI tools, an open-source
   browser agent) already works with Crisol as the model server (UNVERIFIED).
   Reference: `docs/research/phase-5b-tool-loop.md`.
-- **Run the full real eval, 8B part: IFEval only (2026-12-21).** BFCL and
-  GSM8K are measured for `qwen3-8b-q4_k_m` with thinking on (see
-  `docs/runtime.md`). The IFEval run is in progress (see the resume note or
-  the report).
 - **Quality evals (cut from Phase 6, 2026-12-19).** lm-evaluation-harness
   (`api` extra, separate environment; optional external cross-check),
   perplexity and KL divergence (they do not rank different models). Pointers:
