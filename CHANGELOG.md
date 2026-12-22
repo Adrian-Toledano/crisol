@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol perf` on a machine with no GPU (the CPU backend) reports the
+  `stack.vram` probe as refused ("no GPU found") instead of an empty row.
 - With `backend: cpu`, `crisol tune` runs with no GPU sensor: the GPU
   responses are left out of the results, and an experiment that sets a GPU
   flag (layers, `--flash-attn`, KV cache type) or optimizes or limits a GPU

@@ -24,7 +24,7 @@ from crisol.application.perf.perf_probes import (
 from crisol.application.perf.resource_probes import SittingBaseline
 from crisol.application.perf.stats import ModuleImport
 from crisol.domain.bench import BenchCase
-from crisol.domain.perf import PerfProbe, PerfSummary
+from crisol.domain.perf import PerfProbe, PerfSummary, ProbeStatus
 from tests.unit.application.perf.perf_support import (
     BIG,
     GEN_TPS,
@@ -315,6 +315,20 @@ def test_the_speed_probes_stop_when_memory_is_grabbed_mid_sitting(
     assert token.status == "refused"
     assert "700" in token.note
     assert "200" in token.note
+
+
+def test_the_vram_probe_refuses_without_a_gpu(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means the row is refused with a note that says
+        there is no GPU and holds no VRAM figure.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path, no_gpu=True)
+    summary = run(rig, "stack.vram", 1)
+    assert summary.status == ProbeStatus.REFUSED
+    assert "no GPU" in summary.note
+    assert summary.vram_mb is None
 
 
 def test_vram_stages_are_in_the_summary(tmp_path: Path) -> None:

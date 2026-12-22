@@ -128,16 +128,20 @@ class ScriptedHardware:
     :ivar int reads: How many times it was read.
     """
 
-    def __init__(self, used: Sequence[int], processes: int = 0) -> None:
+    def __init__(
+        self, used: Sequence[int], processes: int = 0, no_gpu: bool = False
+    ) -> None:
         """
         Build the detector.
 
         :param Sequence[int] used: The VRAM in use at each read, MiB.
         :param int processes: How many foreign compute processes to list.
+        :param bool no_gpu: Report a machine with no GPU (the CPU backend).
         :returns: Nothing.
         :rtype: None
         """
         self._used = list(used)
+        self._no_gpu = no_gpu
         self._processes = tuple(f"{n}:game" for n in range(processes))
         self.reads = 0
 
@@ -150,6 +154,8 @@ class ScriptedHardware:
         """
         position = min(self.reads, len(self._used) - 1)
         self.reads += 1
+        if self._no_gpu:
+            return HardwareProfile((), 16000)
         gpu = GpuInfo(
             0, "Test GPU", 8188, self._used[position], "999.1", self._processes
         )
@@ -289,6 +295,7 @@ def make_rig(
     port_taken: bool = False,
     peak_kb: int = 51200,
     reachable: bool = True,
+    no_gpu: bool = False,
 ) -> Rig:
     """
     Build parts made only of fakes, with every file under a folder.
@@ -300,13 +307,14 @@ def make_rig(
     :param bool port_taken: What the Open WebUI port check answers.
     :param int peak_kb: The peak memory every child reports, KiB.
     :param bool reachable: False plays an engine that is down.
+    :param bool no_gpu: True plays the CPU backend: no GPU is found.
     :returns: The rig.
     :rtype: Rig
     """
     clock = TickClock()
     runtime = FakeRuntime(available=models, reachable=reachable)
     provider = SpeedProvider(models)
-    hardware = ScriptedHardware(used)
+    hardware = ScriptedHardware(used, no_gpu=no_gpu)
     stack = StackTools(runtime, provider, hardware, clock, lambda _: None)
     commands = ScriptedCommands()
     guard = RecordingGuard()
