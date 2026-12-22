@@ -923,7 +923,9 @@ Merge order: B, H, E, D, F, G, A, Z. They share `docs/runtime.md`, `CHANGELOG.md
 check for hidden models (the setting was never verified in the source); hardware detection with an
 "unknown" compute-process state (changes the `GpuInfo` entity, so it needs its own plan;
 done after v0.9.5, see CHANGELOG [Unreleased]);
-the foreign-memory limit relative to the start of a sitting (needs a plan decision); the
+the foreign-memory limit relative to the start of a sitting (approved 2026-12-21 for the perf
+sitting: option A, the lower of 1000 MiB and the first reading plus 300 MiB; see CHANGELOG
+[Unreleased]); the
 Continue `maxTokens` hand test (needs the user's VS Code); the license and the README rework
 (need the user).
 
