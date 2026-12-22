@@ -135,7 +135,7 @@ Observed in this session; not a benchmark.
 |---|---|
 | Phase 12, the model router | released as v0.10.0 |
 | Phase 14, faster evals | released as v0.11.0 |
-| Phase 13, the CPU backend | in progress, planned as v0.12.0 |
+| Phase 13, the CPU backend | released as v0.12.0 |
 | Fresh-checkout `make check` | about 30 s, more than 5500 tests |
 | `make mutate` on 2 modules | about 10 minutes |
 | GPU window | 38 minutes measured |
