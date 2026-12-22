@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   choice. `crisol model route --eval` counts, per suite and in total, how
   many of the 187 bundled eval questions go to each model (`--show` lists
   them).
+- `crisol chat --model auto` chooses the model for each turn from the
+  `routing:` rules, keeping the loaded model when sticky, and prints
+  `route: <model> (<reason>)` before the reply. It needs a `routing:` block.
 
 ## [0.9.6] - 2026-12-21
 

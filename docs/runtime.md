@@ -293,6 +293,17 @@ uv run crisol model apply                      # writes llama-swap.yaml
 uv run crisol chat "hello" --model qwen3-8b-q4_k_m
 ```
 
+### Chat with `--model auto`
+
+`crisol chat --model auto` picks the model for each turn from the
+`routing:` block of `models.yaml` (see `crisol model route`). Before each
+reply it asks the runtime which model is loaded, applies the rules and
+prints one line, for example `route: qwen3-8b-q4_k_m (default)`, then sends
+the turn to that model. The conversation history is shared by all the
+models. `auto` works only when given with `--model`; `default_model: auto`
+is an error. Without a `routing:` block the command exits with an error.
+If the runtime cannot be asked, no model counts as loaded.
+
 `add`, `set` and `remove` only edit `models.yaml`; they never touch
 llama-swap, so editing the registry does not unload the running model. Only
 `apply` writes the generated file.
