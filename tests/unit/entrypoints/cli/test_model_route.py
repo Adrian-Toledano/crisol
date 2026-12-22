@@ -276,3 +276,26 @@ def test_importing_the_model_cli_does_not_load_the_eval_loader() -> None:
         check=True,
     )
     assert result.stdout.strip() == "False"
+
+
+def test_an_unknown_loaded_alias_is_an_error_naming_the_known_ones(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    `--loaded` must be a registered alias.
+
+    :param pytest.MonkeyPatch monkeypatch: The fixture that undoes it.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. A pass means exit 1 and one error line that names
+        the bad alias and both known aliases.
+    :rtype: None
+    """
+    use_models(monkeypatch, tmp_path, MODELS + ROUTING)
+    args = ["model", "route", "hi", "--loaded", "nope"]
+    result = RUNNER.invoke(app, args)
+    assert result.exit_code == 1
+    lines = result.stderr.strip().splitlines()
+    assert len(lines) == 1
+    assert "nope" in lines[0]
+    assert SMALL in lines[0]
+    assert BIG in lines[0]

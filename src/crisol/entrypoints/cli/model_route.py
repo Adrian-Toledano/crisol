@@ -18,6 +18,7 @@ from crisol.application.model_route import (
 )
 from crisol.application.model_router import choose_model
 from crisol.bootstrap.models import build_route_policy
+from crisol.bootstrap.ports import build_registry
 from crisol.config.settings import Settings, load_settings
 from crisol.domain.chat import Message, Role
 from crisol.domain.errors import ConfigError
@@ -68,8 +69,8 @@ def route_command(
     :rtype: None
     :raises typer.Exit: With code 1 when the call gives both or neither of
         a text and `--eval`, `--show` is given without `--eval`, the
-        settings, the models file or an eval file are invalid, or the file
-        has no `routing:` block.
+        settings, the models file or an eval file are invalid, the file
+        has no `routing:` block, or `--loaded` is not a registered alias.
     """
     check_form(text, eval_questions, show)
     try:
@@ -80,6 +81,7 @@ def route_command(
                 f"no routing: block in {settings.models_file}, "
                 "nothing to route"
             )
+        check_loaded(settings, loaded)
         print_route(settings, policy, text, show, loaded)
     except (ConfigError, OSError) as error:
         exit_with_error(str(error))
@@ -100,6 +102,27 @@ def check_form(text: str | None, eval_questions: bool, show: bool) -> None:
         exit_with_error("give one text or --eval, not both and not neither")
     if show and not eval_questions:
         exit_with_error("--show only works with --eval")
+
+
+def check_loaded(settings: Settings, loaded: str | None) -> None:
+    """
+    Check that `--loaded` names a registered alias.
+
+    :param Settings settings: Supplies the registry.
+    :param str | None loaded: The alias given, or None.
+    :returns: Nothing.
+    :rtype: None
+    :raises ConfigError: If the alias is not registered; the message
+        lists the known aliases.
+    """
+    if loaded is None:
+        return
+    aliases = [spec.alias for spec in build_registry(settings).list()]
+    if loaded not in aliases:
+        raise ConfigError(
+            f"unknown model '{loaded}' for --loaded; "
+            f"known aliases: {', '.join(aliases)}"
+        )
 
 
 def print_route(
