@@ -871,3 +871,57 @@ def test_a_suite_stopped_early_is_marked_quick_stopped() -> None:
     ]
     last = stopping.run(MODEL, (GSM8K,))
     assert [r.mode for r in last] == ["quick"]
+
+
+def test_a_copied_result_takes_the_run_id_and_the_time_of_this_run() -> None:
+    """
+    A reused row is stamped with the new run's id (its start time) and
+    the clock reading, not the stored ones.
+
+    :returns: Nothing. Passes when run id and time are those of the clock.
+    :rtype: None
+    """
+    first = make_runner(
+        FakeLLMProvider(known_models=[MODEL], fingerprint="b1"), think=False
+    ).run(MODEL, (GSM8K,))
+    provider = FakeLLMProvider(known_models=[MODEL], fingerprint="b1")
+    later = datetime(2026, 12, 23, tzinfo=UTC)
+    runner = EvalRunner(
+        provider,
+        LoggedRuntime(),
+        clock=lambda: later,
+        think=False,
+        reuse=reuse_index(first),
+    )
+    again = runner.run(MODEL, (GSM8K,))
+    assert item_requests(provider) == []
+    assert again[0].run_id == later.isoformat()
+    assert again[0].at == later
+
+
+def test_the_item_hash_separates_its_parts() -> None:
+    """
+    Moving text from the tools into the prompt, with the join text in
+    between, does not give the same hash.
+
+    :returns: Nothing. Passes when the two items hash differently.
+    :rtype: None
+    """
+    split = replace(GSM8K, prompt="a", tools=("b",))
+    joined = replace(GSM8K, prompt="aXX\x00XXb", tools=())
+    assert item_hash(split, 512) != item_hash(joined, 512)
+
+
+def test_the_reuse_index_needs_both_a_hash_and_a_build() -> None:
+    """
+    A row with a hash but no build, or a build but no hash, is left out.
+
+    :returns: Nothing. Passes when only the complete row is indexed.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(known_models=[MODEL], fingerprint="b1")
+    full = make_runner(provider, think=False).run(MODEL, (GSM8K,))[0]
+    no_build = replace(full, server_build="")
+    no_hash = replace(full, item_hash="")
+    assert len(reuse_index([full])) == 1
+    assert reuse_index([no_build, no_hash]) == {}

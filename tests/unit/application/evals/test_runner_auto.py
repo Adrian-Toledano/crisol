@@ -9,7 +9,7 @@ The file is ordered constants, classes, functions, then tests.
 from dataclasses import replace
 from datetime import UTC, datetime
 
-from crisol.application.evals.auto import EvalAutoRouter
+from crisol.application.evals.auto import Choice, EvalAutoRouter
 from crisol.application.evals.runner import (
     TRUNCATED_PREFIX,
     EvalRunner,
@@ -82,6 +82,36 @@ class Unloads(FakeRuntime):
         """
         self.unloads += 1
         super().unload_all()
+
+
+class Recording(EvalAutoRouter):
+    """
+    A router that records the loaded model it is given for each item.
+
+    :ivar list[str | None] seen: The `loaded` argument of each call.
+    """
+
+    def __init__(self) -> None:
+        """
+        Build it on the standard policy.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__(make_policy(False, False), IDS.__getitem__)
+        self.seen: list[str | None] = []
+
+    def choose(self, item: EvalItem, loaded: str | None) -> Choice:
+        """
+        Record `loaded`, then choose as usual.
+
+        :param EvalItem item: The item.
+        :param str | None loaded: The alias that served the previous item.
+        :returns: The choice.
+        :rtype: Choice
+        """
+        self.seen.append(loaded)
+        return super().choose(item, loaded)
 
 
 def make_runner(
@@ -241,3 +271,58 @@ def test_the_build_is_read_once_per_model_used() -> None:
     make_runner(provider).run_auto(ITEMS, make_router())
     probes = [r.model for r in provider.requests if r.options.max_tokens == 1]
     assert sorted(probes) == ["big-id", "small-id"]
+
+
+def test_the_router_gets_no_model_for_the_first_item() -> None:
+    """
+    The first item has no loaded model; the next ones get the alias that
+    served the previous item.
+
+    :returns: Nothing. Passes when the router saw None, then the aliases.
+    :rtype: None
+    """
+    router = Recording()
+    make_runner(make_provider()).run_auto(ITEMS, router)
+    assert router.seen == [None, "small", "big"]
+
+
+def test_auto_rows_carry_the_run_id_and_the_server_build() -> None:
+    """
+    Every row has the start time as run id and the build read for the
+    model that answered it.
+
+    :returns: Nothing. Passes when run id and build match.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(
+        known_models=list(IDS.values()), fingerprint="b7"
+    )
+    results = make_runner(provider).run_auto(ITEMS, make_router())
+    assert {r.run_id for r in results} == {NOW.isoformat()}
+    assert {r.server_build for r in results} == {"b7"}
+
+
+def test_auto_progress_counts_each_item_in_its_suite() -> None:
+    """
+    Each report gives the suite, the items done so far in it and its total.
+
+    :returns: Nothing. Passes when the counts run 1, 2, 3 of 3.
+    :rtype: None
+    """
+    heard: list[ItemProgress] = []
+    make_runner(make_provider(), heard=heard).run_auto(ITEMS, make_router())
+    counts = [(p.suite, p.position, p.total) for p in heard]
+    assert counts == [("gsm8k", 1, 3), ("gsm8k", 2, 3), ("gsm8k", 3, 3)]
+
+
+def test_a_fresh_runner_has_reused_nothing() -> None:
+    """
+    The reuse count is zero before and after an auto run.
+
+    :returns: Nothing. Passes when the count is 0 both times.
+    :rtype: None
+    """
+    runner = make_runner(make_provider())
+    assert runner.reused == 0
+    runner.run_auto(ITEMS, make_router())
+    assert runner.reused == 0
