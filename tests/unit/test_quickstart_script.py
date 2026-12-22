@@ -132,6 +132,9 @@ def test_quickstart_without_a_terminal_aborts_before_download(
     done = run_script(box, "quickstart.sh")
     assert done.returncode == 1
     assert "about 1.8 GB" in done.stdout
+    assert "llama-swap" in done.stdout
+    assert "Open WebUI" in done.stdout
+    assert "docker compose up -d" in done.stdout
     assert not any(call.startswith("curl") for call in box.calls())
 
 

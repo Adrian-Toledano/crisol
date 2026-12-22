@@ -3,8 +3,8 @@
 # First chat with Crisol. Run ./install.sh first. It never uses sudo.
 #
 # Usage:
-#   ./quickstart.sh             # asks before the model download
-#   ./quickstart.sh --yes       # download without asking
+#   ./quickstart.sh             # asks once: model download, image pulls
+#   ./quickstart.sh --yes       # model download and image pulls, no question
 #   ./quickstart.sh --dry-run   # print the commands, run nothing
 #
 # With no NVIDIA GPU, no Docker compose or no real-server settings it says
@@ -107,6 +107,8 @@ confirm_download() {
   local path="$1" answer=""
   echo "The model ${MODEL_FILE} is missing: ${path}"
   echo "Download: about 1.8 GB (about 15 min at 2 MB/s) from ${MODEL_URL}"
+  echo "Then 'docker compose up -d' may also pull the llama-swap and"
+  echo "Open WebUI images (several GB, only the first time)."
   if [ "${ASSUME_YES}" -eq 1 ]; then
     return
   fi
@@ -114,7 +116,7 @@ confirm_download() {
     echo "Not a terminal, so I cannot ask. Run with --yes to download." >&2
     exit 1
   fi
-  read -r -p "Download it now? [y/N] " answer
+  read -r -p "Download the model and pull the images if needed? [y/N] " answer
   case "${answer}" in
     y | Y | yes) ;;
     *) echo "Cancelled; nothing downloaded."; exit 1 ;;

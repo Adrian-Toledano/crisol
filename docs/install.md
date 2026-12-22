@@ -83,8 +83,10 @@ uses sudo or overwrites a file you have; both take `--dry-run`.
 ./install.sh      # update the checkout, uv sync --locked, create the settings
                   # (real server if an NVIDIA GPU and Docker compose are found,
                   # fake provider otherwise), ~/models and deploy/runtime/.env
-./quickstart.sh   # download the default model if missing (asks first, --yes
-                  # skips the question), start the server, doctor, first chat
+./quickstart.sh   # download the default model if missing, start the server
+                  # (docker compose up -d may also pull the llama-swap and
+                  # Open WebUI images, several GB), doctor, first chat.
+                  # One question covers both; --yes skips it
 ```
 
 Run `./install.sh` again any time to update. Not tested yet on a clean machine.

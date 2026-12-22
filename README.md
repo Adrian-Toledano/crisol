@@ -101,7 +101,7 @@ adding models, the chat UI and a no-GPU try) are in
 ```bash
 git clone https://github.com/Adrian-Toledano/crisol.git && cd crisol
 ./install.sh      # git pull, uv sync, settings, ~/models, deploy/runtime/.env
-./quickstart.sh   # server up, doctor, first chat (asks before the 1.8 GB download)
+./quickstart.sh   # server up, doctor, first chat (asks once before the 1.8 GB model download and the several-GB image pulls)
 ```
 
 Without an NVIDIA GPU and Docker, `install.sh` keeps the fake provider and
