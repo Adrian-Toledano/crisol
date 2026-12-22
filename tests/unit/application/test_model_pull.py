@@ -32,7 +32,12 @@ from crisol.application.model_pull import (
     render_licence_notice,
     render_plan,
 )
-from crisol.domain.errors import InvalidGguf, SourceUnavailable, TruncatedGguf
+from crisol.domain.errors import (
+    InvalidGguf,
+    ModelStoreError,
+    SourceUnavailable,
+    TruncatedGguf,
+)
 from crisol.domain.gguf import GgufHeader
 from crisol.domain.model_files import ModelSource, Progress, RemoteFile
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
@@ -704,6 +709,34 @@ def test_read_licence_is_none_when_the_card_is_unreachable() -> None:
     :rtype: None
     """
     assert read_licence(FakeModelStore(), LICENCE_SOURCE) is None
+
+
+class UnreadableCardStore(FakeModelStore):
+    """
+    A store whose card is a reply that is not a model description.
+    """
+
+    def licence(self, _source: ModelSource) -> str | None:
+        """
+        Fail as the HTTP store does for a reply that is not JSON.
+
+        :param ModelSource _source: The source.
+        :returns: Never.
+        :rtype: str | None
+        :raises ModelStoreError: Always.
+        """
+        raise ModelStoreError("the hub gave an unreadable model description")
+
+
+def test_read_licence_is_none_when_the_card_is_unreadable() -> None:
+    """
+    A card that cannot be read is an unknown licence, not a failed pull.
+
+    :returns: Nothing. Passes when None is returned and nothing is raised.
+    :rtype: None
+    """
+    store = UnreadableCardStore()
+    assert read_licence(store, LICENCE_SOURCE) is None
 
 
 @pytest.mark.parametrize("licence", CHECKED_LICENCES)

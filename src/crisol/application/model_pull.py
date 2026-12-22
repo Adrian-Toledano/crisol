@@ -20,7 +20,11 @@ from crisol.application.fit_check import (
     uses_cpu_moe,
 )
 from crisol.application.model_list import format_size
-from crisol.domain.errors import InvalidGguf, SourceUnavailable, TruncatedGguf
+from crisol.domain.errors import (
+    InvalidGguf,
+    ModelStoreError,
+    TruncatedGguf,
+)
 from crisol.domain.gguf import GgufHeader
 from crisol.domain.model_files import ModelSource, Progress, RemoteFile
 from crisol.domain.models import ModelSpec, SharedSettings
@@ -284,12 +288,13 @@ def read_licence(store: ModelStore, source: ModelSource) -> str | None:
     :param ModelStore store: Where the card is read.
     :param ModelSource source: The source to be pulled.
     :returns: The tag, or None for a card without one or one that cannot
-        be reached: the pull goes on and the notice says "unknown".
+        be reached or read (any ModelStoreError): the pull goes on and the
+        notice says "unknown".
     :rtype: str | None
     """
     try:
         return store.licence(source)
-    except SourceUnavailable:
+    except ModelStoreError:
         return None
 
 

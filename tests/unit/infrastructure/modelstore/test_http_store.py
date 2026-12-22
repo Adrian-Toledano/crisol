@@ -687,3 +687,17 @@ def test_a_model_description_that_is_not_json_is_refused() -> None:
     )
     with pytest.raises(ModelStoreError):
         rig.store.licence(SOURCE)
+
+
+def test_tags_that_are_not_a_list_give_no_licence() -> None:
+    """
+    A `tags` value that is not a list is read as no tags.
+
+    :returns: Nothing. Passes when the licence is None.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.hub.router.get(url__startswith=f"{BASE_URL}/api/models/").mock(
+        return_value=httpx.Response(200, json={"tags": "license:mit"})
+    )
+    assert rig.store.licence(SOURCE) is None
