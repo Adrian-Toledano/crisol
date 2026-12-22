@@ -144,7 +144,7 @@ one place. Three things depend on it:
 
 - Crisol runs without a GPU. With the default settings the provider is the
   fake one, so `crisol chat` answers with canned text on any machine.
-- The tests run in seconds. More than 5,000 of them run in about half a minute,
+- The tests run in seconds. More than 5,700 of them run in about half a minute,
   because they use the fakes: no GPU, no network, no Docker. Contract tests run
   the same checks on the real adapter and on its fake, so a fake that drifts
   from the real one fails a test.
@@ -175,7 +175,7 @@ accepted on purpose. See [architecture](docs/architecture.md) and
 
 ### Tests and process
 
-- More than 5,000 fast tests, plus some marked slow that need a GPU or Docker;
+- More than 5,700 fast tests, plus some marked slow that need a GPU or Docker;
   `make check` runs them with ruff, `mypy --strict` and the layer rules.
 - Test quality is checked with
   [mutation testing](https://en.wikipedia.org/wiki/Mutation_testing), not only
