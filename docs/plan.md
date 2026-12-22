@@ -1077,7 +1077,7 @@ the research note, section 5.
 
 Status: **released as v0.12.0 (2026-12-21)**; commits 270-279 done. Source: `docs/research/light-models.md`; ADR-0039 (Accepted).
 Execution order (owner, 2026-12-22): Phase 12 (`v0.10.0`), then Phase 14 (`v0.11.0`), then this
-phase (`v0.12.0`), then Phase 15, the consolidation (`v0.13.0`). Commit numbers are stable
+phase (`v0.12.0`), then Phase 15, the consolidation (`v1.0.0`, owner 2026-12-22). Commit numbers are stable
 slots and do not follow the execution order (as in Phase 9); they continue after 269.
 
 **Goal.** Run a light model on the CPU of a machine without an NVIDIA GPU, as an explicit
@@ -1239,7 +1239,7 @@ sizes are a guess until 287.
 
 **Decided (owner, 2026-12-22).** Reuse of stored results is on in full runs too, with `--fresh` to turn it off. The key includes the preset, so two presets of one model never share results.
 
-### Phase 15: consolidation → `v0.13.0`
+### Phase 15: consolidation → `v1.0.0`
 
 Status: **in progress.** No new feature and no new port: a read-only review of the
 whole code base, then only the findings the owner approved become behavior-preserving
@@ -1247,15 +1247,15 @@ refactor commits (the Phase 9 method). The findings and the owner's decision are
 [docs/research/phase-15-findings/README.md](research/phase-15-findings/README.md).
 Batch 1 (PR #105) is merged. Batch 2 (shared helpers in the CLI, application and perf
 CSV, plus the missing tests) is merged (PR #108). The splits of `bench_eval.py` and `model.py` are still pending.
-The `v0.13.0` release needs the owner.
+The release of Phase 15 is `v1.0.0` (owner, 2026-12-22): the first stable release and the first release of the project as the owner counts it.
 
 ### Roadmap after Phase 15 (owner, 2026-12-22)
 
 | Order | Release | What | Who decides |
 |---|---|---|---|
-| 1 | `v0.13.0` | Phase 15 consolidation (above), then a live smoke run on the real stack (GPU window granted by the owner) | owner tags |
-| 2 | `v0.13.1` | Separate release after Phase 15 is done. The clearer README usage table already shipped in `v0.12.2`; this one carries the README edits and fixes that follow the owner's review | owner reviews the README; agents only help edit |
-| 3 | `v1.0.0` | The first stable release, and the first release of the project as the owner counts it. No further promise is written; the owner decides the wording of the release notes | owner |
+| 1 | `v1.0.0` | Phase 15 consolidation (above), then a live smoke run on the real stack (GPU window granted by the owner). The first stable release | owner (version fixed by the owner; the release notes wording is his) |
+| 2 | next patch (`v1.0.1`) | README edits and fixes that follow the owner's review. The clearer usage table already shipped in `v0.12.2` | owner reviews the README; agents only help edit |
+
 
 
 ## 5. First 10 tests
