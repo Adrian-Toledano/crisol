@@ -16,6 +16,8 @@ DRY_RUN=0
 ASSUME_YES=0
 IMAGES_CONFIRMED=0
 COMPOSE_FILE="deploy/runtime/compose.yaml"
+UI_URL="http://127.0.0.1:3001"
+WAIT_SECONDS="${CRISOL_WAIT_SECONDS:-60}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_FILE="${HOME}/.config/crisol/config.yaml"
 ENV_FILE="${ROOT}/deploy/runtime/.env"
@@ -34,8 +36,25 @@ main() {
   ensure_model
   ensure_images
   run docker compose -f deploy/runtime/compose.yaml up -d
+  wait_for_ui
   run uv run crisol doctor
   run uv run crisol chat "hello"
+}
+
+wait_for_ui() {
+  local waited=0
+  if [ "${DRY_RUN}" -eq 1 ]; then
+    echo "[dry-run] wait for ${UI_URL} (up to ${WAIT_SECONDS} s)"
+    return
+  fi
+  until curl -fs "${UI_URL}" >/dev/null 2>&1; do
+    if [ "${waited}" -ge "${WAIT_SECONDS}" ]; then
+      echo "Open WebUI did not answer at ${UI_URL} after ${WAIT_SECONDS} s."
+      return
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
 }
 
 parse_args() {

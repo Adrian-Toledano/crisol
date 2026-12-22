@@ -37,6 +37,7 @@ BASIC_TOOLS = (
     "rm",
     "mktemp",
     "printf",
+    "sleep",
 )
 CURL_BODY = (
     'out=""\n'

@@ -25,6 +25,7 @@ ENV_LINES = (
     'MODELS_DIR="{home}/mm"  # quoted, then a comment',
     "MODELS_DIR=~/mm",
 )
+UI_URL = "http://127.0.0.1:3001"
 IMAGE_TAGS = "LLAMA_SWAP_TAG=v1-test\nOPEN_WEBUI_TAG=v2-test\n"
 REAL_CONFIG = "provider: openai_compat\nruntime: llamaswap\n"
 
@@ -187,7 +188,7 @@ def test_quickstart_reads_models_dir_forms(tmp_path: Path, line: str) -> None:
     write_env(box, line.format(home=box.home) + "\n")
     done = run_script(box, "quickstart.sh")
     assert f"Model found: {folder}/{MODEL_NAME}" in done.stdout
-    assert not any(call.startswith("curl") for call in box.calls())
+    assert not any(call.startswith("curl -fL") for call in box.calls())
 
 
 def test_quickstart_runs_the_real_path_when_model_exists(
@@ -203,15 +204,15 @@ def test_quickstart_runs_the_real_path_when_model_exists(
     """
     box = ready_box(tmp_path, with_model=True)
     done = run_script(box, "quickstart.sh")
-    acting = ("uv ", "docker compose -f")
+    acting = ("uv ", "docker compose -f", "curl")
     order = [call for call in box.calls() if call.startswith(acting)]
     assert done.returncode == 0, done.stderr
     assert order == [
         "docker compose -f deploy/runtime/compose.yaml up -d",
+        f"curl -fs {UI_URL}",
         "uv run crisol doctor",
         "uv run crisol chat hello",
     ]
-    assert not any(call.startswith("curl") for call in box.calls())
 
 
 def test_quickstart_without_a_terminal_aborts_before_download(
@@ -231,7 +232,7 @@ def test_quickstart_without_a_terminal_aborts_before_download(
     assert "llama-swap" in done.stdout
     assert "Open WebUI" in done.stdout
     assert "docker compose up -d" in done.stdout
-    assert not any(call.startswith("curl") for call in box.calls())
+    assert not any(call.startswith("curl -fL") for call in box.calls())
 
 
 def test_quickstart_yes_downloads_without_asking(tmp_path: Path) -> None:
@@ -246,7 +247,7 @@ def test_quickstart_yes_downloads_without_asking(tmp_path: Path) -> None:
     box = ready_box(tmp_path, with_model=False)
     done = run_script(box, "quickstart.sh", "--yes", extra_env=SHA_ENV)
     final = box.home / "models" / MODEL_NAME
-    downloads = [call for call in box.calls() if call.startswith("curl")]
+    downloads = [call for call in box.calls() if call.startswith("curl -fL")]
     assert done.returncode == 0, done.stderr
     assert len(downloads) == 1
     assert " -fL " in downloads[0] or " -f " in downloads[0]
@@ -302,6 +303,41 @@ def test_quickstart_existing_model_skips_the_check(tmp_path: Path) -> None:
     done = run_script(box, "quickstart.sh")
     assert done.returncode == 0, done.stderr
     assert "corrupt" not in done.stderr
+
+
+def test_quickstart_goes_on_when_the_ui_never_answers(
+    tmp_path: Path,
+) -> None:
+    """
+    Check a UI that never answers ends the wait and doctor still runs.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means a bounded wait, a notice, then doctor.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=True, curl_ok=False)
+    done = run_script(
+        box,
+        "quickstart.sh",
+        extra_env={"CRISOL_WAIT_SECONDS": "1"},
+    )
+    assert done.returncode == 0, done.stderr
+    assert "did not answer" in done.stdout
+    assert "uv run crisol doctor" in box.calls()
+
+
+def test_quickstart_dry_run_does_not_wait(tmp_path: Path) -> None:
+    """
+    Check --dry-run only names the wait and never calls curl for it.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means a dry-run line and no curl call.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=True)
+    done = run_script(box, "quickstart.sh", "--dry-run")
+    assert f"[dry-run] wait for {UI_URL}" in done.stdout
+    assert not any(call.startswith("curl") for call in box.calls())
 
 
 def test_quickstart_dry_run_prints_commands_only(tmp_path: Path) -> None:
