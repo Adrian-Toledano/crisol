@@ -23,6 +23,7 @@ MODEL_SHA256="${CRISOL_MODEL_SHA256:-061b54daade076b5d3362dac252678d17da8c68f075
 
 main() {
   parse_args "$@"
+  require_uv
   cd "${ROOT}"
   if ! real_server_ready; then
     run uv run crisol chat "hello" --provider fake
@@ -44,6 +45,13 @@ parse_args() {
       *) echo "quickstart.sh: unknown option ${arg}" >&2; exit 2 ;;
     esac
   done
+}
+
+require_uv() {
+  if ! command -v uv >/dev/null 2>&1; then
+    echo "quickstart.sh: uv is not installed: https://docs.astral.sh/uv/" >&2
+    exit 1
+  fi
 }
 
 run() {

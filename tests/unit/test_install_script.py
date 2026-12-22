@@ -114,6 +114,36 @@ def test_install_pulls_and_syncs_in_a_clean_checkout(tmp_path: Path) -> None:
     assert "uv sync --locked" in calls
 
 
+def test_install_continues_when_the_pull_fails(tmp_path: Path) -> None:
+    """
+    Check a failed git pull warns and the sync and settings still run.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 0, a warning, the sync and the config.
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=True, docker=True, pull_ok=False)
+    done = run_script(box, "install.sh")
+    assert done.returncode == 0, done.stderr
+    assert "git pull failed" in done.stderr
+    assert "uv sync --locked" in box.calls()
+    assert (box.home / ".config/crisol/config.yaml").exists()
+
+
+def test_install_leaves_only_the_config_file(tmp_path: Path) -> None:
+    """
+    Check the config is moved into place and no temp file stays behind.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means the config folder holds one file.
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=True, docker=True)
+    run_script(box, "install.sh")
+    names = [p.name for p in (box.home / ".config/crisol").iterdir()]
+    assert names == ["config.yaml"]
+
+
 def test_install_skips_pull_when_tree_is_dirty(tmp_path: Path) -> None:
     """
     Check a dirty tree is not pulled and the skip is reported.

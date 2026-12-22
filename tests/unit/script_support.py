@@ -84,6 +84,7 @@ def make_sandbox(
     git_clean: bool = True,
     curl_ok: bool = True,
     home_name: str = "home",
+    pull_ok: bool = True,
 ) -> Sandbox:
     """
     Build a sandbox.
@@ -94,6 +95,7 @@ def make_sandbox(
     :param bool git_clean: whether the git stub reports a clean tree.
     :param bool curl_ok: whether the curl stub succeeds.
     :param str home_name: the name of the HOME folder.
+    :param bool pull_ok: whether ``git pull`` succeeds in the git stub.
     :returns: the sandbox.
     :rtype: Sandbox
     """
@@ -110,7 +112,7 @@ def make_sandbox(
     link_basic_tools(bin_dir)
     working = {"nvidia-smi": gpu, "docker": docker, "curl": curl_ok}
     for name in STUB_NAMES:
-        write_stub(bin_dir, name, working.get(name, True), git_clean)
+        write_stub(bin_dir, name, working.get(name, True), git_clean, pull_ok)
     return Sandbox(root=root, home=home, bin=bin_dir, log=log)
 
 
@@ -128,7 +130,13 @@ def link_basic_tools(bin_dir: Path) -> None:
         (bin_dir / tool).symlink_to(found)
 
 
-def write_stub(bin_dir: Path, name: str, works: bool, git_clean: bool) -> None:
+def write_stub(
+    bin_dir: Path,
+    name: str,
+    works: bool,
+    git_clean: bool,
+    pull_ok: bool = True,
+) -> None:
     """
     Write one executable stub that logs its call.
 
@@ -136,13 +144,14 @@ def write_stub(bin_dir: Path, name: str, works: bool, git_clean: bool) -> None:
     :param str name: the command name.
     :param bool works: whether the stub exits 0.
     :param bool git_clean: whether a ``git status --porcelain`` is empty.
+    :param bool pull_ok: whether ``git pull`` succeeds.
     :returns: nothing.
     :rtype: None
     """
     status = 0 if works else 1
     lines = ["#!/bin/sh", f'echo "{name} $*" >> "$STUB_LOG"']
     if name == "git":
-        lines.append(git_body(git_clean))
+        lines.append(git_body(git_clean, pull_ok))
     if name == "curl":
         lines.append(CURL_BODY)
     lines.append(f"exit {status}")
@@ -151,17 +160,20 @@ def write_stub(bin_dir: Path, name: str, works: bool, git_clean: bool) -> None:
     path.chmod(0o755)
 
 
-def git_body(git_clean: bool) -> str:
+def git_body(git_clean: bool, pull_ok: bool) -> str:
     """
     Shell lines that make the git stub answer the script's queries.
 
     :param bool git_clean: whether the tree has no changes.
+    :param bool pull_ok: whether ``git pull`` succeeds.
     :returns: the shell text.
     :rtype: str
     """
     changes = "" if git_clean else "M file"
+    pull_status = 0 if pull_ok else 1
     return (
         'case "$*" in\n'
+        f'  *" pull "*) exit {pull_status} ;;\n'
         "  *rev-parse*) exit 0 ;;\n"
         "  *remote*) echo origin; exit 0 ;;\n"
         f"  *status*) echo '{changes}'; exit 0 ;;\n"

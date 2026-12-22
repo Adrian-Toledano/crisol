@@ -320,6 +320,22 @@ def test_quickstart_dry_run_never_prompts_or_blocks(tmp_path: Path) -> None:
     assert not any(call.startswith(acting) for call in box.calls())
 
 
+def test_quickstart_stops_early_without_uv(tmp_path: Path) -> None:
+    """
+    Check a missing uv gives a clear message before anything runs.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 1, the uv message, no other calls.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=True)
+    (box.bin / "uv").unlink()
+    done = run_script(box, "quickstart.sh")
+    assert done.returncode == 1
+    assert "uv is not installed" in done.stderr
+    assert not any("up -d" in call for call in box.calls())
+
+
 def test_quickstart_never_calls_sudo(tmp_path: Path) -> None:
     """
     Check sudo is never invoked on the real path or the fallback.
