@@ -9,9 +9,8 @@ Crisol measures: speed, GPU memory and answer quality. With those measurements
 you can test the performance of the model. Running small experiments, it tunes
 the model presets.
 
-Use it to pick a model for your machine, or to compare two before you trust
-one. Any tool that speaks the OpenAI API can use your models through one local
-endpoint.
+Pick the right model for your machine. Compare models before you trust one.
+Point any OpenAI-compatible tool at one local endpoint.
 
 <!-- Keep the six animations under Features in this order: connect, ui, tune,
 bench, chat, doctor. The owner did not see the tune and chat animations in the
