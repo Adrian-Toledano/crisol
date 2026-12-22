@@ -256,6 +256,8 @@ Speed first, then answer quality ([runtime.md](docs/runtime.md)).
 | `crisol bench eval [-m <model>] [--suite ifeval\|gsm8k\|bfcl] [--quick]` | Score models on IFEval, GSM8K and BFCL (public question sets). `--quick` runs a small sample. | `crisol bench eval --quick` |
 | `crisol bench eval report [-m <model>] [--suite <name>]` | Show the scores with their ranges. | `crisol bench eval report` |
 | `crisol bench eval compare <a> <b>` | Compare two models item by item. | `crisol bench eval compare qwen3-8b-q4_k_m qwen3-8b-q4_k_m:long` |
+| `crisol bench eval runs` | List the runs in the eval results, with their ids. | `crisol bench eval runs` |
+| `crisol bench eval remove-run <run_id> [--yes]` | Remove one run's rows from the eval results, after asking. | `crisol bench eval remove-run 2026-12-21T22:50:14.961953+00:00` |
 | `crisol perf run [--group cli\|stack\|memory] [--yes]` | Time Crisol itself ([details](docs/runtime.md#measuring-performance)). | `crisol perf run --group cli` |
 | `crisol perf report [--group <name>] [--sha <commit>]` | Show the stored times. | `crisol perf report` |
 | `crisol perf compare <before> <after>` | Compare two commits. | `crisol perf compare abc1234 def5678` |
