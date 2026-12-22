@@ -12,6 +12,7 @@ import pytest
 
 from crisol.domain.evals import (
     EVAL_SUITES,
+    RUN_MODES,
     EvalItem,
     EvalResult,
     ExpectedCall,
@@ -68,6 +69,17 @@ def test_suites_are_the_three_public_sets() -> None:
     :rtype: None
     """
     assert EVAL_SUITES == ("ifeval", "gsm8k", "bfcl")
+
+
+def test_run_modes_are_the_three_stored_spellings() -> None:
+    """
+    The run modes keep the text `eval.csv` stores them as.
+
+    :returns: Nothing. Passes when the tuple holds exactly quick, full and
+        quick-stopped, in that order.
+    :rtype: None
+    """
+    assert RUN_MODES == ("quick", "full", "quick-stopped")
 
 
 def test_ifeval_item_keeps_its_fields() -> None:
