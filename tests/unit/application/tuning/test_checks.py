@@ -453,6 +453,17 @@ def test_a_flag_value_may_hold_spaces() -> None:
     assert flag_values(setting) == {"--a": "b c", "--d": "e", "--bare": ""}
 
 
+def test_a_tab_separates_a_flag_from_its_value() -> None:
+    """
+    Any whitespace ends the flag name, not only a space.
+
+    :returns: None; a pass means a tab gives the name and the value.
+    :rtype: None
+    """
+    setting = RunSetting(("-ub\t64",))
+    assert flag_values(setting) == {"-ub": "64"}
+
+
 def test_the_equals_spelling_is_read_as_name_and_value() -> None:
     """
     `--flag=value` gives the same name and value as `--flag value`.

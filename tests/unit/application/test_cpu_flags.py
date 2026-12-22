@@ -280,6 +280,9 @@ def test_a_threads_value_with_a_second_equals_sign_is_a_threads_flag() -> None:
         ("  -ub=64 ", ("-ub", "64")),
         ("--a b c", ("--a", "b c")),
         ("--bare", ("--bare", "")),
+        ("-ngl\t10", ("-ngl", "10")),
+        ("-ngl \t 10 ", ("-ngl", "10")),
+        ("-ub=64\tx", ("-ub", "64 x")),
         ("   ", ("", "")),
     ],
 )
@@ -287,7 +290,7 @@ def test_a_flag_line_splits_in_either_spelling(
     line: str, expected: tuple[str, str]
 ) -> None:
     """
-    The name ends at the first space or `=`; the rest is the value.
+    The name ends at the first whitespace or `=`; the rest is the value.
 
     :param str line: A flag line.
     :param tuple[str, str] expected: The name and the value.

@@ -20,7 +20,6 @@ from crisol.domain.models import PRESET_SEPARATOR
 Z_95 = 1.96
 ALPHA = 0.05
 EVEN_ODDS = 0.5
-# The run mode of a suite that `--against` ended early (ADR-0040).
 
 
 @dataclass(frozen=True, slots=True)

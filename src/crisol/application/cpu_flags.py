@@ -103,10 +103,11 @@ def split_flag_line(line: str) -> tuple[str, str]:
     :param str line: A line such as `--ubatch-size 64` or `-ub=64`.
     :returns: (name, value); the name is empty for a blank line and the
         value is empty for a flag without one. The value is everything
-        after the first space or `=`.
+        after the first whitespace character or `=`.
     :rtype: tuple[str, str]
     """
-    first, _, rest = line.strip().partition(" ")
+    words = line.split(maxsplit=1)
+    first, rest = words[0] if words else "", words[1] if words[1:] else ""
     name, equals, attached = first.partition("=")
     if equals:
         return name, f"{attached} {rest}".strip()
