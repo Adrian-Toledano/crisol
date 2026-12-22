@@ -20,7 +20,7 @@ from datetime import datetime
 
 from crisol.application.evals.auto import Choice, EvalAutoRouter
 from crisol.application.evals.bfcl import ReturnedCall, check_bfcl
-from crisol.application.evals.compare import EarlyStop
+from crisol.application.evals.compare import STOPPED_MODE, EarlyStop
 from crisol.application.evals.gsm8k import check_gsm8k
 from crisol.application.evals.ifeval_checks import check_ifeval
 from crisol.application.runner_support import release_after, utc_now
@@ -278,21 +278,55 @@ class EvalRunner:
         for item in items:
             if stop.decided(item.suite):
                 continue
-            result = self._copied(model_id, item, build, run_id)
-            result = result or self._run_item(model_id, item, build, run_id)
-            done[item.suite] += 1
+            result = self._answered(model_id, item, build, run_id)
             results.append(result)
-            decision = stop.note(item.suite, result.passed, done[item.suite])
-            self._report(
-                ItemProgress(
-                    item.suite,
-                    done[item.suite],
-                    totals[item.suite],
-                    result,
-                    decision=decision,
-                )
-            )
-        return results
+            done[item.suite] += 1
+            self._noted(item, result, stop, totals, done)
+        return self._marked(results, stop, totals, done)
+
+    def _noted(
+        self,
+        item: EvalItem,
+        result: EvalResult,
+        stop: EarlyStop,
+        totals: Counter[str],
+        done: Counter[str],
+    ) -> None:
+        """
+        Tell the stop tracker and the callback about a finished item.
+
+        :param EvalItem item: The item.
+        :param EvalResult result: Its result.
+        :param EarlyStop stop: The tracker of the run.
+        :param Counter[str] totals: Items of each suite in the run.
+        :param Counter[str] done: Items of each suite scored, this one
+            included.
+        :returns: Nothing.
+        :rtype: None
+        """
+        suite = item.suite
+        decision = stop.note(suite, result.passed, done[suite])
+        progress = ItemProgress(
+            suite, done[suite], totals[suite], result, decision=decision
+        )
+        self._report(progress)
+
+    def _answered(
+        self, model_id: str, item: EvalItem, build: str, run_id: str
+    ) -> EvalResult:
+        """
+        Copy the stored result of the item, or request and score it.
+
+        :param str model_id: The runtime id.
+        :param EvalItem item: The item.
+        :param str build: The server build, or empty.
+        :param str run_id: The id of the run.
+        :returns: The result.
+        :rtype: EvalResult
+        :raises ProviderError: If the provider fails.
+        """
+        copied = self._copied(model_id, item, build, run_id)
+        return copied or self._run_item(model_id, item, build, run_id)
 
     def _copied(
         self, model_id: str, item: EvalItem, build: str, run_id: str
@@ -313,22 +347,59 @@ class EvalRunner:
         """
         if not build:
             return None
-        base, _, preset = model_id.partition(PRESET_SEPARATOR)
-        key = (
-            base,
-            preset,
-            self._think,
-            build,
-            item.item_id,
-            item_hash(item, self._budget()),
-        )
-        stored = self._reuse.get(key)
+        stored = self._reuse.get(self._reuse_key(model_id, item, build))
         if stored is None:
             return None
         self.reused += 1
         return replace(
             stored, at=self._clock(), run_id=run_id, mode=self._mode
         )
+
+    def _reuse_key(
+        self, model_id: str, item: EvalItem, build: str
+    ) -> ReuseKey:
+        """
+        Name what makes a stored result the same request as this one.
+
+        :param str model_id: The runtime id.
+        :param EvalItem item: The item.
+        :param str build: The server build.
+        :returns: The key into the reuse index.
+        :rtype: ReuseKey
+        """
+        base, _, preset = model_id.partition(PRESET_SEPARATOR)
+        hashed = item_hash(item, self._budget())
+        return (base, preset, self._think, build, item.item_id, hashed)
+
+    def _marked(
+        self,
+        results: list[EvalResult],
+        stop: EarlyStop,
+        totals: Counter[str],
+        done: Counter[str],
+    ) -> list[EvalResult]:
+        """
+        Mark the rows of every suite that `--against` ended early.
+
+        :param list[EvalResult] results: The results of the run.
+        :param EarlyStop stop: The tracker of the run.
+        :param Counter[str] totals: Items of each suite in the run.
+        :param Counter[str] done: Items of each suite scored.
+        :returns: The results, those of a suite with items skipped marked
+            `quick-stopped`.
+        :rtype: list[EvalResult]
+        """
+        skipped = {
+            suite
+            for suite in totals
+            if stop.decided(suite) and done[suite] < totals[suite]
+        }
+        return [
+            replace(result, mode=STOPPED_MODE)
+            if result.suite in skipped
+            else result
+            for result in results
+        ]
 
     def _budget(self) -> int:
         """
@@ -338,9 +409,7 @@ class EvalRunner:
             switch.
         :rtype: int
         """
-        return self._max_tokens or (
-            NO_THINK_MAX_TOKENS if self._think is False else THINK_MAX_TOKENS
-        )
+        return answer_budget(self._think, self._max_tokens)
 
     def _report(self, progress: ItemProgress) -> None:
         """
@@ -546,17 +615,35 @@ def returned_call(call: ToolCall) -> ReturnedCall:
     return ReturnedCall(call.name, tuple(arguments.items()))
 
 
+def answer_budget(think: bool | None, max_tokens: int | None) -> int:
+    """
+    Give the answer budget a run uses for every item.
+
+    :param bool | None think: The thinking switch.
+    :param int | None max_tokens: The budget given, or None.
+    :returns: `max_tokens` when given, else the default of the switch.
+    :rtype: int
+    """
+    return max_tokens or (
+        NO_THINK_MAX_TOKENS if think is False else THINK_MAX_TOKENS
+    )
+
+
 def item_hash(item: EvalItem, budget: int | None) -> str:
     """
-    Hash what decides the answer of an item: its prompt, its tools and the
-    answer budget it is run with.
+    Hash what decides the answer of an item: its prompt, its tools, the
+    answer budget it is run with and what scores the answer (the
+    instructions, the expected number and the expected calls). Correcting an
+    items file therefore stops the reuse of the old rows. Rows written
+    before this change keep their old hashes and never match.
 
     :param EvalItem item: The item.
     :param int | None budget: The `max_tokens` of the request.
     :returns: The first 16 hex digits of a SHA-256 over those parts.
     :rtype: str
     """
-    parts = (item.prompt, *item.tools, f"max_tokens={budget}")
+    scoring = repr((item.instructions, item.final_number, item.calls))
+    parts = (item.prompt, *item.tools, f"max_tokens={budget}", scoring)
     text = "\x00".join(parts)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 

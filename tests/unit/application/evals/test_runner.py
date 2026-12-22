@@ -684,6 +684,27 @@ def test_the_item_hash_follows_the_prompt_the_tools_and_the_budget() -> None:
     assert item_hash(replace(BFCL, item_id="bf-2"), 512) == base
 
 
+def test_the_item_hash_follows_the_scoring_inputs() -> None:
+    """
+    Correcting what scores an item (its instructions, expected answer or
+    expected calls) changes the hash.
+
+    :returns: Nothing. Passes when each scoring input changes the hash.
+    :rtype: None
+    """
+    other_call = (ExpectedCall("get_weather", (("city", ("Rome",)),)),)
+    other_rule = (ExpectedInstruction("punctuation:no_comma", (("n", 1),)),)
+    assert item_hash(replace(GSM8K, final_number=8), 512) != item_hash(
+        GSM8K, 512
+    )
+    assert item_hash(replace(BFCL, calls=other_call), 512) != item_hash(
+        BFCL, 512
+    )
+    assert item_hash(
+        replace(IFEVAL, instructions=other_rule), 512
+    ) != item_hash(IFEVAL, 512)
+
+
 def test_the_hash_uses_the_budget_the_request_was_sent_with() -> None:
     """
     A quick runner (512 tokens) and a think runner (4096) record
@@ -809,3 +830,31 @@ def test_an_unknown_build_is_never_reused() -> None:
     runner.run(MODEL, (GSM8K,))
     assert len(item_requests(provider)) == 1
     assert runner.reused == 0
+
+
+def test_a_suite_stopped_early_is_marked_quick_stopped() -> None:
+    """
+    A reference of zero is matched at the first item, so the other items
+    are skipped and the rows are marked; a suite that ends on its own, or
+    is decided only at its last item, keeps its mode.
+
+    :returns: Nothing. Passes when the stopped suite is `quick-stopped`
+        and the others stay `quick`.
+    :rtype: None
+    """
+    second = replace(GSM8K, item_id="gs-2")
+    provider = FakeLLMProvider(known_models=[MODEL])
+    stopping = EvalRunner(
+        provider,
+        LoggedRuntime(),
+        clock=fixed_clock,
+        mode="quick",
+        against={"gsm8k": 0},
+    )
+    stopped = stopping.run(MODEL, (IFEVAL, GSM8K, second))
+    assert [(r.item_id, r.mode) for r in stopped] == [
+        ("if-1", "quick"),
+        ("gs-1", "quick-stopped"),
+    ]
+    last = stopping.run(MODEL, (GSM8K,))
+    assert [r.mode for r in last] == ["quick"]

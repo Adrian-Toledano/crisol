@@ -481,6 +481,20 @@ def test_the_margin_line_does_not_say_sample_for_a_whole_suite() -> None:
     assert line.startswith("gsm8k: n=30 of 30, ")
 
 
+def test_the_margin_line_says_a_suite_was_stopped_early() -> None:
+    """
+    Specify that rows marked `quick-stopped` give "stopped early at n=12
+    of 97" and not "sample".
+
+    :returns: None when the line starts with the stopped-early wording.
+    :rtype: None
+    """
+    run = [replace(r, mode="quick-stopped") for r in make_run(n=12)]
+    line = margin_line(run, 97)
+    assert line.startswith("gsm8k stopped early at n=12 of 97, ")
+    assert "sample" not in line
+
+
 def test_the_margin_line_counts_the_truncated_replies() -> None:
     """
     Specify that replies cut by the token limit are counted.

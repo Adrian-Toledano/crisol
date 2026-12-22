@@ -26,7 +26,7 @@ from crisol.application.evals.results_csv import (
 )
 from crisol.config.settings import load_settings
 from crisol.domain.errors import ConfigError
-from crisol.domain.evals import RUN_MODES, EvalResult
+from crisol.domain.evals import EvalResult
 from crisol.entrypoints.cli.bench_report import think_text
 from crisol.entrypoints.cli.common import SuiteChoice, exit_with_error
 
@@ -176,7 +176,8 @@ def print_mode_note(console: Console, mode_a: str, mode_b: str) -> None:
         full (the paired items are then the sample only).
     :rtype: None
     """
-    if {mode_a, mode_b} == set(RUN_MODES):
+    quick_and_full = {"quick", "full"}
+    if {mode_a, mode_b} == quick_and_full:
         print_line(
             console,
             f"note: A is a {mode_a} run and B a {mode_b} run; only the "

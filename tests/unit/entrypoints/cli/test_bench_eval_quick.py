@@ -15,8 +15,13 @@ import pytest
 from typer.testing import CliRunner, Result
 
 from crisol.application.evals.results_csv import append_eval_results
+from crisol.application.evals.runner import item_hash
 from crisol.application.evals.sample import sample_items
-from crisol.application.evals.suites import QUICK_SIZES, SUITE_SOURCES
+from crisol.application.evals.suites import (
+    QUICK_MAX_TOKENS,
+    QUICK_SIZES,
+    SUITE_SOURCES,
+)
 from crisol.bootstrap import Container
 from crisol.domain.chat import ChatRequest
 from crisol.domain.evals import EvalResult, EvalSuite
@@ -73,13 +78,18 @@ def run_quick(*args: str) -> Result:
     )
 
 
-def store_reference(path: Path, passed: bool) -> None:
+def store_reference(
+    path: Path, passed: bool, mode: str = "quick", other_hash: str = ""
+) -> None:
     """
     Write rows of the model `ref` for the quick sample of GSM8K, with
     thinking off, every one with the same verdict.
 
     :param Path path: The eval CSV to create.
     :param bool passed: The verdict of every row.
+    :param str mode: The mode of every row.
+    :param str other_hash: The item hash of every row, or empty for the
+        real hash of the item.
     :returns: Nothing.
     :rtype: None
     """
@@ -97,6 +107,8 @@ def store_reference(path: Path, passed: bool) -> None:
             "ref",
             datetime(2026, 12, 22, tzinfo=UTC),
             think=False,
+            item_hash=other_hash or item_hash(item, QUICK_MAX_TOKENS),
+            mode=mode,
         )
         for item in picked
     ]
@@ -320,7 +332,7 @@ def test_against_stops_a_suite_that_cannot_reach_the_reference(
     assert len(item_requests(quick_env)) == 1
     assert len(read_ids(path)) == before + 1
     text = plain(result.stdout)
-    assert "worse than the reference, decided at item 1 of 30" in text
+    assert "worse than the reference; stopped early at n=1 of 30" in text
 
 
 def test_against_stops_when_the_candidate_matches_the_reference(
@@ -354,9 +366,36 @@ def test_against_without_reference_rows_is_an_error_before_any_request(
     """
     result = run_quick("--suite", "gsm8k", "--against", "ref")
     assert result.exit_code == 1
-    assert "no stored rows of ref" in result.stderr
+    assert "same items and budget" in result.stderr
+    assert "ref" in result.stderr
     assert quick_env.requests == []
     assert not (tmp_path / "out" / "eval.csv").exists()
+
+
+def test_against_refuses_a_reference_of_other_items_or_another_mode(
+    quick_env: FakeLLMProvider, tmp_path: Path
+) -> None:
+    """
+    Rows of the reference with another item hash (a changed items file or
+    budget) or another mode are not a score to beat.
+
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: None when each stale reference gives exit 1 with one error
+        line that asks for a reference run with the same items and budget, and
+        nothing is sent.
+    :rtype: None
+    """
+    path = tmp_path / "out" / "eval.csv"
+    store_reference(path, True, other_hash="0" * 16)
+    store_reference(path, True, mode="full")
+    result = run_quick("--suite", "gsm8k", "--against", "ref")
+    assert result.exit_code == 1
+    lines = plain(result.stderr).splitlines()
+    assert len([x for x in lines if x.startswith("error:")]) == 1
+    assert "same items and budget" in result.stderr
+    assert "--quick" in result.stderr
+    assert quick_env.requests == []
 
 
 def test_a_run_without_against_scores_every_item(

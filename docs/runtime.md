@@ -670,37 +670,48 @@ apart from `bench.csv`. `--limit N` runs the first N items of each suite.
 `--quick` runs a fixed sample of each suite instead (30 IFEval, 30 GSM8K,
 20 BFCL items, stratified, the same on every run; ADR-0040) with thinking off
 unless `--think` is given, and never asks the long-run question. Its range is
-wider and its scores are not comparable with thinking-on ones. Its answer budget is 512 tokens (a longer reply is cut and marked
-`truncated`); full runs keep 1024 (no-think) and 4096. It cannot be
-combined with `--limit`. The IFEval strata are the first instruction id; the
-BFCL strata are the id category (`simple_python`, `multiple`), because the
-function names are almost all different; GSM8K has none.
-Reuse of stored results (full runs too): an item whose model, preset,
+wider and its scores are not comparable with thinking-on ones. Its answer
+budget is 512 tokens (a longer reply is cut and marked `truncated`); full
+runs keep 1024 (no-think) and 4096. It cannot be combined with `--limit`.
+The IFEval strata are the first instruction id; the BFCL strata are the id
+category (`simple_python`, `multiple`), because the function names are almost
+all different; GSM8K has none.
+Reuse of stored results (any run; a quick one never reuses a full one,
+because the budget is in the hash): an item whose model, preset,
 thinking switch, server build, id and item hash (prompt, tools, answer
-budget) match a row already in the CSV is copied into the new run, not
+budget and scoring inputs: instructions, expected answer, expected calls)
+match a row already in the CSV is copied into the new run, not
 requested, and `reused N of M` is printed for each entry. The build is read
 by one one-token request first, so a result with an unknown build is never
 reused, and a quick (512-token) result is not reused by a full run. Two
 presets of one model never share results. Replacing the weights under the same
 model id is not seen: add `--fresh` to ask for every item again. `auto`
-entries are never reused.
+entries are never reused. Rows written before the hash covered the scoring
+inputs keep their old hashes and never match, so those items are asked again
+once. `reused N of M` counts the items the run was meant to do.
 `--against MODEL` names a reference model (alias, id, or `<base>:<preset>`)
-whose stored rows on the same items are the score to beat. A suite stops as
-soon as the run cannot reach that score ("worse than the reference, decided
-at item i of n") or already has it ("at least as good on this sample"); the
-items left are not run and not saved. This is a count on the items run, not a
-test of the whole suite. The reference needs rows with the same thinking
-switch for every item of the run, so run it first on the same sample (`--quick`
-for both); without them the command stops before any request and says so. Not
-with `-m auto`.
+whose stored rows are the score to beat. Only rows with the same item hash
+(same prompts, tools, answer budget and scoring inputs), the same mode
+(`quick` or `full`) and the same thinking switch count; a `quick-stopped` row
+never does. A suite stops as soon as the run cannot reach that score ("worse
+than the reference; stopped early at n=12 of 97") or already has it ("at
+least as good on this sample; stopped early at n=12 of 97"); the items left
+are not run, and the rows of that suite are saved with the mode
+`quick-stopped`, a row of its own in `eval report` and `eval compare`, never
+the quick score of that model. This is a count on the items run, not a test of
+the whole suite. If no row of the reference matches, the command stops before
+any request with one line: a reference run with the same items and budget is
+needed; run the reference with `--quick`. Not with `-m auto`.
 `--think/--no-think` is recorded in each row. The server's prompt cache is
 off for every request.
 
 While an entry runs, one line per finished item is printed, for example
 `  ifeval 12/97 ifeval-136 passed` (`failed`, and `(truncated)` when the reply
-was cut at the token limit); the counter is per suite. After each suite's count a margin line says how much certainty the run
-gives, for example `ifeval sample: n=30 of 97, 95 percent range +-17 points,
+was cut at the token limit); the counter is per suite. After each suite's
+count a margin line says how much certainty the run gives, for example
+`ifeval sample: n=30 of 97, 95 percent range +-17 points,
 2 truncated` ("sample" only when the run has fewer items than the suite;
+`ifeval stopped early at n=12 of 97, ...` for a suite `--against` ended;
 the half-width is that of the Wilson range; `truncated` counts replies cut
 at the token budget, which score as failures). A run with more than
 60 items per model (no `--limit`, or a limit that leaves more) first prints

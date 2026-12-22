@@ -12,7 +12,7 @@ The file is ordered constants, classes, then functions.
 """
 
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
@@ -37,6 +37,8 @@ from crisol.application.evals.runner import (
     TRUNCATED_PREFIX,
     EvalRunner,
     ItemProgress,
+    answer_budget,
+    item_hash,
     reuse_index,
 )
 from crisol.application.evals.sample import sample_items
@@ -112,6 +114,36 @@ class EvalOptions:
     fresh: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class ReferenceKey:
+    """
+    What a stored row must match to be the reference of `--against`.
+
+    :ivar Sequence[EvalItem] items: The items of the run.
+    :ivar bool | None think: The thinking switch of the run.
+    :ivar int | None max_tokens: The answer budget given, or None.
+    :ivar str mode: `quick` or `full`.
+    """
+
+    items: Sequence[EvalItem]
+    think: bool | None
+    max_tokens: int | None
+    mode: str
+
+    def hashes(self) -> dict[tuple[str, str], str]:
+        """
+        Hash each item as the runner will when it records the row.
+
+        :returns: The item hash by (suite, item id).
+        :rtype: dict[tuple[str, str], str]
+        """
+        budget = answer_budget(self.think, self.max_tokens)
+        return {
+            (item.suite, item.item_id): item_hash(item, budget)
+            for item in self.items
+        }
+
+
 eval_app = typer.Typer(help=EVAL_HELP)
 eval_app.command(
     name="report",
@@ -171,7 +203,8 @@ def eval_command(
         typer.Option(
             "--limit",
             min=1,
-            help="Only the first N items of each suite, for a quick run.",
+            help="Only the first N items of each suite (not a sample; see "
+            "--quick).",
         ),
     ] = None,
     csv: Annotated[
@@ -197,13 +230,15 @@ def eval_command(
         typer.Option(
             "--against",
             help="A reference model (alias or id, `<base>:<preset>` for "
-            "a preset) whose stored rows on the same items are the score "
-            "to beat. A suite stops as soon as the run cannot reach it "
-            "('worse than the reference') or already has it ('at least "
-            "as good on this sample'); the verdict is about the items "
-            "run, not the whole suite. Needs rows of that model with the "
-            "same thinking switch, so run it first on the same sample. "
-            "Not with `auto`.",
+            "a preset) whose stored rows on the same items and answer "
+            "budget (same prompts, tools and scoring inputs, same "
+            "--quick or full run, same thinking switch) are the score to "
+            "beat; a run stopped early never counts. A suite stops as "
+            "soon as the run cannot reach it ('worse than the "
+            "reference') or already has it ('at least as good on this "
+            "sample'); the verdict is about the items run, not the whole "
+            "suite. Run the reference first with --quick. Not with "
+            "`auto`.",
             autocompletion=complete_model,
         ),
     ] = "",
@@ -306,22 +341,30 @@ def run_eval(console: Console, options: EvalOptions) -> None:
     names = options.models or (settings.default_model,)
     policy = policy_for(settings, names)
     check_header(path)
-    totals = suite_totals(settings, options.suites)
-    items = load_items(settings, options.suites, options.limit, options.quick)
+    whole = read_suites(settings, options.suites)
+    totals = suite_totals(whole)
+    items = pick_items(whole, options.limit, options.quick)
     container = build_container(settings)
     model_ids = resolve_entries(container.registry, names, options.presets)
     think = think_for(options, settings)
     if not confirmed(console, options, len(model_ids), len(items)):
         return
-    against = against_scores(options, container.registry, path, items, think)
+    max_tokens = QUICK_MAX_TOKENS if options.quick else None
+    mode = "quick" if options.quick else "full"
+    against = against_scores(
+        options,
+        container.registry,
+        path,
+        ReferenceKey(items, think, max_tokens, mode),
+    )
     runner = EvalRunner(
         container.provider,
         container.runtime,
         think=think,
         on_item=lambda progress: print_progress(console, progress),
-        max_tokens=QUICK_MAX_TOKENS if options.quick else None,
+        max_tokens=max_tokens,
         against=against,
-        mode="quick" if options.quick else "full",
+        mode=mode,
         reuse=None if options.fresh else reuse_index(read_eval_results(path)),
     )
     note_jinja(console, options.suites)
@@ -331,7 +374,7 @@ def run_eval(console: Console, options: EvalOptions) -> None:
         announce(console, model_id, position, len(model_ids))
         results = run_entry(runner, model_id, items, router)
         if not options.fresh and model_id != AUTO:
-            line = f"reused {runner.reused} of {len(results)}"
+            line = f"reused {runner.reused} of {len(items)}"
             console.print(line, markup=False, highlight=False)
         save_and_report(console, container, path, results, totals)
         saved += len(results)
@@ -359,8 +402,7 @@ def against_scores(
     options: EvalOptions,
     registry: ModelRegistry,
     path: Path,
-    items: Sequence[EvalItem],
-    think: bool | None,
+    run: ReferenceKey,
 ) -> dict[str, int] | None:
     """
     Read the reference score of `--against` from the stored rows.
@@ -368,12 +410,11 @@ def against_scores(
     :param EvalOptions options: What was asked.
     :param ModelRegistry registry: Resolves the reference name.
     :param Path path: The eval CSV.
-    :param Sequence[EvalItem] items: The items of the run.
-    :param bool | None think: The thinking switch of the run.
+    :param ReferenceKey run: What the reference rows must match.
     :returns: The reference passes by suite, or None without `--against`.
     :rtype: dict[str, int] | None
     :raises typer.Exit: With code 1 when `auto` is among the models or the
-        reference has no stored rows on these items.
+        reference has no stored run with the same items and budget.
     :raises EvalCsvError: If the CSV header is not a known one.
     :raises OSError: If the CSV cannot be read.
     """
@@ -384,7 +425,11 @@ def against_scores(
     reference = resolve_model_id(registry, options.against)
     try:
         return reference_scores(
-            read_eval_results(path), reference, think, items
+            read_eval_results(path),
+            reference,
+            run.think,
+            run.hashes(),
+            run.mode,
         )
     except ValueError as error:
         exit_with_error(str(error))
@@ -614,12 +659,50 @@ def load_items(
     :raises ConfigError: If an items file is invalid.
     :raises OSError: If an items file cannot be read.
     """
+    whole = read_suites(settings, suites)
+    return pick_items(whole, limit, quick)
+
+
+def read_suites(
+    settings: Settings, suites: Sequence[SuiteChoice]
+) -> dict[SuiteChoice, tuple[EvalItem, ...]]:
+    """
+    Read each items file once, whole.
+
+    :param Settings settings: Supplies `bench_prompts`.
+    :param Sequence[SuiteChoice] suites: The suites, in run order.
+    :returns: Every item of each suite, in file order, by suite.
+    :rtype: dict[SuiteChoice, tuple[EvalItem, ...]]
+    :raises ConfigError: If an items file is invalid.
+    :raises OSError: If an items file cannot be read.
+    """
     root = settings.bench_prompts.parent
-    items: list[EvalItem] = []
+    whole: dict[SuiteChoice, tuple[EvalItem, ...]] = {}
     for suite in suites:
         source = SUITE_SOURCES[suite]
         path = root / source.folder / source.filename
-        found = read_suite(source, path)
+        whole[suite] = read_suite(source, path)
+    return whole
+
+
+def pick_items(
+    whole: Mapping[SuiteChoice, tuple[EvalItem, ...]],
+    limit: int | None,
+    quick: bool,
+) -> tuple[EvalItem, ...]:
+    """
+    Cut each suite to `limit` items, or to its fixed sample when quick.
+
+    :param Mapping[SuiteChoice, tuple[EvalItem, ...]] whole: Every item of
+        each suite.
+    :param int | None limit: Items per suite, or None for all.
+    :param bool quick: Take the fixed sample of each suite instead.
+    :returns: The items of each suite in file order (the sample, sorted by
+        id, when quick), suite after suite.
+    :rtype: tuple[EvalItem, ...]
+    """
+    items: list[EvalItem] = []
+    for suite, found in whole.items():
         if quick:
             items.extend(sample_items(found, QUICK_SIZES[suite]))
         else:
@@ -628,25 +711,17 @@ def load_items(
 
 
 def suite_totals(
-    settings: Settings, suites: Sequence[SuiteChoice]
+    whole: Mapping[SuiteChoice, tuple[EvalItem, ...]],
 ) -> dict[str, int]:
     """
     Count the items of each whole suite, whatever the run takes of it.
 
-    :param Settings settings: Supplies `bench_prompts`.
-    :param Sequence[SuiteChoice] suites: The suites of the run.
+    :param Mapping[SuiteChoice, tuple[EvalItem, ...]] whole: Every item of
+        each suite.
     :returns: The item count by suite name.
     :rtype: dict[str, int]
-    :raises ConfigError: If an items file is invalid.
-    :raises OSError: If an items file cannot be read.
     """
-    root = settings.bench_prompts.parent
-    totals: dict[str, int] = {}
-    for suite in suites:
-        source = SUITE_SOURCES[suite]
-        path = root / source.folder / source.filename
-        totals[suite.value] = len(read_suite(source, path))
-    return totals
+    return {suite.value: len(found) for suite, found in whole.items()}
 
 
 def read_suite(source: SuiteSource, path: Path) -> tuple[EvalItem, ...]:

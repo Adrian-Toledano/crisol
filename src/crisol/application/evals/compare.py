@@ -14,12 +14,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-from crisol.domain.evals import EvalItem, EvalResult
+from crisol.domain.evals import EvalResult
 from crisol.domain.models import PRESET_SEPARATOR
 
 Z_95 = 1.96
 ALPHA = 0.05
 EVEN_ODDS = 0.5
+# The run mode of a suite that `--against` ended early (ADR-0040).
+STOPPED_MODE = "quick-stopped"
 
 
 @dataclass(frozen=True, slots=True)
@@ -356,65 +358,61 @@ def decision_text(verdict: EarlyVerdict, position: int, total: int) -> str:
     :param EarlyVerdict verdict: The verdict.
     :param int position: The item that decided it, counted from 1.
     :param int total: Items of the sample.
-    :returns: The sentence to print.
+    :returns: The sentence to print; it says "stopped early at n=12 of
+        97" unless the last item decided.
     :rtype: str
     """
-    if verdict is EarlyVerdict.WORSE:
-        return (
-            f"worse than the reference, decided at item {position} of {total}"
-        )
-    return f"at least as good on this sample (decided at item {position})"
+    words = (
+        "worse than the reference"
+        if verdict is EarlyVerdict.WORSE
+        else "at least as good on this sample"
+    )
+    if position >= total:
+        return f"{words}; decided at the last item"
+    return f"{words}; stopped early at n={position} of {total}"
 
 
 def reference_scores(
     rows: Sequence[EvalResult],
     model_id: str,
     think: bool | None,
-    items: Sequence[EvalItem],
+    wanted: Mapping[tuple[str, str], str],
+    mode: str,
 ) -> dict[str, int]:
     """
     Count the passes of the reference model on the items of each suite.
 
-    Only rows of that model and preset with the same thinking switch
-    count; when an item has several rows the last one wins.
+    Only rows of that model and preset with the same thinking switch, the
+    same run mode and the item hash of the run count, so the reference
+    answered the same prompts, tools, scoring inputs and answer budget. A
+    row of a run stopped early (`quick-stopped`) never counts, and neither
+    does one without a hash (an older file). When an item has several rows
+    the last one wins.
 
     :param Sequence[EvalResult] rows: Stored results, in file order.
     :param str model_id: The reference, `model` or `model:preset`.
     :param bool | None think: The thinking switch of the run.
-    :param Sequence[EvalItem] items: The items of the run.
+    :param Mapping[tuple[str, str], str] wanted: The item hash the run
+        computes, by (suite, item id); its keys are the items of the run.
+    :param str mode: The mode of the run, `quick` or `full`.
     :returns: The passes by suite name.
     :rtype: dict[str, int]
-    :raises ValueError: If the reference has no stored row for some item
-        of a suite; the message says so.
+    :raises ValueError: If the reference has no matching row for some item
+        of a suite; the message says what is needed.
     """
     base, _, preset = model_id.partition(PRESET_SEPARATOR)
     last: dict[tuple[str, str], bool] = {}
     for row in rows:
-        if (row.model, row.preset, row.think) == (base, preset, think):
-            last[(row.suite, row.item_id)] = row.passed
+        same = (row.model, row.preset, row.think) == (base, preset, think)
+        key = (row.suite, row.item_id)
+        if same and row.mode == mode and wanted.get(key) == row.item_hash:
+            last[key] = row.passed
     scores: dict[str, int] = {}
-    totals = Counter(item.suite for item in items)
+    totals = Counter(suite for suite, _ in wanted)
     for suite, total in totals.items():
-        found = [
-            last[(suite, i.item_id)] for i in items if _has(last, suite, i)
-        ]
+        found = [passed for key, passed in last.items() if key[0] == suite]
         scores[suite] = _checked_score(model_id, suite, found, total)
     return scores
-
-
-def _has(
-    last: Mapping[tuple[str, str], bool], suite: str, item: EvalItem
-) -> bool:
-    """
-    Tell whether the item of the suite has a stored row.
-
-    :param Mapping[tuple[str, str], bool] last: Verdicts by suite and id.
-    :param str suite: The suite name.
-    :param EvalItem item: The item.
-    :returns: True when the item belongs to the suite and has a row.
-    :rtype: bool
-    """
-    return item.suite == suite and (suite, item.item_id) in last
 
 
 def _checked_score(
@@ -429,16 +427,17 @@ def _checked_score(
     :param int total: Items of the suite in the run.
     :returns: The passes.
     :rtype: int
-    :raises ValueError: If some item has no row.
+    :raises ValueError: If some item has no matching row.
     """
     if not found:
         raise ValueError(
-            f"no stored rows of {model_id} for {suite} on these items; "
-            "run it first with the same sample and thinking switch"
+            f"--against needs a reference run of {model_id} with the same "
+            f"items and budget for {suite}; run it first with --quick"
         )
     if len(found) < total:
         raise ValueError(
             f"{model_id} has stored rows for only {len(found)} of {total} "
-            f"{suite} items; run it again on the same sample"
+            f"{suite} items that match this run's items and budget; run "
+            "it again with --quick"
         )
     return sum(found)

@@ -26,9 +26,27 @@ budget, an early stop that is a count bound against a reference model's score on
 items, and reuse of stored results keyed by model, preset, think, server build, item id and an
 item hash. Every quick result prints its sample size and range. The full run is unchanged.
 No new port: the sample is a pure function over `EvalItem`, and the reuse reads `eval.csv`
-through the existing reader. `eval.csv` gets two appended columns (`item_hash` and `mode`), migrated by the
-existing header mechanism. The item hash includes the answer budget, so a quick (512-token)
-result is never reused by a full run. The sample sizes are a first guess, checked in plan commit 287.
+through the existing reader.
+
+`eval.csv` gets two appended columns, `item_hash` and `mode`, migrated by the existing header
+mechanism. The item hash covers the prompt, the tools, the answer budget and what scores the
+item (the IFEval instruction ids and arguments, the GSM8K expected answer, the BFCL expected
+calls), so correcting an items file stops the reuse of the old rows. Rows written before this
+rule keep their old 16-hex hashes and simply never match. The mode is `quick`, `full` or
+`quick-stopped`; the last one is written for a suite that `--against` ended early, is shown as
+its own row in `eval report` and `eval compare`, is never that model's quick score, and is
+never used as a reference.
+
+Reuse applies to any run whose key matches, quick runs included. The budget is in the hash, so
+a quick (512-token) result is never reused by a full run.
+
+`--against` uses a reference only when its stored rows have the same item hash as the run (same
+prompt, tools, budget and scoring inputs), the same mode (`quick` or `full`, as produced) and
+the same thinking switch. If none match, the command exits with one line saying that a
+reference run with the same items and budget is needed, and suggests running the reference with
+`--quick`. A stopped suite prints "stopped early at n=12 of 97", and `reused N of M` counts
+the items the run was meant to do, not the rows written. The sample sizes are a first guess,
+checked in plan commit 287; the status stays Proposed until then.
 
 ## Consequences
 
