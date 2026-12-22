@@ -338,3 +338,17 @@ def test_split_files_handles_commas_and_dot_slash() -> None:
         "b.py",
         "c.py",
     )
+
+
+def test_a_run_of_zero_second_mutants_still_prints(tmp_path: Path) -> None:
+    """
+    Check the share line when every timed mutant took 0.0 seconds.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the report prints with 0% shares and
+        does not divide by zero.
+    :rtype: None
+    """
+    write_meta(tmp_path, "f.py", {"f__mutmut_1": (1, 0.0)})
+    text = script.format_report(script.read_report(tmp_path, ()))
+    assert "time by result: killed 0.0s (0%)" in text

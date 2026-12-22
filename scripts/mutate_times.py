@@ -451,7 +451,9 @@ def kinds_line(report: Report) -> str:
     parts = []
     for kind, label in KIND_LABELS:
         seconds = report.by_kind.get(kind, 0.0)
-        share = round(100 * seconds / report.total_seconds)
+        share = 0
+        if report.total_seconds > 0:
+            share = round(100 * seconds / report.total_seconds)
         parts.append(f"{label} {seconds:.1f}s ({share}%)")
     return "time by result: " + ", ".join(parts)
 
