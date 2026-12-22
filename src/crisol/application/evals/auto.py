@@ -54,12 +54,15 @@ class EvalAutoRouter:
         """
         Choose the model for one item.
 
-        :param EvalItem item: The item; its prompt is the request.
+        :param EvalItem item: The item; its prompt and tools are the
+            request.
         :param str | None loaded: The alias that served the previous
             item, or None for the first.
         :returns: The alias and the runtime id.
         :rtype: Choice
         """
         messages = (Message(Role.USER, item.prompt),)
-        decision = choose_model(self._policy, messages, loaded)
+        decision = choose_model(
+            self._policy, messages, loaded, has_tools=bool(item.tools)
+        )
         return Choice(decision.model, self._resolve(decision.model))

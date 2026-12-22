@@ -299,3 +299,67 @@ def test_an_unknown_loaded_alias_is_an_error_naming_the_known_ones(
     assert "nope" in lines[0]
     assert SMALL in lines[0]
     assert BIG in lines[0]
+
+
+def test_tools_flag_routes_the_text_as_a_request_with_tools(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    `--tools` makes a `has_tools` rule match one text.
+
+    :param pytest.MonkeyPatch monkeypatch: The fixture that undoes it.
+    :param Path tmp_path: An empty directory.
+    :returns: ``None``; a pass means the big model with and the small
+        model without the flag.
+    :rtype: None
+    """
+    block = (
+        "routing:\n  default: small-model\n  rules:\n"
+        "    - {when: {has_tools: true}, use: big-model}\n"
+    )
+    use_models(monkeypatch, tmp_path, MODELS + block)
+    plain = RUNNER.invoke(app, ["model", "route", "hi"])
+    tools = RUNNER.invoke(app, ["model", "route", "hi", "--tools"])
+    assert plain.stdout.startswith("model: small-model")
+    assert tools.stdout == "model: big-model\nreason: rule 1: has tools\n"
+
+
+def test_tools_flag_with_eval_is_a_usage_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    `--tools` describes one text; `--eval` reads tools from the items.
+
+    :param pytest.MonkeyPatch monkeypatch: The fixture that undoes it.
+    :param Path tmp_path: An empty directory.
+    :returns: ``None``; a pass means exit 1 and a message naming `--tools`.
+    :rtype: None
+    """
+    use_models(monkeypatch, tmp_path, MODELS + ROUTING)
+    result = RUNNER.invoke(app, ["model", "route", "--eval", "--tools"])
+    assert result.exit_code == 1
+    assert "--tools" in result.output
+
+
+def test_eval_routes_the_bfcl_questions_by_their_tools(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A `has_tools` rule sends exactly the 40 BFCL questions to the big model.
+
+    :param pytest.MonkeyPatch monkeypatch: The fixture that undoes it.
+    :param Path tmp_path: An empty directory.
+    :returns: ``None``; a pass means the bfcl suite counts 40 for the big
+        model and the other suites count 0.
+    :rtype: None
+    """
+    block = (
+        "routing:\n  default: small-model\n  rules:\n"
+        "    - {when: {has_tools: true}, use: big-model}\n"
+    )
+    use_models(monkeypatch, tmp_path, MODELS + block)
+    result = RUNNER.invoke(app, ["model", "route", "--eval"])
+    lines = result.stdout.splitlines()
+    start = lines.index("bfcl (40)")
+    assert lines[start + 1 :][:2] == ["  small-model  0", "  big-model  40"]
+    assert lines[lines.index("total (187)") + 2].split()[-1] == "40"

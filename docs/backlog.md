@@ -75,6 +75,9 @@ this pass.
 
 ## Router follow-up: more signals (owner, 2026-12-22)
 
+Built on branch `feat/router-signals` (both signals, dry run included); the
+measurement of a real rule set on the quick sample is still to do.
+
 After Phase 14 (so a rule can be tested in minutes), add two rule signals to
 the model router (ADR-0038), both pure functions of the request with no model
 call:

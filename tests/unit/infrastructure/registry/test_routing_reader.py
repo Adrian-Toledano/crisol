@@ -100,6 +100,31 @@ BAD_BLOCKS = {
         "    - {when: {code_fence: true}, use: big, hard: 1}\n",
         "hard must be true or false",
     ),
+    "phrases not a list": (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {prompt_contains: exactly}, use: big}\n",
+        "prompt_contains must be a list of text",
+    ),
+    "phrase not text": (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {prompt_contains: [3]}, use: big}\n",
+        "prompt_contains must be a list of text",
+    ),
+    "phrases empty": (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {prompt_contains: []}, use: big}\n",
+        "routing rule 1: prompt_contains must list at least one phrase",
+    ),
+    "phrase blank": (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {prompt_contains: ['a', ' ']}, use: big}\n",
+        "routing rule 1: prompt_contains must not hold a blank phrase",
+    ),
+    "has_tools not a bool": (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {has_tools: yes please}, use: big}\n",
+        "has_tools must be true or false",
+    ),
     "use missing": (
         "routing:\n  default: small\n  rules:\n"
         "    - {when: {code_fence: true}}\n",
@@ -198,6 +223,46 @@ def test_a_full_block_builds_the_policy(tmp_path: Path) -> None:
             RouteRule(None, 400, None, "small"),
         ),
     )
+
+
+def test_a_phrase_list_builds_a_rule(tmp_path: Path) -> None:
+    """
+    `prompt_contains` becomes a tuple of phrases, with other conditions.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: ``None``; a pass means the rule carries the phrases in order.
+    :rtype: None
+    """
+    block = (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {prompt_contains: [at least, exactly],"
+        " prompt_chars_over: 50}, use: big}\n"
+    )
+    policy = read_route_policy(write_models(tmp_path, block))
+    assert policy is not None
+    assert policy.rules == (
+        RouteRule(
+            50, None, None, "big", prompt_contains=("at least", "exactly")
+        ),
+    )
+
+
+def test_has_tools_builds_a_rule_for_true_and_false(tmp_path: Path) -> None:
+    """
+    `has_tools` keeps both values, so false is a condition too.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: ``None``; a pass means the two rules carry True and False.
+    :rtype: None
+    """
+    block = (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {has_tools: true}, use: big}\n"
+        "    - {when: {has_tools: false}, use: small}\n"
+    )
+    policy = read_route_policy(write_models(tmp_path, block))
+    assert policy is not None
+    assert [rule.has_tools for rule in policy.rules] == [True, False]
 
 
 def test_sticky_and_rules_are_optional(tmp_path: Path) -> None:

@@ -25,6 +25,12 @@ class RouteRule:
     :ivar str use: Alias of the model to pick.
     :ivar bool hard: Whether the rule overrides the loaded model in
         sticky mode.
+    :ivar tuple[str, ...] | None prompt_contains: Match when the last user
+        message contains any of these phrases, ignoring case, as a plain
+        substring (no word boundary, no pattern). At least one phrase and
+        none blank; ``None`` ignores it.
+    :ivar bool | None has_tools: Match when the request carries tools
+        (True) or carries none (False); ``None`` ignores it.
     """
 
     prompt_chars_over: int | None
@@ -32,6 +38,8 @@ class RouteRule:
     code_fence: bool | None
     use: str
     hard: bool = False
+    prompt_contains: tuple[str, ...] | None = None
+    has_tools: bool | None = None
 
     def __post_init__(self) -> None:
         """
@@ -52,10 +60,13 @@ class RouteRule:
             self.prompt_chars_over,
             self.prompt_chars_under,
             self.code_fence,
+            self.prompt_contains,
+            self.has_tools,
         )
         if all(value is None for value in conditions):
             raise ValueError("a rule must set at least one condition")
         self._check_range()
+        self._check_phrases()
         check_alias("use", self.use)
 
     def _check_range(self) -> None:
@@ -72,6 +83,21 @@ class RouteRule:
                 f"prompt_chars_over ({over}) must be below "
                 f"prompt_chars_under ({under})"
             )
+
+    def _check_phrases(self) -> None:
+        """
+        Reject an empty phrase list or a blank phrase.
+
+        :raises ValueError: If ``prompt_contains`` is set and is empty or
+            holds a blank phrase.
+        """
+        phrases = self.prompt_contains
+        if phrases is None:
+            return
+        if not phrases:
+            raise ValueError("prompt_contains must list at least one phrase")
+        if any(not phrase.strip() for phrase in phrases):
+            raise ValueError("prompt_contains must not hold a blank phrase")
 
 
 @dataclass(frozen=True, slots=True)

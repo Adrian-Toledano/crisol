@@ -46,6 +46,14 @@ def route_command(
             "--show", help="With --eval, also list each question's model."
         ),
     ] = False,
+    tools: Annotated[
+        bool,
+        typer.Option(
+            "--tools",
+            help="Route the text as a request that carries tools. "
+            "With --eval the tools come from the questions.",
+        ),
+    ] = False,
     loaded: Annotated[
         str | None,
         typer.Option(
@@ -62,17 +70,19 @@ def route_command(
     :param str | None text: The text to route, or None with `--eval`.
     :param bool eval_questions: Route the 187 bundled eval questions.
     :param bool show: With `--eval`, list every question and its model.
+    :param bool tools: Route the text as a request with tools.
     :param str | None loaded: The model assumed loaded, or None.
     :returns: Nothing. Prints the decision, or the split per suite and in
         total; on a problem writes a message to standard error and exits
         with code 1.
     :rtype: None
     :raises typer.Exit: With code 1 when the call gives both or neither of
-        a text and `--eval`, `--show` is given without `--eval`, the
+        a text and `--eval`, `--show` is given without `--eval`, `--tools`
+        is given with `--eval`, the
         settings, the models file or an eval file are invalid, the file
         has no `routing:` block, or `--loaded` is not a registered alias.
     """
-    check_form(text, eval_questions, show)
+    check_form(text, eval_questions, show, tools)
     try:
         settings = load_settings()
         policy = build_route_policy(settings)
@@ -82,18 +92,21 @@ def route_command(
                 "nothing to route"
             )
         check_loaded(settings, loaded)
-        print_route(settings, policy, text, show, loaded)
+        print_route(settings, policy, text, (show, tools), loaded)
     except (ConfigError, OSError) as error:
         exit_with_error(str(error))
 
 
-def check_form(text: str | None, eval_questions: bool, show: bool) -> None:
+def check_form(
+    text: str | None, eval_questions: bool, show: bool, tools: bool
+) -> None:
     """
     Check that the call asks for one thing.
 
     :param str | None text: The text argument.
     :param bool eval_questions: Whether `--eval` is set.
     :param bool show: Whether `--show` is set.
+    :param bool tools: Whether `--tools` is set.
     :returns: Nothing.
     :rtype: None
     :raises typer.Exit: With code 1 for a bad combination.
@@ -102,6 +115,8 @@ def check_form(text: str | None, eval_questions: bool, show: bool) -> None:
         exit_with_error("give one text or --eval, not both and not neither")
     if show and not eval_questions:
         exit_with_error("--show only works with --eval")
+    if tools and eval_questions:
+        exit_with_error("--tools only works with one text, not --eval")
 
 
 def check_loaded(settings: Settings, loaded: str | None) -> None:
@@ -129,7 +144,7 @@ def print_route(
     settings: Settings,
     policy: RoutePolicy,
     text: str | None,
-    show: bool,
+    flags: tuple[bool, bool],
     loaded: str | None,
 ) -> None:
     """
@@ -138,16 +153,19 @@ def print_route(
     :param Settings settings: Supplies the eval files.
     :param RoutePolicy policy: The routing policy.
     :param str | None text: The text, or None to route the eval questions.
-    :param bool show: Whether to list each eval question.
+    :param tuple[bool, bool] flags: `--show` (list each eval question)
+        and `--tools` (the text carries tools).
     :param str | None loaded: The model assumed loaded, or None.
     :returns: Nothing. Prints the result.
     :rtype: None
     :raises ConfigError: If an eval items file is invalid.
     :raises OSError: If an eval items file cannot be read.
     """
+    show, tools = flags
     if text is not None:
         messages = (Message(Role.USER, text),)
-        typer.echo(render_decision(choose_model(policy, messages, loaded)))
+        decision = choose_model(policy, messages, loaded, has_tools=tools)
+        typer.echo(render_decision(decision))
         return
     from crisol.entrypoints.cli.bench_eval import load_items
 
