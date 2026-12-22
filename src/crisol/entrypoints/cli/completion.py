@@ -8,7 +8,8 @@ The file is ordered constants, then functions.
 
 from crisol.bootstrap.ports import build_registry
 from crisol.config.settings import load_settings
-from crisol.domain.models import PRESET_SEPARATOR, ModelSpec
+from crisol.domain.model_ids import ID_SEPARATOR
+from crisol.domain.models import ModelSpec
 
 
 def complete_model(incomplete: str) -> list[str]:
@@ -38,9 +39,9 @@ def candidates(specs: tuple[ModelSpec, ...], incomplete: str) -> list[str]:
     :returns: Every id, or every preset of the model named before `:`.
     :rtype: list[str]
     """
-    if PRESET_SEPARATOR not in incomplete:
+    if ID_SEPARATOR not in incomplete:
         return model_ids(specs)
-    typed_base = incomplete.partition(PRESET_SEPARATOR)[0]
+    typed_base = incomplete.partition(ID_SEPARATOR)[0]
     return preset_ids(specs, typed_base)
 
 
@@ -69,7 +70,7 @@ def preset_ids(specs: tuple[ModelSpec, ...], typed_base: str) -> list[str]:
     :rtype: list[str]
     """
     return [
-        f"{typed_base}{PRESET_SEPARATOR}{preset.name}"
+        f"{typed_base}{ID_SEPARATOR}{preset.name}"
         for spec in specs
         if typed_base in (spec.alias, spec.runtime_id)
         for preset in spec.presets

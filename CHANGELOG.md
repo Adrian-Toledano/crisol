@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-22
+
+### Changed
+
+- `crisol bench eval runs` keeps the run id on one line in a narrow terminal, so
+  it can be copied whole.
+- One `ID_SEPARATOR` constant in `domain/model_ids.py`; the duplicate
+  `PRESET_SEPARATOR` is gone. No change in behavior.
+- `docs/runtime.md` says how to run `crisol tune run` against the real stack
+  (`CRISOL_LLAMA_SWAP_CONFIG`).
+
 ## [1.0.4] - 2026-12-22
 
 ### Changed
@@ -1307,7 +1318,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.4...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.5...HEAD
+[1.0.5]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.1...v1.0.2

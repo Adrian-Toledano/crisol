@@ -7,10 +7,13 @@ The file is ordered constants, functions, then tests.
 """
 
 import dataclasses
+import io
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import cast
 
 import pytest
+from rich.console import Console
 from typer.testing import CliRunner, Result
 
 from crisol.application.evals.results_csv import append_eval_results
@@ -499,3 +502,24 @@ def test_a_directory_as_the_csv_is_an_error_not_a_traceback(
     assert result.exit_code == 1
     assert "error: " in result.output
     assert isinstance(result.exception, SystemExit)
+
+
+def test_a_long_run_id_is_never_wrapped_in_a_narrow_terminal() -> None:
+    """
+    :returns: None; a pass means that at a width of 60 columns the whole
+        run id is printed on one line, so it can be copied.
+    :rtype: None
+    """
+    run_id = "20261222T101500Z-a1b2c3d4e5f6a7b8c9d0e1f2"
+    summary = RunSummary(
+        run_id=run_id,
+        rows=7,
+        models=("model-one", "model-two"),
+        suites=("suite-one",),
+        modes=("quick",),
+        at=datetime(2026, 3, 4, 5, 6, 7, tzinfo=UTC),
+    )
+    narrow = Console(width=60, file=io.StringIO(), color_system=None)
+    narrow.print(runs_module.make_table((summary,)))
+    output = cast(io.StringIO, narrow.file).getvalue()
+    assert any(run_id in line for line in output.splitlines())
