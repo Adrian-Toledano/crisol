@@ -6,8 +6,8 @@ either of those and the preset is one of the base model's presets
 """
 
 from crisol.domain.errors import ModelNotFound
-from crisol.domain.model_ids import join_id
-from crisol.domain.models import PRESET_SEPARATOR, ModelSpec
+from crisol.domain.model_ids import ID_SEPARATOR, join_id
+from crisol.domain.models import ModelSpec
 from crisol.domain.ports import ModelRegistry
 
 
@@ -22,7 +22,7 @@ def resolve_runtime_id(registry: ModelRegistry, name: str) -> str:
     :raises ModelNotFound: If the base or the preset is unknown. For a
         name with a preset, the message says which part.
     """
-    base, separator, preset = name.partition(PRESET_SEPARATOR)
+    base, separator, preset = name.partition(ID_SEPARATOR)
     spec = _find_base(registry, base, name if separator else None)
     if not separator:
         return spec.runtime_id
