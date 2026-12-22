@@ -110,17 +110,11 @@ If the standard library or a short function does the job, no dependency is
 added. A dependency used in one small place is a reason to write that place
 ourselves.
 
-This takes effect when the owner approves this policy and the stop rule in
-`CLAUDE.md` is updated to match.
-
 ## Standing grants (owner, 2026-12-22)
 
-- **Release authorization for Phases 12, 14 and 13**, in that order (v0.10.0,
-  v0.11.0, v0.12.0): the coordinator merges and tags when CI is green on the head
-  commit, the review finds no real bug left, the docs audit has no HIGH or MEDIUM
-  item left, a fresh-checkout `make check` passes and, for Phases 14 and 13, the
-  measured results are inside the limits written in the plan. Merged branches
-  are deleted afterwards. Phase 15 (consolidation) is not covered.
+Spent and removed: the release grant for Phases 12, 14 and 13 (v0.10.0 to
+v0.12.0) and the 75 minute machine-time window for Phases 14 and 13, both used up.
+
 - **Small code PRs (owner, 2026-12-22):** the coordinator squash-merges a code
   PR itself, and tells the owner afterwards, when all of these hold: CI is green
   on the exact head commit; a fresh locked checkout passes `make check`; the
@@ -129,13 +123,9 @@ This takes effect when the owner approves this policy and the stop rule in
   fix or feature it names. Merged branches are deleted afterwards. Still asked:
   anything that adds a port or a dependency beyond the conditional grant,
   anything that changes a default, and every tag and release.
-- **Machine time:** 75 minutes in total for the router eval and the quick-eval
-  timing (Phase 14), the CPU measurement and the CPU baseline run (Phase 13), and
-  the real-stack tests. A run starts only when the GPU has no model loaded and
-  Open WebUI has had no request for 10 minutes; the coordinator reports each
-  start and end.
-- **`crisol runtime recover`** may be run under the same idle condition
-  (Open WebUI is down for about a minute).
+- **`crisol runtime recover`** may be run when the GPU has no model loaded and
+  Open WebUI has had no request for 10 minutes (Open WebUI is down for about a
+  minute).
 - **Consolidation findings (Phase 15):** the owner approves findings by name;
   the coordinator applies the approved ones and, alone, the low-risk
   behavior-preserving ones (renames, unused code, duplicated helpers, tests
