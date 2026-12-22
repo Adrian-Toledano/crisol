@@ -8,6 +8,7 @@ The file is ordered constants, functions, then tests.
 import shlex
 from pathlib import Path
 
+import pytest
 import yaml
 
 from crisol.application.cpu_flags import (
@@ -53,6 +54,41 @@ def test_cpu_base_adds_the_missing_layer_and_thread_flags() -> None:
     assert words.count("--n-gpu-layers") == 1
     assert words[words.index("--n-gpu-layers") + 1] == "0"
     assert words.count("--threads") == 1
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    ["--threads 4", "-t 4", "--threads=4", "-t=4"],
+)
+def test_cpu_base_keeps_a_threads_flag_in_any_spelling(spelling: str) -> None:
+    """
+    A base that already sets the threads, in any spelling, gets no second
+    threads flag.
+
+    :param str spelling: One spelling of the threads flag.
+    :returns: None; a pass means the text is the base without GPU flags
+        and carries no `--threads` default.
+    :rtype: None
+    """
+    base = f"/app/llama-server {spelling} --flash-attn on --jinja"
+    expected = f"/app/llama-server {spelling} --jinja --n-gpu-layers 0"
+    assert cpu_base(base) == expected
+
+
+def test_a_dropped_flag_takes_the_next_plain_word_as_its_value() -> None:
+    """
+    A dropped flag followed by a word that does not start with a dash
+    drops that word too (its value); a flag or a `${...}` placeholder
+    after it is kept.
+
+    :returns: None; a pass means the value goes and the others stay.
+    :rtype: None
+    """
+    assert cpu_line("--flash-attn on --jinja") == "--jinja"
+    assert cpu_line("--cache-type-k q8_0 --jinja") == "--jinja"
+    assert cpu_line("--flash-attn --jinja") == "--jinja"
+    assert cpu_line("--flash-attn ${PORT}") == "${PORT}"
+    assert cpu_line("-fa=on on") == "on"
 
 
 def test_cpu_line_drops_gpu_flags_and_zeroes_layers() -> None:
