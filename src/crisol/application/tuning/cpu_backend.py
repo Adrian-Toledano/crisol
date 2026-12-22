@@ -11,17 +11,20 @@ The file is ordered constants, then functions.
 from collections.abc import Iterator
 
 from crisol.application.cpu_flags import DROPPED_FLAGS, LAYERS_FLAGS
-from crisol.domain.tuning import Experiment, Factor
+from crisol.domain.tuning import Experiment, Factor, Source
+from crisol.domain.tuning_catalog import RESPONSE_CATALOG
 
-NO_EFFECT_FLAGS = LAYERS_FLAGS + DROPPED_FLAGS
+SHORT_GPU_FLAGS = ("-fa", "-ctk", "-ctv")
+NO_EFFECT_FLAGS = LAYERS_FLAGS + DROPPED_FLAGS + SHORT_GPU_FLAGS
+# Derived from the power sensor, so it cannot be known without one.
+DERIVED_GPU_RESPONSES = ("energy_j_per_token",)
 GPU_RESPONSES = (
-    "vram_used_mb",
-    "vram_free_mb",
-    "gpu_temp_c",
-    "gpu_clock_mhz",
-    "throttle_share",
-    "power_w",
-    "energy_j_per_token",
+    *(
+        response.name
+        for response in RESPONSE_CATALOG
+        if response.source is Source.SENSOR
+    ),
+    *DERIVED_GPU_RESPONSES,
 )
 
 
@@ -60,8 +63,23 @@ def sets_gpu_flag(factor: Factor) -> bool:
     :rtype: bool
     """
     return any(
-        line.split()[0] in NO_EFFECT_FLAGS for line in factor_lines(factor)
+        flag_name(line) in NO_EFFECT_FLAGS for line in factor_lines(factor)
     )
+
+
+def flag_name(line: str) -> str:
+    """
+    Read the flag of a flag line, in either spelling.
+
+    :param str line: A line such as `--n-gpu-layers 10` or `-ngl=10`.
+    :returns: The flag without a `=value`, or an empty text for a blank
+        line.
+    :rtype: str
+    """
+    words = line.split()
+    if not words:
+        return ""
+    return words[0].split("=")[0]
 
 
 def factor_lines(factor: Factor) -> Iterator[str]:

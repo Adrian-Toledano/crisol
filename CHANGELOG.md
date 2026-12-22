@@ -46,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `crisol tune` on the CPU backend also refuses a factor that sets a GPU flag
+  in its short spelling (`-fa`, `-ctk`, `-ctv`) or as `--flag=value`.
 - `crisol model pull` with `backend: cpu` checks the model against the
   system RAM (no CUDA overhead) and its messages say RAM, not VRAM. The
   budget is 80 percent of the total RAM, so the system keeps some; `--vram`
