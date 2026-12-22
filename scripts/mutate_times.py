@@ -26,15 +26,14 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from mutmut_codes import classify
+
 MUTANTS_DIR = Path("mutants")
 META_SUFFIX = ".meta"
 STATS_NAME = "mutmut-stats.json"
 KEY_SEPARATOR = "__mutmut_"
 TOP_COUNT = 5
-# The exit codes of mutmut, as in scripts/mutate_status.py.
-KILLED_CODES = frozenset({1, 3})
-SURVIVED_CODES = frozenset({0})
-TIMEOUT_CODES = frozenset({36, 24, -24, 152, 255})
+KIND_NAMES = frozenset({"killed", "survived", "timeout"})
 KIND_LABELS = (
     ("killed", "killed"),
     ("survived", "survived"),
@@ -250,9 +249,20 @@ def read_meta(path: Path, name: str) -> list[Mutant]:
     mutants = []
     for key, seconds in durations.items():
         code = codes.get(key)
-        if isinstance(seconds, int | float) and code is not None:
+        if isinstance(seconds, int | float) and is_timed(code):
             mutants.append(Mutant(key, name, float(seconds), kind_of(code)))
     return mutants
+
+
+def is_timed(code: int | None) -> bool:
+    """
+    Tell whether an exit code belongs to a mutant that finished.
+
+    :param int | None code: The value in `exit_code_by_key`.
+    :returns: False for a pending code (None, 2), as `mutate_status` does.
+    :rtype: bool
+    """
+    return kind_of(code) != "pending"
 
 
 def read_json(path: Path) -> dict[str, object]:
@@ -271,23 +281,15 @@ def read_json(path: Path) -> dict[str, object]:
     return data if isinstance(data, dict) else {}
 
 
-def kind_of(code: int) -> str:
+def kind_of(code: int | None) -> str:
     """
     Name the kind of a mutant from its exit code, as mutmut does.
 
-    :param int code: The exit code.
-    :returns: `killed`, `survived`, `timeout` or `other`.
+    :param int | None code: The exit code.
+    :returns: The kind of `mutmut_codes.classify`.
     :rtype: str
     """
-    groups = (
-        (KILLED_CODES, "killed"),
-        (SURVIVED_CODES, "survived"),
-        (TIMEOUT_CODES, "timeout"),
-    )
-    for codes, kind in groups:
-        if code in codes:
-            return kind
-    return "other"
+    return classify(code)
 
 
 def read_stats(folder: Path) -> Stats:
@@ -372,7 +374,7 @@ def seconds_by_kind(mutants: Sequence[Mutant]) -> dict[str, float]:
     """
     totals: dict[str, float] = {}
     for mutant in mutants:
-        if mutant.kind != "other":
+        if mutant.kind in KIND_NAMES:
             totals[mutant.kind] = totals.get(mutant.kind, 0.0) + mutant.seconds
     return totals
 

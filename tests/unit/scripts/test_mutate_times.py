@@ -14,7 +14,10 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "mutate_times.py"
+STATUS_SCRIPT = SCRIPT.with_name("mutate_status.py")
 MODULE_A = "src/crisol/a.py"
 MODULE_B = "src/crisol/b.py"
 FUNC_A = "crisol.a.x_one"
@@ -28,6 +31,9 @@ def load_script() -> ModuleType:
     :returns: The loaded module.
     :rtype: ModuleType
     """
+    scripts_dir = str(SCRIPT.parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
     spec = importlib.util.spec_from_file_location("mutate_times", SCRIPT)
     assert spec is not None
     assert spec.loader is not None
@@ -38,6 +44,26 @@ def load_script() -> ModuleType:
 
 
 script = load_script()
+
+
+def load_status_script() -> ModuleType:
+    """
+    Load `scripts/mutate_status.py` as a module.
+
+    :returns: The loaded module.
+    :rtype: ModuleType
+    """
+    spec = importlib.util.spec_from_file_location(
+        "mutate_status", STATUS_SCRIPT
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+status_script = load_status_script()
 
 
 def write_meta(
@@ -352,3 +378,36 @@ def test_a_run_of_zero_second_mutants_still_prints(tmp_path: Path) -> None:
     write_meta(tmp_path, "f.py", {"f__mutmut_1": (1, 0.0)})
     text = script.format_report(script.read_report(tmp_path, ()))
     assert "time by result: killed 0.0s (0%)" in text
+
+
+@pytest.mark.parametrize(
+    "code",
+    [0, 1, 2, 3, 5, 24, 33, 34, 35, 36, 37, 152, 255, -24, None, 99],
+)
+def test_both_scripts_classify_every_code_the_same(code: int | None) -> None:
+    """
+    Check the two scripts agree on the kind of an exit code.
+
+    :param int | None code: An exit code of a meta file.
+    :returns: None; a pass means `mutate_times` and `mutate_status` give
+        the same kind for the code.
+    :rtype: None
+    """
+    assert script.kind_of(code) == status_script.classify(code)
+
+
+def test_an_interrupted_mutant_is_not_timed(tmp_path: Path) -> None:
+    """
+    Check that exit code 2 (interrupted) is left out like a pending one.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means only the mutant with code 1 is counted.
+    :rtype: None
+    """
+    results: dict[str, tuple[int | None, Any]] = {
+        f"{FUNC_A}__mutmut_1": (1, 1.0),
+        f"{FUNC_A}__mutmut_2": (2, 5.0),
+    }
+    write_meta(tmp_path, MODULE_A, results)
+    report = script.read_report(tmp_path, ())
+    assert report.total_seconds == 1.0

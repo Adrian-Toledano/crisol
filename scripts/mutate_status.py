@@ -23,6 +23,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from mutmut_codes import classify
+
 MUTANTS_DIR = Path("mutants")
 META_SUFFIX = ".meta"
 KINDS = (
@@ -33,13 +35,6 @@ KINDS = (
     "other",
     "pending",
 )
-KILLED_CODES = frozenset({1, 3})
-SURVIVED_CODES = frozenset({0})
-TIMEOUT_CODES = frozenset({36, 24, -24, 152, 255})
-OTHER_CODES = frozenset({5, 33, 34, 37})
-# Code 2 means mutmut was interrupted on that mutant: it did not finish,
-# so it counts as pending.
-PENDING_CODES = frozenset({None, 2})
 
 
 @dataclass(frozen=True, slots=True)
@@ -354,28 +349,6 @@ def read_codes(path: Path) -> dict[str, int | None]:
         return {}
     codes = data.get("exit_code_by_key") if isinstance(data, dict) else None
     return codes if isinstance(codes, dict) else {}
-
-
-def classify(code: int | None) -> str:
-    """
-    Name the kind of a mutant from its exit code, as mutmut does.
-
-    :param int | None code: The exit code, None before the mutant ran.
-    :returns: One of `KINDS`. Codes mutmut does not know are
-        `suspicious`.
-    :rtype: str
-    """
-    groups = (
-        (KILLED_CODES, "killed"),
-        (SURVIVED_CODES, "survived"),
-        (TIMEOUT_CODES, "timeout"),
-        (OTHER_CODES, "other"),
-        (PENDING_CODES, "pending"),
-    )
-    for codes, kind in groups:
-        if code in codes:
-            return kind
-    return "suspicious"
 
 
 def run_started(folder: Path) -> float | None:

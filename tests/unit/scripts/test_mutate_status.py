@@ -31,6 +31,9 @@ def load_script() -> ModuleType:
     :returns: The loaded module.
     :rtype: ModuleType
     """
+    scripts_dir = str(SCRIPT.parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
     spec = importlib.util.spec_from_file_location("mutate_status", SCRIPT)
     assert spec is not None
     assert spec.loader is not None
