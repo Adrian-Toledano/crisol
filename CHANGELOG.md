@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The doctor hint for a missing model file says the model is optional until
+  it is used and names `crisol model pull <id>` to fetch it.
 - `quickstart.sh` runs its first chat with `--no-think`, so the reply is short.
 - The README and `docs/install.md` start with the command that installs uv on a
   clean machine; the README says "Four lines" over its four-line block;

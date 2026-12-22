@@ -130,6 +130,7 @@ def test_files_warn_names_the_missing_ids_and_the_commands() -> None:
     assert "crisol model pull a" in result.fix_hint
     assert "crisol model remove a --all" in result.fix_hint
     assert "model pull b" not in result.fix_hint
+    assert "optional" in result.fix_hint
 
 
 def test_files_warn_says_which_missing_ids_have_no_source() -> None:
