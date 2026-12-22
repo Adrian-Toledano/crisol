@@ -7,9 +7,6 @@ from enum import StrEnum
 from crisol.domain.model_files import ModelSource
 from crisol.domain.model_ids import join_id
 
-PRESET_SEPARATOR = ":"
-"""Joins a base model id and a preset name: `<base>:<preset>`."""
-
 
 class ModelRole(StrEnum):
     """

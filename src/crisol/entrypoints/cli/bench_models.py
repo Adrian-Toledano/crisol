@@ -15,7 +15,7 @@ from rich.console import Console
 from crisol.application.model_names import resolve_runtime_id
 from crisol.config.settings import Settings
 from crisol.domain.errors import ModelNotFound
-from crisol.domain.models import PRESET_SEPARATOR
+from crisol.domain.model_ids import ID_SEPARATOR
 from crisol.domain.ports import ModelRegistry
 
 
@@ -37,7 +37,7 @@ def resolve_model_ids(
     for name in names:
         model_id = resolve_model_id(registry, name)
         ids.append(model_id)
-        if presets and PRESET_SEPARATOR not in name:
+        if presets and ID_SEPARATOR not in name:
             ids.extend(expand_presets(registry, model_id))
     return tuple(dict.fromkeys(ids))
 
@@ -68,7 +68,7 @@ def preset_ids(registry: ModelRegistry, model_id: str) -> list[str]:
     :rtype: list[str]
     """
     return [
-        f"{spec.runtime_id}{PRESET_SEPARATOR}{preset.name}"
+        f"{spec.runtime_id}{ID_SEPARATOR}{preset.name}"
         for spec in registry.list()
         if spec.runtime_id == model_id
         for preset in spec.presets
@@ -137,7 +137,7 @@ def resolve_model_id(registry: ModelRegistry, name: str) -> str:
     try:
         return resolve_runtime_id(registry, name)
     except ModelNotFound:
-        if PRESET_SEPARATOR in name:
+        if ID_SEPARATOR in name:
             raise
         warning = (
             f"warning: {name} is not in the registry; using it as a "
