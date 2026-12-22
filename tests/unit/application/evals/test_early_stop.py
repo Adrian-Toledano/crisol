@@ -277,3 +277,17 @@ def test_the_reference_must_have_the_same_items_and_the_same_mode() -> None:
     assert reference_scores(full, "ref", False, wanted, "full") == {"gsm8k": 1}
     with pytest.raises(ValueError, match="same items and budget"):
         reference_scores(rows[1:], "ref", False, wanted, "quick")
+
+
+def test_the_message_for_a_partial_reference_says_to_run_it_again() -> None:
+    """
+    Both refusals tell the user the exact command to run.
+
+    :returns: None when the partial-rows message ends with the advice.
+    :rtype: None
+    """
+    items = (make_item("a"), make_item("b"))
+    with pytest.raises(ValueError, match=r"run it again with --quick"):
+        reference_scores(
+            (make_row("a", True),), "ref", False, wanted_for(items), "quick"
+        )
