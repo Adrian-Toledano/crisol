@@ -22,6 +22,25 @@ Decide first, then build. The decision note is `docs/research/light-models.md`.
   preferred; candidates in the note, Qwen3-1.7B suggested). Until a GPU is
   detected the provider stays the fake one (owner, 2026-12-21).
 
+## Consolidation phase after Phase 14 (owner idea, 2026-12-22)
+
+A phase with no new feature. It follows the "test what has never run" pass
+below, and is meant to repeat every few phases.
+
+- **Documentation freshness, enforced by tests, not by memory.** A fast test
+  (standard library only, no new dependency) that fails when the docs go stale:
+  every `crisol ...` command quoted in a doc exists in `--help`; every file path
+  in a doc exists; the counts the docs state (doctor checks, bundled eval
+  questions) match the code; each ADR in the index exists and has a status.
+- **A full `docs-auditor` pass over all the docs**, not only the ones a phase
+  changed.
+- **Tidy:** group the CHANGELOG entries by phase; fix ADR statuses (Proposed
+  becomes Accepted once built); refresh `docs/status.md`-style summaries and
+  this backlog (drop done items, check the old ones against the code); remove
+  dead code and unused fixtures; look at mutation survivors left over.
+- **Then the README review and the quiz** (owner), with the quiz questions in
+  `docs/research/quiz-questions.md`.
+
 ## Priority after Phase 13 and Phase 14 (owner, 2026-12-22)
 
 **Test what has never run for real.** Once Phase 13 and Phase 14 are done (and
