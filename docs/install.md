@@ -102,6 +102,10 @@ git clone https://github.com/Adrian-Toledano/crisol.git && cd crisol
                   # One question covers both; --yes skips it
 ```
 
+Compose names the project after the folder (`runtime`). If a project with
+that name already exists on the machine, set `COMPOSE_PROJECT_NAME` (for
+example `COMPOSE_PROJECT_NAME=crisol`) to avoid a collision.
+
 Run `./install.sh` again any time to update; when the environment is already
 in sync it lists `uv sync --locked` under "Skipped".
 
@@ -163,6 +167,10 @@ The same steps without the scripts. Step times are the plan's estimates.
    ```bash
    docker compose -f deploy/runtime/compose.yaml up -d
    ```
+
+   Compose names the project after the folder (`runtime`). If a project with
+   that name already exists on the machine, set `COMPOSE_PROJECT_NAME` (for
+   example `COMPOSE_PROJECT_NAME=crisol`) to avoid a collision.
 
 5. Check the setup (1 min). On a first run expect a few WARN lines: the
    default 8B model is not downloaded by the quickstart, and Open WebUI may
