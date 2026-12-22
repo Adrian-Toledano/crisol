@@ -25,9 +25,9 @@ meant to repeat every few phases.
   questions) match the code; each ADR in the index exists and has a status.
 - **A full `docs-auditor` pass over all the docs**, not only the ones a phase
   changed.
-- **Tidy:** group the CHANGELOG entries by phase; fix ADR statuses (Proposed
-  becomes Accepted once built); check the old backlog items against the code;
-  remove dead code and unused fixtures; look at mutation survivors left over.
+- **Tidy:** group the CHANGELOG entries by phase; check the old backlog
+  items against the code; remove dead code and unused fixtures; look at
+  mutation survivors left over.
 - **The README review is the owner's job (owner, 2026-12-22).** He is the main
   reviewer of the README and must stay so. The coordinator and the agents may
   help him edit it and may review small changes he asks about, but they never
@@ -37,13 +37,16 @@ meant to repeat every few phases.
 - **Then the README review and the quiz** (owner), with the quiz questions in
   `docs/research/quiz-questions.md`.
 
-## After Phase 15: clearer commands in the README usage table (owner, 2026-12-22)
+## After Phase 15: clearer commands in the README usage table, release `v0.13.1` (owner, 2026-12-22)
 
 The owner is not fully convinced by how the commands are presented in the
 README "Usage" table. Improve it so it is clear how to write each command:
 the exact form, which arguments and options are required or optional, one
 short example per command, and when to use it. The owner reviews the new
 table (he is the main reviewer of the README); agents only help edit.
+
+This work has its own release, `v0.13.1`. After it comes `v1.0.0`, the first stable release
+(see the roadmap in `docs/plan.md`).
 
 ## Priority after Phase 13 and Phase 14 (owner, 2026-12-22)
 
@@ -75,26 +78,8 @@ not have (the CPU path was measured on this machine), and the retry of a failed
   10.5 minutes and came back healthy. Not verified: a first-time image pull,
   the ttl (900 s) expiring (the model was still loaded after 8 minutes; the
   agent unloaded it by hand), and whether Open WebUI background tasks keep it
-  alive (they are switched off in compose; a browser would be needed). Small
-  fixes found, to do: first-chat message in `quickstart.sh` has no token cap
-  and thinking on (use `--no-think`); `install.sh` says "git pull (failed)"
-  without the reason; the docs show `docker compose up` without a project
-  name, which collides with an existing `runtime` project; `quickstart.sh`
-  runs doctor right after `compose up`, so "Open WebUI does not answer" can
-  show; the default `config/models.yaml` lists an 8B model the quickstart does
-  not download (doctor warns).
-- **Quickstart clean-container test, result (2026-12-22, no GPU, no Docker,
-  45 s):** all 9 steps passed (dry runs, `install.sh` twice with identical
-  state, `quickstart.sh --yes` on the fake provider, `crisol version`, `chat`,
-  `doctor` 6 pass / 11 warn / 0 fail, bad option exit 2). Rough edges to fix:
-  `uv` has no install command in the README or `docs/install.md` (only a
-  link); `docs/install.md` still describes the old manual flow and says the
-  clean-machine run is still to do; the README says "three commands" over a
-  block that has four lines; `crisol --version` is not an option (only
-  `crisol version` works); on a re-run `install.sh` lists `uv sync --locked`
-  under "Done" although nothing changed. Not covered: real GPU, Docker, the
-  download, `git pull` on a real clone (the repository is private, so an
-  anonymous clone gives 404, as expected until it is public).
+  alive (they are switched off in compose; a browser would be needed). The small
+  fixes it found were made in PR #100.
 
 The README rework and the license were done in v0.9.4 and v0.9.5.
 
@@ -130,9 +115,9 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   14.5 minutes); the Docker install and the
   image pulls (llama-swap 7.19 GB, open-webui 5.75 GB on disk) were not
   timed. Still to do: the clean-machine timed run.
-- **Before Phase 15, housekeeping (owner, 2026-12-22): Open WebUI follow-ups.** Check `crisol ui stop` in detail, and measure
-  whether the background-task switches let the ttl expire (`nvidia-smi`
-  after a chat).
+- **Before Phase 15, housekeeping (owner, 2026-12-22): Open WebUI follow-ups.** Measure whether the background-task switches let
+  the ttl expire (`nvidia-smi` after a chat). `crisol ui stop` was checked
+  on 2026-12-22 (see "Full real-path quickstart test" below).
 - **Reflection loop (dropped) and `crisol server` (deferred).** Plan Phase 2
   (commits 28-40) is dropped (ADR-0034, 2026-12-19): it offers no benefit for
   us. The server (42-46) has nothing left to serve (ADR-0022); the idea is
@@ -296,6 +281,8 @@ Not Crisol work; kept as notes so the idea is not lost.
 - Router signals `prompt_contains` and `has_tools` (PR #93). Still to do:
   measure a real rule set on the quick sample.
 - Licence notice before `crisol model pull` (PR #94, ADR-0041).
-- Quickstart clean-container test (2026-12-22) and its rough edges (PR #89).
+- Quickstart clean-container test (2026-12-22, all 9 steps passed) and its
+  rough edges (PR #89); the small fixes of the real-path test (PR #100).
+- ADR statuses: all 34 are Accepted.
 - Live check of `ttl: 0` and "/" in ids, and of the Open WebUI picker
   (PR #96).

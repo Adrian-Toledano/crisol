@@ -78,7 +78,15 @@ the build; it is not left to discipline.
 | Model-id helpers shared by `bench` and `bench eval` (moved out of `bench.py`) | `src/crisol/entrypoints/cli/bench_models.py` |
 | `crisol ui start\|stop\|open` (bare `crisol ui` = start, wait, open) | `src/crisol/entrypoints/cli/ui.py` |
 | `crisol model list\|show\|pull\|add\|set\|remove\|apply` | `src/crisol/entrypoints/cli/model.py` |
-| `crisol runtime status\|unload` | `src/crisol/entrypoints/cli/runtime.py` |
+| `crisol runtime status\|unload\|recover` | `src/crisol/entrypoints/cli/runtime.py` |
+| `crisol connect continue\|copilot\|env` | `src/crisol/entrypoints/cli/connect.py`, `src/crisol/application/connect_env.py` |
+| `crisol model route` (shows which model the routing rules would pick, sends nothing) | `src/crisol/entrypoints/cli/model_route.py` |
+| `crisol perf run\|report\|compare\|profile` | `src/crisol/entrypoints/cli/perf*.py` |
+| `crisol runtime recover` use case (unload every model, then recreate the llama-swap container) | `src/crisol/application/runtime_recover.py` |
+| Router (Phase 12, [ADR-0038](adr/0038-model-router-on-the-client.md)): the pure choice of a model from the rules, the rule and policy entities, and the reader of the `routing` block of `config/models.yaml` | `src/crisol/application/model_router.py`, `src/crisol/domain/routing.py`, `src/crisol/infrastructure/registry/routing_reader.py` |
+| CPU backend (Phase 13, [ADR-0039](adr/0039-cpu-backend-as-an-opt-in.md)): the launch-flag text work for `backend: cpu` | `src/crisol/application/cpu_flags.py` |
+| `crisol bench eval --quick` (a fixed stratified sample), `--against` (compare with a reference model) and `--model auto` (the router picks the model item by item) | `src/crisol/entrypoints/cli/bench_eval.py`, `src/crisol/application/evals/sample.py`, `src/crisol/application/evals/auto.py` |
+| Licence notice in `crisol model pull` (reads the licence tag of the model card through `ModelStore.licence`, asks before the download; [ADR-0041](adr/0041-read-the-licence-before-a-pull.md)) | `src/crisol/application/model_pull.py` |
 | `UiController`, `UiReadiness` (Compose and the 30 s wait, driven by injected functions, no port) | `src/crisol/application/ui.py` |
 | Model use cases: `plan_pull`, `run_edit`, `run_remove`, `run_apply`, list and show | `src/crisol/application/model_*.py` |
 | `check_fit` (weights plus KV cache against the VRAM) | `src/crisol/application/fit_check.py` |
@@ -126,7 +134,7 @@ Ports and adapters: who calls whom.
 
 ```mermaid
 flowchart LR
-    cli["CLI commands<br/>chat, doctor, bench, model, runtime, ui"]
+    cli["CLI commands<br/>chat, doctor, bench, connect, model, runtime, ui"]
     app["application<br/>ChatSession, doctor checks, bench runner,<br/>model use cases, runtime control, UiController"]
     ports["domain ports<br/>LLMProvider, ModelRegistry, ModelRuntime,<br/>HardwareDetector, ModelConfigSource, ModelStore,<br/>EditorIntegration, GpuSensor"]
     adapters["infrastructure<br/>adapters and fakes"]

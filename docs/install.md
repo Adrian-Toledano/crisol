@@ -194,7 +194,7 @@ The same steps without the scripts. Step times are the plan's estimates.
    settings, or `bench` warns that the numbers are not real. See
    [runtime.md](runtime.md).
 
-### Upgrade to the 8B
+**Optional: upgrade to the 8B.**
 
 `qwen3-8b-q4_k_m` (Qwen3-8B Q4_K_M, 5.03 GB, about 40 minutes measured)
 answers better and needs more VRAM. Download it next to the first file:
