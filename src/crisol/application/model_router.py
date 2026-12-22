@@ -22,7 +22,9 @@ def choose_model(
     """
     Choose the model for a request.
 
-    The first rule whose conditions all hold wins. With no match the
+    The size rules measure the whole request (every message); the
+    code-fence rule looks at the latest user message only. The first rule
+    whose conditions all hold wins. With no match the
     policy default is used. In sticky mode a known loaded model is kept
     unless the matching rule is hard.
 
@@ -32,9 +34,10 @@ def choose_model(
     :returns: The chosen model and why.
     :rtype: RouteDecision
     """
+    size = request_size(messages)
     prompt = last_user_text(messages)
     for number, rule in enumerate(policy.rules, start=1):
-        if rule_matches(rule, prompt):
+        if rule_matches(rule, size, prompt):
             chosen = RouteDecision(rule.use, rule_reason(number, rule))
             return apply_sticky(policy, chosen, loaded, number, rule.hard)
     default = RouteDecision(policy.default, DEFAULT_REASON)
@@ -80,6 +83,17 @@ def known_models(policy: RoutePolicy) -> frozenset[str]:
     return frozenset({policy.default, *(rule.use for rule in policy.rules)})
 
 
+def request_size(messages: Sequence[Message]) -> int:
+    """
+    Count the characters of the whole request, every message included.
+
+    :param Sequence[Message] messages: The conversation so far.
+    :returns: The total number of characters.
+    :rtype: int
+    """
+    return sum(len(message.content) for message in messages)
+
+
 def last_user_text(messages: Sequence[Message]) -> str:
     """
     Return the text of the latest user message.
@@ -94,16 +108,16 @@ def last_user_text(messages: Sequence[Message]) -> str:
     return ""
 
 
-def rule_matches(rule: RouteRule, prompt: str) -> bool:
+def rule_matches(rule: RouteRule, size: int, prompt: str) -> bool:
     """
-    Tell whether every condition of a rule holds for a prompt.
+    Tell whether every condition of a rule holds for a request.
 
     :param RouteRule rule: The rule.
-    :param str prompt: The latest user message.
+    :param int size: The characters in the whole request.
+    :param str prompt: The latest user message (for the code fence).
     :returns: True when all the rule's conditions hold.
     :rtype: bool
     """
-    size = len(prompt)
     over, under = rule.prompt_chars_over, rule.prompt_chars_under
     if over is not None and size <= over:
         return False

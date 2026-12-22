@@ -174,10 +174,10 @@ def test_first_matching_rule_wins() -> None:
     assert decision.model == "first"
 
 
-def test_only_the_last_user_message_counts() -> None:
+def test_fence_reads_only_the_last_user_message() -> None:
     """
-    Size and fence are read from the latest user message, not earlier
-    ones or the assistant's.
+    The fence is read from the latest user message, not earlier ones or
+    the assistant's.
 
     :returns: Nothing. Passes when the default is chosen.
     :rtype: None
@@ -188,11 +188,7 @@ def test_only_the_last_user_message_counts() -> None:
         Message(Role.USER, "hi"),
         Message(Role.ASSISTANT, FENCE + "y" * 50),
     )
-    rules = (
-        RouteRule(10, None, None, "big"),
-        RouteRule(None, None, True, "coder"),
-    )
-    assert choose_model(policy(*rules), messages, None).model == "base"
+    assert choose_model(policy(CODER_RULE), messages, None).model == "base"
 
 
 def test_no_user_message_counts_as_empty() -> None:
@@ -297,3 +293,45 @@ def test_known_models_include_every_rule_use() -> None:
     rules = (CODER_RULE, RouteRule(5, None, None, "big"))
     decision = choose_model(sticky(*rules), user("x"), "big")
     assert decision.model == "big"
+
+
+def test_size_rule_counts_the_whole_history() -> None:
+    """
+    Many short messages whose total passes ``over`` match the rule.
+
+    :returns: Nothing. Passes when the big model is chosen.
+    :rtype: None
+    """
+    rule = RouteRule(10, None, None, "big")
+    history = (
+        Message(Role.USER, "xxxx"),
+        Message(Role.ASSISTANT, "xxxx"),
+        Message(Role.USER, "xxxx"),
+    )
+    assert choose_model(policy(rule), history, None).model == "big"
+
+
+def test_under_rule_does_not_match_a_long_history() -> None:
+    """
+    A short last message does not match ``under`` when the total is long.
+
+    :returns: Nothing. Passes when the default is chosen.
+    :rtype: None
+    """
+    rule = RouteRule(None, 10, None, "small")
+    history = (Message(Role.USER, "x" * 20), Message(Role.USER, "hi"))
+    assert choose_model(policy(rule), history, None).model == "base"
+
+
+def test_code_fence_checks_only_the_last_user_message() -> None:
+    """
+    A fence in an earlier message does not match a code-fence rule.
+
+    :returns: Nothing. Passes when the default is chosen.
+    :rtype: None
+    """
+    history = (
+        Message(Role.USER, f"x {FENCE} y"),
+        Message(Role.USER, "plain"),
+    )
+    assert choose_model(policy(CODER_RULE), history, None).model == "base"
