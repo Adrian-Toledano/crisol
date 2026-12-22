@@ -1,0 +1,253 @@
+"""Show how far a mutmut run has got, from its `mutants/` folder.
+
+Standard library only. mutmut writes one `<module>.py.meta` file per
+module under `mutants/`, with the exit code of every mutant (`null` while
+it has not run). This script reads those files and never changes them, so
+it does not alter what the run measures. It works on a run in progress and
+on a finished one.
+
+Run it with `python3 scripts/mutate_status.py [FILES...]`. Name the files
+of the run (as given to `make mutate`) to get the exact total: mutmut
+writes a meta file for every module, and without the names only modules
+with at least one result are counted.
+
+The file is ordered constants, classes, then functions.
+"""
+
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+MUTANTS_DIR = Path("mutants")
+META_SUFFIX = ".meta"
+KINDS = (
+    "killed",
+    "survived",
+    "timeout",
+    "suspicious",
+    "other",
+    "pending",
+)
+KILLED_CODES = frozenset({1, 3})
+SURVIVED_CODES = frozenset({0})
+TIMEOUT_CODES = frozenset({36, 24, -24, 152, 255})
+OTHER_CODES = frozenset({5, 33, 34, 37})
+PENDING_CODES = frozenset({None, 2})
+
+
+@dataclass(frozen=True, slots=True)
+class ModuleStatus:
+    """
+    The mutants of one module.
+
+    :ivar str name: The module path, such as `src/crisol/a.py`.
+    :ivar dict[str, int] counts: Mutants per kind in `KINDS`.
+    :ivar float modified: When the meta file was last written, in
+        seconds since the epoch.
+    """
+
+    name: str
+    counts: dict[str, int]
+    modified: float
+
+    @property
+    def total(self) -> int:
+        """
+        Count every mutant of the module.
+
+        :returns: The number of mutants.
+        :rtype: int
+        """
+        return sum(self.counts.values())
+
+    @property
+    def done(self) -> int:
+        """
+        Count the mutants that have a result.
+
+        :returns: The number of mutants that are not pending.
+        :rtype: int
+        """
+        return self.total - self.counts["pending"]
+
+
+@dataclass(frozen=True, slots=True)
+class RunStatus:
+    """
+    The mutants of a whole run.
+
+    :ivar tuple[ModuleStatus, ...] modules: The modules of the run.
+    """
+
+    modules: tuple[ModuleStatus, ...]
+
+    @property
+    def counts(self) -> dict[str, int]:
+        """
+        Add up the mutants of every module, per kind.
+
+        :returns: Mutants per kind in `KINDS`.
+        :rtype: dict[str, int]
+        """
+        return {
+            kind: sum(module.counts[kind] for module in self.modules)
+            for kind in KINDS
+        }
+
+    @property
+    def total(self) -> int:
+        """
+        Count every mutant of the run.
+
+        :returns: The number of mutants.
+        :rtype: int
+        """
+        return sum(module.total for module in self.modules)
+
+    @property
+    def done(self) -> int:
+        """
+        Count the mutants that have a result.
+
+        :returns: The number of mutants that are not pending.
+        :rtype: int
+        """
+        return sum(module.done for module in self.modules)
+
+    @property
+    def finished(self) -> bool:
+        """
+        Tell whether every mutant has a result.
+
+        :returns: True when there are mutants and none is pending.
+        :rtype: bool
+        """
+        return self.total > 0 and self.done == self.total
+
+    @property
+    def current(self) -> str | None:
+        """
+        Name the module being worked on.
+
+        :returns: The unfinished module whose meta file was written last,
+            or None when nothing is pending.
+        :rtype: str | None
+        """
+        unfinished = [m for m in self.modules if m.done < m.total]
+        if not unfinished:
+            return None
+        return max(unfinished, key=lambda module: module.modified).name
+
+
+def classify(code: int | None) -> str:
+    """
+    Name the kind of a mutant from its exit code, as mutmut does.
+
+    :param int | None code: The exit code, None before the mutant ran.
+    :returns: One of `KINDS`. Codes mutmut does not know are
+        `suspicious`.
+    :rtype: str
+    """
+    groups = (
+        (KILLED_CODES, "killed"),
+        (SURVIVED_CODES, "survived"),
+        (TIMEOUT_CODES, "timeout"),
+        (OTHER_CODES, "other"),
+        (PENDING_CODES, "pending"),
+    )
+    for codes, kind in groups:
+        if code in codes:
+            return kind
+    return "suspicious"
+
+
+def read_run(folder: Path, files: Sequence[str]) -> RunStatus:
+    """
+    Read the meta files of a run.
+
+    :param Path folder: The `mutants/` folder.
+    :param Sequence[str] files: The module paths of the run. When empty,
+        every module with at least one result counts.
+    :returns: The status of the run; empty when the folder is missing.
+    :rtype: RunStatus
+    """
+    if files:
+        modules = [read_named(folder, name) for name in files]
+        return RunStatus(tuple(m for m in modules if m is not None))
+    found = [
+        read_module(path, name_of(folder, path)) for path in metas(folder)
+    ]
+    return RunStatus(tuple(m for m in found if m.done > 0))
+
+
+def read_named(folder: Path, name: str) -> ModuleStatus | None:
+    """
+    Read the meta file of one named module.
+
+    :param Path folder: The `mutants/` folder.
+    :param str name: The module path.
+    :returns: The status, or None when mutmut has not written its file.
+    :rtype: ModuleStatus | None
+    """
+    path = folder / f"{name}{META_SUFFIX}"
+    if not path.is_file():
+        return None
+    return read_module(path, name)
+
+
+def metas(folder: Path) -> list[Path]:
+    """
+    List the meta files under a folder.
+
+    :param Path folder: The `mutants/` folder.
+    :returns: The meta files in name order; empty when the folder is
+        missing.
+    :rtype: list[Path]
+    """
+    return sorted(folder.rglob(f"*{META_SUFFIX}"))
+
+
+def name_of(folder: Path, path: Path) -> str:
+    """
+    Turn a meta file path into a module path.
+
+    :param Path folder: The `mutants/` folder.
+    :param Path path: A meta file under it.
+    :returns: The module path, such as `src/crisol/a.py`.
+    :rtype: str
+    """
+    relative = path.relative_to(folder).as_posix()
+    return relative.removesuffix(META_SUFFIX)
+
+
+def read_module(path: Path, name: str) -> ModuleStatus:
+    """
+    Count the mutants in one meta file.
+
+    :param Path path: The meta file.
+    :param str name: The module path to report.
+    :returns: The status; zero mutants when the file is half written.
+    :rtype: ModuleStatus
+    """
+    counts = dict.fromkeys(KINDS, 0)
+    for code in read_codes(path).values():
+        counts[classify(code)] += 1
+    return ModuleStatus(name, counts, path.stat().st_mtime)
+
+
+def read_codes(path: Path) -> dict[str, int | None]:
+    """
+    Read the exit code of every mutant in a meta file.
+
+    :param Path path: The meta file.
+    :returns: Exit code by mutant name; empty when the file is not valid
+        JSON, which happens while mutmut is writing it.
+    :rtype: dict[str, int | None]
+    """
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    codes = data.get("exit_code_by_key") if isinstance(data, dict) else None
+    return codes if isinstance(codes, dict) else {}
