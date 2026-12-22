@@ -10,7 +10,13 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from crisol.domain.model_ids import ModelId, base_of, join_id
+from crisol.domain.model_ids import (
+    ModelId,
+    base_of,
+    full_id,
+    join_id,
+    split_id,
+)
 
 LENIENT_IDS = (
     "code-moe",
@@ -193,3 +199,25 @@ def test_base_of_takes_the_text_before_the_first_colon() -> None:
     assert base_of("a-1b-q:long") == "a-1b-q"
     assert base_of("a-1b-q") == "a-1b-q"
     assert base_of("a:b:c") == "a"
+
+
+def test_split_id_gives_base_and_preset_or_empty_preset() -> None:
+    """
+    `split_id` returns the base and the preset, empty for a bare base.
+
+    :returns: Nothing. Passes when both forms split as expected.
+    :rtype: None
+    """
+    assert split_id("a-1b-q:long") == ("a-1b-q", "long")
+    assert split_id("a-1b-q") == ("a-1b-q", "")
+
+
+def test_full_id_omits_the_separator_for_an_empty_preset() -> None:
+    """
+    `full_id` joins a base and a preset, or returns the bare base.
+
+    :returns: Nothing. Passes when an empty preset leaves no colon.
+    :rtype: None
+    """
+    assert full_id("a-1b-q", "long") == "a-1b-q:long"
+    assert full_id("a-1b-q", "") == "a-1b-q"
