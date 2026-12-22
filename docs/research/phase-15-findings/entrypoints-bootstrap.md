@@ -43,7 +43,7 @@ last section.
 - **Proof:** sameness. `git grep -n "markup=False, highlight=False, soft_wrap=True" src/crisol/entrypoints` lists 11 lines; `git grep -n "def print_line\|def say\|def print_message\|def print_empty"` lists six definitions. Bodies at tune_run.py:226, tune_choose.py:273, tune_report.py:228 and bench_eval_compare.py:238 are byte-equal; they differ only in the parameter name (`text`) and the docstring. `bench_report.print_empty` and `bench_eval_report.print_message` differ in that the first builds its message inside.
 - **Public surface:** no.
 - **Risk:** low: private helpers, each covered by the command tests.
-- **Proposed commit:** `refactor: share the plain-line printer` (code-only; the tests do not patch these names, `git grep -n "print_line\|\"say\"" tests` shows no monkeypatch).
+- **Proposed commit:** `refactor: share the plain-line printer` (code-only if each module keeps the name by importing it: `tests/unit/entrypoints/cli/test_tune_texts.py:72-73` reads `tune_choose.print_line` and `tune_report.print_line` as module attributes, so a re-import keeps the tests untouched).
 - **Expected effect on execution time:** none.
 - **Effort:** S.
 - **Depends on:** none.
@@ -168,7 +168,7 @@ last section.
 - **Cost of keeping:** adding a builder is three edits (the module, the `TYPE_CHECKING` list, `HOME_OF_NAME`), and the facade test fails if one is missed. No `src` module benefits.
 - **Benefit of changing:** about -220 lines (155 + the 165-line test, minus the edits to 16 test imports) and one fewer place to update.
 - **Churn:** `__init__.py` 4.
-- **Proof:** `git grep -nE "from crisol\.bootstrap import|from crisol import bootstrap" src` returns no hits. The same grep on `tests` matches 16 files (for example `from crisol.bootstrap import Container`, `build_editors`), so tests are the only users. `crisol/__main__`-style entry (`entrypoints`) never needs the lazy package. `python -c "import crisol.bootstrap"` loads none of the groups by design, which only matters if something imports the package; nothing in `src` does. User decision: this is the docs-visible statement "this package loads none of them until a name is asked for" in the module docstring.
+- **Proof:** `git grep -nE "from crisol\.bootstrap import|from crisol import bootstrap" src` returns no hits. The same grep on `tests` matches 16 files (for example `from crisol.bootstrap import Container`, `build_editors`), so tests are the only users. `python -c "import crisol.bootstrap"` loads none of the groups by design, which only matters if something imports the package; nothing in `src` does. The module docstring sentence "this package loads none of them until a name is asked for" goes with it.
 - **Public surface:** no.
 - **Risk:** low: two steps, first the tests import the group modules (tests-only), then the facade is emptied (code-only).
 - **Proposed commit:** (1) `test: import the bootstrap group modules directly` (tests-only); (2) `refactor: drop the bootstrap facade` (code-only). One finding, two commits, in that order.
