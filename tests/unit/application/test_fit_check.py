@@ -10,6 +10,7 @@ import dataclasses
 import pytest
 
 from crisol.application.fit_check import (
+    CPU_RAM_HEADROOM,
     OVERHEAD_BYTES,
     CacheType,
     EstimateKind,
@@ -459,3 +460,35 @@ def test_on_cpu_does_not_fit_names_ram() -> None:
     assert not result.fits
     assert "does not fit" in result.message
     assert "RAM" in result.message
+
+
+def test_on_cpu_the_budget_is_eighty_percent_of_total_ram() -> None:
+    """
+    A model that needs 90 percent of the RAM does not fit on the CPU, and
+    the message says where the budget comes from.
+
+    :returns: None; a pass means the budget is 80 percent of the total, the
+        model is refused and the message states "80 percent of total RAM".
+    :rtype: None
+    """
+    need = check_fit(
+        WEIGHTS_1_7B_Q8,
+        ELEMENTS_1_7B,
+        CTX,
+        CacheType.Q8_0,
+        RTX_4060_BYTES,
+        on_cpu=True,
+    ).required_bytes
+    total = need * 10 // 9
+    result = check_fit(
+        WEIGHTS_1_7B_Q8,
+        ELEMENTS_1_7B,
+        CTX,
+        CacheType.Q8_0,
+        total,
+        on_cpu=True,
+    )
+    assert result.available_bytes == int(total * CPU_RAM_HEADROOM)
+    assert not result.fits
+    assert "80 percent of total RAM" in result.message
+    assert "VRAM" not in result.message

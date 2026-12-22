@@ -47,7 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `crisol model pull` with `backend: cpu` checks the model against the
-  system RAM (no CUDA overhead) and its messages say RAM, not VRAM.
+  system RAM (no CUDA overhead) and its messages say RAM, not VRAM. The
+  budget is 80 percent of the total RAM, so the system keeps some; `--vram`
+  then stands for the total RAM.
 - `crisol runtime status` with `backend: cpu` prints a `System RAM` line
   instead of the GPU memory line.
 - The model router's `prompt_chars_over` and `prompt_chars_under` rules now

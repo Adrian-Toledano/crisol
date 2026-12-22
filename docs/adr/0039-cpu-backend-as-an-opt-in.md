@@ -30,6 +30,8 @@ With `cpu`, the runtime uses the llama-swap CPU image, the model flags carry
 no GPU assumptions, and the hardware detector reports system RAM with no GPU
 as a normal result, not an error. The default provider and the default
 backend do not change.
+The fit check of `crisol model pull` uses 80 percent of the total RAM as the
+budget on the CPU backend (the owner left the figure to the design).
 
 ## Consequences
 
