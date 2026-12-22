@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- With `backend: cpu` the hardware detector never runs `nvidia-smi`: the
+  profile has no GPU and the system RAM, which is a normal result.
+- With `backend: cpu`, `crisol model apply` writes CPU runner flags into the
+  llama-swap config: `--n-gpu-layers 0`, an explicit `--threads`, and no
+  `--flash-attn` or `--cache-type-*`. The CUDA output is unchanged.
+- `deploy/runtime/compose.cpu.yaml` starts the llama-swap CPU image
+  (`LLAMA_SWAP_CPU_TAG` in `.env`) with no NVIDIA device, for `backend: cpu`.
+- New `backend` setting (`cuda` by default, or `cpu`) for the llama-swap
+  runtime; any other value is a config error. The default is unchanged.
 - `config/models.yaml` may have an optional `routing:` block (default model,
   sticky, rules) for the model router; it is read and validated, and used by
   `chat --model auto` and `bench eval -m auto`. Setting `default_model` to `auto` is now an error.
@@ -28,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `crisol model pull` with `backend: cpu` checks the model against the
+  system RAM (no CUDA overhead) and its messages say RAM, not VRAM.
+- `crisol runtime status` with `backend: cpu` prints a `System RAM` line
+  instead of the GPU memory line.
 - The model router's `prompt_chars_over` and `prompt_chars_under` rules now
   measure the whole request (all messages), not only the last user message.
   The code-fence rule still checks the last user message.

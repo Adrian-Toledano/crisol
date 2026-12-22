@@ -11,7 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from crisol.application.llama_swap_config import generate_llama_swap_config
+from crisol.application.llama_swap_config import (
+    Backend,
+    generate_llama_swap_config,
+)
 from crisol.application.model_apply import (
     ApplyReport,
     ApplyTools,
@@ -56,6 +59,7 @@ class Rig:
     :ivar bool reachable: False makes the runtime raise.
     :ivar bool answer: What the user answers to a question.
     :ivar bool validated: What the config writer reports.
+    :ivar Backend backend: The backend the edit tools carry.
     :ivar list[str] questions: The questions asked.
     :ivar list[str] events: The writes and runtime calls, in order.
     """
@@ -65,6 +69,7 @@ class Rig:
     reachable: bool = True
     answer: bool = True
     validated: bool = True
+    backend: Backend = "cuda"
     questions: list[str] = field(default_factory=list)
     events: list[str] = field(default_factory=list)
 
@@ -97,6 +102,7 @@ class Rig:
             splice=lambda text, _spec: text,
             write_config=write_config,
             write_models=write_models,
+            backend=self.backend,
         )
         return ApplyTools(edit, lambda: self.config, running_ids)
 
@@ -412,3 +418,19 @@ def test_an_unreachable_runtime_is_not_recorded_as_loaded() -> None:
     assert report.loaded is None
     text = render_apply_report(report, CONFIG_FILE)
     assert "this unloads the running model" in text
+
+
+def test_apply_writes_cpu_flags_when_the_backend_is_cpu() -> None:
+    """
+    The backend of the edit tools reaches the generated config.
+
+    :returns: None; a pass means the cpu text has `--n-gpu-layers 0` and
+        the cuda text has none.
+    :rtype: None
+    """
+    cuda_rig = Rig()
+    cpu_rig = Rig(backend="cpu")
+    apply(cuda_rig)
+    apply(cpu_rig)
+    assert "--n-gpu-layers" not in str(cuda_rig.config)
+    assert "--n-gpu-layers 0" in str(cpu_rig.config)

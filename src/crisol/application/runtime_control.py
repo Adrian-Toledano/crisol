@@ -11,6 +11,7 @@ from crisol.domain.ports import HardwareDetector, ModelRuntime
 
 NOTHING_LOADED = "no model is loaded"
 GPU_UNAVAILABLE = "GPU memory: unavailable (nvidia-smi could not be read)"
+RAM_UNAVAILABLE = "System RAM: unavailable (it could not be read)"
 UNLOAD_HINT = (
     "say what to unload: 'crisol runtime unload <model>' for one model or "
     "'crisol runtime unload --all' for every model"
@@ -29,16 +30,19 @@ class RuntimeTools:
     What the runtime commands need.
 
     :ivar ModelRuntime runtime: The inference engine.
-    :ivar HardwareDetector hardware: Reads the GPU memory.
+    :ivar HardwareDetector hardware: Reads the GPU memory (or the RAM).
+    :ivar str backend: "cuda" (default) or "cpu": which memory line
+        `status` prints.
     """
 
     runtime: ModelRuntime
     hardware: HardwareDetector
+    backend: str = "cuda"
 
 
 def run_status(tools: RuntimeTools) -> str:
     """
-    Describe the loaded models and the GPU memory.
+    Describe the loaded models and the GPU memory (RAM on the CPU backend).
 
     :param RuntimeTools tools: The runtime and the hardware.
     :returns: The text.
@@ -46,24 +50,35 @@ def run_status(tools: RuntimeTools) -> str:
     :raises ProviderError: If the runtime cannot be asked.
     """
     running = tools.runtime.running()
-    return render_status(running, tools.hardware.detect().gpus)
+    profile = tools.hardware.detect()
+    return render_status(
+        running, profile.gpus, profile.ram_total_mb, tools.backend
+    )
 
 
 def render_status(
-    running: list[RunningModel], gpus: tuple[GpuInfo, ...]
+    running: list[RunningModel],
+    gpus: tuple[GpuInfo, ...],
+    ram_total_mb: int = 0,
+    backend: str = "cuda",
 ) -> str:
     """
-    Write one line per loaded model, then the GPU memory line.
+    Write one line per loaded model, then the memory line.
 
     The runtime reports the configured idle ttl, not the time left.
 
     :param list[RunningModel] running: The loaded models.
     :param tuple[GpuInfo, ...] gpus: The GPUs found; empty when unknown.
+    :param int ram_total_mb: Total RAM in MiB; 0 when unknown.
+    :param str backend: "cpu" prints a RAM line instead of the GPU line.
     :returns: The lines, joined by newlines.
     :rtype: str
     """
     lines = [model_line(model) for model in running] or [NOTHING_LOADED]
-    lines.append(gpu_line(gpus))
+    if backend == "cpu":
+        lines.append(ram_line(ram_total_mb))
+    else:
+        lines.append(gpu_line(gpus))
     return "\n".join(lines)
 
 
@@ -97,6 +112,19 @@ def gpu_line(gpus: tuple[GpuInfo, ...]) -> str:
         f"GPU memory: {gpu.vram_used_mb} / {gpu.vram_total_mb} MiB "
         f"({gpu.name})"
     )
+
+
+def ram_line(ram_total_mb: int) -> str:
+    """
+    Describe the system RAM, the memory models use on the CPU backend.
+
+    :param int ram_total_mb: Total RAM in MiB; 0 when it could not be read.
+    :returns: The RAM line.
+    :rtype: str
+    """
+    if ram_total_mb < 1:
+        return RAM_UNAVAILABLE
+    return f"System RAM: {ram_total_mb} MiB total"
 
 
 def run_unload(

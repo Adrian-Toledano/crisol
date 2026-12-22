@@ -419,3 +419,43 @@ def test_kv_bytes_use_the_context_the_server_allocates() -> None:
         WEIGHTS_8B_Q4, ELEMENTS_8B, 3072, CacheType.Q8_0, RTX_4060_BYTES
     )
     assert odd.kv_bytes == padded.kv_bytes
+
+
+def test_on_cpu_there_is_no_cuda_overhead_and_the_message_names_ram() -> None:
+    """
+    With `on_cpu` the overhead is zero and the message talks about RAM.
+
+    :returns: None; a pass means required is weights plus KV, the overhead
+        is zero and the message says RAM and not VRAM.
+    :rtype: None
+    """
+    gpu = check_fit(
+        WEIGHTS_1_7B_Q8, ELEMENTS_1_7B, CTX, CacheType.Q8_0, RTX_4060_BYTES
+    )
+    cpu = check_fit(
+        WEIGHTS_1_7B_Q8,
+        ELEMENTS_1_7B,
+        CTX,
+        CacheType.Q8_0,
+        RTX_4060_BYTES,
+        on_cpu=True,
+    )
+    assert cpu.overhead_bytes == 0
+    assert cpu.required_bytes == gpu.required_bytes - OVERHEAD_BYTES
+    assert "RAM" in cpu.message
+    assert "VRAM" not in cpu.message
+
+
+def test_on_cpu_does_not_fit_names_ram() -> None:
+    """
+    A model larger than the RAM is refused and the message names RAM.
+
+    :returns: None; a pass means fits is False and the text says RAM.
+    :rtype: None
+    """
+    result = check_fit(
+        WEIGHTS_8B_Q4, ELEMENTS_8B, CTX, CacheType.Q8_0, 1 * GIB, on_cpu=True
+    )
+    assert not result.fits
+    assert "does not fit" in result.message
+    assert "RAM" in result.message

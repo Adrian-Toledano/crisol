@@ -631,3 +631,36 @@ def test_default_model_auto_is_rejected_with_a_clear_message(
     path = write_config(tmp_path, "default_model: auto\n")
     with pytest.raises(ConfigError, match=r"default_model.*auto"):
         load_settings(path)
+
+
+def test_backend_defaults_to_cuda_and_accepts_cpu(tmp_path: Path) -> None:
+    """
+    The backend is `cuda` unless the file says `cpu`.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the default is cuda and the file wins.
+    :rtype: None
+    """
+    assert Settings().backend == "cuda"
+    path = write_config(tmp_path, "backend: cpu\n")
+    assert load_settings(path).backend == "cpu"
+
+
+def test_backend_rejects_an_unknown_value_and_names_the_field(
+    tmp_path: Path,
+) -> None:
+    """
+    An unknown backend is a ConfigError that names the field and lists the
+    valid values.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the message has the field and values.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "backend: vulkan\n")
+    with pytest.raises(ConfigError) as caught:
+        load_settings(path)
+    message = str(caught.value)
+    assert "backend" in message
+    for valid in ("cuda", "cpu"):
+        assert valid in message

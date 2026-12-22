@@ -123,6 +123,22 @@ def build_nvidia_smi_apps_failing_harness() -> HardwareHarness:
     return HardwareHarness(detector, 1, False)
 
 
+def build_nvidia_smi_cpu_backend_harness() -> HardwareHarness:
+    """
+    Describe NvidiaSmiDetector for the CPU backend: no GPU is asked about.
+
+    :returns: A harness whose runner fails the test if any command runs,
+        and that reports no GPU.
+    :rtype: HardwareHarness
+    """
+
+    def runner(command: Sequence[str], _timeout: float) -> str:
+        raise AssertionError(f"the CPU backend ran: {tuple(command)}")
+
+    detector = NvidiaSmiDetector(runner, lambda: RAM_MB, use_gpu=False)
+    return HardwareHarness(detector, 0)
+
+
 def replay_runner(
     gpus_file: str, apps_file: str
 ) -> Callable[[Sequence[str], float], str]:
@@ -173,4 +189,5 @@ HARDWARE_FACTORIES: list[Factory[HardwareHarness]] = [
     Factory(
         "nvidia-smi-missing-binary", build_nvidia_smi_missing_binary_harness
     ),
+    Factory("nvidia-smi-cpu-backend", build_nvidia_smi_cpu_backend_harness),
 ]

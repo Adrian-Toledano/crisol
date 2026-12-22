@@ -109,13 +109,13 @@ def build_hardware(settings: Settings) -> HardwareDetector:
     """
     Create the `HardwareDetector` the settings ask for.
 
-    :param Settings settings: Supplies `hardware`.
-    :returns: The nvidia-smi detector for "nvidia-smi", else a fake that
-        sees no GPU.
+    :param Settings settings: Supplies `hardware` and `backend`.
+    :returns: The nvidia-smi detector for "nvidia-smi" (told not to look
+        for a GPU when `backend` is "cpu"), else a fake that sees no GPU.
     :rtype: HardwareDetector
     """
     if settings.hardware == "nvidia-smi":
-        return NvidiaSmiDetector()
+        return NvidiaSmiDetector(use_gpu=settings.backend != "cpu")
     return FakeHardware(HardwareProfile((), 0))
 
 

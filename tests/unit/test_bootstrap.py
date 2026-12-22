@@ -966,3 +966,17 @@ def test_route_policy_is_none_without_a_block_or_with_the_fake_registry(
     without_block = Settings(registry="yaml", models_file=models)
     assert bootstrap.build_route_policy(without_block) is None
     assert bootstrap.build_route_policy(Settings()) is None
+
+
+def test_cpu_backend_with_nvidia_smi_detects_no_gpu_but_ram() -> None:
+    """
+    With `backend: cpu` the nvidia-smi detector never asks about a GPU.
+
+    :returns: Nothing. Passes when the profile has no GPU and RAM.
+    :rtype: None
+    """
+    cpu = build_container(Settings(hardware="nvidia-smi", backend="cpu"))
+    assert isinstance(cpu.hardware, NvidiaSmiDetector)
+    profile = cpu.hardware.detect()
+    assert profile.gpus == ()
+    assert profile.ram_total_mb > 0

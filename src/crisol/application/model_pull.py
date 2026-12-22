@@ -98,6 +98,7 @@ def plan_pull(
     shared: SharedSettings,
     available_bytes: int,
     window: HeadWindow = DEFAULT_WINDOW,
+    on_cpu: bool = False,
 ) -> PullPlan:
     """
     Read the remote header and check the model against the VRAM.
@@ -112,6 +113,8 @@ def plan_pull(
     :param SharedSettings shared: The file's shared block.
     :param int available_bytes: The VRAM offered, at least 1.
     :param HeadWindow window: How much of the file start to ask for.
+    :param bool on_cpu: True for the CPU backend: `available_bytes` is
+        system RAM (see `check_fit`).
     :returns: The plan.
     :rtype: PullPlan
     :raises PullError: If the model has no source, or the source file is
@@ -134,6 +137,7 @@ def plan_pull(
         cache_type=cache_type,
         available_bytes=available_bytes,
         cpu_moe=uses_cpu_moe(text),
+        on_cpu=on_cpu,
     )
     return PullPlan(remote, header, fit, cache_type.value, context)
 
