@@ -18,7 +18,7 @@ from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.model_files import ModelSource, Progress
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.domain.ports import HardwareDetector, ModelStore
-from crisol.entrypoints.cli import model as model_module
+from crisol.entrypoints.cli import model_pull as model_module
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes.hardware import FakeHardware
 from crisol.infrastructure.fakes.model_store import FakeModelStore
