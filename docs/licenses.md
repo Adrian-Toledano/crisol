@@ -72,7 +72,7 @@ Read from the installed package metadata of the locked environment. None is
 copied into this repository; users install them with `uv`.
 
 - Runtime (`pyproject.toml`): typer MIT, rich MIT, httpx BSD-3-Clause,
-  pydantic MIT, pydantic-settings MIT, PyYAML MIT, psutil BSD-3-Clause.
+  pydantic MIT, pydantic-settings MIT, PyYAML MIT.
 - Optional (`hf` extra): huggingface-hub Apache-2.0.
 - Their dependencies and the dev tools (pytest, ruff, mypy, import-linter and
   others) are MIT, BSD, ISC, PSF or Apache-2.0, plus three with the Mozilla

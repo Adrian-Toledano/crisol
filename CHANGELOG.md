@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The `huggingface-hub` pin is written once (the `hf` extra); the dev group uses the
+  extra instead of repeating it. No change for users.
+
+### Removed
+
+- The `psutil` dependency (ADR-0042). Total RAM is read from `/proc/meminfo`, with the
+  same value on Linux and 0 MiB where the file does not exist.
+
 ## [0.12.2] - 2026-12-22
 
 ### Changed
