@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.9.6). Phase 12 (the model router, `v0.10.0`) is approved, see its section. Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
+> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.10.0). Phase 12 (the model router) is released as `v0.10.0`; the router eval of `auto` is pending with Phase 14. Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -1003,7 +1003,7 @@ Open points: which computer, its GPU, how it is reached, and who pays the GPU ti
 
 ### Phase 12: the model router → `v0.10.0`
 
-Status: **approved 2026-12-21**; commits 260-268 done, 269 pending (owner answers recorded in
+Status: **released as v0.10.0 (2026-12-22); the router eval of `auto` is pending with Phase 14**; commits 260-269 done (owner answers recorded in
 [`docs/research/model-router.md`](research/model-router.md), sections 2 to 6; ADR-0038). Phase 11
 stays a placeholder; the owner wants one minor version per phase until the project is public, so
 this phase is `v0.10.0`. Commit numbers 260-269.
