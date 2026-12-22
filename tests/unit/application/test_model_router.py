@@ -3,7 +3,7 @@
 The file is ordered constants, helpers, then tests.
 """
 
-from crisol.application.model_router import choose_model
+from crisol.application.model_router import choose_model, last_user_text
 from crisol.domain.chat import Message, Role
 from crisol.domain.routing import RoutePolicy, RouteRule
 
@@ -335,3 +335,13 @@ def test_code_fence_checks_only_the_last_user_message() -> None:
         Message(Role.USER, "plain"),
     )
     assert choose_model(policy(CODER_RULE), history, None).model == "base"
+
+
+def test_last_user_text_is_empty_without_a_user_message() -> None:
+    """
+    With no user message the latest user text is an empty string.
+
+    :returns: Nothing. Passes when the text is empty.
+    :rtype: None
+    """
+    assert last_user_text((Message(Role.ASSISTANT, "hello"),)) == ""
