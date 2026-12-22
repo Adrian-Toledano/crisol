@@ -1,0 +1,51 @@
+# Decision policy
+
+Draft for the owner to review and edit (2026-12-22). The aim: the owner takes
+as many decisions as early as possible, so he can do other things while the
+project is built, and the coordinator has enough autonomy to keep moving
+without waiting on small choices.
+
+## Three tiers
+
+**Tier 1: the coordinator decides alone and tells the owner afterwards.**
+Reversible choices inside the approved plan:
+
+- names of functions, files and tests; refactors; test design;
+- fixing a bug a reviewer or a test found;
+- a threshold that follows a number already measured;
+- documentation-only changes, including merging a docs-only PR when CI is
+  green (the standing rule);
+- splitting work between agents and the order of the merges.
+
+**Tier 2: the coordinator decides, states the choice and the reason, and the
+owner replies only to object.** Design choices with a clear best option, for
+example the output format of a command or which of two equal fixes to use. The
+message says "I chose X because Y; say if you want Z". The coordinator does not
+wait for an answer, and a change of mind costs one small commit.
+
+**Tier 3: the coordinator always asks first.**
+
+- a new port, dependency or decision record (ADR);
+- a licence or the model a project ships;
+- anything that touches the owner's running stack, config or real data files;
+- CPU or GPU time, downloads and anything that changes how his machine behaves;
+- merging a code PR, and every release and tag;
+- public wording (README, licence notices) and anything hard to undo;
+- a failure not fixed after two tries, or a plan that is silent or in conflict.
+
+## Habits that make it work
+
+1. **Decisions up front.** At the start of each phase the coordinator sends one
+   batch of every tier 3 question the phase will need, each with a
+   recommendation, so one reply ("all recommendations", or the numbers to
+   change) settles them. Later questions are the exception.
+2. **A default after a wait.** A tier 2 question names its default. If the owner
+   says nothing, the default stands.
+3. **A decision list at the end of each report.** Anything still waiting for the
+   owner is numbered, with its recommendation and the moment it arrives.
+4. **Decisions are written down.** Answers go into the plan or an ADR as soon
+   as they are given, so nobody asks the same thing twice.
+5. **Resource windows are granted once, with a cap.** The owner gives a total
+   (for example 60 minutes of machine time); the coordinator splits it, says
+   when each run starts and ends, and stops to ask if it would go over.
+6. **Plain words.** A technical term is explained at first use.
