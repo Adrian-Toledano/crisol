@@ -29,6 +29,10 @@ def remove_run(path: Path, run_id: str, rewrite: Rewrite) -> int:
     Nothing is written when no row matches. Rows that stay keep their
     exact text, line endings included.
 
+    The file is read, then replaced: a row that another writer appends in
+    between is lost. Do not remove a run while an eval writes the same
+    file.
+
     :param Path path: The eval CSV.
     :param str run_id: The run to remove.
     :param Rewrite rewrite: The atomic replace (the container's
@@ -61,14 +65,13 @@ def split_rows(text: str, run_id: str) -> tuple[str, int]:
     """
     lines = io.StringIO(text, newline="").readlines()
     reader = csv.reader(lines)
-    header = next(reader, None)
-    column = header.index("run_id") if header else RUN_ID_COLUMN
+    next(reader, None)
     header_end = reader.line_num
     kept = lines[:header_end]
     start = header_end
     removed = 0
     for row in reader:
-        if len(row) > column and row[column] == run_id:
+        if len(row) > RUN_ID_COLUMN and row[RUN_ID_COLUMN] == run_id:
             removed += 1
         else:
             end = reader.line_num

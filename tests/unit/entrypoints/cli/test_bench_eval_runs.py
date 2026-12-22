@@ -49,6 +49,34 @@ def run_runs(path: Path) -> Result:
     return RUNNER.invoke(app, command, env=WIDE)
 
 
+def run_remove(path: Path, *args: str, answer: str | None = None) -> Result:
+    """
+    Run `crisol bench eval remove-run --csv <path> <args>`.
+
+    :param Path path: The CSV file.
+    :param str args: The run id and the options.
+    :param str | None answer: Text typed at the question, if any.
+    :returns: The result.
+    :rtype: Result
+    """
+    command = ["bench", "eval", "remove-run", "--csv", str(path), *args]
+    return RUNNER.invoke(app, command, env=WIDE, input=answer)
+
+
+def two_runs(path: Path) -> None:
+    """
+    Write two runs, `run-0` (3 rows) and `run-7` (5 rows).
+
+    :param Path path: The CSV file.
+    :returns: Nothing.
+    :rtype: None
+    """
+    append_eval_results(path, make_run("alpha", n=3), write_if_changed)
+    append_eval_results(
+        path, make_run("beta", n=5, minutes=7), write_if_changed
+    )
+
+
 def cells_of(text: str, run_id: str) -> list[str]:
     """
     Split the line of one run into whitespace-separated cells.
@@ -161,34 +189,6 @@ def test_an_existing_file_with_no_rows_prints_the_hint(
     assert result.exit_code == 0
     assert "no eval results" in result.output
     assert path.read_bytes() == before
-
-
-def run_remove(path: Path, *args: str, answer: str | None = None) -> Result:
-    """
-    Run `crisol bench eval remove-run --csv <path> <args>`.
-
-    :param Path path: The CSV file.
-    :param str args: The run id and the options.
-    :param str | None answer: Text typed at the question, if any.
-    :returns: The result.
-    :rtype: Result
-    """
-    command = ["bench", "eval", "remove-run", "--csv", str(path), *args]
-    return RUNNER.invoke(app, command, env=WIDE, input=answer)
-
-
-def two_runs(path: Path) -> None:
-    """
-    Write two runs, `run-0` (3 rows) and `run-7` (5 rows).
-
-    :param Path path: The CSV file.
-    :returns: Nothing.
-    :rtype: None
-    """
-    append_eval_results(path, make_run("alpha", n=3), write_if_changed)
-    append_eval_results(
-        path, make_run("beta", n=5, minutes=7), write_if_changed
-    )
 
 
 def test_yes_removes_the_run_and_says_how_many_rows(tmp_path: Path) -> None:

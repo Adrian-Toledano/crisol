@@ -7,7 +7,7 @@ shows what the run holds, asks, and then removes its rows.
 The file is ordered constants, classes, then functions.
 """
 
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from pathlib import Path
 from typing import Annotated
 
@@ -46,6 +46,27 @@ class RunColumn:
 
     title: str
     numeric: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class RunTexts:
+    """
+    One run as the texts of the table cells, in the order of `RUN_COLUMNS`.
+
+    :ivar str run_id: The run id.
+    :ivar str rows: The row count.
+    :ivar str models: The models, comma separated.
+    :ivar str suites: The suites, comma separated.
+    :ivar str mode: The modes, comma separated, or the placeholder.
+    :ivar str date: The time of the last row.
+    """
+
+    run_id: str
+    rows: str
+    models: str
+    suites: str
+    mode: str
+    date: str
 
 
 RUN_COLUMNS = (
@@ -117,6 +138,12 @@ def remove_run_command(
         code 1.
     :rtype: None
     :raises typer.Exit: With code 1 on a problem.
+
+    The check of the run and the replace are two steps: a row appended by
+    a `crisol bench eval` that runs in between is lost when the file is
+    replaced. Do not remove a run while an eval is writing the same CSV.
+    Settings are always loaded, because the container that owns the atomic
+    `write_file` is built from them and only `bootstrap` may build adapters.
     """
     try:
         settings = load_settings()
@@ -124,7 +151,7 @@ def remove_run_command(
         summary = find_summary(path, run_id)
         console = Console()
         say(console, describe(summary))
-        if not agreed(yes):
+        if not agreed(yes, console):
             return
         write_file = build_container(settings).write_file
         removed = remove_run(path, run_id, write_file)
@@ -163,18 +190,19 @@ def describe(summary: RunSummary) -> str:
     :returns: One line with the rows, models, suites and mode.
     :rtype: str
     """
-    cells = summary_cells(summary)
+    texts = run_texts(summary)
     return (
-        f"run {summary.run_id}: {summary.rows} rows, models {cells[2]}, "
-        f"suites {cells[3]}, mode {cells[4]}"
+        f"run {texts.run_id}: {texts.rows} rows, models {texts.models}, "
+        f"suites {texts.suites}, mode {texts.mode}"
     )
 
 
-def agreed(yes: bool) -> bool:
+def agreed(yes: bool, console: Console) -> bool:
     """
     Ask before removing, unless `--yes` was given.
 
     :param bool yes: Skip the question.
+    :param Console console: Where the decline message goes.
     :returns: True to go on; False when the user declined, after saying
         nothing was changed.
     :rtype: bool
@@ -190,7 +218,7 @@ def agreed(yes: bool) -> bool:
         )
     if ask_user("Remove these rows from the eval CSV?"):
         return True
-    typer.echo("nothing was changed")
+    say(console, "nothing was changed")
     return False
 
 
@@ -214,11 +242,22 @@ def summary_cells(summary: RunSummary) -> list[str]:
     :returns: The cells, in the order of `RUN_COLUMNS`.
     :rtype: list[str]
     """
-    return [
-        summary.run_id,
-        str(summary.rows),
-        ", ".join(summary.models),
-        ", ".join(summary.suites),
-        ", ".join(summary.modes) or MISSING,
-        summary.at.strftime("%Y-%m-%d %H:%M"),
-    ]
+    return list(astuple(run_texts(summary)))
+
+
+def run_texts(summary: RunSummary) -> RunTexts:
+    """
+    Format the values of one run as text.
+
+    :param RunSummary summary: The run.
+    :returns: The texts.
+    :rtype: RunTexts
+    """
+    return RunTexts(
+        run_id=summary.run_id,
+        rows=str(summary.rows),
+        models=", ".join(summary.models),
+        suites=", ".join(summary.suites),
+        mode=", ".join(summary.modes) or MISSING,
+        date=summary.at.strftime("%Y-%m-%d %H:%M"),
+    )
