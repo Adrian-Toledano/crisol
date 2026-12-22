@@ -75,6 +75,9 @@ def test_a_gpu_layers_factor_is_refused_with_its_name() -> None:
     assert "\n" not in reason
     assert "layers" in reason
     assert "CPU backend" in reason
+    assert reason == (
+        "factor 'layers' sets a GPU flag that does nothing on the CPU backend"
+    )
 
 
 def test_a_kv_cache_level_is_refused() -> None:
@@ -119,6 +122,10 @@ def test_a_gpu_objective_or_limit_is_refused() -> None:
     goal = replace(base, objective=Objective("power_w", Goal.MINIMIZE))
     assert "vram_used_mb" in (cpu_tune_blocker(limited) or "")
     assert "power_w" in (cpu_tune_blocker(goal) or "")
+    assert cpu_tune_blocker(goal) == (
+        "response 'power_w' needs a GPU sensor, which the CPU backend "
+        "does not have"
+    )
 
 
 def test_gpu_responses_that_nothing_depends_on_are_allowed() -> None:

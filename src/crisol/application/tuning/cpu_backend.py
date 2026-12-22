@@ -10,11 +10,14 @@ The file is ordered constants, then functions.
 
 from collections.abc import Iterator
 
-from crisol.application.cpu_flags import DROPPED_FLAGS, LAYERS_FLAGS
+from crisol.application.cpu_flags import (
+    DROPPED_FLAGS,
+    LAYERS_FLAGS,
+    SHORT_GPU_FLAGS,
+)
 from crisol.domain.tuning import Experiment, Factor, Source
 from crisol.domain.tuning_catalog import RESPONSE_CATALOG
 
-SHORT_GPU_FLAGS = ("-fa", "-ctk", "-ctv")
 NO_EFFECT_FLAGS = LAYERS_FLAGS + DROPPED_FLAGS + SHORT_GPU_FLAGS
 # Derived from the power sensor, so it cannot be known without one.
 DERIVED_GPU_RESPONSES = ("energy_j_per_token",)

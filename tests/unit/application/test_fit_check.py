@@ -14,6 +14,7 @@ from crisol.application.fit_check import (
     OVERHEAD_BYTES,
     CacheType,
     EstimateKind,
+    build_message,
     cache_type_from_flags,
     check_fit,
     uses_cpu_moe,
@@ -492,3 +493,16 @@ def test_on_cpu_the_budget_is_eighty_percent_of_total_ram() -> None:
     assert not result.fits
     assert "80 percent of total RAM" in result.message
     assert "VRAM" not in result.message
+
+
+def test_build_message_names_no_memory_by_default() -> None:
+    """
+    Called without a memory name, the message leaves the memory unnamed.
+
+    :returns: None; a pass means the offered amount ends at `MiB`.
+    :rtype: None
+    """
+    message = build_message(EstimateKind.FULL, 10 * MIB, 4 * MIB, -6 * MIB)
+    assert message == (
+        "does not fit: needs about 10 MiB of 4 MiB, short by 6 MiB"
+    )
