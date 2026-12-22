@@ -274,3 +274,28 @@ def test_a_missing_models_file_is_an_error(
     assert str(missing) in result.output
     assert not missing.exists()
     assert project.config.read_text() == "old: config\n"
+
+
+def test_add_passes_every_source_option_to_the_entry(
+    project: Project,
+) -> None:
+    """
+    The alias, repository, source file and revision reach models.yaml.
+
+    :param Project project: The temporary files.
+    :returns: None; a pass means each given value is written under its own
+        key, and the report names the models file.
+    :rtype: None
+    """
+    args = ["model", "add", "qwen3-14b-q4_k_m", "--file", "q.gguf"]
+    args += ["--ctx-size", "4096"]
+    args += ["--alias", "big", "--repo", "org/repo"]
+    args += ["--source-file", "remote.gguf", "--revision", "v9"]
+    result = RUNNER.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    text = project.models.read_text()
+    assert "alias: big" in text
+    assert "org/repo" in text
+    assert "remote.gguf" in text
+    assert "v9" in text
+    assert f"in {project.models}\n" in result.output

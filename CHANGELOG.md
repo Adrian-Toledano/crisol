@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-22
+
+### Changed
+
+- Tests for the mutation survivors in older code: `bench_eval.py` (57 to 2),
+  `evals/compare.py` and `bench/runner.py` (15 to 8), the bench report and
+  model CLIs (53 to 3) and `chat.py` and `model.py` (38 to 8). The survivors
+  left are equivalent mutants, listed in the commit messages. No code under
+  `src/` changed and no bug was found.
+
 ## [1.0.3] - 2026-12-22
 
 ### Changed
@@ -1297,7 +1307,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.3...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.4...HEAD
+[1.0.4]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.0...v1.0.1
