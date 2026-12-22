@@ -1019,6 +1019,15 @@ IFEval with `crisol bench eval`, on the owner's CPU), candidates Qwen3-0.6B, 1.7
 fake fallback in the install docs. The light model must be small enough to ship as the opt-in
 default for CPU use.
 
+**Bar lowered (owner, 2026-12-22).** The light model only has to answer questions; it does
+not have to call tools. First measurement on the owner's i7-8700, 6 threads, CPU only,
+thinking off, small samples (BFCL 20, IFEval 30, not comparable with the full runs of the
+1.7B): Qwen3.5-0.8B generates about 45 tokens per second (BFCL 9/20, IFEval 12/30);
+Qwen3.5-2B about 21 tokens per second (BFCL 13/20, IFEval 18/30). The 2B returned plain text
+instead of a tool call in 7 of 20 BFCL items. With tools out of scope the choice rests on
+answer quality and speed: the 2B is the candidate default, the 0.8B the super-light option,
+to be confirmed in commit 278 against the existing Qwen3-1.7B (same CPU, same items).
+
 **Scope.** A `backend` setting; a CPU compose file; CPU runner flags; a "no GPU" hardware
 result that tune, perf, doctor and fit-check handle; the measurement and the light model;
 docs.
