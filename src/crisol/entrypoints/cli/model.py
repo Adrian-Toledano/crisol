@@ -259,7 +259,9 @@ def pull_command(
         typer.Option(
             "--vram",
             help="Check against this VRAM instead of the detected one, "
-            "for example 8GiB or 12288MiB.",
+            "for example 8GiB or 12288MiB. On the CPU backend it "
+            "replaces the detected total RAM (80 percent of it is the "
+            "budget).",
         ),
     ] = None,
 ) -> None:
@@ -311,7 +313,14 @@ def run_pull(model: str, force: bool, dry_run: bool, vram: str | None) -> None:
     available = (
         None if skips_check(force, vram) else available_bytes(settings, vram)
     )
-    plan = make_plan(store, spec, catalog.shared, available, force)
+    plan = make_plan(
+        store,
+        spec,
+        catalog.shared,
+        available,
+        force,
+        settings.backend == "cpu",
+    )
     if plan is not None:
         typer.echo(render_plan(plan))
         stop_if_refused(plan, force)
@@ -334,18 +343,23 @@ def skips_check(force: bool, vram: str | None) -> bool:
 
 def available_bytes(settings: Settings, vram: str | None) -> int:
     """
-    Give the VRAM to check against: --vram, else the first GPU's total.
+    Give the memory to check against: --vram, else the first GPU's total
+    VRAM, or with `backend: cpu` the total system RAM.
 
-    :param Settings settings: Supplies `hardware`.
+    :param Settings settings: Supplies `hardware` and `backend`.
     :param str | None vram: The --vram text, or None.
     :returns: Bytes.
     :rtype: int
     :raises ValueError: If the --vram text is not a size.
-    :raises PullError: If there is no --vram and no GPU is detected.
+    :raises PullError: If there is no --vram and no GPU is detected (or,
+        on the CPU backend, the RAM cannot be read).
     """
     if vram is not None:
         return parse_size(vram)
-    gpus = build_hardware(settings).detect().gpus
+    profile = build_hardware(settings).detect()
+    if settings.backend == "cpu":
+        return ram_bytes(profile.ram_total_mb)
+    gpus = profile.gpus
     if not gpus:
         raise PullError(
             f"no GPU detected (hardware is {settings.hardware!r}); pass "
@@ -354,12 +368,30 @@ def available_bytes(settings: Settings, vram: str | None) -> int:
     return gpus[0].vram_total_mb * MIB
 
 
+def ram_bytes(ram_total_mb: int) -> int:
+    """
+    Turn the detected RAM into bytes for the fit check.
+
+    :param int ram_total_mb: Total RAM in MiB; 0 means unreadable.
+    :returns: Bytes.
+    :rtype: int
+    :raises PullError: If the RAM could not be read.
+    """
+    if ram_total_mb < 1:
+        raise PullError(
+            "system RAM could not be read; pass --vram <size> to say how "
+            "much memory the model may use"
+        )
+    return ram_total_mb * MIB
+
+
 def make_plan(
     store: ModelStore,
     spec: ModelSpec,
     shared: SharedSettings,
     available: int | None,
     force: bool,
+    on_cpu: bool = False,
 ) -> PullPlan | None:
     """
     Plan the pull; with --force, an unreadable header skips the check.
@@ -370,6 +402,7 @@ def make_plan(
     :param int | None available: The VRAM to check against, in bytes;
         None when --force skips the check without --vram.
     :param bool force: True when the user passed --force.
+    :param bool on_cpu: True for the CPU backend: `available` is RAM.
     :returns: The plan, or None when --force skipped the check.
     :rtype: PullPlan | None
     :raises InvalidGguf: If the header is unreadable and force is off.
@@ -378,7 +411,14 @@ def make_plan(
         typer.echo("fit check skipped (--force without --vram)")
         return None
     try:
-        return plan_pull(store, build_header_parser(), spec, shared, available)
+        return plan_pull(
+            store,
+            build_header_parser(),
+            spec,
+            shared,
+            available,
+            on_cpu=on_cpu,
+        )
     except InvalidGguf as error:
         if not force:
             raise

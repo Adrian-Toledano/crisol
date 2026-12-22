@@ -199,6 +199,7 @@ def build_edit_tools(settings: Settings) -> EditTools:
         splice=splice_entry,
         write_config=build_config_writer(settings.llama_swap_config),
         write_models=write_models,
+        backend=settings.backend,
     )
 
 

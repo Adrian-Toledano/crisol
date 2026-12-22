@@ -101,3 +101,21 @@ def test_compute_known_matches_the_implementation(
     assert len(gpus) == hardware_harness.gpu_count
     for gpu in gpus:
         assert gpu.compute_known is hardware_harness.compute_known
+
+
+def test_no_gpu_is_a_normal_result_with_system_ram(
+    hardware_harness: HardwareHarness,
+) -> None:
+    """
+    A profile with no GPU is a valid result that still reports RAM.
+
+    :param HardwareHarness hardware_harness: The implementation under test.
+    :returns: Nothing. Passes when a profile without GPUs has the RAM the
+        harness provides (more than zero) and RAM is never negative.
+    :rtype: None
+    """
+    profile = hardware_harness.detector.detect()
+    assert profile.ram_total_mb >= 0
+    if hardware_harness.gpu_count == 0:
+        assert profile.gpus == ()
+        assert profile.ram_total_mb > 0

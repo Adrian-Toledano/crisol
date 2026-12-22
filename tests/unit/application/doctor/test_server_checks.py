@@ -5,8 +5,11 @@ They run on `FakeRuntime` and `InMemoryRegistry`, so no server is needed.
 The file is ordered constants, classes, functions, then tests.
 """
 
+import pytest
+
 from crisol.application.doctor.check import Status
 from crisol.application.doctor.server_checks import (
+    CpuImageCheck,
     DefaultModelCheck,
     ServerReachableCheck,
 )
@@ -154,3 +157,86 @@ def test_default_model_fails_cleanly_when_listing_goes_down() -> None:
     assert result.status is Status.FAIL
     assert result.message
     assert result.fix_hint == START_HINT
+
+
+def test_the_start_hint_can_name_the_cpu_compose_file() -> None:
+    """
+    The hint of a down server follows the compose file of the backend.
+
+    :returns: None. A pass means the hint is the one given, not the CUDA
+        compose file.
+    :rtype: None
+    """
+    hint = "docker compose -f deploy/runtime/compose.cpu.yaml up -d"
+    result = ServerReachableCheck(
+        FakeRuntime(reachable=False), start_hint=hint
+    ).run()
+    assert result.status is Status.FAIL
+    assert result.fix_hint == hint
+
+
+def test_the_cpu_image_check_passes_with_a_pinned_cpu_tag() -> None:
+    """
+    A pinned tag with a `cpu` part is the CPU image.
+
+    :returns: None. A pass means PASS naming the tag.
+    :rtype: None
+    """
+    tags = {"LLAMA_SWAP_CPU_TAG": "v280-cpu-b13119"}
+    result = CpuImageCheck(lambda: tags).run()
+    assert result.status is Status.PASS
+    assert "v280-cpu-b13119" in result.message
+
+
+@pytest.mark.parametrize(
+    "tags",
+    [
+        {},
+        {"LLAMA_SWAP_CPU_TAG": ""},
+        {"LLAMA_SWAP_CPU_TAG": "cpu"},
+        {"LLAMA_SWAP_CPU_TAG": "v280-cuda-b13119"},
+        {"LLAMA_SWAP_CPU_TAG": "latest-cpu"},
+        {"LLAMA_SWAP_CPU_TAG": "v280-cpu"},
+        {"LLAMA_SWAP_CPU_TAG": "v280-cpu-b13119-rc1"},
+    ],
+)
+def test_the_cpu_image_check_warns_on_a_missing_or_wrong_tag(
+    tags: dict[str, str],
+) -> None:
+    """
+    A missing, floating or CUDA tag is not the CPU image.
+
+    :param dict[str, str] tags: The `.env` values.
+    :returns: None. A pass means a WARN that names the variable and has a
+        hint that points at `.env.example`.
+    :rtype: None
+    """
+    result = CpuImageCheck(lambda: tags).run()
+    assert result.status is Status.WARN
+    assert "LLAMA_SWAP_CPU_TAG" in result.message
+    assert result.fix_hint is not None
+    assert ".env.example" in result.fix_hint
+
+
+def test_the_cpu_image_check_warns_when_the_env_cannot_be_read() -> None:
+    """
+    No `.env` is a WARN, not a crash.
+
+    :returns: None. A pass means a WARN with a hint.
+    :rtype: None
+    """
+    result = CpuImageCheck(lambda: None).run()
+    assert result.status is Status.WARN
+    assert result.fix_hint is not None
+
+
+def test_the_cpu_image_check_is_skipped_when_nothing_is_wired() -> None:
+    """
+    With no tag source (the fake runtime) the check says it is skipped.
+
+    :returns: None. A pass means a WARN that says skipped.
+    :rtype: None
+    """
+    result = CpuImageCheck(None).run()
+    assert result.status is Status.WARN
+    assert "skipped" in result.message

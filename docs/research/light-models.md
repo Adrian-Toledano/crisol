@@ -1,7 +1,7 @@
 # Light models without an NVIDIA GPU: decision note
 
-Status: **waiting for the owner's decision** (2026-12-21). Nothing is
-implemented. This note is for a reader who is not an expert in GPUs; each
+Status: **decided 2026-12-22** (ADR-0039 Accepted, v0.12.0); sections 1-5 are the pre-decision analysis, written
+before the CPU backend was built. This note is for a reader who is not an expert in GPUs; each
 technical term is explained the first time it appears.
 
 Owner priority (2026-12-21):
@@ -267,3 +267,56 @@ Facts only the owner's machine can give. Run these (none needs sudo):
 - `docker info | grep -i -E "runtimes|Server Version"` (Docker present)
 - `dmidecode`-style RAM speed needs sudo, so skip it; just say if it is
   dual-channel DDR4/DDR5 if you know it (this drives decode speed).
+
+## 6. Measurement on the CPU and the choice (commit 278, 2026-12-21)
+
+Setup: i7-8700, 6 threads (`--threads 6`, container limited to 6 CPUs), CPU
+only (no GPU device), `llama-swap` image `v280-cpu-b13119`, config generated
+by `crisol model apply` with `backend: cpu` (`--n-gpu-layers 0`), context
+8192, one request at a time. Files: unsloth Q4_K_M for the two Qwen3.5
+models, the existing local `Qwen3-1.7B-Q8_0.gguf` for the baseline. Quality:
+`crisol bench eval --quick --yes --no-think` (30 IFEval, 20 BFCL, 30 GSM8K;
+a small sample, wide range, greedy). Run window 23:01 to 23:34 (UTC-6); the
+GSM8K run was stopped at the 35 minute cap, so two cells were missing; they
+were filled in a second 19 minute run (23:42 to 00:00) with only the GSM8K
+suite.
+
+| Model (file) | Size | Decode tok/s | Prompt tok/s | BFCL (20) | IFEval (30) | GSM8K (30) |
+|---|---|---|---|---|---|---|
+| Qwen3.5-0.8B Q4_K_M | 0.53 GB | 41.3 | 287.4 | 9 | 15 | 17 |
+| Qwen3.5-2B Q4_K_M | 1.28 GB | 19.7 | 136.8 | 14 | 21 | 21 |
+| Qwen3-1.7B Q8_0 (baseline) | 1.83 GB | 14.2 | 82.5 | 18 | 22 | 23 |
+
+GSM8K on the CPU, 30 items each: the 2B passed 21 (7 truncated) in 598 s,
+19.9 s per item; the 1.7B Q8_0 passed 23 (1 truncated) in 463 s, 15.4 s per
+item. The 95 percent range of a 30 item sample is about 15 to 16 points, so
+the two are not distinguishable and the 0.8B (17 of 30) is the only one
+clearly lower.
+
+Speed is one request of 343 prompt tokens and up to 128 generated, greedy,
+thinking off. BFCL items where the model answered in plain text instead of a
+tool call: 0.8B 10 of 20, 2B 6 of 20, 1.7B 0 of 20.
+
+Reading it:
+
+- The 1.7B Q8_0 is the best in quality on these items and the slowest; it
+  needs no download, so it stays the zero-download fallback.
+- The 2B is within one IFEval item of the 1.7B and 1.4 times faster at decode;
+  it is the better-quality option among the new files.
+- The 0.8B is the fastest (about 3 times the 1.7B decode, 3.5 times its prompt
+  speed) and the smallest. It follows instructions about half the time on
+  IFEval and gets 17 of 30 on the GSM8K sample; it is for short simple
+  answers (the owner's check of 2026-12-22: 8 of 8 basic questions right,
+  3 with invented details), not for tool calls or facts that matter.
+
+**Choice (owner decision of 2026-12-22, confirmed by the numbers):
+Qwen3.5-0.8B Q4_K_M is the light model.** The bar is "answers basic
+questions", not tools, and it answers at 41 tokens per second with the
+smallest file. Qwen3.5-2B Q4_K_M is the better-quality option;
+Qwen3-1.7B Q8_0 the zero-download fallback.
+
+Not run: GSM8K for the 2B and the 1.7B (cap reached). The files'
+sha256 were computed locally and not compared with a published value:
+0.8B `bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517`,
+2B `aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223`.
+Licence: Apache-2.0 for both (Hugging Face tag, checked 2026-12-21).

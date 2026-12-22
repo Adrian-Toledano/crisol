@@ -114,7 +114,7 @@ def generate_current(tools: ApplyTools) -> str:
     :raises OSError: If `models.yaml` cannot be read.
     """
     specs, shared = tools.edit.parse(tools.edit.read_text())
-    return generate_checked(specs, shared)
+    return generate_checked(specs, shared, tools.edit.backend)
 
 
 def agree_to_unload(

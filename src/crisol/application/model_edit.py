@@ -18,6 +18,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from crisol.application.llama_swap_config import generate_llama_swap_config
+from crisol.domain.hardware import Backend
 from crisol.domain.model_files import ModelSource
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelRole, ModelSpec, Preset, SharedSettings
@@ -114,6 +115,8 @@ class EditTools:
     :ivar Callable[[str], ConfigWrite] write_config: Validates and writes
         the generated config text (used by `model apply` only).
     :ivar Callable[[str], None] write_models: Writes `models.yaml`.
+    :ivar Backend backend: "cuda" (default) or "cpu": which runner flags
+        the generated config carries.
     """
 
     read_text: Callable[[], str]
@@ -121,6 +124,7 @@ class EditTools:
     splice: Callable[[str, ModelSpec], str]
     write_config: Callable[[str], ConfigWrite]
     write_models: Callable[[str], None]
+    backend: Backend = "cuda"
 
 
 @dataclass(frozen=True, slots=True)
@@ -458,20 +462,23 @@ def splice_checked(tools: EditTools, text: str, base: ModelSpec) -> str:
 
 
 def generate_checked(
-    specs: tuple[ModelSpec, ...], shared: SharedSettings
+    specs: tuple[ModelSpec, ...],
+    shared: SharedSettings,
+    backend: Backend = "cuda",
 ) -> str:
     """
     Generate the llama-swap config, turning its errors into edit errors.
 
     :param tuple[ModelSpec, ...] specs: The base specs.
     :param SharedSettings shared: The shared settings.
+    :param Backend backend: The backend of the runtime.
     :returns: The config text.
     :rtype: str
     :raises ModelEditError: If `shared.base` or a context length is
         missing.
     """
     try:
-        return generate_llama_swap_config(specs, shared)
+        return generate_llama_swap_config(specs, shared, backend)
     except ValueError as error:
         raise ModelEditError(
             f"cannot generate the llama-swap config: {error}"

@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-21
+
+Phase 13, the CPU backend (ADR-0039), an opt-in; the default is unchanged.
+
+### Added
+
+- The CPU install path is documented in `docs/install.md`, `docs/runtime.md`
+  and the README: the default stays the fake provider, the CPU backend is
+  opt-in, with the light model Qwen3.5-0.8B (about 41 tokens per second on an
+  i7-8700) and the quick-sample numbers with their caveats.
+- With `backend: cpu`, `crisol doctor` checks that `LLAMA_SWAP_CPU_TAG` is a
+  pinned CPU tag, prints the `compose.cpu.yaml` start command when the server
+  is down, and skips the GPU residency check (the CPU backend uses no GPU).
+- `crisol perf` on a machine with no GPU (the CPU backend) reports the
+  `stack.vram` probe as refused ("no GPU found") instead of an empty row.
+- With `backend: cpu`, `crisol tune` runs with no GPU sensor: the GPU
+  responses are left out of the results, and an experiment that sets a GPU
+  flag (layers, `--flash-attn`, KV cache type) or optimizes or limits a GPU
+  response is refused with a one-line reason.
+- With `backend: cpu` the hardware detector never runs `nvidia-smi`: the
+  profile has no GPU and the system RAM, which is a normal result.
+- With `backend: cpu`, `crisol model apply` writes CPU runner flags into the
+  llama-swap config: `--n-gpu-layers 0`, an explicit `--threads`, and no
+  `--flash-attn` or `--cache-type-*` (also the short `-fa`, `-ctk`, `-ctv`
+  and the `--flag=value` spelling). The CUDA output is unchanged.
+- `deploy/runtime/compose.cpu.yaml` starts the llama-swap CPU image
+  (`LLAMA_SWAP_CPU_TAG` in `.env`) with no NVIDIA device, for `backend: cpu`.
+- New `backend` setting (`cuda` by default, or `cpu`) for the llama-swap
+  runtime; any other value is a config error. The default is unchanged.
+
+### Fixed
+
+- On the CPU backend, `crisol doctor` no longer accepts a tag such as
+  `latest-cpu` as pinned, and `crisol model apply` keeps a quoted flag value
+  as one argument and treats `-ngl` as the layers flag.
+- `crisol model apply` on the CPU backend also zeroes the layers flag written
+  as `--n-gpu-layers=99` or `-ngl=99`, instead of adding a second flag.
+- `crisol tune` on the CPU backend also refuses a factor that sets a GPU flag
+  in its short spelling (`-fa`, `-ctk`, `-ctv`) or as `--flag=value`.
+- `crisol model pull` with `backend: cpu` checks the model against the
+  system RAM (no CUDA overhead) and its messages say RAM, not VRAM. The
+  budget is 80 percent of the total RAM, so the system keeps some; `--vram`
+  then stands for the total RAM.
+- `crisol runtime status` with `backend: cpu` prints a `System RAM` line
+  instead of the GPU memory line.
+
 ## [0.11.0] - 2026-12-21
 
 Phase 14, faster and shorter evals (ADR-0040).
@@ -1057,7 +1103,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.6...v0.10.0
 [0.9.6]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.5...v0.9.6

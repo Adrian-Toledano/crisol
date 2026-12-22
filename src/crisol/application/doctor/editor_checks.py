@@ -63,16 +63,21 @@ class EditorEndpointCheck:
 
     name = "Editor endpoint answers"
 
-    def __init__(self, served: ServedSource | None) -> None:
+    def __init__(
+        self, served: ServedSource | None, start_hint: str = UP_HINT
+    ) -> None:
         """
         Build the check.
 
         :param ServedSource | None served: Reads the entries. None means
             nothing is wired (the fake runtime).
+        :param str start_hint: The command that starts the server, for the
+            hint of a FAIL.
         :returns: Nothing.
         :rtype: None
         """
         self._served = served
+        self._start_hint = start_hint
 
     def run(self) -> CheckResult:
         """
@@ -90,7 +95,7 @@ class EditorEndpointCheck:
         except ProviderUnauthorized:
             return CheckResult(Status.PASS, "answers (HTTP 401)", None)
         except ProviderError as error:
-            return CheckResult(Status.FAIL, str(error), UP_HINT)
+            return CheckResult(Status.FAIL, str(error), self._start_hint)
         message = f"/v1/models lists {len(entries)} models"
         return CheckResult(Status.PASS, message, None)
 

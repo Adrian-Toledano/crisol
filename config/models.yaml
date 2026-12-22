@@ -77,3 +77,9 @@ models:
 #       hard: true
 #     - when: {prompt_chars_over: 300}
 #       use: qwen3-8b-q4_k_m
+
+# The light model of the CPU backend (ADR-0039, Phase 13), not registered:
+# Qwen3.5-0.8B Q4_K_M, Apache-2.0, 0.53 GB. To use it, run
+# `crisol model add qwen3.5-0.8b-q4_k_m --repo unsloth/Qwen3.5-0.8B-GGUF
+# --file Qwen3.5-0.8B-Q4_K_M.gguf --ctx-size 8192` with `backend: cpu`.
+# Measurements: docs/research/light-models.md, section 6.

@@ -31,7 +31,14 @@ from crisol.config.settings import Settings
 from crisol.domain.gguf import GgufHeader
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelSpec
-from crisol.domain.tuning import RunSetting
+from crisol.domain.tuning import (
+    Experiment,
+    Factor,
+    FactorKind,
+    Goal,
+    Objective,
+    RunSetting,
+)
 from crisol.domain.tuning_runs import GpuReading, RunRecord
 from crisol.infrastructure.fakes.gpu_sensor import FakeGpuSensor
 from crisol.infrastructure.sensors.nvidia_smi_sensor import NvidiaSmiSensor
@@ -576,3 +583,54 @@ def test_a_bad_bench_file_and_a_missing_case_are_explained(
     with pytest.raises(TuneError) as caught:
         bootstrap.read_prompt(bad, "long")
     assert "prompts.yaml" in str(caught.value)
+
+
+def test_the_cpu_backend_runs_without_a_gpu_sensor(tmp_path: Path) -> None:
+    """
+    Build the run dependencies on the CPU backend with no GPU sensor.
+
+    :param Path tmp_path: The scratch folder.
+    :returns: None. A pass means no TuneError, and the sensor reads
+        nothing.
+    :rtype: None
+    """
+    settings = tune_settings(tmp_path, backend="cpu")
+    make = bootstrap.build_run_deps(settings)
+    deps = make(cpu_experiment(), tmp_path / "runs.csv")
+    assert deps.sensor.read() is None
+
+
+def test_the_cpu_backend_refuses_a_gpu_only_experiment(
+    tmp_path: Path,
+) -> None:
+    """
+    Say in one line why the shipped example cannot run on the CPU.
+
+    :param Path tmp_path: The scratch folder.
+    :returns: None. A pass means a TuneError names the CPU backend and no
+        file changed.
+    :rtype: None
+    """
+    settings = tune_settings(tmp_path, backend="cpu")
+    before = settings.models_file.read_text(encoding="utf-8")
+    make = bootstrap.build_run_deps(settings)
+    with pytest.raises(TuneError, match="CPU backend") as caught:
+        make(load_experiment(EXPERIMENT), tmp_path / "runs.csv")
+    assert "\n" not in str(caught.value)
+    assert settings.models_file.read_text(encoding="utf-8") == before
+
+
+def cpu_experiment() -> Experiment:
+    """
+    Build the example experiment without anything that needs a GPU.
+
+    :returns: A context factor, speed responses and a speed objective.
+    :rtype: Experiment
+    """
+    ctx = Factor("ctx", FactorKind.NUMERIC, 2048, 8192, key="context_length")
+    return replace(
+        load_experiment(EXPERIMENT),
+        factors=(ctx,),
+        responses=("gen_tps",),
+        objective=Objective("gen_tps", Goal.MAXIMIZE),
+    )

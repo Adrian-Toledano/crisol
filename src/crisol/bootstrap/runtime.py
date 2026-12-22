@@ -17,11 +17,16 @@ def build_runtime_tools(settings: Settings) -> RuntimeTools:
     """
     Create what `crisol runtime` needs: the runtime and the hardware.
 
-    :param Settings settings: Supplies `runtime`, `base_url`, `hardware`.
+    :param Settings settings: Supplies `runtime`, `base_url`, `hardware`,
+        `backend`.
     :returns: The pair.
     :rtype: RuntimeTools
     """
-    return RuntimeTools(build_runtime(settings), build_hardware(settings))
+    return RuntimeTools(
+        build_runtime(settings),
+        build_hardware(settings),
+        settings.backend,
+    )
 
 
 def build_recover_tools(settings: Settings) -> RecoverTools:

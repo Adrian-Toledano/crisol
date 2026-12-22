@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from crisol.application.fit_check import (
+    CacheType,
     FitResult,
     cache_type_from_flags,
     check_fit,
@@ -98,6 +99,7 @@ def plan_pull(
     shared: SharedSettings,
     available_bytes: int,
     window: HeadWindow = DEFAULT_WINDOW,
+    on_cpu: bool = False,
 ) -> PullPlan:
     """
     Read the remote header and check the model against the VRAM.
@@ -112,6 +114,8 @@ def plan_pull(
     :param SharedSettings shared: The file's shared block.
     :param int available_bytes: The VRAM offered, at least 1.
     :param HeadWindow window: How much of the file start to ask for.
+    :param bool on_cpu: True for the CPU backend: `available_bytes` is
+        system RAM (see `check_fit`).
     :returns: The plan.
     :rtype: PullPlan
     :raises PullError: If the model has no source, or the source file is
@@ -125,7 +129,7 @@ def plan_pull(
     remote = store.inspect(source)
     header = read_remote_header(store, remote, parse, window)
     text = flag_text(spec, shared)
-    cache_type = cache_type_from_flags(text)
+    cache_type = pull_cache_type(text, on_cpu)
     context = spec.context_length or header.context_length
     fit = check_fit(
         weights_bytes=remote.size_bytes,
@@ -134,6 +138,7 @@ def plan_pull(
         cache_type=cache_type,
         available_bytes=available_bytes,
         cpu_moe=uses_cpu_moe(text),
+        on_cpu=on_cpu,
     )
     return PullPlan(remote, header, fit, cache_type.value, context)
 
@@ -220,6 +225,24 @@ def flag_text(spec: ModelSpec, shared: SharedSettings) -> str:
     :rtype: str
     """
     return " ".join([shared.base or "", *spec.flags])
+
+
+def pull_cache_type(text: str, on_cpu: bool) -> CacheType:
+    """
+    Pick the KV cache type the model will really run with.
+
+    The CPU flags drop the cache type flags (ADR-0039), so the cache is
+    f16 there whatever the CUDA flag text says.
+
+    :param str text: The shared base text plus the model's flags.
+    :param bool on_cpu: True for the CPU backend.
+    :returns: `f16` on the CPU, else the type the flags name.
+    :rtype: CacheType
+    :raises ValueError: If the cache types differ or are not supported.
+    """
+    if on_cpu:
+        return CacheType.F16
+    return cache_type_from_flags(text)
 
 
 def refusal(plan: PullPlan, force: bool) -> str | None:

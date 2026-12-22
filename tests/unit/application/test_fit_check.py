@@ -10,9 +10,11 @@ import dataclasses
 import pytest
 
 from crisol.application.fit_check import (
+    CPU_RAM_HEADROOM,
     OVERHEAD_BYTES,
     CacheType,
     EstimateKind,
+    build_message,
     cache_type_from_flags,
     check_fit,
     uses_cpu_moe,
@@ -419,3 +421,88 @@ def test_kv_bytes_use_the_context_the_server_allocates() -> None:
         WEIGHTS_8B_Q4, ELEMENTS_8B, 3072, CacheType.Q8_0, RTX_4060_BYTES
     )
     assert odd.kv_bytes == padded.kv_bytes
+
+
+def test_on_cpu_there_is_no_cuda_overhead_and_the_message_names_ram() -> None:
+    """
+    With `on_cpu` the overhead is zero and the message talks about RAM.
+
+    :returns: None; a pass means required is weights plus KV, the overhead
+        is zero and the message says RAM and not VRAM.
+    :rtype: None
+    """
+    gpu = check_fit(
+        WEIGHTS_1_7B_Q8, ELEMENTS_1_7B, CTX, CacheType.Q8_0, RTX_4060_BYTES
+    )
+    cpu = check_fit(
+        WEIGHTS_1_7B_Q8,
+        ELEMENTS_1_7B,
+        CTX,
+        CacheType.Q8_0,
+        RTX_4060_BYTES,
+        on_cpu=True,
+    )
+    assert cpu.overhead_bytes == 0
+    assert cpu.required_bytes == gpu.required_bytes - OVERHEAD_BYTES
+    assert "RAM" in cpu.message
+    assert "VRAM" not in cpu.message
+
+
+def test_on_cpu_does_not_fit_names_ram() -> None:
+    """
+    A model larger than the RAM is refused and the message names RAM.
+
+    :returns: None; a pass means fits is False and the text says RAM.
+    :rtype: None
+    """
+    result = check_fit(
+        WEIGHTS_8B_Q4, ELEMENTS_8B, CTX, CacheType.Q8_0, 1 * GIB, on_cpu=True
+    )
+    assert not result.fits
+    assert "does not fit" in result.message
+    assert "RAM" in result.message
+
+
+def test_on_cpu_the_budget_is_eighty_percent_of_total_ram() -> None:
+    """
+    A model that needs 90 percent of the RAM does not fit on the CPU, and
+    the message says where the budget comes from.
+
+    :returns: None; a pass means the budget is 80 percent of the total, the
+        model is refused and the message states "80 percent of total RAM".
+    :rtype: None
+    """
+    need = check_fit(
+        WEIGHTS_1_7B_Q8,
+        ELEMENTS_1_7B,
+        CTX,
+        CacheType.Q8_0,
+        RTX_4060_BYTES,
+        on_cpu=True,
+    ).required_bytes
+    total = need * 10 // 9
+    result = check_fit(
+        WEIGHTS_1_7B_Q8,
+        ELEMENTS_1_7B,
+        CTX,
+        CacheType.Q8_0,
+        total,
+        on_cpu=True,
+    )
+    assert result.available_bytes == int(total * CPU_RAM_HEADROOM)
+    assert not result.fits
+    assert "80 percent of total RAM" in result.message
+    assert "VRAM" not in result.message
+
+
+def test_build_message_names_no_memory_by_default() -> None:
+    """
+    Called without a memory name, the message leaves the memory unnamed.
+
+    :returns: None; a pass means the offered amount ends at `MiB`.
+    :rtype: None
+    """
+    message = build_message(EstimateKind.FULL, 10 * MIB, 4 * MIB, -6 * MIB)
+    assert message == (
+        "does not fit: needs about 10 MiB of 4 MiB, short by 6 MiB"
+    )

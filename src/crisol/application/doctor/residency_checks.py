@@ -11,6 +11,7 @@ from pathlib import Path
 from crisol.application.doctor.check import CheckResult, Status
 from crisol.application.model_edit import COMPOSE_FILE_NAME
 from crisol.domain.errors import ModelConfigError, ProviderError
+from crisol.domain.hardware import Backend
 from crisol.domain.models import RunningModel
 from crisol.domain.ports import (
     HardwareDetector,
@@ -20,6 +21,9 @@ from crisol.domain.ports import (
 
 SERVER_SKIPPED = CheckResult(
     Status.WARN, "skipped: server not reachable", None
+)
+CPU_SKIPPED = CheckResult(
+    Status.PASS, "skipped: the CPU backend does not use a GPU", None
 )
 
 
@@ -128,6 +132,7 @@ class OrphanedGpuProcessCheck:
         runtime: ModelRuntime,
         hardware: HardwareDetector,
         config_file: Path,
+        backend: Backend = "cuda",
     ) -> None:
         """
         Build the check.
@@ -136,9 +141,11 @@ class OrphanedGpuProcessCheck:
         :param HardwareDetector hardware: Reports GPU compute processes.
         :param Path config_file: The llama-swap config file; the Compose
             file sits next to it.
+        :param Backend backend: "cpu" skips the check: no GPU is in use.
         :returns: Nothing.
         :rtype: None
         """
+        self._backend = backend
         self._runtime = runtime
         self._hardware = hardware
         self._config_file = config_file
@@ -147,13 +154,16 @@ class OrphanedGpuProcessCheck:
         """
         Compare the GPU's processes with the running models.
 
-        :returns: PASS when a model is running or the GPU is free. WARN
+        :returns: A PASS that says "skipped" on the CPU backend. PASS when
+            a model is running or the GPU is free. WARN
             listing the processes when nothing runs but the GPU is held.
             A WARN saying it could not tell when nothing runs and the
             compute processes are unknown. A "skipped" WARN when the
             server or the GPU is missing.
         :rtype: CheckResult
         """
+        if self._backend == "cpu":
+            return CPU_SKIPPED
         running = read_running(self._runtime)
         if running is None:
             return SERVER_SKIPPED

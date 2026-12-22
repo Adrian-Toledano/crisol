@@ -567,3 +567,45 @@ def test_progress_on_a_terminal_ends_the_redrawn_line_before_the_summary(
     model_module.show_progress(updates, SOURCE)
     output = capsys.readouterr().out
     assert output.endswith("\ndownloaded a.gguf\n")
+
+
+def test_cpu_backend_checks_against_the_system_ram(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    With `backend: cpu` a machine with no GPU has a budget: its RAM, and
+    the refusal names RAM.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when 1 MiB of RAM refuses the model and the
+        output names RAM.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path, vram_mb=None)
+
+    def hardware(_settings: Settings) -> HardwareDetector:
+        return FakeHardware(HardwareProfile((), 1))
+
+    monkeypatch.setattr(model_module, "build_hardware", hardware)
+    monkeypatch.setenv("CRISOL_BACKEND", "cpu")
+    code, output = pull()
+    assert code == 1
+    assert "does not fit" in output
+    assert "RAM" in output
+    assert store.files() == ()
+
+
+def test_the_vram_help_mentions_the_ram_budget() -> None:
+    """
+    The `--vram` help tells what it does on the CPU backend.
+
+    :returns: Nothing. Passes when the help names the CPU backend, RAM and
+        the 80 percent budget.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["model", "pull", "--help"])
+    flat = " ".join(result.output.replace("│", " ").split())
+    assert "CPU backend" in flat
+    assert "total RAM" in flat
+    assert "80 percent" in flat

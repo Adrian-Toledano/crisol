@@ -44,6 +44,9 @@ from crisol.application.doctor.residency_checks import (
     TtlPolicyCheck,
 )
 from crisol.application.doctor.server_checks import (
+    CPU_START_HINT,
+    START_HINT,
+    CpuImageCheck,
     DefaultModelCheck,
     ServerReachableCheck,
 )
@@ -156,7 +159,8 @@ def build_groups(
     :returns: The server group, then the editor group.
     :rtype: Groups
     """
-    editor = build_editor_checks(container)
+    start_hint = CPU_START_HINT if settings.backend == "cpu" else START_HINT
+    editor = build_editor_checks(container, start_hint)
     if deep:
         probes = container.deep_probes
         editor += build_deep_checks(probes, container.registry)
@@ -180,8 +184,9 @@ def build_server_checks(
     """
     runtime = container.runtime
     config_file = settings.llama_swap_config
-    return [
-        ServerReachableCheck(runtime),
+    cpu = settings.backend == "cpu"
+    checks: list[Check] = [
+        ServerReachableCheck(runtime, CPU_START_HINT if cpu else START_HINT),
         DefaultModelCheck(runtime, container.registry, settings.default_model),
         ModelFilesCheck(container.registry, container.model_files),
         ModelsFolderCheck(
@@ -189,19 +194,27 @@ def build_server_checks(
         ),
         TtlPolicyCheck(container.model_config),
         MultipleRunningCheck(runtime),
-        OrphanedGpuProcessCheck(runtime, container.hardware, config_file),
+        OrphanedGpuProcessCheck(
+            runtime, container.hardware, config_file, settings.backend
+        ),
         OpenWebUiReachableCheck(container.ui_probe),
         ImagePinnedCheck(container.image_tags, config_file.with_name(".env")),
         CmdCommentCheck(config_file),
         UnlistedModelCheck(config_file),
     ]
+    if cpu:
+        checks.append(CpuImageCheck(container.image_tags))
+    return checks
 
 
-def build_editor_checks(container: Container) -> list[Check]:
+def build_editor_checks(
+    container: Container, start_hint: str = START_HINT
+) -> list[Check]:
     """
     Make the editor checks over the engine's `/v1/models` entries.
 
     :param Container container: The wired ports.
+    :param str start_hint: The command that starts the server.
     :returns: The six checks, in the order they are shown.
     :rtype: list[Check]
     """
@@ -210,7 +223,7 @@ def build_editor_checks(container: Container) -> list[Check]:
         container.registry, SharedSettings()
     )
     return [
-        EditorEndpointCheck(served),
+        EditorEndpointCheck(served, start_hint),
         EditorKeyCheck(served),
         EditorModelsListedCheck(served, source),
         EditorToolCallingCheck(served, source),

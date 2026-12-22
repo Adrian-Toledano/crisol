@@ -17,6 +17,11 @@ copy, modify or ship their code.
 | llama-swap | v280 | MIT, Copyright 2024 Benson Wong | Permissive. |
 | Open WebUI | v0.14.0 | Open WebUI License (BSD-3-Clause style, plus a branding clause) | See below. The image label says `NOASSERTION`, so the `LICENSE` file at the tag is the source. |
 | Qwen3-1.7B and Qwen3-8B (and their `-GGUF` repositories) | n/a | Apache-2.0 | Per the Hugging Face model cards (`license: apache-2.0`). |
+| Qwen3.5-0.8B and Qwen3.5-2B (unsloth `-GGUF` re-quantizations, light models of the CPU backend) | n/a | Apache-2.0 | Per the Hugging Face license tag (checked 2026-12-21). Not shipped in `config/models.yaml`; Crisol does not download them unless the user runs `crisol model add` and `pull`. |
+
+Any model that is not listed above and not in `config/models.yaml` (for
+example a model the user registers with `crisol model add`) is the user's own
+responsibility: read its licence before you download or use it.
 
 ### Open WebUI: the one condition
 

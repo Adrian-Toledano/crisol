@@ -15,6 +15,10 @@ runtime: fake
 # Which hardware detector `doctor` uses: "fake" (sees no GPU) or "nvidia-smi".
 hardware: fake
 
+# Which hardware the llama-swap runtime targets: "cuda" (NVIDIA GPU, the
+# default) or "cpu" (opt-in, no GPU needed; see ADR-0039).
+backend: cuda
+
 # Where the models come from: "fake" (one model, named by default_model, that
 # covers every role) or "yaml" (the models listed in models_file).
 registry: fake

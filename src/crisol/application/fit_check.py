@@ -1,4 +1,4 @@
-"""Check whether a model's weights plus KV cache fit in VRAM.
+"""Check whether a model's weights plus KV cache fit in VRAM (or RAM).
 
 The check is pure: sizes in, a frozen result out. It never reads files
 and never raises for "does not fit"; it returns `fits=False` and the
@@ -34,6 +34,11 @@ from crisol.domain.sizes import MIB
 # real overheads differ because compute buffers depend on the model and
 # on --ubatch-size, so the estimate is approximate by design.
 OVERHEAD_BYTES = 656 * MIB
+
+# On the CPU backend the models share the RAM with the system, so the
+# budget is this share of the total RAM (the hardware port has no free-RAM
+# figure). An owner-delegated design choice (ADR-0039).
+CPU_RAM_HEADROOM = 0.8
 
 
 class CacheType(StrEnum):
@@ -99,6 +104,7 @@ def check_fit(
     cache_type: CacheType,
     available_bytes: int,
     cpu_moe: bool = False,
+    on_cpu: bool = False,
 ) -> FitResult:
     """
     Estimate the VRAM a model needs and compare it with what is free.
@@ -112,8 +118,12 @@ def check_fit(
     :param int kv_elements_per_token: `GgufHeader.kv_elements_per_token`.
     :param int context_length: The `--ctx-size`, at least 1.
     :param CacheType cache_type: The KV cache type.
-    :param int available_bytes: The VRAM offered, at least 1.
+    :param int available_bytes: The VRAM offered, at least 1; on the CPU
+        backend the total system RAM.
     :param bool cpu_moe: True when the model uses `--n-cpu-moe`.
+    :param bool on_cpu: True for the CPU backend: `available_bytes` is
+        the total system RAM and the budget is `CPU_RAM_HEADROOM` of it,
+        there is no CUDA overhead, and messages say RAM.
     :returns: The result; never raises for "does not fit".
     :rtype: FitResult
     :raises ValueError: If a number is zero or negative.
@@ -127,7 +137,10 @@ def check_fit(
     kv_bytes = compute_kv_bytes(
         kv_elements_per_token, context_length, cache_type
     )
-    required = weights_bytes + kv_bytes + OVERHEAD_BYTES
+    overhead = 0 if on_cpu else OVERHEAD_BYTES
+    if on_cpu:
+        available_bytes = int(available_bytes * CPU_RAM_HEADROOM)
+    required = weights_bytes + kv_bytes + overhead
     margin = available_bytes - required
     kind = EstimateKind.NOT_ESTIMATED if cpu_moe else EstimateKind.FULL
     fits = margin >= 0 or cpu_moe
@@ -135,13 +148,30 @@ def check_fit(
         fits=fits,
         weights_bytes=weights_bytes,
         kv_bytes=kv_bytes,
-        overhead_bytes=OVERHEAD_BYTES,
+        overhead_bytes=overhead,
         required_bytes=required,
         available_bytes=available_bytes,
         margin_bytes=margin,
         estimate_kind=kind,
-        message=build_message(kind, required, available_bytes, margin),
+        message=build_message(
+            kind, required, available_bytes, margin, memory_name(on_cpu)
+        ),
     )
+
+
+def memory_name(on_cpu: bool) -> str:
+    """
+    Name the memory the message talks about.
+
+    :param bool on_cpu: True for the CPU backend.
+    :returns: The RAM budget wording on the CPU; empty for VRAM, which the
+        message leaves unnamed.
+    :rtype: str
+    """
+    if not on_cpu:
+        return ""
+    percent = round(CPU_RAM_HEADROOM * 100)
+    return f"RAM ({percent} percent of total RAM)"
 
 
 def require_positive(**values: int) -> None:
@@ -176,7 +206,11 @@ def compute_kv_bytes(
 
 
 def build_message(
-    kind: EstimateKind, required: int, available: int, margin: int
+    kind: EstimateKind,
+    required: int,
+    available: int,
+    margin: int,
+    memory: str = "",
 ) -> str:
     """
     Build the sentence for the CLI.
@@ -185,10 +219,13 @@ def build_message(
     :param int required: Estimated bytes needed.
     :param int available: Bytes offered.
     :param int margin: available - required.
+    :param str memory: "RAM" to name the memory; empty for VRAM, which the
+        message leaves unnamed.
     :returns: The message.
     :rtype: str
     """
-    need = f"needs about {mib(required)} MiB of {mib(available)} MiB"
+    offered = f"{mib(available)} MiB" + (f" {memory}" if memory else "")
+    need = f"needs about {mib(required)} MiB of {offered}"
     if kind is EstimateKind.NOT_ESTIMATED:
         return (
             "not estimated: the model uses --n-cpu-moe, so part of the "

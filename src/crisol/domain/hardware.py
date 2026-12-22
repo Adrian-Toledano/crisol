@@ -1,6 +1,9 @@
 """Hardware entities: what the machine offers to run models."""
 
 from dataclasses import dataclass
+from typing import Literal
+
+Backend = Literal["cuda", "cpu"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +45,8 @@ class HardwareProfile:
     can be added later (see docs/backlog.md); callers use gpus[0].
 
     :ivar tuple[GpuInfo, ...] gpus: The GPUs. May be empty, which is not an
-        error: it means none was found or the tools are missing.
+        error: it means none was found, the tools are missing, or the CPU
+        backend is in use (then `ram_total_mb` is the budget for models).
     :ivar int ram_total_mb: Total system RAM in MiB. 0 means it could not
         be read.
     """

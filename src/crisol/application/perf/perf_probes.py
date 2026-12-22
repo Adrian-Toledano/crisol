@@ -75,6 +75,7 @@ PLAN_FILE = "config/tune/ctx-kv-batch.yaml"
 NEEDS_TWO_MODELS = (
     "the swap needs a second chat model in models.yaml besides the first"
 )
+NO_GPU_VRAM_NOTE = "no GPU found (CPU backend), VRAM not measured"
 BENCH_PAIR = (FIRST_TOKEN_PROBE, SPEED_PROBE)
 HELPER_NOTE = (
     "the seconds include the start of the helper Python process that "
@@ -272,6 +273,8 @@ def vram_summary(parts: PerfParts, runs: StackRuns) -> PerfSummary:
     summary = run_guarded(tools, (VRAM_PROBE,), parts.guard, runs, cycle)[0]
     if not stages:
         return summary
+    if all(found.after_load is None for found in stages):
+        return refused(VRAM_PROBE, NO_GPU_VRAM_NOTE)
     last = stages[-1]
     note = (
         f"{summary.note}; VRAM MiB before the load {last.before_load}, "

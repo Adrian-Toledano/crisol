@@ -247,3 +247,31 @@ def test_unload_of_an_idle_model_says_it_was_not_loaded() -> None:
     assert run_unload(runtime, "gamma", False) == "not loaded: gamma"
     assert [m.id for m in runtime.running()] == ["alpha"]
     assert run_unload(runtime, "alpha", False) == "unloaded alpha"
+
+
+def test_cpu_status_prints_a_ram_line_and_no_gpu_line() -> None:
+    """
+    On the CPU backend the memory line is about RAM, not the GPU.
+
+    :returns: None; a pass means the RAM total is in the text and neither
+        "GPU" nor "nvidia-smi" is.
+    :rtype: None
+    """
+    hardware = FakeHardware(HardwareProfile((), 31000))
+    tools = RuntimeTools(make_runtime(ALPHA), hardware, backend="cpu")
+    text = run_status(tools)
+    assert "alpha" in text
+    assert "System RAM: 31000 MiB total" in text
+    assert "GPU" not in text
+    assert "nvidia-smi" not in text
+
+
+def test_cpu_status_says_when_the_ram_cannot_be_read() -> None:
+    """
+    A zero RAM total means the detector could not read it.
+
+    :returns: None; a pass means the line says RAM is unavailable.
+    :rtype: None
+    """
+    text = render_status([], (), ram_total_mb=0, backend="cpu")
+    assert "System RAM: unavailable" in text
