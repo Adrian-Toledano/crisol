@@ -532,3 +532,67 @@ def test_the_default_folder_and_interval_are_mutants_and_ten_seconds() -> None:
     assert args.interval == 10.0
     assert args.watch is False
     assert args.files == []
+
+
+def test_a_named_module_without_a_meta_file_keeps_the_run_unfinished(
+    tmp_path: Path,
+) -> None:
+    """
+    Read a run where module B has no meta file yet.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the run is not finished while a named
+        module has no meta file or only pending mutants.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1, 0])
+    missing = script.read_run(tmp_path, (MODULE_A, MODULE_B))
+    assert not missing.finished
+    write_meta(tmp_path, MODULE_B, [None, None])
+    pending = script.read_run(tmp_path, (MODULE_A, MODULE_B))
+    assert not pending.finished
+
+
+def test_watch_does_not_stop_while_a_named_module_is_pending(
+    tmp_path: Path,
+) -> None:
+    """
+    Watch a run whose module A is finished and module B has not begun.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the loop sleeps until module B ends.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1, 0])
+    write_meta(tmp_path, MODULE_B, [None, None])
+    out: list[str] = []
+    sleeps: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        write_meta(tmp_path, MODULE_B, [1, 1])
+
+    env = script.Environment(clock=lambda: 5.0, say=out.append, sleep=sleep)
+    files = f"{MODULE_A},{MODULE_B}"
+    argv = ["--folder", str(tmp_path), "--watch", files]
+    assert script.main(argv, env) == 0
+    assert sleeps == [10.0]
+    assert out[-1].splitlines()[0] == "mutants 4/4 (100%), finished"
+
+
+def test_watch_without_files_is_an_error_with_exit_code_2(
+    tmp_path: Path,
+) -> None:
+    """
+    Watch without naming the files of the run.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means one line asks for FILES and the exit code
+        is 2.
+    :rtype: None
+    """
+    out: list[str] = []
+    argv = ["--folder", str(tmp_path), "--watch"]
+    assert script.main(argv, environment(out)) == 2
+    assert len(out) == 1
+    assert "FILES" in out[0]

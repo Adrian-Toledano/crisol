@@ -1269,12 +1269,13 @@ Run them in this order. Every `run` says how long it takes and asks first;
    and write to the same CSV.
    To watch a plain `make mutate` run, open a second terminal in the same
    folder: `make mutate-status FILES=<same files>` prints the state once and
-   `make mutate-watch FILES=<same files>` prints it again every 10 seconds
-   until the run ends (Ctrl-C stops it). They only read the `mutants/` folder
+   `make mutate-watch FILES=<same files>` (FILES is required) prints it again
+   every 10 seconds until the run ends (Ctrl-C stops it). They only read the `mutants/` folder
    (`scripts/mutate_status.py`, standard library only), so the run is not
    changed and `make mutate` itself still prints nothing while it runs. Give
-   the same `FILES` for an exact total; without it only modules with at least
-   one result are counted. The time left needs five mutants done and is
+   the same `FILES` for an exact total; `mutate-status` without it counts
+   only modules with at least one result, so the total can be too low early
+   in the run. The time left needs five mutants done and is
    counted from the moment mutmut finished collecting test statistics:
    ```text
    mutants 1234/5000 (25%), running

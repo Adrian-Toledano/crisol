@@ -70,6 +70,7 @@ mutate-status:
 	python3 scripts/mutate_status.py $(subst $(comma), ,$(FILES))
 
 mutate-watch:
+	@test -n "$(FILES)" || { echo "error: mutate-watch needs FILES=<same files as make mutate>"; exit 2; }
 	python3 scripts/mutate_status.py --watch $(subst $(comma), ,$(FILES))
 
 # Phase 9 review hints (plan Phase 9, piece F). Prints hints for a reader; a

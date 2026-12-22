@@ -43,6 +43,7 @@ WATCH_SECONDS = 10.0
 MIN_DONE_FOR_ESTIMATE = 5
 MINUTE = 60
 HOUR = 3600
+WATCH_NEEDS_FILES = "error: --watch needs FILES, the modules of the run"
 EMPTY_TEXT = "no mutants found yet"
 COUNT_LABELS = (
     ("killed", "killed"),
@@ -124,9 +125,11 @@ class RunStatus:
     The mutants of a whole run.
 
     :ivar tuple[ModuleStatus, ...] modules: The modules of the run.
+    :ivar tuple[str, ...] missing: Named modules with no meta file yet.
     """
 
     modules: tuple[ModuleStatus, ...]
+    missing: tuple[str, ...] = ()
 
     @property
     def counts(self) -> dict[str, int]:
@@ -166,9 +169,12 @@ class RunStatus:
         """
         Tell whether every mutant has a result.
 
-        :returns: True when there are mutants and none is pending.
+        :returns: True when there are mutants, none is pending and no
+            named module is still without a meta file.
         :rtype: bool
         """
+        if self.missing:
+            return False
         return self.total > 0 and self.done == self.total
 
     @property
@@ -202,11 +208,14 @@ def main(argv: Sequence[str], env: Environment) -> int:
 
     :param Sequence[str] argv: Command-line arguments.
     :param Environment env: The injected outside world.
-    :returns: 0.
+    :returns: 0, or 2 when `--watch` is given without files.
     :rtype: int
     """
     args = parse_args(argv)
     files = split_files(args.files)
+    if args.watch and not files:
+        env.say(WATCH_NEEDS_FILES)
+        return 2
     show(args.folder, files, env)
     while args.watch and not read_run(args.folder, files).finished:
         env.sleep(args.interval)
@@ -287,11 +296,15 @@ def read_run(folder: Path, files: Sequence[str]) -> RunStatus:
     :param Sequence[str] files: The module paths of the run. When empty,
         every module with at least one result counts.
     :returns: The status of the run; empty when the folder is missing.
+        Named modules without a meta file are listed as missing.
     :rtype: RunStatus
     """
     if files:
         modules = [read_named(folder, name) for name in files]
-        return RunStatus(tuple(m for m in modules if m is not None))
+        found = tuple(m for m in modules if m is not None)
+        known = {m.name for m in found}
+        missing = tuple(name for name in files if name not in known)
+        return RunStatus(found, missing)
     found = [
         read_module(path, name_of(folder, path)) for path in metas(folder)
     ]
