@@ -11,6 +11,7 @@ import pytest
 from crisol.application.agent_context import AGENT_HINT
 from crisol.application.doctor.check import Check, Status
 from crisol.application.doctor.editor_checks import (
+    CONTEXT_HINT,
     EditorAgentContextCheck,
     EditorContextCheck,
     EditorEndpointCheck,
@@ -465,3 +466,109 @@ def test_agent_context_survives_a_model_without_a_context_length() -> None:
     assert result.status is Status.WARN
     assert "cannot list the generated models" in result.message
     assert BASE_ID in result.message
+
+
+def test_endpoint_messages_carry_the_count_and_the_cause() -> None:
+    """
+    The endpoint check says how many models it read, or why it failed.
+
+    :returns: None; a pass means the exact messages of the three outcomes.
+    :rtype: None
+    """
+    up = EditorEndpointCheck(FakeServedModels(healthy())).run()
+    down = EditorEndpointCheck(FakeServedModels(reachable=False)).run()
+    key = EditorEndpointCheck(FakeServedModels(unauthorized=True)).run()
+    assert up.message == "/v1/models lists 2 models"
+    assert down.message == "fake llama-swap is down"
+    assert key.message == "answers (HTTP 401)"
+
+
+def test_key_messages_carry_the_http_status() -> None:
+    """
+    The key check names the status it saw and the hint on a 401.
+
+    :returns: None; a pass means the exact messages.
+    :rtype: None
+    """
+    ok = EditorKeyCheck(FakeServedModels(healthy())).run()
+    refused = EditorKeyCheck(FakeServedModels(unauthorized=True)).run()
+    assert ok.message == "no key needed: HTTP 200"
+    assert refused.message == "the server answered 401: it requires a key"
+
+
+def test_an_unlistable_config_warns_with_the_reason() -> None:
+    """
+    The WARN keeps the reason the entries cannot be generated.
+
+    :returns: None; a pass means the message starts with the fixed text
+        and carries a reason, with no hint.
+    :rtype: None
+    """
+    no_context = ModelSpec("a", "a", CHAT, context_length=None)
+    fake = FakeServedModels(healthy())
+    result = EditorModelsListedCheck(fake, source(no_context)).run()
+    prefix = "cannot list the generated models: "
+    assert result.message.startswith(prefix)
+    assert len(result.message) > len(prefix)
+    assert result.fix_hint is None
+
+
+def test_listed_messages_count_and_name_the_ids() -> None:
+    """
+    A pass counts the ids; a fail lists every missing id with commas.
+
+    :returns: None; a pass means the exact messages.
+    :rtype: None
+    """
+    ok = EditorModelsListedCheck(
+        FakeServedModels(healthy()), source(SPEC)
+    ).run()
+    none = EditorModelsListedCheck(FakeServedModels(), source(SPEC)).run()
+    assert ok.message == "all 2 generated ids are listed"
+    assert none.message == (
+        f"not listed by /v1/models: {BASE_ID}, {PRESET_ID}"
+    )
+
+
+def test_tool_calling_messages_list_every_model_with_commas() -> None:
+    """
+    Both models lacking the capability are named, comma separated.
+
+    :returns: None; a pass means the exact warning and a non-empty pass.
+    :rtype: None
+    """
+    bare = [served(BASE_ID, frozenset()), served(PRESET_ID, frozenset())]
+    warn = EditorToolCallingCheck(FakeServedModels(bare), source(SPEC)).run()
+    ok = EditorToolCallingCheck(FakeServedModels(healthy()), source(SPEC))
+    assert warn.message == (
+        f"function_calling not advertised: {BASE_ID}, {PRESET_ID}"
+    )
+    assert ok.run().message
+
+
+def test_context_messages_list_models_and_keep_the_hint() -> None:
+    """
+    Below and unknown windows list every model; both carry the hint.
+
+    :returns: None; a pass means the exact messages and the shared hint.
+    :rtype: None
+    """
+    low = [
+        served(BASE_ID, context_length=1),
+        served(PRESET_ID, context_length=1),
+    ]
+    none = [
+        served(BASE_ID, context_length=None),
+        served(PRESET_ID, context_length=None),
+    ]
+    below = EditorContextCheck(FakeServedModels(low), source(SPEC)).run()
+    unknown = EditorContextCheck(FakeServedModels(none), source(SPEC)).run()
+    ok = EditorContextCheck(FakeServedModels(healthy()), source(SPEC)).run()
+    assert below.message == (
+        f"context_length below the window: {BASE_ID}, {PRESET_ID}"
+    )
+    assert unknown.message == (
+        f"context_length not advertised: {BASE_ID}, {PRESET_ID}"
+    )
+    assert unknown.fix_hint == below.fix_hint == CONTEXT_HINT
+    assert ok.message

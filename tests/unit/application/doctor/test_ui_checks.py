@@ -232,3 +232,17 @@ def test_empty_env_file_means_floating_not_unreadable() -> None:
     assert "LLAMA_SWAP_TAG, OPEN_WEBUI_TAG" in result.message
     assert result.fix_hint is not None
     assert "Pin a versioned tag" in result.fix_hint
+
+
+def test_the_ui_pass_messages_are_set() -> None:
+    """
+    A reachable UI names its address; pinned images say so.
+
+    :returns: None; a pass means the address message and a non-empty
+        pinned message.
+    :rtype: None
+    """
+    up = OpenWebUiReachableCheck(RecordingProbe(200)).run()
+    pinned = ImagePinnedCheck(lambda: dict(PINNED)).run()
+    assert up.message == f"{UI_URL} answers"
+    assert pinned.message
