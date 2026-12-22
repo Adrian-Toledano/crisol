@@ -22,7 +22,8 @@ Reversible choices inside the approved plan:
 - fixing a bug a reviewer or a test found;
 - a threshold that follows a number already measured;
 - documentation-only changes, including merging a docs-only PR when CI is
-  green (the standing rule);
+  green (the standing rule), except a PR that edits `README.md`, a licence
+  notice or other public wording: tier 3 wins and the owner decides;
 - splitting work between agents and the order of the merges.
 
 **Tier 2: the coordinator decides, states the choice and the reason, and the
