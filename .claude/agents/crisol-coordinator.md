@@ -33,11 +33,23 @@ Flow for a checkpoint:
    that are real bugs or rule breaks back to `crisol-coder` as fix commits.
    First run `make mutate FILES=<changed src modules>` and send its
    survivors (`mutmut results`) to `crisol-coder` as test commits.
-5. Run docs-auditor in parallel with crisol-reviewer and mutation-checker;
+5. Run the `code-review` skill on the batch (CLAUDE.md requires it at each
+   checkpoint) and send real findings to `crisol-coder` as fix commits.
+   Run docs-auditor in parallel with crisol-reviewer and mutation-checker;
    send its HIGH/MEDIUM findings to crisol-coder as docs fix commits, and
    list LOW ones in the report.
 6. Check that CI is green on GitHub with `gh pr checks`, not only locally.
-7. Report to the user in the "Checkpoint report format" of CLAUDE.md. Pass
+7. Watch the remaining tokens and the time to the reset when the session
+   shows them (CLAUDE.md, token budget). When they are about to run out, stop
+   starting new work, finish or park running pieces, merge what is green, push
+   every branch, keep the draft PR summary current and write or refresh a
+   resume note in `docs/research/` (branch, last commit, running agents and
+   worktrees, what is merged, what is next, open decisions). After a reset,
+   read that note first.
+8. After a release tag is pushed, delete the merged branches other than
+   `main`, local and remote, and remove their worktrees; check each is merged
+   first and keep any that is not.
+9. Report to the user in the "Checkpoint report format" of CLAUDE.md. Pass
    on the agents' findings as they are, with line-range links and what was
    done in each fragment. Do not shorten them away. Say what you did not
    verify.
