@@ -657,7 +657,7 @@ sizes from the header tensor table. [unverified]
 - S21 huggingface_hub 2.8.0 wheel source (`file_download.py`, `_local_folder.py`, `constants.py`), read from the PyPI wheel
 - S22 llama.cpp `tools/fit-params/README.md`: https://github.com/ggml-org/llama.cpp/blob/master/tools/fit-params/README.md
 - S23 Live HF calls: `https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf` (HEAD, ranged GET), `/api/models/Qwen/Qwen3-1.7B-GGUF/tree/main`, `/paths-info/main`, `?blobs=true`, and `meta-llama/Llama-3.2-1B` resolve (gated), all 2026-12-17
-- S24 Live local checks: `docker exec` on `runtime-llama-swap-1` (`llama-swap -version` = v280 acb9e0b, `-validate`, `llama-server --help` build 13119, `llama help all`, `llama fit-params --help`), `docker inspect`, `sha256sum` and GGUF header parse of files in `/home/s0l/models`
+- S24 Live local checks: `docker exec` on `runtime-llama-swap-1` (`llama-swap -version` = v280 acb9e0b, `-validate`, `llama-server --help` build 13119, `llama help all`, `llama fit-params --help`), `docker inspect`, `sha256sum` and GGUF header parse of files in `~/models`
 - S25 `deploy/runtime/compose.yaml`, `deploy/runtime/llama-swap.yaml`, `config/models.yaml` in this repo
 - S26 llama-swap `internal/router/base.go` v280 (Shutdown stops processes): https://github.com/mostlygeek/llama-swap/blob/v280/internal/router/base.go
 - S27 llama-swap `internal/server/server.go` v280 (`Shutdown` doc comment on in-flight requests): https://github.com/mostlygeek/llama-swap/blob/v280/internal/server/server.go

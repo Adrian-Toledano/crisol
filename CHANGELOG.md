@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- CI: read-only `contents` permission, actions pinned to commit SHAs and
+  checkout no longer persists credentials. Added `SECURITY.md`,
+  `CONTRIBUTING.md`, `.github/CODEOWNERS` and weekly Dependabot updates for
+  GitHub Actions.
+
 ## [1.0.5] - 2026-12-22
 
 ### Changed
