@@ -28,6 +28,12 @@ meant to repeat every few phases.
 - **Tidy:** group the CHANGELOG entries by phase; fix ADR statuses (Proposed
   becomes Accepted once built); check the old backlog items against the code;
   remove dead code and unused fixtures; look at mutation survivors left over.
+- **The README review is the owner's job (owner, 2026-12-22).** He is the main
+  reviewer of the README and must stay so. The coordinator and the agents may
+  help him edit it and may review small changes he asks about, but they never
+  take the review over, never present the README as reviewed on their own, and
+  never ask him to hand it over. The README is not changed or merged without
+  his say.
 - **Then the README review and the quiz** (owner), with the quiz questions in
   `docs/research/quiz-questions.md`.
 
