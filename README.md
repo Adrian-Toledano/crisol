@@ -144,7 +144,7 @@ one place. Three things depend on it:
 
 - Crisol runs without a GPU. With the default settings the provider is the
   fake one, so `crisol chat` answers with canned text on any machine.
-- The tests run in seconds. More than 5,000 of them run in about half a minute,
+- The tests run in seconds. More than 5,700 of them run in about half a minute,
   because they use the fakes: no GPU, no network, no Docker. Contract tests run
   the same checks on the real adapter and on its fake, so a fake that drifts
   from the real one fails a test.
@@ -175,7 +175,7 @@ accepted on purpose. See [architecture](docs/architecture.md) and
 
 ### Tests and process
 
-- More than 5,000 fast tests, plus some marked slow that need a GPU or Docker;
+- More than 5,700 fast tests, plus some marked slow that need a GPU or Docker;
   `make check` runs them with ruff, `mypy --strict` and the layer rules.
 - Test quality is checked with
   [mutation testing](https://en.wikipedia.org/wiki/Mutation_testing), not only
@@ -256,6 +256,8 @@ Speed first, then answer quality ([runtime.md](docs/runtime.md)).
 | `crisol bench eval [-m <model>] [--suite ifeval\|gsm8k\|bfcl] [--quick]` | Score models on IFEval, GSM8K and BFCL (public question sets). `--quick` runs a small sample. | `crisol bench eval --quick` |
 | `crisol bench eval report [-m <model>] [--suite <name>]` | Show the scores with their ranges. | `crisol bench eval report` |
 | `crisol bench eval compare <a> <b>` | Compare two models item by item. | `crisol bench eval compare qwen3-8b-q4_k_m qwen3-8b-q4_k_m:long` |
+| `crisol bench eval runs` | List the runs in the eval results, with their ids. | `crisol bench eval runs` |
+| `crisol bench eval remove-run <run_id> [--yes]` | Remove one run's rows from the eval results, after asking. | `crisol bench eval remove-run 2026-12-21T22:50:14.961953+00:00` |
 | `crisol perf run [--group cli\|stack\|memory] [--yes]` | Time Crisol itself ([details](docs/runtime.md#measuring-performance)). | `crisol perf run --group cli` |
 | `crisol perf report [--group <name>] [--sha <commit>]` | Show the stored times. | `crisol perf report` |
 | `crisol perf compare <before> <after>` | Compare two commits. | `crisol perf compare abc1234 def5678` |
