@@ -13,8 +13,11 @@ import pytest
 from crisol.application.evals.compare import (
     EarlyStop,
     EarlyVerdict,
+    ReferenceBuildError,
+    check_reference_build,
     decision_text,
     early_verdict,
+    reference_builds,
     reference_scores,
 )
 from crisol.domain.evals import EvalItem, EvalResult
@@ -312,3 +315,62 @@ def test_the_refusals_name_the_mode_of_the_run() -> None:
     assert "--quick" not in str(none.value)
     with pytest.raises(ValueError, match="run it first with --quick"):
         reference_scores((), "ref", False, wanted, "quick")
+
+
+def test_the_reference_builds_are_those_of_the_rows_that_count() -> None:
+    """
+    Only the last matching row of each item gives a build; rows that do
+    not count (other model, other mode) are not read.
+
+    :returns: None when the set holds the builds of the counted rows.
+    :rtype: None
+    """
+    items = (make_item("a"), make_item("b"))
+    rows = (
+        make_row("a", True, server_build="b1"),
+        make_row("a", True, server_build="b2"),
+        make_row("b", True, server_build="b2"),
+        make_row("b", True, server_build="b9", model="other"),
+        make_row("b", True, server_build="b8", mode="full"),
+    )
+    assert reference_builds(
+        rows, "ref", False, wanted_for(items), "quick"
+    ) == frozenset({"b2"})
+
+
+def test_the_same_build_passes_the_check() -> None:
+    """
+    A reference run on exactly the current build is accepted.
+
+    :returns: None when nothing is raised.
+    :rtype: None
+    """
+    check_reference_build(frozenset({"b1"}), "b1")
+
+
+def test_another_build_is_refused_naming_both() -> None:
+    """
+    Another build is refused; the text names both and says what to do.
+
+    :returns: None when the error names the builds and the advice.
+    :rtype: None
+    """
+    with pytest.raises(ReferenceBuildError, match=r"b0.*b1") as error:
+        check_reference_build(frozenset({"b0"}), "b1")
+    assert "run the reference again" in str(error.value)
+
+
+def test_a_mixed_or_unknown_build_is_refused() -> None:
+    """
+    Rows of two builds, a row with no build and a server with no build
+    are all refused, and the text says the build is unknown when it is.
+
+    :returns: None when each case raises.
+    :rtype: None
+    """
+    with pytest.raises(ReferenceBuildError, match="b1, b2"):
+        check_reference_build(frozenset({"b1", "b2"}), "b1")
+    with pytest.raises(ReferenceBuildError, match="unknown"):
+        check_reference_build(frozenset({""}), "b1")
+    with pytest.raises(ReferenceBuildError, match="unknown"):
+        check_reference_build(frozenset({"b1"}), "")

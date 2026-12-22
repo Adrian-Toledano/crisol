@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from crisol.application.evals.compare import ReferenceBuildError
 from crisol.application.evals.runner import (
     NO_THINK_MAX_TOKENS,
     TEMPERATURE,
@@ -646,19 +647,44 @@ def test_a_suite_stops_when_its_verdict_against_the_reference_is_set() -> None:
     """
     heard: list[ItemProgress] = []
     items = tuple(replace(GSM8K, item_id=f"gs-{n}") for n in range(3))
-    provider = FakeLLMProvider(known_models=[MODEL])
+    provider = FakeLLMProvider(known_models=[MODEL], fingerprint="b1")
     runner = EvalRunner(
         provider,
         LoggedRuntime(),
         clock=fixed_clock,
         on_item=heard.append,
         against={"gsm8k": 3},
+        against_builds=frozenset({"b1"}),
     )
     results = runner.run(MODEL, (*items, IFEVAL))
     assert [r.item_id for r in results] == ["gs-0", "if-1"]
     assert len(item_requests(provider)) == 2
     assert heard[0].decision.startswith("worse than the reference")
     assert heard[1].decision == ""
+
+
+def test_a_reference_of_another_build_stops_the_run_before_any_item() -> None:
+    """
+    With a reference build that differs from the one the server reports,
+    only the build probe is sent and the error is raised; the runtime is
+    still released.
+
+    :returns: Nothing. Passes when one request was sent and the error
+        names both builds.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(known_models=[MODEL], fingerprint="b2")
+    runtime = LoggedRuntime()
+    runner = EvalRunner(
+        provider,
+        runtime,
+        against={"gsm8k": 1},
+        against_builds=frozenset({"b1"}),
+    )
+    with pytest.raises(ReferenceBuildError, match=r"b1.*b2"):
+        runner.run(MODEL, (GSM8K,))
+    assert len(provider.requests) == 1
+    assert runtime.unloads == 1
 
 
 def test_results_carry_the_item_hash_and_the_mode() -> None:
@@ -856,13 +882,14 @@ def test_a_suite_stopped_early_is_marked_quick_stopped() -> None:
     :rtype: None
     """
     second = replace(GSM8K, item_id="gs-2")
-    provider = FakeLLMProvider(known_models=[MODEL])
+    provider = FakeLLMProvider(known_models=[MODEL], fingerprint="b1")
     stopping = EvalRunner(
         provider,
         LoggedRuntime(),
         clock=fixed_clock,
         mode="quick",
         against={"gsm8k": 0},
+        against_builds=frozenset({"b1"}),
     )
     stopped = stopping.run(MODEL, (IFEVAL, GSM8K, second))
     assert [(r.item_id, r.mode) for r in stopped] == [

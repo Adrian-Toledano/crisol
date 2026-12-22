@@ -101,6 +101,12 @@ class PairedComparison:
         return self.both_pass + self.only_b
 
 
+class ReferenceBuildError(ValueError):
+    """
+    The reference was run on another server build, or a build is unknown.
+    """
+
+
 class EarlyVerdict(StrEnum):
     """
     What a count bound against a reference score has decided.
@@ -400,19 +406,99 @@ def reference_scores(
     :raises ValueError: If the reference has no matching row for some item
         of a suite; the message says what is needed.
     """
+    last = _last_rows(rows, model_id, think, wanted, mode)
+    scores: dict[str, int] = {}
+    totals = Counter(suite for suite, _ in wanted)
+    for suite, total in totals.items():
+        found = [row.passed for key, row in last.items() if key[0] == suite]
+        scores[suite] = _checked_score(model_id, suite, found, total, mode)
+    return scores
+
+
+def reference_builds(
+    rows: Sequence[EvalResult],
+    model_id: str,
+    think: bool | None,
+    wanted: Mapping[tuple[str, str], str],
+    mode: str,
+) -> frozenset[str]:
+    """
+    Collect the server builds of the rows that count as the reference.
+
+    The rows are those `reference_scores` counts, one per item (the last).
+
+    :param Sequence[EvalResult] rows: Stored results, in file order.
+    :param str model_id: The reference, `model` or `model:preset`.
+    :param bool | None think: The thinking switch of the run.
+    :param Mapping[tuple[str, str], str] wanted: The item hash the run
+        computes, by (suite, item id).
+    :param str mode: The mode of the run, `quick` or `full`.
+    :returns: The builds; an empty string stands for an unknown one.
+    :rtype: frozenset[str]
+    """
+    last = _last_rows(rows, model_id, think, wanted, mode)
+    return frozenset(row.server_build for row in last.values())
+
+
+def check_reference_build(reference: frozenset[str], current: str) -> None:
+    """
+    Require the reference to have run on the build serving this run.
+
+    An unknown build on either side is refused, as reuse never copies a
+    result of an unknown build (ADR-0040).
+
+    :param frozenset[str] reference: Builds of the reference rows.
+    :param str current: The build the server reports now, or empty.
+    :returns: Nothing.
+    :rtype: None
+    :raises ReferenceBuildError: If the builds differ or one is unknown;
+        the message names both and says to run the reference again.
+    """
+    if not current:
+        raise ReferenceBuildError(
+            "--against cannot tell this server's build (unknown build); "
+            "the score is not compared across builds that are not known"
+        )
+    if "" in reference:
+        raise ReferenceBuildError(
+            "the reference rows have an unknown build; run the reference "
+            f"again on this server (build {current})"
+        )
+    if reference != {current}:
+        ran = ", ".join(sorted(reference))
+        raise ReferenceBuildError(
+            f"the reference ran on build {ran}, this server is build "
+            f"{current}; run the reference again on this server"
+        )
+
+
+def _last_rows(
+    rows: Sequence[EvalResult],
+    model_id: str,
+    think: bool | None,
+    wanted: Mapping[tuple[str, str], str],
+    mode: str,
+) -> dict[tuple[str, str], EvalResult]:
+    """
+    Pick the last matching row of each item of the run.
+
+    :param Sequence[EvalResult] rows: Stored results, in file order.
+    :param str model_id: The reference, `model` or `model:preset`.
+    :param bool | None think: The thinking switch of the run.
+    :param Mapping[tuple[str, str], str] wanted: The item hash by (suite,
+        item id).
+    :param str mode: The mode of the run.
+    :returns: The row by (suite, item id).
+    :rtype: dict[tuple[str, str], EvalResult]
+    """
     base, _, preset = model_id.partition(PRESET_SEPARATOR)
-    last: dict[tuple[str, str], bool] = {}
+    last: dict[tuple[str, str], EvalResult] = {}
     for row in rows:
         same = (row.model, row.preset, row.think) == (base, preset, think)
         key = (row.suite, row.item_id)
         if same and row.mode == mode and wanted.get(key) == row.item_hash:
-            last[key] = row.passed
-    scores: dict[str, int] = {}
-    totals = Counter(suite for suite, _ in wanted)
-    for suite, total in totals.items():
-        found = [passed for key, passed in last.items() if key[0] == suite]
-        scores[suite] = _checked_score(model_id, suite, found, total, mode)
-    return scores
+            last[key] = row
+    return last
 
 
 def _checked_score(
