@@ -23,7 +23,8 @@ def choose_model(
     Choose the model for a request.
 
     The first rule whose conditions all hold wins. With no match the
-    policy default is used.
+    policy default is used. In sticky mode a known loaded model is kept
+    unless the matching rule is hard.
 
     :param RoutePolicy policy: The routing policy.
     :param Sequence[Message] messages: The conversation so far.
@@ -31,12 +32,52 @@ def choose_model(
     :returns: The chosen model and why.
     :rtype: RouteDecision
     """
-    del loaded  # read from the sticky step (commit 263)
     prompt = last_user_text(messages)
     for number, rule in enumerate(policy.rules, start=1):
         if rule_matches(rule, prompt):
-            return RouteDecision(rule.use, rule_reason(number, rule))
-    return RouteDecision(policy.default, DEFAULT_REASON)
+            chosen = RouteDecision(rule.use, rule_reason(number, rule))
+            return apply_sticky(policy, chosen, loaded, number, rule.hard)
+    default = RouteDecision(policy.default, DEFAULT_REASON)
+    return apply_sticky(policy, default, loaded, None, False)
+
+
+def apply_sticky(
+    policy: RoutePolicy,
+    chosen: RouteDecision,
+    loaded: str | None,
+    number: int | None,
+    hard: bool,
+) -> RouteDecision:
+    """
+    Keep the loaded model when the policy is sticky and the choice is soft.
+
+    :param RoutePolicy policy: The routing policy.
+    :param RouteDecision chosen: The decision before stickiness.
+    :param str | None loaded: The id of the loaded model, if any.
+    :param int | None number: The matched rule's position, or None for the
+        default.
+    :param bool hard: Whether the matched rule is hard.
+    :returns: ``chosen``, or a decision that keeps ``loaded``.
+    :rtype: RouteDecision
+    """
+    if not policy.sticky or hard or loaded is None:
+        return chosen
+    if loaded == chosen.model or loaded not in known_models(policy):
+        return chosen
+    source = "default" if number is None else f"rule {number}"
+    reason = f"kept {loaded}: loaded, {source} is not hard"
+    return RouteDecision(loaded, reason)
+
+
+def known_models(policy: RoutePolicy) -> frozenset[str]:
+    """
+    List the models a policy can pick: its default and every rule's use.
+
+    :param RoutePolicy policy: The routing policy.
+    :returns: The model aliases.
+    :rtype: frozenset[str]
+    """
+    return frozenset({policy.default, *(rule.use for rule in policy.rules)})
 
 
 def last_user_text(messages: Sequence[Message]) -> str:
