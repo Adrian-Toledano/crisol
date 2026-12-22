@@ -615,3 +615,52 @@ def test_gpu_from_row_defaults_to_known_processes() -> None:
     """
     row = ["0", "name", "GPU-aa", "8188", "1203", "555.42.06"]
     assert gpu_from_row(row, {}).compute_known is True
+
+
+def test_meminfo_ram_reads_a_two_field_line(tmp_path: Path) -> None:
+    """
+    A MemTotal line with a value and no unit is still read.
+
+    :param Path tmp_path: Holds a fake meminfo file.
+    :returns: Nothing. Passes when 16384 is read as 16 MiB.
+    :rtype: None
+    """
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal: 16384\n")
+    assert meminfo_ram_total_mb(meminfo) == 16
+
+
+def test_meminfo_ram_keeps_looking_after_a_bare_label(
+    tmp_path: Path,
+) -> None:
+    """
+    A bare `MemTotal:` line is skipped and a later valid line is used.
+
+    :param Path tmp_path: Holds a fake meminfo file.
+    :returns: Nothing. Passes when the later line gives 16 MiB.
+    :rtype: None
+    """
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal:\nMemTotal: 16384 kB\n")
+    assert meminfo_ram_total_mb(meminfo) == 16
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["XMemTotal: 16384 kB\n", "MemTotal 16384 kB\n"],
+    ids=["prefixed-label", "no-colon"],
+)
+def test_meminfo_ram_ignores_lines_that_are_not_memtotal(
+    tmp_path: Path, line: str
+) -> None:
+    """
+    A line whose first field is not exactly `MemTotal:` is not matched.
+
+    :param Path tmp_path: Holds a fake meminfo file.
+    :param str line: The near-miss line to write.
+    :returns: Nothing. Passes when the result is 0.
+    :rtype: None
+    """
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text(line)
+    assert meminfo_ram_total_mb(meminfo) == 0
