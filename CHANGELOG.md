@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `crisol bench eval --against` also requires the reference to have run on the
+  same server build as the current run. A different build, or an unknown build
+  on either side, is refused after the build probe and before any item, with a
+  one-line message naming both builds and saying to run the reference again.
+
 ## [0.12.0] - 2026-12-21
 
 Phase 13, the CPU backend (ADR-0039), an opt-in; the default is unchanged.
