@@ -811,7 +811,7 @@ def test_repeats_below_one_are_refused() -> None:
     :returns: Nothing. Passes when ValueError names repeats.
     :rtype: None
     """
-    with pytest.raises(ValueError, match="repeats must be at least 1"):
+    with pytest.raises(ValueError, match=r"^repeats must be at least 1$"):
         make_runner(repeats=0)
 
 
