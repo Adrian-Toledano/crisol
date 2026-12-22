@@ -5,9 +5,10 @@ from datetime import datetime
 from enum import StrEnum
 
 MAX_DETAIL_CHARS = 200
-# How a run chose its items: the fixed sample, or the whole suite. A row
+# How a run chose its items: the fixed sample, or the whole suite;
+# `quick-stopped` marks a suite that `--against` ended early. A row
 # written before the field existed has an empty mode.
-RUN_MODES = ("quick", "full")
+RUN_MODES = ("quick", "full", "quick-stopped")
 
 
 class EvalSuite(StrEnum):
@@ -179,7 +180,8 @@ class EvalResult:
     :ivar str item_hash: A short hash of the prompt, the tools and the
         answer budget the item was run with, so a stored result can be told
         from one of a changed item. Empty when unknown.
-    :ivar str mode: `quick` or `full`, how the run chose its items; empty
+    :ivar str mode: `quick`, `full` or `quick-stopped` (a suite ended early by
+        `--against`), how the run chose its items; empty
         when unknown (a row of an older file). A quick row is still a valid
         row of the full run.
     """

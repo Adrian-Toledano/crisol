@@ -99,15 +99,20 @@ def test_a_reference_of_zero_is_matched_at_once() -> None:
 
 def test_the_decision_text_says_where_it_was_decided() -> None:
     """
-    The worse verdict names the item; the matching one says "sample".
+    Both verdicts say "stopped early at n=<item> of <total>"; one decided by
+    the last item says so instead.
 
-    :returns: None when both texts carry the stated phrases.
+    :returns: None when the texts carry the stated phrases.
     :rtype: None
     """
     worse = decision_text(EarlyVerdict.WORSE, 7, 30)
-    assert worse == "worse than the reference, decided at item 7 of 30"
+    assert worse == "worse than the reference; stopped early at n=7 of 30"
     matches = decision_text(EarlyVerdict.MATCHES, 9, 30)
-    assert matches == "at least as good on this sample (decided at item 9)"
+    assert matches == (
+        "at least as good on this sample; stopped early at n=9 of 30"
+    )
+    last = decision_text(EarlyVerdict.MATCHES, 30, 30)
+    assert last == "at least as good on this sample; decided at the last item"
 
 
 def test_the_stop_decides_a_suite_after_the_item_that_settles_it() -> None:
@@ -202,3 +207,24 @@ def test_a_reference_missing_an_item_is_an_error_that_says_so() -> None:
         reference_scores((make_row("a", True),), "ref", False, items)
     with pytest.raises(ValueError, match=r"no stored rows"):
         reference_scores((), "ref", False, items)
+
+
+def test_a_run_stopped_early_is_never_a_reference_score() -> None:
+    """
+    Rows marked `quick-stopped` cover part of the sample, so they are
+    ignored and the reference is then missing those items.
+
+    :returns: None when only the quick rows count and a reference with
+        stopped rows alone is refused.
+    :rtype: None
+    """
+    items = (make_item("a"), make_item("b"))
+    stopped = make_row("a", True, mode="quick-stopped")
+    rows = (
+        make_row("a", False, mode="quick"),
+        stopped,
+        make_row("b", True, mode="quick"),
+    )
+    assert reference_scores(rows, "ref", False, items) == {"gsm8k": 1}
+    with pytest.raises(ValueError, match="no stored rows"):
+        reference_scores((stopped,), "ref", False, items)

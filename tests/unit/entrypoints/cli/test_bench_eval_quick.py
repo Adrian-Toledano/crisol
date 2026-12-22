@@ -320,7 +320,7 @@ def test_against_stops_a_suite_that_cannot_reach_the_reference(
     assert len(item_requests(quick_env)) == 1
     assert len(read_ids(path)) == before + 1
     text = plain(result.stdout)
-    assert "worse than the reference, decided at item 1 of 30" in text
+    assert "worse than the reference; stopped early at n=1 of 30" in text
 
 
 def test_against_stops_when_the_candidate_matches_the_reference(

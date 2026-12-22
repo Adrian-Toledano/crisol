@@ -830,3 +830,31 @@ def test_an_unknown_build_is_never_reused() -> None:
     runner.run(MODEL, (GSM8K,))
     assert len(item_requests(provider)) == 1
     assert runner.reused == 0
+
+
+def test_a_suite_stopped_early_is_marked_quick_stopped() -> None:
+    """
+    A reference of zero is matched at the first item, so the other items
+    are skipped and the rows are marked; a suite that ends on its own, or
+    is decided only at its last item, keeps its mode.
+
+    :returns: Nothing. Passes when the stopped suite is `quick-stopped`
+        and the others stay `quick`.
+    :rtype: None
+    """
+    second = replace(GSM8K, item_id="gs-2")
+    provider = FakeLLMProvider(known_models=[MODEL])
+    stopping = EvalRunner(
+        provider,
+        LoggedRuntime(),
+        clock=fixed_clock,
+        mode="quick",
+        against={"gsm8k": 0},
+    )
+    stopped = stopping.run(MODEL, (IFEVAL, GSM8K, second))
+    assert [(r.item_id, r.mode) for r in stopped] == [
+        ("if-1", "quick"),
+        ("gs-1", "quick-stopped"),
+    ]
+    last = stopping.run(MODEL, (GSM8K,))
+    assert [r.mode for r in last] == ["quick"]

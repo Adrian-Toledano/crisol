@@ -20,6 +20,8 @@ from crisol.domain.models import PRESET_SEPARATOR
 Z_95 = 1.96
 ALPHA = 0.05
 EVEN_ODDS = 0.5
+# The run mode of a suite that `--against` ended early (ADR-0040).
+STOPPED_MODE = "quick-stopped"
 
 
 @dataclass(frozen=True, slots=True)
@@ -356,14 +358,18 @@ def decision_text(verdict: EarlyVerdict, position: int, total: int) -> str:
     :param EarlyVerdict verdict: The verdict.
     :param int position: The item that decided it, counted from 1.
     :param int total: Items of the sample.
-    :returns: The sentence to print.
+    :returns: The sentence to print; it says "stopped early at n=12 of
+        97" unless the last item decided.
     :rtype: str
     """
-    if verdict is EarlyVerdict.WORSE:
-        return (
-            f"worse than the reference, decided at item {position} of {total}"
-        )
-    return f"at least as good on this sample (decided at item {position})"
+    words = (
+        "worse than the reference"
+        if verdict is EarlyVerdict.WORSE
+        else "at least as good on this sample"
+    )
+    if position >= total:
+        return f"{words}; decided at the last item"
+    return f"{words}; stopped early at n={position} of {total}"
 
 
 def reference_scores(
@@ -376,7 +382,9 @@ def reference_scores(
     Count the passes of the reference model on the items of each suite.
 
     Only rows of that model and preset with the same thinking switch
-    count; when an item has several rows the last one wins.
+    count, and never a row of a run stopped early (`quick-stopped`), which
+    covers part of the sample; when an item has several rows the last one
+    wins.
 
     :param Sequence[EvalResult] rows: Stored results, in file order.
     :param str model_id: The reference, `model` or `model:preset`.
@@ -390,7 +398,8 @@ def reference_scores(
     base, _, preset = model_id.partition(PRESET_SEPARATOR)
     last: dict[tuple[str, str], bool] = {}
     for row in rows:
-        if (row.model, row.preset, row.think) == (base, preset, think):
+        same = (row.model, row.preset, row.think) == (base, preset, think)
+        if same and row.mode != STOPPED_MODE:
             last[(row.suite, row.item_id)] = row.passed
     scores: dict[str, int] = {}
     totals = Counter(item.suite for item in items)

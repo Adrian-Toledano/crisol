@@ -20,7 +20,7 @@ from datetime import datetime
 
 from crisol.application.evals.auto import Choice, EvalAutoRouter
 from crisol.application.evals.bfcl import ReturnedCall, check_bfcl
-from crisol.application.evals.compare import EarlyStop
+from crisol.application.evals.compare import STOPPED_MODE, EarlyStop
 from crisol.application.evals.gsm8k import check_gsm8k
 from crisol.application.evals.ifeval_checks import check_ifeval
 from crisol.application.runner_support import release_after, utc_now
@@ -292,7 +292,37 @@ class EvalRunner:
                     decision=decision,
                 )
             )
-        return results
+        return self._marked(results, stop, totals, done)
+
+    def _marked(
+        self,
+        results: list[EvalResult],
+        stop: EarlyStop,
+        totals: Counter[str],
+        done: Counter[str],
+    ) -> list[EvalResult]:
+        """
+        Mark the rows of every suite that `--against` ended early.
+
+        :param list[EvalResult] results: The results of the run.
+        :param EarlyStop stop: The tracker of the run.
+        :param Counter[str] totals: Items of each suite in the run.
+        :param Counter[str] done: Items of each suite scored.
+        :returns: The results, those of a suite with items skipped marked
+            `quick-stopped`.
+        :rtype: list[EvalResult]
+        """
+        skipped = {
+            suite
+            for suite in totals
+            if stop.decided(suite) and done[suite] < totals[suite]
+        }
+        return [
+            replace(result, mode=STOPPED_MODE)
+            if result.suite in skipped
+            else result
+            for result in results
+        ]
 
     def _copied(
         self, model_id: str, item: EvalItem, build: str, run_id: str
