@@ -225,3 +225,53 @@ def test_a_missing_folder_is_an_empty_run(tmp_path: Path) -> None:
     assert run.modules == ()
     assert run.total == 0
     assert not run.finished
+
+
+def test_the_report_shows_done_of_total_and_each_count(
+    tmp_path: Path,
+) -> None:
+    """
+    Format a run in progress.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the report gives done of total with the
+        share, every count and the module being worked on.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1, 1, 0, 36, 35, 5, None, None, None, 1])
+    run = script.read_run(tmp_path, (MODULE_A,))
+    assert script.format_status(run).splitlines() == [
+        "mutants 7/10 (70%), running",
+        "killed 3, survived 1, timed out 1, suspicious 1, other 1",
+        f"module {MODULE_A}",
+    ]
+
+
+def test_the_report_of_a_finished_run_says_so(tmp_path: Path) -> None:
+    """
+    Format a run with nothing pending.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the first line says finished and no
+        module line is shown.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1, 0])
+    run = script.read_run(tmp_path, (MODULE_A,))
+    lines = script.format_status(run).splitlines()
+    assert lines[0] == "mutants 2/2 (100%), finished"
+    assert len(lines) == 2
+
+
+def test_the_report_of_an_empty_run_says_nothing_was_found(
+    tmp_path: Path,
+) -> None:
+    """
+    Format a run with no meta files.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means one line says there are no mutants yet.
+    :rtype: None
+    """
+    run = script.read_run(tmp_path / "mutants", ())
+    assert script.format_status(run) == "no mutants found yet"

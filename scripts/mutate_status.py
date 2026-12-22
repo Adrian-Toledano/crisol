@@ -34,6 +34,14 @@ SURVIVED_CODES = frozenset({0})
 TIMEOUT_CODES = frozenset({36, 24, -24, 152, 255})
 OTHER_CODES = frozenset({5, 33, 34, 37})
 PENDING_CODES = frozenset({None, 2})
+EMPTY_TEXT = "no mutants found yet"
+COUNT_LABELS = (
+    ("killed", "killed"),
+    ("survived", "survived"),
+    ("timeout", "timed out"),
+    ("suspicious", "suspicious"),
+    ("other", "other"),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,3 +259,45 @@ def read_codes(path: Path) -> dict[str, int | None]:
         return {}
     codes = data.get("exit_code_by_key") if isinstance(data, dict) else None
     return codes if isinstance(codes, dict) else {}
+
+
+def format_status(run: RunStatus) -> str:
+    """
+    Describe a run in a few lines.
+
+    :param RunStatus run: The status of the run.
+    :returns: The mutants done of total with the share and the state,
+        the counts, and the module being worked on while the run lasts.
+    :rtype: str
+    """
+    if run.total == 0:
+        return EMPTY_TEXT
+    lines = [progress_line(run), counts_line(run)]
+    if run.current is not None:
+        lines.append(f"module {run.current}")
+    return "\n".join(lines)
+
+
+def progress_line(run: RunStatus) -> str:
+    """
+    Write the mutants done of total, the share and the state.
+
+    :param RunStatus run: The status of the run, with mutants.
+    :returns: A line such as `mutants 7/10 (70%), running`.
+    :rtype: str
+    """
+    share = round(100 * run.done / run.total)
+    state = "finished" if run.finished else "running"
+    return f"mutants {run.done}/{run.total} ({share}%), {state}"
+
+
+def counts_line(run: RunStatus) -> str:
+    """
+    Write the count of each kind of result.
+
+    :param RunStatus run: The status of the run.
+    :returns: A line such as `killed 3, survived 1, timed out 0, ...`.
+    :rtype: str
+    """
+    counts = run.counts
+    return ", ".join(f"{label} {counts[kind]}" for kind, label in COUNT_LABELS)
