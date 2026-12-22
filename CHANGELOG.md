@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `install.sh` names the first line of git's error when `git pull` fails, in
+  the Skipped list.
 - `install.sh` on a re-run lists `uv sync --locked` under Skipped when the
   environment is already in sync, instead of under Done.
 - `crisol --version` prints the same as `crisol version`.

@@ -5,7 +5,11 @@ The file is ordered constants, tests.
 
 from pathlib import Path
 
-from tests.unit.script_support import make_sandbox, run_script
+from tests.unit.script_support import (
+    PULL_ERROR,
+    make_sandbox,
+    run_script,
+)
 
 REAL_SETTINGS = (
     "provider: openai_compat",
@@ -165,6 +169,21 @@ def test_install_continues_when_the_pull_fails(tmp_path: Path) -> None:
     assert "git pull failed" in done.stderr
     assert "uv sync --locked" in box.calls()
     assert (box.home / ".config/crisol/config.yaml").exists()
+
+
+def test_install_says_why_the_pull_failed(tmp_path: Path) -> None:
+    """
+    Check the skipped line carries the first line of git's error.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means the reason is shown, one line only.
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=True, docker=True, pull_ok=False)
+    done = run_script(box, "install.sh")
+    skipped_part = done.stdout.split("Skipped:")[1]
+    assert PULL_ERROR in skipped_part
+    assert "second line" not in skipped_part
 
 
 def test_install_leaves_only_the_config_file(tmp_path: Path) -> None:

@@ -68,11 +68,13 @@ update_checkout() {
     SKIPPED+=("git pull (${reason})")
     return
   fi
-  if run git -C "${ROOT}" pull --ff-only; then
+  local output
+  if output="$(run git -C "${ROOT}" pull --ff-only 2>&1)"; then
+    [ -n "${output}" ] && echo "${output}"
     DONE+=("git pull --ff-only")
   else
     echo "install.sh: git pull failed; continuing with this checkout." >&2
-    SKIPPED+=("git pull (failed, kept the current checkout)")
+    SKIPPED+=("git pull (failed: $(printf '%s\n' "${output}" | sed -n 1p))")
   fi
 }
 
