@@ -6,6 +6,8 @@ eval suites from the checkout. Nothing calls a server or a model.
 The file is ordered constants, functions, then tests.
 """
 
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -251,3 +253,26 @@ def test_show_without_eval_is_a_usage_error(
     result = RUNNER.invoke(app, ["model", "route", "hi", "--show"])
     assert result.exit_code == 1
     assert "--show" in result.stderr
+
+
+def test_importing_the_model_cli_does_not_load_the_eval_loader() -> None:
+    """
+    Import the model CLI in a fresh interpreter and list loaded modules.
+
+    :returns: ``None``; a pass means ``bench_eval`` is not imported, so
+        ``crisol model list`` does not pay for the eval import chain.
+    :rtype: None
+    """
+    eval_module = "crisol.entrypoints.cli.bench_eval"
+    code = (
+        "import sys\n"
+        "import crisol.entrypoints.cli.model\n"
+        f"print({eval_module!r} in sys.modules)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.strip() == "False"

@@ -22,7 +22,6 @@ from crisol.config.settings import Settings, load_settings
 from crisol.domain.chat import Message, Role
 from crisol.domain.errors import ConfigError
 from crisol.domain.routing import RoutePolicy
-from crisol.entrypoints.cli.bench_eval import load_items
 from crisol.entrypoints.cli.common import SuiteChoice, exit_with_error
 from crisol.entrypoints.cli.completion import complete_model
 
@@ -127,6 +126,8 @@ def print_route(
         messages = (Message(Role.USER, text),)
         typer.echo(render_decision(choose_model(policy, messages, loaded)))
         return
+    from crisol.entrypoints.cli.bench_eval import load_items
+
     items = load_items(settings, tuple(SuiteChoice), None)
     routed = route_items(policy, items, loaded)
     typer.echo(render_split(policy, routed, show))
