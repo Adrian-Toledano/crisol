@@ -109,6 +109,30 @@ def join_id(base: str, preset: str) -> str:
     return f"{base}{ID_SEPARATOR}{preset}"
 
 
+def split_id(text: str) -> tuple[str, str]:
+    """
+    Split an id text into its base and its preset.
+
+    :param str text: `<base>` or `<base>:<preset>`.
+    :returns: The base and the preset (empty for a bare base).
+    :rtype: tuple[str, str]
+    """
+    base, _, preset = text.partition(ID_SEPARATOR)
+    return base, preset
+
+
+def full_id(base: str, preset: str) -> str:
+    """
+    Join a base and a preset that may be empty.
+
+    :param str base: The base id.
+    :param str preset: The preset name, empty for a base model.
+    :returns: `<base>`, or `<base>:<preset>`.
+    :rtype: str
+    """
+    return join_id(base, preset) if preset else base
+
+
 def base_of(text: str) -> str:
     """
     Take the base part of an id text.

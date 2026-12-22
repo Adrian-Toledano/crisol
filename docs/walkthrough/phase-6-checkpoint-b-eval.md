@@ -56,7 +56,7 @@ split), and data under `config/bench/`.
    [_stream.py](../../src/crisol/infrastructure/openai_compat/_stream.py)
    (`join_tool_fragments`): tools in, tool calls out.
 8. CLI: [bench_eval.py](../../src/crisol/entrypoints/cli/bench_eval.py)
-   (`eval_command`, `run_eval`), then `bench_eval_report.py` and
+   (`eval_command`, `run_eval`; item loading and progress printing later moved to `eval_items.py` and `eval_progress.py`), then `bench_eval_report.py` and
    `bench_eval_compare.py`. `bench_models.py` is `bench.py` code moved out.
 9. Data and sources: `config/bench/`, `docs/research/phase-6-eval-sources.md`,
    `NOTICE`, ADR-0033.

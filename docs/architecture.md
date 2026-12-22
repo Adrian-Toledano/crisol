@@ -73,11 +73,11 @@ the build; it is not left to discipline.
 | `crisol doctor` | `src/crisol/entrypoints/cli/doctor.py` |
 | `crisol bench` (`--model` repeatable, `--presets`, `--repeat`, `--think/--no-think`) | `src/crisol/entrypoints/cli/bench.py` |
 | `crisol bench report` (read-only table beside the base model, noisy `*` marker) | `src/crisol/entrypoints/cli/bench_report.py` |
-| `crisol bench eval` (`--model`, `--presets`, `--suite`, `--limit`, `--think/--no-think`, `--csv`) | `src/crisol/entrypoints/cli/bench_eval.py` |
+| `crisol bench eval` (`--model`, `--presets`, `--suite`, `--limit`, `--think/--no-think`, `--csv`) | `src/crisol/entrypoints/cli/bench_eval.py`, `src/crisol/entrypoints/cli/eval_items.py`, `src/crisol/entrypoints/cli/eval_progress.py` |
 | `crisol bench eval report` and `crisol bench eval compare` | `src/crisol/entrypoints/cli/bench_eval_report.py`, `src/crisol/entrypoints/cli/bench_eval_compare.py` |
 | Model-id helpers shared by `bench` and `bench eval` (moved out of `bench.py`) | `src/crisol/entrypoints/cli/bench_models.py` |
 | `crisol ui start\|stop\|open` (bare `crisol ui` = start, wait, open) | `src/crisol/entrypoints/cli/ui.py` |
-| `crisol model list\|show\|pull\|add\|set\|remove\|apply` | `src/crisol/entrypoints/cli/model.py` |
+| `crisol model list\|show\|pull\|add\|set\|remove\|apply` | `src/crisol/entrypoints/cli/model.py`, `src/crisol/entrypoints/cli/model_pull.py` (pull) |
 | `crisol runtime status\|unload\|recover` | `src/crisol/entrypoints/cli/runtime.py` |
 | `crisol connect continue\|copilot\|env` | `src/crisol/entrypoints/cli/connect.py`, `src/crisol/application/connect_env.py` |
 | `crisol model route` (shows which model the routing rules would pick, sends nothing) | `src/crisol/entrypoints/cli/model_route.py` |
@@ -304,7 +304,7 @@ the GGUF header parser as a plain function from `bootstrap`.
 
 ```mermaid
 flowchart LR
-    cli["cli/model.py<br/>pull"]
+    cli["cli/model_pull.py<br/>pull"]
     plan["application<br/>plan_pull, check_fit"]
     port["domain port<br/>ModelStore"]
     stores["HttpModelStore<br/>HubModelStore"]

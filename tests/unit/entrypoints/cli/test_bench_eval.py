@@ -34,6 +34,7 @@ from crisol.domain.models import (
     RunningModel,
 )
 from crisol.entrypoints.cli import bench_eval as eval_module
+from crisol.entrypoints.cli import eval_progress
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes import (
     FakeHardware,
@@ -724,7 +725,7 @@ def test_the_progress_line_wording_for_passed_failed_and_truncated() -> None:
     :returns: Nothing. Passes when the three lines are exact.
     :rtype: None
     """
-    line = eval_module.progress_line
+    line = eval_progress.progress_line
     assert line(make_progress(True, "ok")) == "  gsm8k 12/97 gsm8k-7 passed"
     assert line(make_progress(False, "no")) == "  gsm8k 12/97 gsm8k-7 failed"
     cut = make_progress(False, f"{TRUNCATED_PREFIX}no")

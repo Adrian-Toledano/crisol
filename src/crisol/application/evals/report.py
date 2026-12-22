@@ -21,7 +21,7 @@ from datetime import datetime
 from crisol.application.evals.compare import Rate, pass_rate
 from crisol.application.evals.runner import TRUNCATED_PREFIX
 from crisol.domain.evals import EvalResult, RunMode
-from crisol.domain.models import PRESET_SEPARATOR
+from crisol.domain.model_ids import full_id
 
 SMALL_RUN_ITEMS = 30
 PERCENT = 100.0
@@ -320,18 +320,6 @@ def keeps(
     if not models:
         return True
     return row.model in models or full_id(row.model, row.preset) in models
-
-
-def full_id(model: str, preset: str) -> str:
-    """
-    Write the id a user types for a model and preset.
-
-    :param str model: The base model id.
-    :param str preset: The preset name, empty for a base model.
-    :returns: `model`, or `model:preset`.
-    :rtype: str
-    """
-    return model + (PRESET_SEPARATOR + preset if preset else "")
 
 
 def eval_ids(results: Sequence[EvalResult]) -> tuple[str, ...]:
