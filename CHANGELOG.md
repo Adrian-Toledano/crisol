@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `make mutate-times` shows where the time of a `make mutate` run went, from
+  the `mutants/` folder: per module the mutants, seconds, mean per mutant and
+  slowest mutant; for the run the stats phase, the tests that cover each
+  mutated function, the time spent in killed, survived and timed-out mutants
+  and the five slowest mutants. `ARGS="--csv <path>"` appends one row per
+  module to a CSV file to compare runs. It only reads the folder, so it does
+  not change what the run measures (`scripts/mutate_times.py`, standard
+  library only).
+
 ## [1.0.1] - 2026-12-22
 
 ### Added

@@ -1,4 +1,4 @@
-.PHONY: live-ttl check lint format typecheck imports test mutate mutate-progress mutate-status mutate-watch review-hints setup docker-setup perf-tooling design-metrics
+.PHONY: live-ttl check lint format typecheck imports test mutate mutate-progress mutate-status mutate-watch mutate-times review-hints setup docker-setup perf-tooling design-metrics
 
 # Single quality gate shared by local runs and CI (plan §11).
 check: lint typecheck imports test
@@ -72,6 +72,15 @@ mutate-status:
 mutate-watch:
 	@test -n "$(FILES)" || { echo "error: mutate-watch needs FILES=<same files as make mutate>"; exit 2; }
 	python3 scripts/mutate_status.py --watch $(subst $(comma), ,$(FILES))
+
+# Where the time of a `make mutate` run went (scripts/mutate_times.py): per
+# module the mutants, seconds, mean and slowest mutant; for the run the stats
+# phase, the tests per mutated function, the time by result and the five
+# slowest mutants. It only reads `mutants/`. Optional FILES as for `make
+# mutate`; add ARGS="--csv path" to append a row per module to a CSV file.
+# Not part of check.
+mutate-times:
+	python3 scripts/mutate_times.py $(subst $(comma), ,$(FILES)) $(ARGS)
 
 # Phase 9 review hints (plan Phase 9, piece F). Prints hints for a reader; a
 # hint is never a finding. Runs vulture and coverage from throwaway uv
