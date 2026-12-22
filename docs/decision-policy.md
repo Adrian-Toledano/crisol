@@ -1,6 +1,6 @@
 # Decision policy
 
-Draft for the owner to review and edit (2026-12-22). The aim: the owner takes
+Approved by the owner on 2026-12-22. The aim: the owner takes
 as many decisions as early as possible, so he can do other things while the
 project is built, and the coordinator has enough autonomy to keep moving
 without waiting on small choices.
@@ -109,3 +109,23 @@ ourselves.
 
 This takes effect when the owner approves this policy and the stop rule in
 `CLAUDE.md` is updated to match.
+
+## Standing grants (owner, 2026-12-22)
+
+- **Release authorization for Phases 12, 14 and 13**, in that order (v0.10.0,
+  v0.11.0, v0.12.0): the coordinator merges and tags when CI is green on the head
+  commit, the review finds no real bug left, the docs audit has no HIGH or MEDIUM
+  item left, a fresh-checkout `make check` passes and, for Phases 14 and 13, the
+  measured results are inside the limits written in the plan. Merged branches
+  are deleted afterwards. Phase 15 (consolidation) is not covered.
+- **Machine time:** 75 minutes in total for the router eval and the quick-eval
+  timing (Phase 14), the CPU measurement and the CPU baseline run (Phase 13), and
+  the real-stack tests. A run starts only when the GPU has no model loaded and
+  Open WebUI has had no request for 10 minutes; the coordinator reports each
+  start and end.
+- **`crisol runtime recover`** may be run under the same idle condition
+  (Open WebUI is down for about a minute).
+- **Consolidation findings (Phase 15):** the coordinator applies the low-risk
+  behavior-preserving ones (renames, unused code, duplicated helpers, tests
+  unchanged) and waits for the owner on anything that moves modules or changes a
+  structure.

@@ -52,9 +52,14 @@ and stop instead of improvising.
   longer reads the tests closely. Test quality is therefore checked by `crisol-reviewer` and
   `mutation-checker` at every checkpoint: the report lists the surviving mutants and points out the
   few tests that carry risk. The one-line-per-test list stays in the report.
-- Stop before the checkpoint only when: the plan is silent or conflicts with the request; a new
-  port, dependency or ADR is needed; something needs the user's hardware or a choice (a model,
-  a license); or a failure is not fixed after two tries. Ask, and wait.
+- Stop before the checkpoint only when: the plan is silent or conflicts with the request;
+  something needs the user's hardware beyond a granted window, or a choice not yet made (a model,
+  a license); a dependency has a non-permissive license or is banned, or a change breaks the
+  layering rules; or a failure is not fixed after two tries. Ask, and wait. A new port, ADR or
+  dependency no longer stops the work when the conditions in `docs/decision-policy.md` hold
+  (owner grant, 2026-12-22); the report lists it.
+- Decisions: `docs/decision-policy.md` says which decisions the coordinator takes alone, which it
+  takes and reports, and which it always asks first, and how phases are queued.
 - At each checkpoint: verify CI is green on GitHub, run the code-review skill on the batch, and
   add a walkthrough to `docs/walkthrough/` (layers touched, reading order, key decisions). The
   user can read it on demand; there is no quiz.
