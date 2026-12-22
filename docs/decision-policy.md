@@ -57,3 +57,25 @@ wait for an answer, and a change of mind costs one small commit.
    (for example 60 minutes of machine time); the coordinator splits it, says
    when each run starts and ends, and stops to ask if it would go over.
 6. **Plain words.** A technical term is explained at first use.
+
+## Queueing several phases
+
+The owner wants to take decisions early and leave several phases queued.
+
+1. **A decision sheet per phase.** Before a phase starts, the coordinator
+   writes one page with every tier 3 decision the phase needs, each with a
+   recommendation. One reply settles the sheet.
+2. **Machine time granted per phase, up front.** A total for CPU time, GPU
+   time and downloads (for example "CPU 30 minutes, GPU 20 minutes, 3 GB").
+   The coordinator splits it, says when each run starts and ends, and stops to
+   ask before going over.
+3. **Release authorization is the owner's choice, per phase.** The owner may
+   say "merge and tag this phase if CI is green, the review finds no real bug
+   and the measured results are inside the limits written in the plan".
+   Without that sentence the coordinator stops at the merge and waits.
+4. **What stops the queue:** a plan that is silent or in conflict, a new port,
+   dependency or ADR, a failure not fixed after two tries, or anything outside
+   a granted window. The coordinator then reports and, where it can, starts the
+   next queued phase.
+5. **The queue is written down** (a list in `docs/backlog.md` or the plan) with
+   each phase's sheet and its state, so a new session can resume it.
