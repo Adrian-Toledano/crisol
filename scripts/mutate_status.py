@@ -34,6 +34,10 @@ SURVIVED_CODES = frozenset({0})
 TIMEOUT_CODES = frozenset({36, 24, -24, 152, 255})
 OTHER_CODES = frozenset({5, 33, 34, 37})
 PENDING_CODES = frozenset({None, 2})
+STATS_FILE = "mutmut-stats.json"
+MIN_DONE_FOR_ESTIMATE = 5
+MINUTE = 60
+HOUR = 3600
 EMPTY_TEXT = "no mutants found yet"
 COUNT_LABELS = (
     ("killed", "killed"),
@@ -78,6 +82,20 @@ class ModuleStatus:
         :rtype: int
         """
         return self.total - self.counts["pending"]
+
+
+@dataclass(frozen=True, slots=True)
+class Timing:
+    """
+    How long a run has lasted and how long it may still take.
+
+    :ivar float | None elapsed: Seconds since the mutants began to run,
+        or None before mutmut finished collecting test statistics.
+    :ivar float | None left: Seconds left, or None when unknown.
+    """
+
+    elapsed: float | None
+    left: float | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,6 +150,16 @@ class RunStatus:
         :rtype: bool
         """
         return self.total > 0 and self.done == self.total
+
+    @property
+    def last_write(self) -> float:
+        """
+        Find when mutmut last wrote a meta file of the run.
+
+        :returns: Seconds since the epoch; 0 for a run with no modules.
+        :rtype: float
+        """
+        return max((module.modified for module in self.modules), default=0.0)
 
     @property
     def current(self) -> str | None:
@@ -261,13 +289,16 @@ def read_codes(path: Path) -> dict[str, int | None]:
     return codes if isinstance(codes, dict) else {}
 
 
-def format_status(run: RunStatus) -> str:
+def format_status(run: RunStatus, timing: Timing | None = None) -> str:
     """
     Describe a run in a few lines.
 
     :param RunStatus run: The status of the run.
+    :param Timing | None timing: The elapsed time and the time left, or
+        None to leave them out.
     :returns: The mutants done of total with the share and the state,
-        the counts, and the module being worked on while the run lasts.
+        the counts, the module being worked on while the run lasts and
+        the timing.
     :rtype: str
     """
     if run.total == 0:
@@ -275,6 +306,8 @@ def format_status(run: RunStatus) -> str:
     lines = [progress_line(run), counts_line(run)]
     if run.current is not None:
         lines.append(f"module {run.current}")
+    if timing is not None:
+        lines.append(timing_line(timing))
     return "\n".join(lines)
 
 
@@ -301,3 +334,90 @@ def counts_line(run: RunStatus) -> str:
     """
     counts = run.counts
     return ", ".join(f"{label} {counts[kind]}" for kind, label in COUNT_LABELS)
+
+
+def timing_line(timing: Timing) -> str:
+    """
+    Write the elapsed time and the time left.
+
+    :param Timing timing: The timing of the run.
+    :returns: A line such as `elapsed 2m05s, left about 1h01m`.
+    :rtype: str
+    """
+    if timing.elapsed is None:
+        return "elapsed unknown, mutmut is collecting test statistics"
+    elapsed = format_duration(timing.elapsed)
+    if timing.left is None:
+        return f"elapsed {elapsed}, left unknown"
+    return f"elapsed {elapsed}, left about {format_duration(timing.left)}"
+
+
+def timing_of(run: RunStatus, started: float | None, now: float) -> Timing:
+    """
+    Work out the elapsed time and the time left of a run.
+
+    :param RunStatus run: The status of the run.
+    :param float | None started: When the mutants began to run, or None
+        when that is not known yet.
+    :param float now: The clock, in seconds since the epoch.
+    :returns: The timing. A finished run stops at its last write and has
+        nothing left.
+    :rtype: Timing
+    """
+    if started is None:
+        return Timing(elapsed=None, left=None)
+    end = run.last_write if run.finished else now
+    elapsed = max(end - started, 0.0)
+    if run.finished:
+        return Timing(elapsed=elapsed, left=0.0)
+    remaining = run.total - run.done
+    return Timing(elapsed, time_left(elapsed, run.done, remaining))
+
+
+def time_left(elapsed: float, done: int, remaining: int) -> float | None:
+    """
+    Estimate the time left from the rate so far.
+
+    :param float elapsed: Seconds since the mutants began to run.
+    :param int done: Mutants with a result.
+    :param int remaining: Mutants still pending.
+    :returns: Seconds left, or None when fewer than five mutants are done
+        or no time has passed, because the rate would be a guess.
+    :rtype: float | None
+    """
+    if done < MIN_DONE_FOR_ESTIMATE or elapsed <= 0:
+        return None
+    return elapsed / done * remaining
+
+
+def run_started(folder: Path) -> float | None:
+    """
+    Find when the mutants began to run.
+
+    mutmut writes `mutmut-stats.json` when it has collected the test
+    statistics, just before it runs the first mutant.
+
+    :param Path folder: The `mutants/` folder.
+    :returns: Seconds since the epoch, or None when the file is missing.
+    :rtype: float | None
+    """
+    try:
+        return (folder / STATS_FILE).stat().st_mtime
+    except OSError:
+        return None
+
+
+def format_duration(seconds: float) -> str:
+    """
+    Write a duration as seconds, minutes or hours.
+
+    :param float seconds: The duration.
+    :returns: `45s`, `2m10s` or `1h01m`.
+    :rtype: str
+    """
+    whole = round(seconds)
+    if whole < MINUTE:
+        return f"{whole}s"
+    if whole < HOUR:
+        return f"{whole // MINUTE}m{whole % MINUTE:02d}s"
+    return f"{whole // HOUR}h{whole % HOUR // MINUTE:02d}m"

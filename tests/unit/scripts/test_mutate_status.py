@@ -275,3 +275,161 @@ def test_the_report_of_an_empty_run_says_nothing_was_found(
     """
     run = script.read_run(tmp_path / "mutants", ())
     assert script.format_status(run) == "no mutants found yet"
+
+
+@pytest.mark.parametrize(
+    ("seconds", "text"),
+    [
+        (0, "0s"),
+        (44.6, "45s"),
+        (59, "59s"),
+        (130, "2m10s"),
+        (3599, "59m59s"),
+        (3660, "1h01m"),
+        (7380, "2h03m"),
+    ],
+)
+def test_a_duration_is_written_in_seconds_minutes_or_hours(
+    seconds: float, text: str
+) -> None:
+    """
+    Format a duration.
+
+    :param float seconds: The duration.
+    :param str text: The expected text.
+    :returns: None. A pass means the unit changes at one minute and one
+        hour.
+    :rtype: None
+    """
+    assert script.format_duration(seconds) == text
+
+
+def test_the_time_left_comes_from_the_rate_so_far() -> None:
+    """
+    Estimate the time left.
+
+    :returns: None. A pass means 10 mutants in 100 seconds leave 900
+        seconds for 90 more.
+    :rtype: None
+    """
+    assert script.time_left(100.0, done=10, remaining=90) == 900.0
+
+
+@pytest.mark.parametrize(
+    ("elapsed", "done"),
+    [(100.0, 4), (100.0, 0), (0.0, 50)],
+)
+def test_the_time_left_is_unknown_when_too_little_is_done(
+    elapsed: float, done: int
+) -> None:
+    """
+    Refuse to guess from too little data.
+
+    :param float elapsed: Seconds since the run began.
+    :param int done: Mutants done.
+    :returns: None. A pass means fewer than five mutants, or no elapsed
+        time, give None.
+    :rtype: None
+    """
+    assert script.time_left(elapsed, done=done, remaining=10) is None
+
+
+def test_the_timing_of_a_running_run_counts_up_to_now(
+    tmp_path: Path,
+) -> None:
+    """
+    Time a run in progress.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the elapsed time is now minus the time
+        mutmut finished collecting statistics, and the time left follows
+        the rate.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1] * 10 + [None] * 10, modified=150.0)
+    run = script.read_run(tmp_path, (MODULE_A,))
+    timing = script.timing_of(run, started=100.0, now=200.0)
+    assert timing == script.Timing(elapsed=100.0, left=100.0)
+
+
+def test_the_timing_of_a_finished_run_stops_at_the_last_write(
+    tmp_path: Path,
+) -> None:
+    """
+    Time a run that has ended.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the elapsed time ends at the last meta
+        file write, so it does not grow, and nothing is left.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1] * 10, modified=160.0)
+    run = script.read_run(tmp_path, (MODULE_A,))
+    timing = script.timing_of(run, started=100.0, now=999.0)
+    assert timing == script.Timing(elapsed=60.0, left=0.0)
+
+
+def test_without_a_start_the_timing_is_unknown(tmp_path: Path) -> None:
+    """
+    Time a run before mutmut finished collecting statistics.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means neither elapsed nor left is known.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [None, None])
+    run = script.read_run(tmp_path, (MODULE_A,))
+    timing = script.timing_of(run, started=None, now=10.0)
+    assert timing == script.Timing(elapsed=None, left=None)
+
+
+def test_the_stats_file_gives_the_start_of_the_run(tmp_path: Path) -> None:
+    """
+    Read when the mutants began to run.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the start is the modification time of
+        `mutmut-stats.json`, and None when the file is missing.
+    :rtype: None
+    """
+    assert script.run_started(tmp_path) is None
+    stats = tmp_path / "mutmut-stats.json"
+    stats.write_text("{}", encoding="utf-8")
+    os.utime(stats, (321.0, 321.0))
+    assert script.run_started(tmp_path) == 321.0
+
+
+def test_the_report_shows_elapsed_and_time_left() -> None:
+    """
+    Format the timing lines.
+
+    :returns: None. A pass means a known timing prints both values, an
+        unknown estimate says unknown and a missing start explains why.
+    :rtype: None
+    """
+    known = script.Timing(elapsed=125.0, left=3700.0)
+    no_estimate = script.Timing(elapsed=30.0, left=None)
+    no_start = script.Timing(elapsed=None, left=None)
+    assert script.timing_line(known) == "elapsed 2m05s, left about 1h01m"
+    assert script.timing_line(no_estimate) == "elapsed 30s, left unknown"
+    assert script.timing_line(no_start) == (
+        "elapsed unknown, mutmut is collecting test statistics"
+    )
+
+
+def test_a_report_with_timing_has_the_timing_line_last(
+    tmp_path: Path,
+) -> None:
+    """
+    Format a run with its timing.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the timing line follows the module.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1, None])
+    run = script.read_run(tmp_path, (MODULE_A,))
+    timing = script.Timing(elapsed=10.0, left=None)
+    lines = script.format_status(run, timing).splitlines()
+    assert lines[-1] == "elapsed 10s, left unknown"
+    assert lines[-2] == f"module {MODULE_A}"
