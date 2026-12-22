@@ -1028,6 +1028,14 @@ instead of a tool call in 7 of 20 BFCL items. With tools out of scope the choice
 answer quality and speed: the 2B is the candidate default, the 0.8B the super-light option,
 to be confirmed in commit 278 against the existing Qwen3-1.7B (same CPU, same items).
 
+**Light model chosen (owner, 2026-12-22).** Qwen3.5-0.8B (0.53 GB, Apache-2.0) is the light
+model, because it answers basic questions. Check on the owner's CPU, 8 plain questions, greedy,
+thinking off: the main answer was right in 8 of 8 and each took 0 to 3 seconds, but 3 answers
+added invented details (a wrong author name and birth year for Don Quixote, "largest city in
+Europe" for Paris). It is for short simple answers, not for facts that matter. Commit 278
+records this with the IFEval number, picks the exact file and writes its licence in
+`docs/licenses.md`; the 2B stays as the better-quality option for those who want it.
+
 **Scope.** A `backend` setting; a CPU compose file; CPU runner flags; a "no GPU" hardware
 result that tune, perf, doctor and fit-check handle; the measurement and the light model;
 docs.
