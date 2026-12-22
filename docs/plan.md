@@ -509,7 +509,7 @@ any code:
   bind without a key is a FAIL).
 It is not scheduled; see the backlog entry "Remote / client-server access".
 
-### Phase 9: Consolidation review → `v0.9.0` (provisional)
+### Phase 9: Consolidation review → `v0.9.0`
 
 Status: **released as v0.9.0 (2026-12-20); v0.8.1 (cheap time savings) was released first.** Execution order
 (user, 2026-12-20): Phase 10 runs first after Phase 7 and is tagged `v0.8.0`; this phase
@@ -924,7 +924,7 @@ Merge order: B, H, E, D, F, G, A, Z. They share `docs/runtime.md`, `CHANGELOG.md
 Continue `maxTokens` hand test (parked, needs the user's VS Code); the license and the README
 rework (done in v0.9.4 and v0.9.5).
 
-Done after v0.9.5, see CHANGELOG [Unreleased]: the `doctor` check "No unlisted models"
+Done after v0.9.5, see the CHANGELOG entry for v0.9.6: the `doctor` check "No unlisted models"
 (the setting `unlisted` was verified in the v280 source); hardware detection with an "unknown"
 compute-process state (`GpuInfo.compute_known`); `crisol runtime recover`; the foreign-memory
 limit relative to the start of a perf sitting (option A: the lower of 1000 MiB and the first
@@ -1239,6 +1239,16 @@ sizes are a guess until 287.
 
 **Decided (owner, 2026-12-22).** Reuse of stored results is on in full runs too, with `--fresh` to turn it off. The key includes the preset, so two presets of one model never share results.
 
+### Phase 15: consolidation → `v0.13.0`
+
+Status: **in progress.** No new feature and no new port: a read-only review of the
+whole code base, then only the findings the owner approved become behavior-preserving
+refactor commits (the Phase 9 method). The findings and the owner's decision are in
+[docs/research/phase-15-findings/README.md](research/phase-15-findings/README.md).
+Batch 1 (PR #105) is merged. Batch 2 (shared helpers in the CLI, application and perf
+CSV) is in PR #108. The splits of `bench_eval.py` and `model.py` are still pending.
+The `v0.13.0` release needs the owner.
+
 
 ## 5. First 10 tests
 
@@ -1293,13 +1303,13 @@ The files themselves are the home: [`deploy/runtime/compose.yaml`](../deploy/run
 Specific models are deliberately left open: pick two candidates per slot and let `bench` decide. The MoE slot needs enough **system RAM** for the offloaded experts: 64 GB is sufficient (§10).
 
 ### Tuning procedure (`docs/runtime.md`)
-1. For the MoE model, run `crisol bench --model code-moe` at several `--n-cpu-moe` values (edit, `docker compose restart`, re-run).
+1. For the MoE model, run `crisol bench --model <moe-model-id>` at several `--n-cpu-moe` values (edit, `docker compose restart`, re-run).
 2. Pick the fastest setting that leaves ~0.8–1 GB VRAM headroom at your target context. Running at the limit causes instability.
 3. Each bench row stores a fingerprint of the launch command, so results stay comparable after you change flags or hardware.
 4. After a GPU upgrade, re-run the same procedure. The likely outcome is fewer CPU-offloaded experts and a larger context. The tuning file changes, the code doesn't.
 
 ### Batch and idle behavior
-- `bench` and `loop eval` call `ModelRuntime.unload_all()` when they finish, so the GPU is released immediately.
+- `bench` and `bench eval` call `ModelRuntime.unload_all()` when they finish, so the GPU is released immediately.
 - Known gap: Open WebUI sends background requests (title/tag generation) that reset the model's TTL and can load a model by themselves. Point its task model at `qwen3-8b-q4_k_m` or disable those features. Documented in `runtime.md`.
 
 ### Server unit (deferred)
@@ -1462,7 +1472,7 @@ Expectations (inference, to be confirmed by `bench`): MoE decode below the publi
 | Ports | Contract test written first, run against the fake and every real adapter | Guarantees the fake behaves like the real thing, which is what makes GPU-free unit tests trustworthy. |
 | Adapters (llama-swap, nvidia-smi, Docker sandbox) | Spike, delete, then test-first with `respx` or recorded fixtures | You can't TDD an API you don't understand yet. Spikes live on a throwaway branch and are never merged. |
 | Real GPU and model | A few `slow` smoke tests, run by hand | Never in CI. They answer "does it work on this machine", nothing more. |
-| Model quality (prompts, loop behavior) | Eval harness (`crisol loop eval`), not unit tests | LLM output is nondeterministic. A prompt change is an improvement only if the eval pass rate goes up. Unit tests never assert on model-generated content. |
+| Model quality (prompts, loop behavior) | Eval harness (`crisol bench eval`), not unit tests | LLM output is nondeterministic. A prompt change is an improvement only if the eval pass rate goes up. Unit tests never assert on model-generated content. |
 
 ### Roles
 - **Claude** writes the tests and the implementation for each commit.

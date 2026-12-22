@@ -25,7 +25,20 @@ Today:
   set, remove, pull with a VRAM fit check) and `crisol model apply` generates
   `deploy/runtime/llama-swap.yaml` from it. Presets (`<base>:<preset>`) give a
   model variants that share one GGUF.
-- `crisol runtime` shows and unloads the models llama-swap has loaded.
+- `crisol runtime` shows and unloads the models llama-swap has loaded;
+  `crisol runtime recover` frees a GPU that stays held (unloads every model,
+  then recreates the llama-swap container; asks first).
+- `crisol connect` prints the settings that connect other programs to the
+  local models: `continue` and `copilot` (with `--write` to merge them into
+  the editor's file) and `env` (shell `export` lines for any OpenAI-compatible
+  client).
+- `crisol model route` shows which model the routing rules would pick,
+  without sending anything; `--model auto` (in `chat` and `bench eval`) lets
+  those rules choose the model.
+- `crisol bench eval --quick` runs a fixed sample of each suite, and
+  `--against` compares the result with a reference model.
+- A CPU backend (`backend: cpu` in the settings) runs llama-swap on the CPU
+  with a light model; see [install.md](install.md#cpu-backend-opt-in).
 - `crisol ui` starts Open WebUI on llama-swap, waits until it answers (up to
   30 s) and opens the browser.
 
