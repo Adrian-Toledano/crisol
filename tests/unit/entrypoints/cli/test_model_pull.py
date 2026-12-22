@@ -7,19 +7,24 @@ The file is ordered constants, functions, then tests.
 """
 
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
 from crisol.application.model_catalog import ModelCatalog
+from crisol.application.model_pull import PullError
 from crisol.config.settings import Settings
+from crisol.domain.errors import ConfigError, ModelStoreError
 from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.model_files import ModelSource, Progress
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.domain.ports import HardwareDetector, ModelStore
+from crisol.domain.sizes import MIB
 from crisol.entrypoints.cli import model_pull as model_module
 from crisol.entrypoints.cli.main import app
+from crisol.entrypoints.cli.model_pull import available_bytes, ram_bytes
 from crisol.infrastructure.fakes.hardware import FakeHardware
 from crisol.infrastructure.fakes.model_store import FakeModelStore
 from tests.unit.infrastructure.gguf.writer import (
@@ -836,3 +841,151 @@ def test_the_yes_help_says_it_skips_the_licence_question() -> None:
     flat = " ".join(result.output.replace("│", " ").split())
     assert "--yes" in flat
     assert "licence" in flat
+
+
+def test_vram_is_scaled_to_exact_bytes() -> None:
+    """
+    The `--vram` text becomes its exact size in bytes, whatever is
+    detected.
+
+    :returns: Nothing. Passes when "8GiB" gives 8 * 1024**3 and "512MiB"
+        gives 512 * MIB.
+    :rtype: None
+    """
+    settings = Settings()
+    assert available_bytes(settings, "8GiB") == 8 * 1024**3
+    assert available_bytes(settings, "512MiB") == 512 * MIB
+
+
+def test_the_first_gpu_total_is_the_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    With two GPUs of different VRAM the first one's total is the budget.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the budget is the first GPU's VRAM in
+        bytes, not the second's nor the sum.
+    :rtype: None
+    """
+    gpus = (
+        GpuInfo(0, "First", 8192, 0, None, ()),
+        GpuInfo(1, "Second", 24576, 0, None, ()),
+    )
+
+    def hardware(_settings: Settings) -> HardwareDetector:
+        return FakeHardware(HardwareProfile(gpus, 16384))
+
+    monkeypatch.setattr(model_module, "build_hardware", hardware)
+    assert available_bytes(Settings(), None) == 8192 * MIB
+
+
+def test_ram_in_mib_is_scaled_and_unreadable_ram_is_refused() -> None:
+    """
+    Detected RAM becomes bytes; a reading below 1 MiB is an error.
+
+    :returns: Nothing. Passes when 1 gives MIB, 16384 gives 16384 * MIB
+        and 0 raises PullError that names --vram.
+    :rtype: None
+    """
+    assert ram_bytes(1) == MIB
+    assert ram_bytes(16384) == 16384 * MIB
+    with pytest.raises(PullError, match="--vram"):
+        ram_bytes(0)
+
+
+def test_an_empty_answer_to_the_question_means_no(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Pressing Enter at the question takes the default, which is no.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1, the message says nothing
+        was downloaded and the store is empty.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    store.seed_licence(SOURCE, "mit")
+    code, output = pull_asking("")
+    assert code == 1
+    assert "Continue" in output
+    assert "nothing was downloaded" in output
+    assert store.files() == ()
+
+
+def test_a_store_failure_while_downloading_is_a_clean_exit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A ModelStoreError from the download exits with 1 and a message.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1, the output holds the error
+        text and no traceback, and the exception is only the exit.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    store.seed_licence(SOURCE, "mit")
+
+    def download(_source: ModelSource) -> Iterator[Progress]:
+        raise ModelStoreError("disk is full")
+
+    monkeypatch.setattr(store, "download", download)
+    result = RUNNER.invoke(app, ["model", "pull", MODEL_ID, "--yes"])
+    assert result.exit_code == 1
+    assert "error: disk is full" in result.output
+    assert "Traceback" not in result.output
+    assert isinstance(result.exception, SystemExit)
+
+
+def test_a_store_that_cannot_be_built_is_a_clean_exit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A ModelStoreError while building the store exits with 1.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1, the output holds the error
+        text and no traceback.
+    :rtype: None
+    """
+    install(monkeypatch, tmp_path)
+
+    def build_store(_settings: Settings) -> ModelStore:
+        raise ModelStoreError("no models folder")
+
+    monkeypatch.setattr(model_module, "build_model_store", build_store)
+    result = RUNNER.invoke(app, ["model", "pull", MODEL_ID, "--yes"])
+    assert result.exit_code == 1
+    assert "error: no models folder" in result.output
+    assert "Traceback" not in result.output
+    assert isinstance(result.exception, SystemExit)
+
+
+def test_a_config_error_is_a_clean_exit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A ConfigError while reading the models file exits with 1.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1, the output holds the error
+        text and no traceback.
+    :rtype: None
+    """
+    install(monkeypatch, tmp_path)
+
+    def catalog(_settings: Settings) -> ModelCatalog:
+        raise ConfigError("models.yaml is invalid")
+
+    monkeypatch.setattr(model_module, "build_model_catalog", catalog)
+    result = RUNNER.invoke(app, ["model", "pull", MODEL_ID, "--yes"])
+    assert result.exit_code == 1
+    assert "error: models.yaml is invalid" in result.output
+    assert "Traceback" not in result.output
+    assert isinstance(result.exception, SystemExit)
