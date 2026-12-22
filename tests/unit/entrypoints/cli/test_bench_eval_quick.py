@@ -197,3 +197,37 @@ def test_quick_with_limit_is_an_error_before_any_request(
     assert "--limit" in result.stderr
     assert quick_env.requests == []
     assert not (tmp_path / "out" / "eval.csv").exists()
+
+
+def test_quick_asks_for_a_512_token_answer_budget(
+    quick_env: FakeLLMProvider,
+) -> None:
+    """
+    `--quick` sends every item with a 512-token budget, also with thinking
+    on.
+
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :returns: None when every item request asks for 512 tokens.
+    :rtype: None
+    """
+    run_quick("--suite", "gsm8k")
+    run_quick("--suite", "gsm8k", "--think")
+    budgets = {r.options.max_tokens for r in item_requests(quick_env)}
+    assert budgets == {512}
+
+
+def test_a_full_run_keeps_the_usual_budgets(
+    quick_env: FakeLLMProvider,
+) -> None:
+    """
+    Without `--quick` the budgets are the unchanged 1024 and 4096.
+
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :returns: None when no-think sends 1024 and think sends 4096.
+    :rtype: None
+    """
+    base = ["bench", "eval", "-m", "alpha", "--suite", "gsm8k", "--limit", "1"]
+    RUNNER.invoke(app, [*base, "--no-think"])
+    RUNNER.invoke(app, [*base, "--think"])
+    budgets = [r.options.max_tokens for r in item_requests(quick_env)]
+    assert budgets == [1024, 4096]

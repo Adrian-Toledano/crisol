@@ -670,7 +670,8 @@ apart from `bench.csv`. `--limit N` runs the first N items of each suite.
 `--quick` runs a fixed sample of each suite instead (30 IFEval, 30 GSM8K,
 20 BFCL items, stratified, the same on every run; ADR-0040) with thinking off
 unless `--think` is given, and never asks the long-run question. Its range is
-wider and its scores are not comparable with thinking-on ones. It cannot be
+wider and its scores are not comparable with thinking-on ones. Its answer budget is 512 tokens (a longer reply is cut and marked
+`truncated`); full runs keep 1024 (no-think) and 4096. It cannot be
 combined with `--limit`. The IFEval strata are the first instruction id; the
 BFCL strata are the id category (`simple_python`, `multiple`), because the
 function names are almost all different; GSM8K has none.

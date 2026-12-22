@@ -34,6 +34,7 @@ from crisol.application.evals.runner import (
 )
 from crisol.application.evals.sample import sample_items
 from crisol.application.evals.suites import (
+    QUICK_MAX_TOKENS,
     QUICK_SIZES,
     SUITE_SOURCES,
     SuiteSource,
@@ -273,6 +274,7 @@ def run_eval(console: Console, options: EvalOptions) -> None:
         container.runtime,
         think=think,
         on_item=lambda progress: print_progress(console, progress),
+        max_tokens=QUICK_MAX_TOKENS if options.quick else None,
     )
     note_jinja(console, options.suites)
     router = auto_router(container, policy)

@@ -45,3 +45,6 @@ QUICK_SIZES = {
     EvalSuite.GSM8K: 30,
     EvalSuite.BFCL: 20,
 }
+# Answer budget of a quick run: a reply that needs more is cut and scores
+# as a failure, with `truncated` marked in its detail.
+QUICK_MAX_TOKENS = 512
