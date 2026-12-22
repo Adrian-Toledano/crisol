@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-22
+
 ### Added
 
 - `make mutate-status` and `make mutate-watch` show how far a `make mutate`
@@ -1264,7 +1266,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.2...v1.0.0
 [0.12.2]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.0...v0.12.1
