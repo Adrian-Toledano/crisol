@@ -45,7 +45,7 @@ the exact form, which arguments and options are required or optional, one
 short example per command, and when to use it. The owner reviews the new
 table (he is the main reviewer of the README); agents only help edit.
 
-This work has its own release, `v0.13.1`. After it comes `v1.0.0`, the first stable release
+The table itself shipped in `v0.12.2` (PR #110). The owner wants a separate `v0.13.1` after Phase 15 is done, for the README edits that follow his review. After it comes `v1.0.0`, the first stable release
 (see the roadmap in `docs/plan.md`).
 
 ## Priority after Phase 13 and Phase 14 (owner, 2026-12-22)
