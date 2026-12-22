@@ -63,7 +63,8 @@ models:
 
 # Example routing rules for `--model auto`, switched off. Remove the leading
 # "# " to use them; see docs/runtime.md ("Routing dry run") for the split
-# they give and the pass mark they must meet to become the default. The
+# they give and the pass mark they must meet to become the default (met on
+# the quick sample, 2026-12-21; still off until the owner turns it on). The
 # code-fence rule is first and hard, so a code request always goes to the
 # 8B even when the 1.7B is loaded; the length rule is second and sticky.
 #

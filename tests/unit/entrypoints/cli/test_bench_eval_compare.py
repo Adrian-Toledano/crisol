@@ -8,6 +8,7 @@ The file is ordered constants, functions, then tests.
 
 import re
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -417,3 +418,27 @@ def test_the_missing_list_shows_twenty_ids_then_the_rest(
     exact = plain(run_compare(path, "alpha", "gamma", "--suite", "gsm8k"))
     rest = ", ".join(f"i{number}" for number in range(20, 40))
     assert f"not in B's run: {rest}\n" in exact
+
+
+def test_the_sides_say_their_mode_and_a_mixed_pair_is_flagged(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means each side line names its mode and a
+        quick run against a full one prints a note that the scores are
+        not alike, while two runs of one mode print no note.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    quick = [replace(r, mode="quick") for r in make_run("alpha", [0, 1])]
+    full = [replace(r, mode="full") for r in make_run("beta", [0, 1, 2])]
+    write_runs(path, quick, full)
+    text = plain(run_compare(path, "alpha", "beta", "--suite", "gsm8k"))
+    assert "A: alpha (think off, mode quick," in text
+    assert "B: beta (think off, mode full," in text
+    assert "note: A is a quick run and B a full run" in text
+    same = tmp_path / "same.csv"
+    write_runs(same, quick, [replace(r, mode="quick") for r in full])
+    again = plain(run_compare(same, "alpha", "beta", "--suite", "gsm8k"))
+    assert "note:" not in again

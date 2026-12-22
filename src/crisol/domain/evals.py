@@ -5,6 +5,10 @@ from datetime import datetime
 from enum import StrEnum
 
 MAX_DETAIL_CHARS = 200
+# How a run chose its items: the fixed sample, or the whole suite;
+# `quick-stopped` marks a suite that `--against` ended early. A row
+# written before the field existed has an empty mode.
+RUN_MODES = ("quick", "full", "quick-stopped")
 
 
 class EvalSuite(StrEnum):
@@ -173,6 +177,13 @@ class EvalResult:
     :ivar str run_id: Names the run this result belongs to: one id for every
         result of one `crisol bench eval` entry (model, preset, think
         switch), its start time. Empty when unknown.
+    :ivar str item_hash: A short hash of the prompt, the tools and the
+        answer budget the item was run with, so a stored result can be told
+        from one of a changed item. Empty when unknown.
+    :ivar str mode: `quick`, `full` or `quick-stopped` (a suite ended early by
+        `--against`), how the run chose its items; empty
+        when unknown (a row of an older file). A quick row is still a valid
+        row of the full run.
     """
 
     item_id: str
@@ -186,6 +197,8 @@ class EvalResult:
     completion_tokens: int | None = None
     server_build: str = ""
     run_id: str = ""
+    item_hash: str = ""
+    mode: str = ""
 
     def __post_init__(self) -> None:
         """
@@ -205,6 +218,8 @@ class EvalResult:
             raise ValueError("detail must be one line of 200 characters")
         if self.completion_tokens is not None and self.completion_tokens < 0:
             raise ValueError("completion_tokens must be 0 or greater")
+        if self.mode and self.mode not in RUN_MODES:
+            raise ValueError(f"mode must be empty or one of {RUN_MODES}")
 
 
 def _check_suite(suite: str) -> None:

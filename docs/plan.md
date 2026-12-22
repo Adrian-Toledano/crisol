@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.10.0). Phase 12 (the model router) is released as `v0.10.0`; the router eval of `auto` is pending with Phase 14. Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
+> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.11.0). Phase 12 (the model router, `v0.10.0`) and Phase 14 (faster evals, `v0.11.0`) are released; execution order 12, 14, 13, 15. The router eval of `auto` is measured (commit 269): the pass mark is met but thin, so routing stays an example. Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -1003,7 +1003,7 @@ Open points: which computer, its GPU, how it is reached, and who pays the GPU ti
 
 ### Phase 12: the model router → `v0.10.0`
 
-Status: **released as v0.10.0 (2026-12-21); the router eval of `auto` is pending with Phase 14**; commits 260-268 done, 269 pending (owner answers recorded in
+Status: **released as v0.10.0 (2026-12-21)**; commits 260-269 done. The router eval of `auto` was measured with Phase 14 (commit 269: `auto` 68 of 80, always-1.7B 65 of 80, 28 of 80 sent to the 8B); the pass mark is met but thin, so routing stays an example, commented out in `config/models.yaml` (owner answers recorded in
 [`docs/research/model-router.md`](research/model-router.md), sections 2 to 6; ADR-0038). Phase 11
 stays a placeholder; the owner wants one minor version per phase until the project is public, so
 this phase is `v0.10.0`. Commit numbers 260-269.
@@ -1146,10 +1146,9 @@ a "shared memory" field is needed is deferred to the Vulkan phase (ADR-0039).
 
 ### Phase 14: faster, shorter evals → `v0.11.0`
 
-Status: plan (2026-12-22), nothing built. ADR-0040 (Proposed). Version: this phase runs after
-Phase 12 and before Phase 13, so it is `v0.11.0` (execution order in the Phase 13 header). Commit
-numbers continue after 279 and stay as they are. Commit 287 also runs the router eval of
-Phase 12's commit 269 in the same GPU window.
+Status: **released as v0.11.0 (2026-12-21)**; commits 280-288 done. ADR-0040 (Accepted). Version: Phase 14 runs before
+Phase 13 (order: 12, 14, 13, 15), so this is `v0.11.0` and Phase 13 is `v0.12.0`. Commit numbers
+continue after 279; renumber on merge if Phase 13 ends elsewhere.
 
 **Goal.** Measure a model in a few minutes instead of an hour, and say in the output how much
 certainty the short run gives up. The full run stays available and unchanged.
@@ -1194,13 +1193,13 @@ the ones both ran, so the sample must be the same: the sample is fixed (below).
 **The fixed sample.** A pure function takes the suite items and a size and returns the same
 items every time (no random generator at run time: strata are sorted by `item_id` and chosen
 by a hash of the id, so the sample never changes unless the items file does). IFEval strata:
-the first instruction id of the item; BFCL: the function name; GSM8K: no stratum, hash order.
+the first instruction id of the item; BFCL: the id category (the id without its trailing number, because function names are almost all different); GSM8K: no stratum, hash order.
 Sizes: IFEval 30, GSM8K 30, BFCL 20 (a first guess; commit 287 checks them against the full
 run). The sample is a subset of the full suite, so quick rows are valid rows of the full run.
 
 **Scope.** `src/crisol/application/evals/` (a sample module, runner early stop, reuse),
 `src/crisol/entrypoints/cli/bench_eval.py` (`--quick`, `--against`, `--fresh`),
-`results_csv.py` (one appended column, using the existing `OLDER_HEADERS` migration),
+`results_csv.py` (two appended columns, `item_hash` and `mode`, using the existing `OLDER_HEADERS` migration),
 `report.py` (the margin line), docs.
 
 **Left out.** Parallel requests; shorter prompts; sequential p-values; a new port (none is
@@ -1215,7 +1214,7 @@ defaults; making quick the default.
 | 282 | `feat: quick runs use a 512-token answer budget` | `src/crisol/application/evals/runner.py` | A `max_tokens` option on the runner; quick passes 512; full runs unchanged. Test on the request the fake provider receives. |
 | 283 | `feat: the report prints the margin of error and the sample size` | `src/crisol/application/evals/report.py`, `bench_eval.py` | A line "n=30 of 97, 95 percent range +-x" and the truncated count; says "sample" when the rows are not the whole suite. |
 | 284 | `feat: bench eval --against stops when the verdict is decided` | `src/crisol/application/evals/runner.py`, `compare.py`, `bench_eval.py` | The exact count rule above; the reference score comes from `eval.csv` rows on the same items; no reference rows is an error that says so. Pure function for the rule, unit tested. |
-| 285 | `feat: eval.csv records the item hash and the run mode` | `src/crisol/application/evals/results_csv.py`, `runner.py`, `src/crisol/domain/evals.py` | Appended columns `item_hash` (hash of prompt, tools and the answer budget) and `mode` (`quick` or `full`, so the report and `compare` can tell the two apart; a quick row is still a valid row of the full run); old files migrate through `OLDER_HEADERS`; old rows read as empty. |
+| 285 | `feat: eval.csv records the item hash and the run mode` | `src/crisol/application/evals/results_csv.py`, `runner.py`, `src/crisol/domain/evals.py` | Appended columns `item_hash` (hash of prompt, tools, the answer budget and the scoring inputs) and `mode` (`quick`, `full` or `quick-stopped`, so the report and `compare` can tell the two apart; a quick row is still a valid row of the full run); old files migrate through `OLDER_HEADERS`; old rows read as empty. |
 | 286 | `feat: reuse a stored result for an unchanged item` | `src/crisol/application/evals/runner.py`, `bench_eval.py` | Key: model, preset, think, server build, item id, item hash. A hit is copied, not requested; prints "reused N of M"; `--fresh` turns it off. Weights replaced under the same id are not seen: stated in the help text. |
 | 287 | `docs: measure the time saved and the agreement with the full run` | `docs/runtime.md`, `docs/adr/0040-faster-evals.md` | Needs the owner's go-ahead for GPU time. Runs `--quick` and the full suites on `qwen3-1.7b-q8_0` and `qwen3-8b-q4_k_m`; records seconds, the ranges, whether the quick comparison of the two models agrees with the full one, and a rerun with reuse. ADR-0040 becomes Accepted, or the sizes in 280 are changed. |
 | 288 | `docs: faster evals, CHANGELOG, release v0.11.0` | `docs/runtime.md`, `README.md`, `CHANGELOG.md`, `pyproject.toml` | States the cost: a quick score has a wider range and is no-think; do not read it against a thinking-on table. |
@@ -1234,7 +1233,7 @@ says so). No-think scores can rank models differently from thinking-on scores. A
 after the weights were replaced under the same id is wrong (documented, `--fresh`). The sample
 sizes are a guess until 287.
 
-**Decided (owner, 2026-12-22).** Sample sizes 30/30/20. Quick runs write to the same CSV as full runs, but each row records its `mode` (`quick` or `full`) so they can be told apart. Reuse of stored results: see the open question below.
+**Decided (owner, 2026-12-22).** Sample sizes 30/30/20. Quick runs write to the same CSV as full runs, but each row records its `mode` (`quick` or `full`) so they can be told apart.
 
 **Decided (owner, 2026-12-22).** Reuse of stored results is on in full runs too, with `--fresh` to turn it off. The key includes the preset, so two presets of one model never share results.
 
@@ -1373,7 +1372,7 @@ The ADRs that exist are the files in `docs/adr/`; this table is a short index. A
 | 0037 bootstrap as a package | `bootstrap.py` becomes the `bootstrap` package with a lazy facade (docs/adr/0037). |
 | 0038 Model router on the client | Phase 12: a rule function chooses the model, sticky, no proxy (docs/adr/0038). |
 | 0039 CPU backend as an opt-in | A `backend` setting (`cuda` default, `cpu` opt-in, Vulkan later); the fake provider stays the default and the no-GPU fallback (docs/adr/0039). |
-| 0040 Faster evals | A fixed stratified sample (`--quick`), no-think, early stop against a reference by an exact count rule, reuse of unchanged results; parallel requests and shorter prompts rejected (docs/adr/0040). |
+| 0040 Faster evals (Accepted) | A fixed stratified sample (`--quick`), no-think, early stop against a reference by an exact count rule, reuse of unchanged results; parallel requests and shorter prompts rejected (docs/adr/0040). |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model and DOM automation before pixels (separate web-testing project, ADR-0031). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)

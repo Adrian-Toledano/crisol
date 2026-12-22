@@ -13,6 +13,7 @@ import pytest
 from crisol.application.evals import results_csv
 from crisol.application.evals.results_csv import (
     COLUMNS,
+    OLDER_HEADERS,
     EvalCsvError,
     append_eval_results,
     check_header,
@@ -126,14 +127,13 @@ def test_a_result_survives_a_write_and_a_read(tmp_path: Path) -> None:
     assert read_eval_results(path) == (full, empty)
 
 
-def test_the_run_id_is_the_last_column() -> None:
+def test_the_column_order_starts_with_the_time_and_the_model() -> None:
     """
-    The column order is documented: the run id comes last.
+    The column order is documented: the time and the model come first.
 
-    :returns: Nothing. Passes when `run_id` is the final column.
+    :returns: Nothing. Passes when `at` and `model` lead the header.
     :rtype: None
     """
-    assert COLUMNS[-1] == "run_id"
     assert COLUMNS[:2] == ("at", "model")
 
 
@@ -440,3 +440,97 @@ def test_a_bad_flag_says_what_was_expected(tmp_path: Path) -> None:
         EvalCsvError, match="expected true or false, not 'maybe'"
     ):
         read_eval_results(path)
+
+
+def test_the_hash_and_the_mode_are_the_last_two_columns() -> None:
+    """
+    The new columns are appended after `run_id`, never inserted.
+
+    :returns: Nothing. Passes when the header ends with them in order.
+    :rtype: None
+    """
+    assert COLUMNS[-3:] == ("run_id", "item_hash", "mode")
+
+
+def test_the_item_hash_and_the_mode_survive_a_write_and_a_read(
+    tmp_path: Path,
+) -> None:
+    """
+    Both new fields read back as written.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the read result equals the written one.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    written = make_result("a", item_hash="abc123", mode="quick")
+    append_eval_results(path, [written], write_if_changed)
+    assert read_eval_results(path) == (written,)
+
+
+def test_a_file_of_the_first_version_reads_with_empty_new_fields(
+    tmp_path: Path,
+) -> None:
+    """
+    A file written before the two columns exist is a known older header:
+    its rows read with an empty hash and mode, and appending migrates it.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the old row reads empty, and after an
+        append the file has the current header, the padded old row and the
+        new row with its values.
+    :rtype: None
+    """
+    older = COLUMNS[:-2]
+    assert older in OLDER_HEADERS
+    path = tmp_path / "eval.csv"
+    cells = dict.fromkeys(older, "x")
+    cells.update(
+        at=NOW.isoformat(), think="", passed="true", completion_tokens=""
+    )
+    cells.update(suite="gsm8k", item_id="old", model="m1", preset="")
+    path.write_text(
+        ",".join(older)
+        + "\r\n"
+        + ",".join(cells[name] for name in older)
+        + "\r\n",
+        encoding="utf-8",
+        newline="",
+    )
+    (before,) = read_eval_results(path)
+    assert (before.item_hash, before.mode) == ("", "")
+    fresh = make_result("n", item_hash="h", mode="full")
+    append_eval_results(path, [fresh], write_if_changed)
+    rows = rows_of(path)
+    assert tuple(rows[0]) == COLUMNS
+    assert rows[1][-2:] == ["", ""]
+    assert read_eval_results(path)[1] == fresh
+
+
+def test_the_file_is_opened_as_utf8_with_no_newline_translation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Specify how both readers open the file, whatever the locale is.
+
+    :param Path tmp_path: Temporary folder.
+    :param pytest.MonkeyPatch monkeypatch: Spies on `Path.open`.
+    :returns: None when every open of the file asks for UTF-8 and
+        `newline=""`.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    append_eval_results(path, [make_result()], write_if_changed)
+    calls: list[dict[str, object]] = []
+    original = Path.open
+
+    def spy(self: Path, *args: Any, **kwargs: Any) -> Any:
+        calls.append(kwargs)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", spy)
+    check_header(path)
+    read_eval_results(path)
+    assert len(calls) == 3
+    for kwargs in calls:
+        assert kwargs == {"newline": "", "encoding": "utf-8"}

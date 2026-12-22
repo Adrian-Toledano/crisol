@@ -18,15 +18,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from crisol.application.evals.compare import Rate, pass_rate
+from crisol.application.evals.compare import STOPPED_MODE, Rate, pass_rate
+from crisol.application.evals.runner import TRUNCATED_PREFIX
 from crisol.domain.evals import EvalResult
 from crisol.domain.models import PRESET_SEPARATOR
 
 SMALL_RUN_ITEMS = 30
 PERCENT = 100.0
 
-RunKey = tuple[str, str, bool | None, str]
-BaseKey = tuple[str, bool | None, str]
+RunKey = tuple[str, str, bool | None, str, str]
+BaseKey = tuple[str, bool | None, str, str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,7 +35,7 @@ class EvalRun:
     """
     The results of one run.
 
-    :ivar RunKey key: Model, preset, think switch and suite.
+    :ivar RunKey key: Model, preset, think switch, suite and run mode.
     :ivar tuple[EvalResult, ...] results: The run's results, in order.
     :ivar datetime at: The time of the run's last result.
     """
@@ -62,6 +63,7 @@ class EvalReportRow:
         in percentage points; None for a base row or without a base run.
     :ivar bool | None overlaps: Whether the range meets the base run's;
         None under the same conditions as `delta_points`.
+    :ivar str mode: `quick`, `full`, or empty for rows of an older file.
     """
 
     model: str
@@ -74,6 +76,7 @@ class EvalReportRow:
     at: datetime
     delta_points: float | None
     overlaps: bool | None
+    mode: str = ""
 
     @property
     def small(self) -> bool:
@@ -95,8 +98,10 @@ def build_eval_report(
     """
     Build the report rows.
 
-    The base run of a preset run is the newest run of the base model, for
-    the same suite and think switch, that is not later than the preset run.
+    A quick and a full run are different combinations, so one never hides
+    the other. The base run of a preset run is the newest run of the base
+    model, for the same suite, think switch and mode, that is not later
+    than the preset run.
 
     :param Sequence[EvalResult] results: Every CSV row, in file order.
     :param Sequence[str] models: Keep only these base ids (or full ids);
@@ -114,6 +119,35 @@ def build_eval_report(
     rows = [make_row(run, bases) for run in picked]
     wanted = [row for row in rows if keeps(row, models, suites)]
     return tuple(sorted(wanted, key=sort_key))
+
+
+def margin_line(results: Sequence[EvalResult], total: int) -> str:
+    """
+    Say how much certainty a run gives: its size, its range, its cuts.
+
+    :param Sequence[EvalResult] results: The results of one suite in one
+        run, at least one.
+    :param int total: Items the whole suite has.
+    :returns: Text such as `ifeval sample: n=30 of 97, 95 percent range
+        +-9 points, 2 truncated`; "sample" only when the run has fewer
+        items than the suite, and `ifeval stopped early at n=12 of 97, ...`
+        for rows of a run stopped by `--against`.
+    :rtype: str
+    """
+    rate = pass_rate(results)
+    half = round((rate.high - rate.low) / 2 * PERCENT)
+    cut = sum(1 for r in results if r.detail.startswith(TRUNCATED_PREFIX))
+    name = results[0].suite
+    if results[0].mode == STOPPED_MODE:
+        label = f"{name} stopped early at"
+    elif rate.n < total:
+        label = f"{name} sample:"
+    else:
+        label = f"{name}:"
+    return (
+        f"{label} n={rate.n} of {total}, 95 percent range +-{half} "
+        f"points, {cut} truncated"
+    )
 
 
 def split_runs(results: Sequence[EvalResult]) -> list[EvalRun]:
@@ -138,10 +172,16 @@ def run_key(result: EvalResult) -> RunKey:
     Name the combination a result belongs to.
 
     :param EvalResult result: The result.
-    :returns: Model, preset, think switch and suite.
+    :returns: Model, preset, think switch, suite and run mode.
     :rtype: RunKey
     """
-    return result.model, result.preset, result.think, result.suite
+    return (
+        result.model,
+        result.preset,
+        result.think,
+        result.suite,
+        result.mode,
+    )
 
 
 def latest_runs(runs: Sequence[EvalRun]) -> list[EvalRun]:
@@ -165,9 +205,9 @@ def base_runs(runs: Sequence[EvalRun]) -> dict[BaseKey, list[EvalRun]]:
     """
     found: dict[BaseKey, list[EvalRun]] = {}
     for run in runs:
-        model, preset, think, suite = run.key
+        model, preset, think, suite, mode = run.key
         if not preset:
-            found.setdefault((model, think, suite), []).append(run)
+            found.setdefault((model, think, suite, mode), []).append(run)
     return found
 
 
@@ -182,7 +222,7 @@ def make_row(
     :returns: The row.
     :rtype: EvalReportRow
     """
-    model, preset, think, suite = run.key
+    model, preset, think, suite, mode = run.key
     rate = pass_rate(run.results)
     reference = find_base(run, bases)
     return EvalReportRow(
@@ -198,6 +238,7 @@ def make_row(
         if reference is None
         else (rate.rate - reference.rate) * PERCENT,
         overlaps=None if reference is None else ranges_meet(rate, reference),
+        mode=mode,
     )
 
 
@@ -213,12 +254,12 @@ def find_base(
         for a base run or when there is none.
     :rtype: Rate | None
     """
-    model, preset, think, suite = run.key
+    model, preset, think, suite, mode = run.key
     if not preset:
         return None
     earlier = [
         base
-        for base in bases.get((model, think, suite), [])
+        for base in bases.get((model, think, suite, mode), [])
         if base.at <= run.at
     ]
     return pass_rate(earlier[-1].results) if earlier else None

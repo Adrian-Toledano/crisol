@@ -12,7 +12,7 @@ The file is ordered constants, classes, then functions.
 """
 
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
@@ -21,18 +21,33 @@ import typer
 from rich.console import Console
 
 from crisol.application.evals.auto import EvalAutoRouter
-from crisol.application.evals.compare import Rate, pass_rate
+from crisol.application.evals.compare import (
+    Rate,
+    pass_rate,
+    reference_scores,
+)
+from crisol.application.evals.report import margin_line
 from crisol.application.evals.results_csv import (
     EvalCsvError,
     append_eval_results,
     check_header,
+    read_eval_results,
 )
 from crisol.application.evals.runner import (
     TRUNCATED_PREFIX,
     EvalRunner,
     ItemProgress,
+    answer_budget,
+    item_hash,
+    reuse_index,
 )
-from crisol.application.evals.suites import SUITE_SOURCES, SuiteSource
+from crisol.application.evals.sample import sample_items
+from crisol.application.evals.suites import (
+    QUICK_MAX_TOKENS,
+    QUICK_SIZES,
+    SUITE_SOURCES,
+    SuiteSource,
+)
 from crisol.bootstrap.container import Container, build_container
 from crisol.bootstrap.models import build_route_policy
 from crisol.config.settings import Settings, load_settings
@@ -78,6 +93,12 @@ class EvalOptions:
         all.
     :ivar Path | None csv: The CSV to append to, or None for the setting.
     :ivar bool yes: Whether to skip the question before a long run.
+    :ivar bool quick: Whether to run the fixed sample of each suite, with
+        thinking off unless `think` is given (ADR-0040).
+    :ivar bool fresh: Whether to ask for every item instead of copying the
+        stored result of an unchanged one.
+    :ivar str against: A reference model whose stored score ends a suite
+        early once the verdict is decided; empty for none.
     """
 
     models: tuple[str, ...]
@@ -88,6 +109,39 @@ class EvalOptions:
     limit: int | None
     csv: Path | None
     yes: bool = False
+    quick: bool = False
+    against: str = ""
+    fresh: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ReferenceKey:
+    """
+    What a stored row must match to be the reference of `--against`.
+
+    :ivar Sequence[EvalItem] items: The items of the run.
+    :ivar bool | None think: The thinking switch of the run.
+    :ivar int | None max_tokens: The answer budget given, or None.
+    :ivar str mode: `quick` or `full`.
+    """
+
+    items: Sequence[EvalItem]
+    think: bool | None
+    max_tokens: int | None
+    mode: str
+
+    def hashes(self) -> dict[tuple[str, str], str]:
+        """
+        Hash each item as the runner will when it records the row.
+
+        :returns: The item hash by (suite, item id).
+        :rtype: dict[tuple[str, str], str]
+        """
+        budget = answer_budget(self.think, self.max_tokens)
+        return {
+            (item.suite, item.item_id): item_hash(item, budget)
+            for item in self.items
+        }
 
 
 eval_app = typer.Typer(help=EVAL_HELP)
@@ -149,7 +203,8 @@ def eval_command(
         typer.Option(
             "--limit",
             min=1,
-            help="Only the first N items of each suite, for a quick run.",
+            help="Only the first N items of each suite (not a sample; see "
+            "--quick).",
         ),
     ] = None,
     csv: Annotated[
@@ -159,6 +214,45 @@ def eval_command(
             help="Append to this CSV instead of the `eval_csv` setting.",
         ),
     ] = None,
+    quick: Annotated[
+        bool,
+        typer.Option(
+            "--quick",
+            help="Run a fixed sample of each suite (30 IFEval, 30 GSM8K, "
+            "20 BFCL) with thinking off unless --think is given, and "
+            "skip the long-run question. The range is wider and the "
+            "scores are not comparable with thinking-on ones. Not with "
+            "--limit.",
+        ),
+    ] = False,
+    against: Annotated[
+        str,
+        typer.Option(
+            "--against",
+            help="A reference model (alias or id, `<base>:<preset>` for "
+            "a preset) whose stored rows on the same items and answer "
+            "budget (same prompts, tools and scoring inputs, same "
+            "--quick or full run, same thinking switch) are the score to "
+            "beat; a run stopped early never counts. A suite stops as "
+            "soon as the run cannot reach it ('worse than the "
+            "reference') or already has it ('at least as good on this "
+            "sample'); the verdict is about the items run, not the whole "
+            "suite. Run the reference first with --quick. Not with "
+            "`auto`.",
+            autocompletion=complete_model,
+        ),
+    ] = "",
+    fresh: Annotated[
+        bool,
+        typer.Option(
+            "--fresh",
+            help="Ask for every item again. By default an item whose "
+            "model, preset, thinking switch, server build, id and prompt "
+            "are unchanged is copied from the CSV, not requested (reused N "
+            "of M is printed). Use this after replacing the weights under "
+            "the same model id: that change is not seen.",
+        ),
+    ] = False,
     yes: Annotated[
         bool,
         typer.Option(
@@ -184,6 +278,9 @@ def eval_command(
     :param bool | None think: Thinking switch, or None for the setting.
     :param int | None limit: Items per suite, at least 1, or None for all.
     :param Path | None csv: The CSV path, or None for the setting.
+    :param bool quick: Run the fixed sample of each suite.
+    :param str against: The reference model, or empty.
+    :param bool fresh: Ask for every item again, reusing nothing.
     :param bool yes: Skip the question before a long run.
     :returns: Nothing. Prints one block per model and the CSV path; on a
         domain error writes a message to standard error and exits with
@@ -202,6 +299,9 @@ def eval_command(
         limit,
         csv,
         yes,
+        quick,
+        against,
+        fresh,
     )
     try:
         run_eval(Console(), options)
@@ -234,36 +334,173 @@ def run_eval(console: Console, options: EvalOptions) -> None:
     :raises ModelNotFound: If a name with a preset is unknown.
     :raises OSError: If the CSV cannot be read or written.
     """
+    check_quick(options)
     settings = apply_provider(load_settings(), options.provider)
     warn_if_runtime_is_fake(settings)
     path = options.csv or settings.eval_csv
     names = options.models or (settings.default_model,)
     policy = policy_for(settings, names)
     check_header(path)
-    items = load_items(settings, options.suites, options.limit)
+    whole = read_suites(settings, options.suites)
+    totals = suite_totals(whole)
+    items = pick_items(whole, options.limit, options.quick)
     container = build_container(settings)
     model_ids = resolve_entries(container.registry, names, options.presets)
-    think = options.think
-    if think is None:
-        think = think_option(settings.think)
+    think = think_for(options, settings)
     if not confirmed(console, options, len(model_ids), len(items)):
         return
-    runner = EvalRunner(
-        container.provider,
-        container.runtime,
-        think=think,
-        on_item=lambda progress: print_progress(console, progress),
+    run = ReferenceKey(
+        items,
+        think,
+        QUICK_MAX_TOKENS if options.quick else None,
+        "quick" if options.quick else "full",
     )
+    runner = build_runner(console, options, container, path, run)
     note_jinja(console, options.suites)
     router = auto_router(container, policy)
     saved = 0
     for position, model_id in enumerate(model_ids, start=1):
         announce(console, model_id, position, len(model_ids))
-        results = run_entry(runner, model_id, items, router)
-        save_and_report(console, container, path, results)
+        results = run_one_entry(
+            console, runner, model_id, items, router, options
+        )
+        save_and_report(console, container, path, results, totals)
         saved += len(results)
     message = f"{saved} rows appended to {path}"
     console.print(message, markup=False, highlight=False, soft_wrap=True)
+
+
+def build_runner(
+    console: Console,
+    options: EvalOptions,
+    container: Container,
+    path: Path,
+    run: ReferenceKey,
+) -> EvalRunner:
+    """
+    Build the runner of the run, with the reference and the reuse index.
+
+    :param Console console: Where progress goes.
+    :param EvalOptions options: What was asked.
+    :param Container container: Supplies the provider and the runtime.
+    :param Path path: The eval CSV.
+    :param ReferenceKey run: The items, switch, budget and mode.
+    :returns: The runner.
+    :rtype: EvalRunner
+    :raises typer.Exit: With code 1 on a bad `--against`.
+    :raises EvalCsvError: If the CSV header is not a known one.
+    :raises OSError: If the CSV cannot be read.
+    """
+    against = against_scores(options, container.registry, path, run)
+    stored = [] if options.fresh else read_eval_results(path)
+    return EvalRunner(
+        container.provider,
+        container.runtime,
+        think=run.think,
+        on_item=lambda progress: print_progress(console, progress),
+        max_tokens=run.max_tokens,
+        against=against,
+        mode=run.mode,
+        reuse=None if options.fresh else reuse_index(stored),
+    )
+
+
+def run_one_entry(
+    console: Console,
+    runner: EvalRunner,
+    model_id: str,
+    items: Sequence[EvalItem],
+    router: EvalAutoRouter | None,
+    options: EvalOptions,
+) -> list[EvalResult]:
+    """
+    Score one entry and say how many of its items were copied.
+
+    :param Console console: Where output goes.
+    :param EvalRunner runner: The runner.
+    :param str model_id: The runtime id, or `auto`.
+    :param Sequence[EvalItem] items: The items.
+    :param EvalAutoRouter | None router: The router of an `auto` entry.
+    :param EvalOptions options: What was asked.
+    :returns: One result per item visited.
+    :rtype: list[EvalResult]
+    :raises ProviderError: If the model fails.
+    """
+    results = run_entry(runner, model_id, items, router)
+    if not options.fresh and model_id != AUTO:
+        line = f"reused {runner.reused} of {len(results)}"
+        console.print(line, markup=False, highlight=False)
+    return results
+
+
+def check_quick(options: EvalOptions) -> None:
+    """
+    Refuse `--quick` together with `--limit`, before any work.
+
+    :param EvalOptions options: What was asked.
+    :returns: Nothing.
+    :rtype: None
+    :raises typer.Exit: With code 1 when both were given.
+    """
+    if options.quick and options.limit is not None:
+        exit_with_error(
+            "--quick runs a fixed sample of each suite; do not combine "
+            "it with --limit"
+        )
+
+
+def against_scores(
+    options: EvalOptions,
+    registry: ModelRegistry,
+    path: Path,
+    run: ReferenceKey,
+) -> dict[str, int] | None:
+    """
+    Read the reference score of `--against` from the stored rows.
+
+    :param EvalOptions options: What was asked.
+    :param ModelRegistry registry: Resolves the reference name.
+    :param Path path: The eval CSV.
+    :param ReferenceKey run: What the reference rows must match.
+    :returns: The reference passes by suite, or None without `--against`.
+    :rtype: dict[str, int] | None
+    :raises typer.Exit: With code 1 when `auto` is among the models or the
+        reference has no stored run with the same items and budget.
+    :raises EvalCsvError: If the CSV header is not a known one.
+    :raises OSError: If the CSV cannot be read.
+    """
+    if not options.against:
+        return None
+    if AUTO in options.models:
+        exit_with_error("--against cannot be used with `-m auto`")
+    reference = resolve_model_id(registry, options.against)
+    try:
+        return reference_scores(
+            read_eval_results(path),
+            reference,
+            run.think,
+            run.hashes(),
+            run.mode,
+        )
+    except ValueError as error:
+        exit_with_error(str(error))
+
+
+def think_for(options: EvalOptions, settings: Settings) -> bool | None:
+    """
+    Choose the thinking switch: the flag, else off for a quick run, else
+    the setting.
+
+    :param EvalOptions options: What was asked.
+    :param Settings settings: Supplies the `think` setting.
+    :returns: The switch, or None to leave the server default.
+    :rtype: bool | None
+    """
+    if options.think is not None:
+        return options.think
+    if options.quick:
+        return False
+    return think_option(settings.think)
 
 
 def policy_for(settings: Settings, names: Sequence[str]) -> RoutePolicy | None:
@@ -337,7 +574,7 @@ def confirmed(
     Ask before a long run, unless it is short or `--yes` was given.
 
     :param Console console: Where output goes.
-    :param EvalOptions options: What was asked.
+    :param EvalOptions options: What was asked; a quick run never asks.
     :param int entries: Models to score, presets included.
     :param int items: Items each entry will run.
     :returns: True to go on; False when the user declined, after saying
@@ -346,7 +583,7 @@ def confirmed(
     :raises typer.Exit: With code 1 when a question is needed but standard
         input is not a terminal.
     """
-    if options.yes or items <= CONFIRM_ABOVE_ITEMS:
+    if options.yes or options.quick or items <= CONFIRM_ABOVE_ITEMS:
         return True
     if not stdin_is_tty():
         exit_with_error(
@@ -401,12 +638,15 @@ def print_progress(console: Console, progress: ItemProgress) -> None:
 
     :param Console console: Where output goes.
     :param ItemProgress progress: The finished item.
-    :returns: Nothing. Prints one line.
+    :returns: Nothing. Prints one line, and a second one when the item
+        decided the suite against the reference.
     :rtype: None
     """
-    console.print(
-        progress_line(progress), markup=False, highlight=False, soft_wrap=True
-    )
+    lines = [progress_line(progress)]
+    if progress.decision:
+        lines.append(f"  {progress.suite}: {progress.decision}")
+    for line in lines:
+        console.print(line, markup=False, highlight=False, soft_wrap=True)
 
 
 def progress_line(progress: ItemProgress) -> str:
@@ -467,13 +707,69 @@ def load_items(
     :raises ConfigError: If an items file is invalid.
     :raises OSError: If an items file cannot be read.
     """
+    whole = read_suites(settings, suites)
+    return pick_items(whole, limit, False)
+
+
+def read_suites(
+    settings: Settings, suites: Sequence[SuiteChoice]
+) -> dict[SuiteChoice, tuple[EvalItem, ...]]:
+    """
+    Read each items file once, whole.
+
+    :param Settings settings: Supplies `bench_prompts`.
+    :param Sequence[SuiteChoice] suites: The suites, in run order.
+    :returns: Every item of each suite, in file order, by suite.
+    :rtype: dict[SuiteChoice, tuple[EvalItem, ...]]
+    :raises ConfigError: If an items file is invalid.
+    :raises OSError: If an items file cannot be read.
+    """
     root = settings.bench_prompts.parent
-    items: list[EvalItem] = []
+    whole: dict[SuiteChoice, tuple[EvalItem, ...]] = {}
     for suite in suites:
         source = SUITE_SOURCES[suite]
         path = root / source.folder / source.filename
-        items.extend(read_suite(source, path)[:limit])
+        whole[suite] = read_suite(source, path)
+    return whole
+
+
+def pick_items(
+    whole: Mapping[SuiteChoice, tuple[EvalItem, ...]],
+    limit: int | None,
+    quick: bool,
+) -> tuple[EvalItem, ...]:
+    """
+    Cut each suite to `limit` items, or to its fixed sample when quick.
+
+    :param Mapping[SuiteChoice, tuple[EvalItem, ...]] whole: Every item of
+        each suite.
+    :param int | None limit: Items per suite, or None for all.
+    :param bool quick: Take the fixed sample of each suite instead.
+    :returns: The items of each suite in file order (the sample, sorted by
+        id, when quick), suite after suite.
+    :rtype: tuple[EvalItem, ...]
+    """
+    items: list[EvalItem] = []
+    for suite, found in whole.items():
+        if quick:
+            items.extend(sample_items(found, QUICK_SIZES[suite]))
+        else:
+            items.extend(found[:limit])
     return tuple(items)
+
+
+def suite_totals(
+    whole: Mapping[SuiteChoice, tuple[EvalItem, ...]],
+) -> dict[str, int]:
+    """
+    Count the items of each whole suite, whatever the run takes of it.
+
+    :param Mapping[SuiteChoice, tuple[EvalItem, ...]] whole: Every item of
+        each suite.
+    :returns: The item count by suite name.
+    :rtype: dict[str, int]
+    """
+    return {suite.value: len(found) for suite, found in whole.items()}
 
 
 def read_suite(source: SuiteSource, path: Path) -> tuple[EvalItem, ...]:
@@ -530,14 +826,17 @@ def save_and_report(
     container: Container,
     path: Path,
     results: Sequence[EvalResult],
+    totals: dict[str, int],
 ) -> None:
     """
-    Append the rows of one model, then print its count per suite.
+    Append the rows of one model, then print its count per suite, each
+    followed by its margin line (sample size, range, truncated count).
 
     :param Console console: Where output goes.
     :param Container container: Supplies the atomic file writer.
     :param Path path: The CSV file.
     :param Sequence[EvalResult] results: The model's results.
+    :param dict[str, int] totals: Items of each whole suite, by name.
     :returns: Nothing.
     :rtype: None
     :raises EvalCsvError: If the header is not a known one.
@@ -549,6 +848,8 @@ def save_and_report(
         if scored:
             line = rate_line(suite.value, pass_rate(scored))
             console.print(line, markup=False, highlight=False)
+            note = margin_line(scored, totals[suite.value])
+            console.print(note, markup=False, highlight=False)
 
 
 def rate_line(suite: str, rate: Rate) -> str:
