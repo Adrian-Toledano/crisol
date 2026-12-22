@@ -675,6 +675,15 @@ wider and its scores are not comparable with thinking-on ones. Its answer budget
 combined with `--limit`. The IFEval strata are the first instruction id; the
 BFCL strata are the id category (`simple_python`, `multiple`), because the
 function names are almost all different; GSM8K has none.
+Reuse of stored results (full runs too): an item whose model, preset,
+thinking switch, server build, id and item hash (prompt, tools, answer
+budget) match a row already in the CSV is copied into the new run, not
+requested, and `reused N of M` is printed for each entry. The build is read
+by one one-token request first, so a result with an unknown build is never
+reused, and a quick (512-token) result is not reused by a full run. Two
+presets of one model never share results. Replacing the weights under the same
+model id is not seen: add `--fresh` to ask for every item again. `auto`
+entries are never reused.
 `--against MODEL` names a reference model (alias, id, or `<base>:<preset>`)
 whose stored rows on the same items are the score to beat. A suite stops as
 soon as the run cannot reach that score ("worse than the reference, decided

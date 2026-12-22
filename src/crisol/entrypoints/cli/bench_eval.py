@@ -37,6 +37,7 @@ from crisol.application.evals.runner import (
     TRUNCATED_PREFIX,
     EvalRunner,
     ItemProgress,
+    reuse_index,
 )
 from crisol.application.evals.sample import sample_items
 from crisol.application.evals.suites import (
@@ -92,6 +93,8 @@ class EvalOptions:
     :ivar bool yes: Whether to skip the question before a long run.
     :ivar bool quick: Whether to run the fixed sample of each suite, with
         thinking off unless `think` is given (ADR-0040).
+    :ivar bool fresh: Whether to ask for every item instead of copying the
+        stored result of an unchanged one.
     :ivar str against: A reference model whose stored score ends a suite
         early once the verdict is decided; empty for none.
     """
@@ -106,6 +109,7 @@ class EvalOptions:
     yes: bool = False
     quick: bool = False
     against: str = ""
+    fresh: bool = False
 
 
 eval_app = typer.Typer(help=EVAL_HELP)
@@ -203,6 +207,17 @@ def eval_command(
             autocompletion=complete_model,
         ),
     ] = "",
+    fresh: Annotated[
+        bool,
+        typer.Option(
+            "--fresh",
+            help="Ask for every item again. By default an item whose "
+            "model, preset, thinking switch, server build, id and prompt "
+            "are unchanged is copied from the CSV, not requested (reused N "
+            "of M is printed). Use this after replacing the weights under "
+            "the same model id: that change is not seen.",
+        ),
+    ] = False,
     yes: Annotated[
         bool,
         typer.Option(
@@ -230,6 +245,7 @@ def eval_command(
     :param Path | None csv: The CSV path, or None for the setting.
     :param bool quick: Run the fixed sample of each suite.
     :param str against: The reference model, or empty.
+    :param bool fresh: Ask for every item again, reusing nothing.
     :param bool yes: Skip the question before a long run.
     :returns: Nothing. Prints one block per model and the CSV path; on a
         domain error writes a message to standard error and exits with
@@ -250,6 +266,7 @@ def eval_command(
         yes,
         quick,
         against,
+        fresh,
     )
     try:
         run_eval(Console(), options)
@@ -305,6 +322,7 @@ def run_eval(console: Console, options: EvalOptions) -> None:
         max_tokens=QUICK_MAX_TOKENS if options.quick else None,
         against=against,
         mode="quick" if options.quick else "full",
+        reuse=None if options.fresh else reuse_index(read_eval_results(path)),
     )
     note_jinja(console, options.suites)
     router = auto_router(container, policy)
@@ -312,6 +330,9 @@ def run_eval(console: Console, options: EvalOptions) -> None:
     for position, model_id in enumerate(model_ids, start=1):
         announce(console, model_id, position, len(model_ids))
         results = run_entry(runner, model_id, items, router)
+        if not options.fresh and model_id != AUTO:
+            line = f"reused {runner.reused} of {len(results)}"
+            console.print(line, markup=False, highlight=False)
         save_and_report(console, container, path, results, totals)
         saved += len(results)
     message = f"{saved} rows appended to {path}"

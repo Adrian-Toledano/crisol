@@ -15,7 +15,7 @@ import hashlib
 import json
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from crisol.application.evals.auto import Choice, EvalAutoRouter
@@ -53,6 +53,9 @@ PROBE_PROMPT = "Hi."
 NO_CALL_HINT = (
     "no tool call returned, only text; does the server run with --jinja?"
 )
+# Model, preset, think switch, server build, item id and item hash: what
+# makes two runs of an item the same greedy request (ADR-0040).
+type ReuseKey = tuple[str, str, bool | None, str, str, str]
 LENGTH_FINISH = "length"
 TRUNCATED_PREFIX = "truncated: "
 
@@ -96,6 +99,7 @@ class EvalRunner:
         max_tokens: int | None = None,
         against: Mapping[str, int] | None = None,
         mode: str = "full",
+        reuse: Mapping[ReuseKey, EvalResult] | None = None,
     ) -> None:
         """
         Build the runner.
@@ -118,6 +122,9 @@ class EvalRunner:
             the items left are not run. None runs every item. Not used by
             `run_auto`.
         :param str mode: `quick` or `full`, recorded on every result.
+        :param Mapping[ReuseKey, EvalResult] | None reuse: Stored results
+            by `reuse_index`. An item whose key is in it is copied, not
+            requested. None asks for every item. Not used by `run_auto`.
         :returns: Nothing.
         :rtype: None
         """
@@ -129,6 +136,8 @@ class EvalRunner:
         self._max_tokens = max_tokens
         self._against = against
         self._mode = mode
+        self._reuse = reuse or {}
+        self.reused = 0
 
     def run(
         self, model_id: str, items: Sequence[EvalItem]
@@ -150,6 +159,7 @@ class EvalRunner:
             be released after a good run.
         """
         run_id = self._clock().isoformat()
+        self.reused = 0
         return self._released(lambda: self._run_items(model_id, items, run_id))
 
     def run_auto(
@@ -268,7 +278,8 @@ class EvalRunner:
         for item in items:
             if stop.decided(item.suite):
                 continue
-            result = self._run_item(model_id, item, build, run_id)
+            result = self._copied(model_id, item, build, run_id)
+            result = result or self._run_item(model_id, item, build, run_id)
             done[item.suite] += 1
             results.append(result)
             decision = stop.note(item.suite, result.passed, done[item.suite])
@@ -282,6 +293,54 @@ class EvalRunner:
                 )
             )
         return results
+
+    def _copied(
+        self, model_id: str, item: EvalItem, build: str, run_id: str
+    ) -> EvalResult | None:
+        """
+        Copy the stored result of an unchanged item, when there is one.
+
+        An unknown build is never matched: the result could not be tied to
+        a server.
+
+        :param str model_id: The runtime id.
+        :param EvalItem item: The item.
+        :param str build: The server build, or empty.
+        :param str run_id: The id of the run.
+        :returns: The stored result under this run's id, time and mode, or
+            None when the item must be requested.
+        :rtype: EvalResult | None
+        """
+        if not build:
+            return None
+        base, _, preset = model_id.partition(PRESET_SEPARATOR)
+        key = (
+            base,
+            preset,
+            self._think,
+            build,
+            item.item_id,
+            item_hash(item, self._budget()),
+        )
+        stored = self._reuse.get(key)
+        if stored is None:
+            return None
+        self.reused += 1
+        return replace(
+            stored, at=self._clock(), run_id=run_id, mode=self._mode
+        )
+
+    def _budget(self) -> int:
+        """
+        Give the answer budget of every item of this runner.
+
+        :returns: The `max_tokens` given, else the default of the thinking
+            switch.
+        :rtype: int
+        """
+        return self._max_tokens or (
+            NO_THINK_MAX_TOKENS if self._think is False else THINK_MAX_TOKENS
+        )
 
     def _report(self, progress: ItemProgress) -> None:
         """
@@ -374,9 +433,7 @@ class EvalRunner:
         :returns: The request.
         :rtype: ChatRequest
         """
-        budget = self._max_tokens or (
-            NO_THINK_MAX_TOKENS if self._think is False else THINK_MAX_TOKENS
-        )
+        budget = self._budget()
         return ChatRequest(
             model=model_id,
             messages=(Message(Role.USER, item.prompt),),
@@ -502,3 +559,30 @@ def item_hash(item: EvalItem, budget: int | None) -> str:
     parts = (item.prompt, *item.tools, f"max_tokens={budget}")
     text = "\x00".join(parts)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def reuse_index(
+    stored: Sequence[EvalResult],
+) -> dict[ReuseKey, EvalResult]:
+    """
+    Index stored results by what makes a rerun the same request.
+
+    :param Sequence[EvalResult] stored: Results in file order. Rows
+        without an item hash or a build (older files, unknown builds) are
+        left out.
+    :returns: The newest result of each key.
+    :rtype: dict[ReuseKey, EvalResult]
+    """
+    index: dict[ReuseKey, EvalResult] = {}
+    for result in stored:
+        if result.item_hash and result.server_build:
+            key = (
+                result.model,
+                result.preset,
+                result.think,
+                result.server_build,
+                result.item_id,
+                result.item_hash,
+            )
+            index[key] = result
+    return index
