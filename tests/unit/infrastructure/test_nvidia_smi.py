@@ -463,6 +463,27 @@ def test_meminfo_ram_is_zero_without_a_memtotal_line(
 
 
 @pytest.mark.parametrize(
+    "line",
+    ["MemTotal: \u00b2 kB\n", "MemTotal:\n"],
+    ids=["non-ascii-digit", "no-value"],
+)
+def test_meminfo_ram_is_zero_for_an_unusable_value(
+    tmp_path: Path, line: str
+) -> None:
+    """
+    A MemTotal line with a non-ASCII digit or no value gives 0.
+
+    :param Path tmp_path: Holds a fake meminfo file.
+    :param str line: The MemTotal line to write.
+    :returns: Nothing. Passes when the result is 0.
+    :rtype: None
+    """
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text(line)
+    assert meminfo_ram_total_mb(meminfo) == 0
+
+
+@pytest.mark.parametrize(
     "gpus_text", ["0, name", "0, name, GPU-aa, 8188, 1203"], ids=["2", "5"]
 )
 def test_a_gpu_row_with_too_few_fields_gives_no_gpus(
