@@ -122,7 +122,7 @@ The arrows show who may import whom. Each part has one job:
   rest). It reads what you type, calls a use case and prints the result. It
   holds the commands, the help texts and the output formatting.
 - **bootstrap:** the tools to do the work. It reads your settings, picks the
-  real or the fake adapter and configures it (URLs, paths, timeouts). It holds one module per command
+  real or the fake adapter and configures it (for example the server URL and the paths). It holds one module per command
   group, and it is the only place that creates adapters.
 - **application:** what to do. It holds the use cases: the chat session,
   the doctor checks, the bench and eval runners, the model pull and apply, the
