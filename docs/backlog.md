@@ -177,7 +177,7 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   Still open: `cli.ui_start` has no measured row (the probe refuses without
   the stack), and the timings of `make check`, `make mutate` and the CI jobs
   are not taken.
-- **Live check of `ttl: 0` and "/" in model ids.** Neither was verified
+- **Before Phase 15 (owner, 2026-12-22): live check of `ttl: 0` and "/" in model ids**, as a small PR. Neither was verified
   against a real llama-swap v280.
 - **Cold-start onboarding target (decided 2026-12-14, ADR-0023).** The goal
   is now the setup excluding downloads (under 2 minutes), timed on a clean
@@ -187,7 +187,7 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   14.5 minutes); the Docker install and the
   image pulls (llama-swap 7.19 GB, open-webui 5.75 GB on disk) were not
   timed. Still to do: the clean-machine timed run.
-- **Open WebUI follow-ups.** Check `crisol ui stop` in detail, and measure
+- **Before Phase 15, housekeeping (owner, 2026-12-22): Open WebUI follow-ups.** Check `crisol ui stop` in detail, and measure
   whether the background-task switches let the ttl expire (`nvidia-smi`
   after a chat).
 - **Reflection loop (dropped) and `crisol server` (deferred).** Plan Phase 2
@@ -198,7 +198,7 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
 - **`bench` with an unknown preset (resolved in v0.6.0).** `crisol bench
   --model <base>:<typo>` now checks the id against the registry before any
   request, so the failure is a short message and not llama-swap's.
-- **Open WebUI default model and order, unverified.** Whether the model
+- **Before Phase 15 (owner, 2026-12-22): Open WebUI default model and order, unverified.** Whether the model
   picker of Open WebUI starts on `default_model` and follows the order of
   `models.yaml` (which `model apply` writes in file order) has not been
   checked in the UI.
@@ -215,9 +215,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
 - **Other editor clients.** Cline and Roo Code were left out of Phase 5a,
   which covers Continue.dev and the Copilot Chat custom endpoint
   (`docs/research/phase-5-editor-integration.md`).
-- **A two-level model/preset dropdown in the editor.** Continue is not known
-  to offer one (unverified); 5a prints one flat list with names such as
-  "Qwen3 8B · long".
 - **Agent project: the model acts on the PC (separate; dropped from Crisol 2026-12-21).**
   Moved out of Crisol (ADR-0031, addendum 2026-12-21). Covers web, programs and the terminal; the first idea was QA automation for web apps, built on
   Crisol. It would use Crisol only through the OpenAI-compatible endpoint
@@ -247,7 +244,7 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
     single-observation interval; the block is a numeric column.
   - Mutation survivors left after the final round:
     `docs/research/phase-7-mutation-backlog.md`.
-- **Later tuning versions (unlocked by Phase 7).** Sampling settings (their
+- **Later tuning versions (unlocked by Phase 7; owner 2026-12-22: keep, nice to have, low priority).** Sampling settings (their
   own design; quality is too noisy at 20 items), response-surface and
   steepest-ascent designs, a weighted desirability score, more models than
   `qwen3-1.7b-q8_0`, and the power limit by hand (needs root, out of scope).
@@ -257,7 +254,7 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
 
 Kept, not scheduled. Continue is parked: the owner is not pursuing it.
 
-- **A real MoE model.** The `code-moe` placeholder was removed from the
+- **A real MoE model (owner, 2026-12-22: after Phase 15).** The `code-moe` placeholder was removed from the
   registry; `docs/examples/models-moe.yaml` shows the entry. Pick a GGUF
   (needs a model and license choice), add it and tune it with `bench`.
   Deferred again in Phase 6 (2026-12-19).
@@ -285,6 +282,7 @@ Kept, not scheduled. Continue is parked: the owner is not pursuing it.
 
 ## Decided and closed (user, 2026-12-21)
 
+- A two-level model/preset dropdown in the editor: dropped (owner, 2026-12-22). A preset change reloads the model anyway, so it is not a UI choice.
 - Q4_K_M as first-run default: not now; the Q8_0 works and is measured, the saving is under 1 GB.
 - Per-call timeouts: left at 5 s (lists) and 60 s (unload); measured 0.5 s and 0.14 s, so they cost nothing.
 - Reasoning text in history: stays out of later turns (ADR-0021); no quality problem shows otherwise.
