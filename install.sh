@@ -9,7 +9,7 @@
 #
 # What it does:
 #   1. git pull --ff-only (only in a clean checkout that has a remote).
-#   2. uv sync --locked.
+#   2. uv sync --locked (skipped when the environment is already in sync).
 #   3. Creates ~/.config/crisol/config.yaml if missing: the real server when
 #      an NVIDIA GPU and Docker with the compose plugin are found, the fake
 #      provider otherwise.
@@ -80,6 +80,10 @@ sync_python() {
   if ! command -v uv >/dev/null 2>&1; then
     echo "install.sh: uv is not installed: https://docs.astral.sh/uv/" >&2
     exit 1
+  fi
+  if (cd "${ROOT}" && uv sync --locked --check >/dev/null 2>&1); then
+    SKIPPED+=("uv sync --locked (already in sync)")
+    return
   fi
   (cd "${ROOT}" && run uv sync --locked)
   DONE+=("uv sync --locked")

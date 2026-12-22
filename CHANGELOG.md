@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `install.sh` on a re-run lists `uv sync --locked` under Skipped when the
+  environment is already in sync, instead of under Done.
 - `crisol --version` prints the same as `crisol version`.
 
 ## [0.12.0] - 2026-12-21
