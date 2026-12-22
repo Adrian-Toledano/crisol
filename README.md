@@ -2,17 +2,20 @@
   <img src="docs/img/banner.gif" alt="crisol: a local AI platform" width="1000">
 </p>
 
-Crisol runs language models on your own computer. It builds on llama.cpp and
-llama-swap. You chat with the models in the terminal, in Open WebUI or in
-VS Code. Crisol also measures them: speed, memory and answer quality.
+Crisol runs language models on your own computer, on top of llama.cpp and
+llama-swap. You chat with them in the terminal, in Open WebUI or in VS Code.
 
-A chat window does not tell you which model fits your GPU. It does not tell you
-how fast or how good the model is. It does not free the GPU when you stop.
-Crisol does all three, with commands you can repeat.
+Crisol measures: speed, GPU memory and answer quality. With those measurements
+you can test the performance of the model. Running small experiments, it tunes
+the model presets.
 
-Use it to pick and tune a model for your machine. Use it to compare models
-before you trust one. It also gives your editor, and any tool that speaks the
-OpenAI API, one local endpoint.
+Use it to pick a model for your machine, or to compare two before you trust
+one. Any tool that speaks the OpenAI API can use your models through one local
+endpoint.
+
+<!-- Keep the six animations under Features in this order: connect, ui, tune,
+bench, chat, doctor. The owner did not see the tune and chat animations in the
+rendered page (2026-12-22): check that both show on GitHub before merging. -->
 
 ## Features
 
