@@ -8,8 +8,11 @@ from datetime import UTC, datetime
 
 import pytest
 
+from crisol.application.evals import compare
 from crisol.application.evals.compare import (
     Rate,
+    ReferenceBuildError,
+    check_reference_build,
     compare_paired,
     pass_rate,
     summary_line,
@@ -469,3 +472,60 @@ def test_a_skewed_wilson_interval_of_one_in_three_is_pinned() -> None:
     rate = pass_rate(make_run([True, False, False]))
     assert rate.low == pytest.approx(0.06149, abs=1e-4)
     assert rate.high == pytest.approx(0.79235, abs=1e-4)
+
+
+def test_a_p_value_equal_to_alpha_is_not_distinguishable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Pin the cut with a p-value of exactly 0.05, which no real count gives.
+
+    :param pytest.MonkeyPatch monkeypatch: Replaces the sign test.
+    :returns: None; a pass means 0.05 is not distinguishable.
+    :rtype: None
+    """
+    monkeypatch.setattr(compare, "sign_test_p", lambda *_: 0.05)
+    result = compare_paired(make_run([True]), make_run([False]))
+    assert result.distinguishable is False
+
+
+def test_the_range_is_zero_with_no_pairs_even_if_counts_are_given() -> None:
+    """
+    With n of 0 the range is all zeros, and it does not divide by n.
+
+    :returns: None; a pass means (0.0, 0.0, 0.0) comes back.
+    :rtype: None
+    """
+    assert compare._difference_range(1, 0, 0) == (0.0, 0.0, 0.0)
+
+
+def test_an_unknown_server_build_message_is_exact() -> None:
+    """
+    Check the whole text when the server build is unknown.
+
+    :returns: None; a pass means the message is as written.
+    :rtype: None
+    """
+    expected = (
+        "--against cannot tell this server's build (unknown build); "
+        "the score is not compared across builds that are not known"
+    )
+    with pytest.raises(ReferenceBuildError) as error:
+        check_reference_build(frozenset({"b1"}), "")
+    assert str(error.value) == expected
+
+
+def test_an_unknown_reference_build_message_is_exact() -> None:
+    """
+    Check the whole text when the reference rows have no build.
+
+    :returns: None; a pass means the message is as written.
+    :rtype: None
+    """
+    expected = (
+        "the reference rows have an unknown build; run the reference "
+        "again on this server (build b1)"
+    )
+    with pytest.raises(ReferenceBuildError) as error:
+        check_reference_build(frozenset({""}), "b1")
+    assert str(error.value) == expected
