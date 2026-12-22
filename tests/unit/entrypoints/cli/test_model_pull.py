@@ -115,13 +115,16 @@ def install(
     store = FakeModelStore()
     store.seed_remote(SOURCE, content)
 
-    def catalog(_settings: Settings) -> ModelCatalog:
+    def catalog(settings: Settings) -> ModelCatalog:
+        assert isinstance(settings, Settings)
         return make_catalog(flags, with_source, file)
 
-    def build_store(_settings: Settings) -> ModelStore:
+    def build_store(settings: Settings) -> ModelStore:
+        assert isinstance(settings, Settings)
         return store
 
-    def hardware(_settings: Settings) -> HardwareDetector:
+    def hardware(settings: Settings) -> HardwareDetector:
+        assert isinstance(settings, Settings)
         return FakeHardware(make_profile(vram_mb))
 
     monkeypatch.setattr(model_module, "build_model_catalog", catalog)
@@ -378,7 +381,7 @@ def test_no_gpu_and_no_vram_is_an_error_that_names_vram(
     store = install(monkeypatch, tmp_path, vram_mb=None)
     code, output = pull()
     assert code == 1
-    assert "--vram" in output
+    assert "--vram <size>, for example --vram 8GiB" in output
     assert store.files() == ()
 
 
@@ -438,7 +441,7 @@ def test_force_skips_a_check_that_cannot_be_made(
     store = install(monkeypatch, tmp_path, content=b"x" * 2048)
     code, output = pull("--force")
     assert code == 0
-    assert "fit check skipped" in output
+    assert "fit check skipped (--force without --vram)" in output
     assert [f.name for f in store.files()] == ["a.gguf"]
 
 
@@ -890,7 +893,7 @@ def test_ram_in_mib_is_scaled_and_unreadable_ram_is_refused() -> None:
     """
     assert ram_bytes(1) == MIB
     assert ram_bytes(16384) == 16384 * MIB
-    with pytest.raises(PullError, match="--vram"):
+    with pytest.raises(PullError, match="pass --vram <size>"):
         ram_bytes(0)
 
 
@@ -910,8 +913,8 @@ def test_an_empty_answer_to_the_question_means_no(
     store.seed_licence(SOURCE, "mit")
     code, output = pull_asking("")
     assert code == 1
-    assert "Continue" in output
-    assert "nothing was downloaded" in output
+    assert "Continue with the download? [y/N]" in output
+    assert "stopped at the licence: nothing was downloaded" in output
     assert store.files() == ()
 
 
@@ -989,3 +992,85 @@ def test_a_config_error_is_a_clean_exit(
     assert "error: models.yaml is invalid" in result.output
     assert "Traceback" not in result.output
     assert isinstance(result.exception, SystemExit)
+
+
+def test_without_options_the_pull_checks_asks_and_downloads_on_yes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Every flag is off by default: the check, the question, the download.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when a model that fits is asked about,
+        answering no downloads nothing, and answering yes downloads it.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    store.seed_licence(SOURCE, "mit")
+    code, output = pull_asking("n")
+    assert code == 1
+    assert "nothing was downloaded" in output
+    assert store.files() == ()
+    code, _ = pull_asking("y")
+    assert code == 0
+    assert [f.name for f in store.files()] == ["a.gguf"]
+
+
+def test_without_force_a_model_that_does_not_fit_is_not_downloaded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    --force is off by default, even when the user says yes at the question.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1 and nothing was downloaded.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    code, _ = pull_asking("y", "--vram", "1MiB")
+    assert code == 1
+    assert store.files() == ()
+
+
+def test_force_with_vram_skips_a_header_that_cannot_be_read(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    With --force and --vram, an unreadable header is only a warning.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 0, the output starts a warning
+        and the file is listed.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path, content=b"x" * 2048)
+    code, output = pull("--force", "--vram", "64GiB")
+    assert code == 0
+    assert "warning: " in output
+    assert "fit check skipped (--force)" in output
+    assert [f.name for f in store.files()] == ["a.gguf"]
+
+
+def test_progress_on_a_terminal_redraws_one_line_from_the_first_percent(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Each whole percent is drawn over the last, with no newline between.
+
+    :param pytest.CaptureFixture[str] capsys: The pytest fixture.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when updates at 1, 2 and 3 percent give
+        three redraws and the only newlines are the ones before the
+        summary and after it.
+    :rtype: None
+    """
+    counts = [1, 2, 3]
+    updates = iter(Progress("a.gguf", count, 100) for count in counts)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    model_module.show_progress(updates, SOURCE)
+    output = capsys.readouterr().out
+    assert output.count("\r") == 3
+    assert output.count("\n") == 2

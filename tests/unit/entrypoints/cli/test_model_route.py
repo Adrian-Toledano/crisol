@@ -176,6 +176,26 @@ def test_eval_counts_every_bundled_question(
     assert sum(counts) == 187
 
 
+def test_eval_uses_the_loaded_model_for_every_question(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    With a big model loaded, sticky routing keeps it on soft rules.
+
+    :param pytest.MonkeyPatch monkeypatch: The fixture that undoes it.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. A pass means the split printed with `--loaded` is
+        not the split printed without it.
+    :rtype: None
+    """
+    use_models(monkeypatch, tmp_path, MODELS + ROUTING)
+    plain = RUNNER.invoke(app, ["model", "route", "--eval"])
+    args = ["model", "route", "--eval", "--loaded", BIG]
+    loaded = RUNNER.invoke(app, args)
+    assert loaded.exit_code == 0
+    assert loaded.stdout != plain.stdout
+
+
 def test_eval_show_lists_each_question_with_its_model(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
