@@ -42,7 +42,7 @@ from crisol.domain.evals import (
     RunMode,
     one_line,
 )
-from crisol.domain.models import PRESET_SEPARATOR
+from crisol.domain.model_ids import split_id
 from crisol.domain.ports import LLMProvider, ModelRuntime
 from crisol.domain.routing import AUTO
 
@@ -388,7 +388,7 @@ class EvalRunner:
         :returns: The key into the reuse index.
         :rtype: ReuseKey
         """
-        base, _, preset = model_id.partition(PRESET_SEPARATOR)
+        base, preset = split_id(model_id)
         hashed = item_hash(item, self._budget())
         return (base, preset, self._think, build, item.item_id, hashed)
 
@@ -590,7 +590,7 @@ def recorded_name(model_id: str, label: str | None) -> tuple[str, str]:
     """
     if label is not None:
         return label, ""
-    base, _, preset = model_id.partition(PRESET_SEPARATOR)
+    base, preset = split_id(model_id)
     return base, preset
 
 

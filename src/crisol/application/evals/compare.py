@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from crisol.domain.evals import EvalResult, RunMode
-from crisol.domain.models import PRESET_SEPARATOR
+from crisol.domain.model_ids import split_id
 
 Z_95 = 1.96
 ALPHA = 0.05
@@ -489,7 +489,7 @@ def _last_rows(
     :returns: The row by (suite, item id).
     :rtype: dict[tuple[str, str], EvalResult]
     """
-    base, _, preset = model_id.partition(PRESET_SEPARATOR)
+    base, preset = split_id(model_id)
     last: dict[tuple[str, str], EvalResult] = {}
     for row in rows:
         same = (row.model, row.preset, row.think) == (base, preset, think)
