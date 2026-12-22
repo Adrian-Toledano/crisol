@@ -33,26 +33,21 @@ meant to repeat every few phases.
 
 ## Priority after Phase 13 and Phase 14 (owner, 2026-12-22)
 
-**Test what has never run for real.** Once Phase 13 and Phase 14 are done (and
-the quickstart clean-machine test below), spend a pass on real-machine checks of
-things that are merged but were only tested with fakes or stubs. Each one is
-listed here so it stays on the radar. The README review and the quiz come after
-this pass.
+**Test what has never run for real (narrowed, owner 2026-12-22).** The wide
+pass is dropped as impractical: a gated Hugging Face repo needs the owner's
+token, the CPU backend on a machine with no NVIDIA GPU needs hardware he does
+not have (the CPU path was measured on this machine), and the retry of a failed
+`tune` run needs an injected fault (fakes cover the logic). What stays:
 
-- Three-command quickstart (`install.sh`, `quickstart.sh`) on a clean machine:
-  the real download prompt, `git pull` on a real remote, the image pulls.
-- `crisol runtime recover` against a real stack (never run live).
-- The perf foreign-GPU baseline (limit `min(1000, baseline+300)`): the "300 run
-  live, 1000 not" statement in `docs/runtime.md`.
-- The automatic retry of a failed `tune` run on transient errors.
-- The router in real use: `crisol chat --model auto` in a long conversation,
-  and a short eval of `auto` once Phase 14 exists.
-- The CPU backend end to end on a machine without an NVIDIA GPU (Phase 13).
-- The items already listed under "Not verified on a real server": `model_download:
-  hub`, a gated Hugging Face repo with a token, `model pull --force`, models
-  larger than 1.7B in the download path, a ttl expiring; Open WebUI default
-  model (browser part).
-- README rendering on GitHub and the GIF pacing.
+- Order (owner): the Open WebUI checks and the full real-path quickstart test
+  first, then Phase 15, then a real MoE model, then the tuning extras, then
+  `llama-bench` (a cross-check of `crisol perf` speeds against llama.cpp's own
+  tool).
+- Cheap extras when the GPU window for those checks is open anyway:
+  `crisol runtime recover` against a real stack, the perf foreign-GPU baseline
+  (limit `min(1000, baseline+300)`), `model pull --force`, and a long
+  `crisol chat --model auto` conversation.
+- README rendering on GitHub and the GIF pacing (the owner looks).
 
 ## Priority (owner, 2026-12-22)
 
@@ -94,8 +89,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   Phase 7 (`crisol tune`, ADR-0035); a search that needs no person (random or
   Bayesian) stays out.
 - **AMD/Intel GPU detection.** No such hardware yet.
-- **Pixel-level desktop automation.** DOM automation covers the web-UI-testing
-  use case first.
 - **Multi-GPU support.** Crisol supports one GPU today (user decision).
   `HardwareProfile.gpus` is already a tuple; adding it means device selection
   in `doctor` and `bench`, per-GPU headroom and orphan-process checks,
@@ -124,8 +117,8 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   after a chat).
 - **Reflection loop (dropped) and `crisol server` (deferred).** Plan Phase 2
   (commits 28-40) is dropped (ADR-0034, 2026-12-19): it offers no benefit for
-  us. The server (42-46) stays deferred (ADR-0022, Phase 8, relevant but low
-  priority). `fastapi` and `uvicorn` were dropped in Phase 9; the
+  us. The server (42-46) has nothing left to serve (ADR-0022); the idea is
+  folded into "Remote / client-server access" below (owner, 2026-12-22). `fastapi` and `uvicorn` were dropped in Phase 9; the
   "[P2, deferred]" items in the plan's folder structure were deleted.
 - **`bench` with an unknown preset (resolved in v0.6.0).** `crisol bench
   --model <base>:<typo>` now checks the id against the registry before any
@@ -145,19 +138,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   ADR-0029 for the list. Phase 5 keeps the door open (it reads `base_url`).
   Placeholder: plan Phase 8, deferred (API keys deferred by the user,
   2026-12-18).
-- **Other editor clients.** Cline and Roo Code were left out of Phase 5a,
-  which covers Continue.dev and the Copilot Chat custom endpoint
-  (`docs/research/phase-5-editor-integration.md`).
-- **Agent project: the model acts on the PC (separate; dropped from Crisol 2026-12-21).**
-  Moved out of Crisol (ADR-0031, addendum 2026-12-21). Covers web, programs and the terminal; the first idea was QA automation for web apps, built on
-  Crisol. It would use Crisol only through the OpenAI-compatible endpoint
-  (`http://127.0.0.1:8080/v1`) and bring its own tool loop, Playwright MCP
-  (Node.js), approvals, audit and test data. Security and human oversight
-  apply to that project: an allowlist, a human approving irreversible
-  actions, an audit log, and personal or test data kept local. First check whether an
-  existing agent or browser-automation tool (Open WebUI tools, an open-source
-  browser agent) already works with Crisol as the model server (UNVERIFIED).
-  Reference: `docs/research/phase-5b-tool-loop.md`.
 - **Quality evals (cut from Phase 6, 2026-12-19).** lm-evaluation-harness
   (`api` extra, separate environment; optional external cross-check),
   perplexity and KL divergence (they do not rank different models). Pointers:
@@ -193,7 +173,8 @@ Kept, not scheduled. Continue is parked: the owner is not pursuing it.
   Deferred again in Phase 6 (2026-12-19).
 - **Named connectors (2026-12-21).** Cline, Zed, Aider and JetBrains connectors are built
   only for programs the user actually runs; their config formats are unverified. The
-  generic `crisol connect env` covers any other client (see Done).
+  generic `crisol connect env` covers any other client (see Done). No
+  separate "other editor clients" item (owner, 2026-12-22).
   Roo Code is skipped (its repository is archived, `docs/research/phase-5-editor-integration.md`).
 - **Continue agent edits (maxTokens).** Tried 2026-12-19 in a real VS Code
   session. `crisol connect continue --presets --write` wrote
@@ -212,6 +193,33 @@ Kept, not scheduled. Continue is parked: the owner is not pursuing it.
   `connect continue` emit `maxTokens` in `defaultCompletionOptions` (a code
   change with its own commit); otherwise record that a 1.7B model is not
   reliable for Continue edits and try the 8B.
+
+## Later, low priority, kept (owner, 2026-12-22)
+
+- **Quality evals:** lm-evaluation-harness, perplexity and KL divergence (see
+  "Quality evals" above).
+- **An authored tool or format test set** (see above).
+- **Windows/macOS deploy files, AMD/Intel GPU detection, multi-GPU support and
+  remote / client-server access** (see "Other items"). The `crisol server`
+  command belongs to the last one.
+
+## Goes to another project (owner, 2026-12-22)
+
+Not Crisol work; kept as notes so the idea is not lost.
+
+- **Pixel-level desktop automation:** a model that controls the PC by looking
+  at screenshots and moving the mouse, instead of reading page structure.
+  Belongs with the agent project below (ADR-0031).
+- **Agent project: the model acts on the PC (separate; dropped from Crisol 2026-12-21).**
+  Moved out of Crisol (ADR-0031, addendum 2026-12-21). Covers web, programs and the terminal; the first idea was QA automation for web apps, built on
+  Crisol. It would use Crisol only through the OpenAI-compatible endpoint
+  (`http://127.0.0.1:8080/v1`) and bring its own tool loop, Playwright MCP
+  (Node.js), approvals, audit and test data. Security and human oversight
+  apply to that project: an allowlist, a human approving irreversible
+  actions, an audit log, and personal or test data kept local. First check whether an
+  existing agent or browser-automation tool (Open WebUI tools, an open-source
+  browser agent) already works with Crisol as the model server (UNVERIFIED).
+  Reference: `docs/research/phase-5b-tool-loop.md`.
 
 ## Decided and closed (user, 2026-12-21)
 
