@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-21
+
+Phase 14, faster and shorter evals (ADR-0040).
+
+Measured on one PC (8 GB card): a quick run takes about a third of the full
+time (8B: 340 of 967 s) and a rerun with reuse takes seconds. The full score
+of every model and suite cell lies inside the quick 95 percent range and the
+model order agrees, but quick cannot separate close models. The router eval
+of `auto` (quick sample): 68 of 80 items against 65 of 80 for always-1.7B,
+28 of 80 sent to the 8B; the pass mark is met but thin, so routing stays a
+commented-out example.
+
 ### Added
 
 - `crisol bench eval` copies the stored result of an item whose model, preset,
@@ -43,8 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.10.0] - 2026-12-21
 
-Phase 12, the model router. The router eval of `auto` (quality and speed
-against fixed models) is pending and will be measured with Phase 14.
+Phase 12, the model router. The router eval of `auto` was measured later,
+with Phase 14 (see 0.11.0).
 
 ### Changed
 
@@ -1045,7 +1057,14 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.10.0...v0.11.0
+[0.10.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.6...v0.10.0
+[0.9.6]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.5...v0.9.6
+[0.9.5]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.4...v0.9.5
+[0.9.4]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.3...v0.9.4
+[0.9.3]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.2...v0.9.3
+[0.9.2]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.8.1...v0.9.0
 [0.7.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.7.0...v0.7.1
