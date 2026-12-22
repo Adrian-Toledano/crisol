@@ -17,6 +17,12 @@ later the coordinator adds questions on relevant topics he did not ask.
 6. How does the GPU communicate with Open WebUI? What is the flow from one
    to the other?
 7. What are the capabilities of Open WebUI?
+8. What are the contracts, why do we need them, and what do they do? (Added
+   2026-12-21. Two kinds are in the project and the answer should tell them
+   apart: the import contracts that `make imports` checks, 7 of them, which
+   keep the layers apart; and the contract tests in `tests/contracts/`, which
+   run the same checks against every implementation of a port, real adapter
+   and fake alike.)
 
 ## Still to add
 
