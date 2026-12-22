@@ -15,7 +15,8 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from crisol.domain.bench import BenchResult
-from crisol.domain.models import PRESET_SEPARATOR
+from crisol.domain.model_ids import full_id
+from crisol.domain.model_ids import split_id as split_model_id
 
 LONG_PROMPT_CASES = ("long",)
 NOISY_SPREAD_PCT = 10.0
@@ -113,7 +114,7 @@ def split_id(result: BenchResult) -> tuple[str, str]:
     :returns: The base id and the preset name (empty for a base).
     :rtype: tuple[str, str]
     """
-    base, _, rest = result.model.partition(PRESET_SEPARATOR)
+    base, rest = split_model_id(result.model)
     return base, result.preset or rest
 
 
@@ -283,7 +284,7 @@ def keeps(row: ReportRow, models: Sequence[str]) -> bool:
     """
     if not models:
         return True
-    full = row.model + (PRESET_SEPARATOR + row.preset if row.preset else "")
+    full = full_id(row.model, row.preset)
     return row.model in models or full in models
 
 
