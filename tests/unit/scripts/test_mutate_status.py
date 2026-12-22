@@ -619,3 +619,76 @@ def test_watch_ends_on_a_line_that_says_finished(tmp_path: Path) -> None:
     argv = ["--folder", str(tmp_path), "--watch", MODULE_A]
     assert script.main(argv, environment(out, clock)) == 0
     assert out[-1].splitlines()[0] == "mutants 2/2 (100%), finished"
+
+
+def test_a_run_with_results_older_than_the_stats_file_is_resumed(
+    tmp_path: Path,
+) -> None:
+    """
+    Time a run that mutmut resumed or repeated.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means a meta file with results older than the
+        start gives no elapsed time and no estimate, and says resumed.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1] * 10, modified=50.0)
+    write_meta(tmp_path, MODULE_B, [1] * 10 + [None] * 10, modified=150.0)
+    run = script.read_run(tmp_path, (MODULE_A, MODULE_B))
+    timing = script.timing_of(run, started=100.0, now=200.0)
+    assert timing == script.Timing(None, None, resumed=True)
+    assert script.timing_line(timing) == (
+        "elapsed unknown, left unknown, resumed run"
+    )
+
+
+def test_a_pending_meta_older_than_the_stats_file_is_not_a_resume(
+    tmp_path: Path,
+) -> None:
+    """
+    Time a fresh run whose module B has not begun.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means an old meta file with no results does
+        not mark the run as resumed.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1] * 10 + [None] * 10, modified=150.0)
+    write_meta(tmp_path, MODULE_B, [None] * 5, modified=50.0)
+    run = script.read_run(tmp_path, (MODULE_A, MODULE_B))
+    timing = script.timing_of(run, started=100.0, now=200.0)
+    assert not timing.resumed
+    assert timing.elapsed == 100.0
+
+
+def test_a_finished_run_without_a_stats_file_says_elapsed_unknown(
+    tmp_path: Path,
+) -> None:
+    """
+    Time a finished run whose stats file is gone.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the line says elapsed unknown and does
+        not blame test statistics collection.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1, 0])
+    run = script.read_run(tmp_path, (MODULE_A,))
+    timing = script.timing_of(run, started=None, now=10.0)
+    assert timing == script.Timing(elapsed=None, left=0.0)
+    assert script.timing_line(timing) == "elapsed unknown"
+
+
+def test_a_finished_resumed_run_says_resumed(tmp_path: Path) -> None:
+    """
+    Time a finished run that had earlier results.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the line says elapsed unknown and
+        resumed run.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1, 0], modified=50.0)
+    run = script.read_run(tmp_path, (MODULE_A,))
+    timing = script.timing_of(run, started=100.0, now=200.0)
+    assert script.timing_line(timing) == "elapsed unknown, resumed run"

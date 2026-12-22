@@ -1276,7 +1276,11 @@ Run them in this order. Every `run` says how long it takes and asks first;
    the same `FILES` for an exact total; `mutate-status` without it counts
    only modules with at least one result, so the total can be too low early
    in the run. The time left needs five mutants done and is
-   counted from the moment mutmut finished collecting test statistics:
+   counted from the modification time of `mutants/mutmut-stats.json`, which
+   mutmut writes when it has collected test statistics. mutmut reuses that
+   file, so on a resumed or repeated run (results older than the file) the
+   script prints "elapsed unknown, left unknown, resumed run" instead of an
+   estimate:
    ```text
    mutants 1234/5000 (25%), running
    killed 1100, survived 120, timed out 2, suspicious 0, other 12

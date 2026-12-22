@@ -113,10 +113,14 @@ class Timing:
     :ivar float | None elapsed: Seconds since the mutants began to run,
         or None before mutmut finished collecting test statistics.
     :ivar float | None left: Seconds left, or None when unknown.
+    :ivar bool resumed: True when results older than the start show that
+        mutmut resumed or repeated an earlier run, so the time cannot be
+        known.
     """
 
     elapsed: float | None
     left: float | None
+    resumed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -440,6 +444,12 @@ def timing_line(timing: Timing) -> str:
     :returns: A line such as `elapsed 2m05s, left about 1h01m`.
     :rtype: str
     """
+    if timing.resumed:
+        if timing.left == 0:
+            return "elapsed unknown, resumed run"
+        return "elapsed unknown, left unknown, resumed run"
+    if timing.elapsed is None and timing.left == 0:
+        return "elapsed unknown"
     if timing.elapsed is None:
         return "elapsed unknown, mutmut is collecting test statistics"
     elapsed = format_duration(timing.elapsed)
@@ -459,17 +469,35 @@ def timing_of(run: RunStatus, started: float | None, now: float) -> Timing:
         when that is not known yet.
     :param float now: The clock, in seconds since the epoch.
     :returns: The timing. A finished run stops at its last write and has
-        nothing left.
+        nothing left. A resumed run has no elapsed time and no estimate.
     :rtype: Timing
     """
+    if started is not None and is_resumed(run, started):
+        return Timing(None, 0.0 if run.finished else None, resumed=True)
     if started is None:
-        return Timing(elapsed=None, left=None)
+        return Timing(None, 0.0 if run.finished else None)
     end = run.last_write if run.finished else now
     elapsed = max(end - started, 0.0)
     if run.finished:
         return Timing(elapsed=elapsed, left=0.0)
     remaining = run.total - run.done
     return Timing(elapsed, time_left(elapsed, run.done, remaining))
+
+
+def is_resumed(run: RunStatus, started: float) -> bool:
+    """
+    Tell whether some results are older than the start of the run.
+
+    mutmut reuses `mutmut-stats.json` and keeps old results, so the
+    modification time of the stats file is then not the start of this
+    run.
+
+    :param RunStatus run: The status of the run.
+    :param float started: The modification time of the stats file.
+    :returns: True when a module with results was last written before it.
+    :rtype: bool
+    """
+    return any(m.done > 0 and m.modified < started for m in run.modules)
 
 
 def time_left(elapsed: float, done: int, remaining: int) -> float | None:
