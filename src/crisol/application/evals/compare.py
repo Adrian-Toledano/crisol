@@ -14,14 +14,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-from crisol.domain.evals import EvalResult
+from crisol.domain.evals import EvalResult, RunMode
 from crisol.domain.models import PRESET_SEPARATOR
 
 Z_95 = 1.96
 ALPHA = 0.05
 EVEN_ODDS = 0.5
 # The run mode of a suite that `--against` ended early (ADR-0040).
-STOPPED_MODE = "quick-stopped"
 
 
 @dataclass(frozen=True, slots=True)
@@ -516,7 +515,7 @@ def _checked_score(
     :rtype: int
     :raises ValueError: If some item has no matching row.
     """
-    how = "with --quick" if mode == "quick" else "in full"
+    how = "with --quick" if mode == RunMode.QUICK else "in full"
     if not found:
         raise ValueError(
             f"--against needs a reference run of {model_id} with the same "
