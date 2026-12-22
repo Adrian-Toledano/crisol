@@ -1,7 +1,7 @@
 # Application core findings (Phase 15)
 
-Scope: the top-level modules of `src/crisol/application/*.py` (23 files,
-4,538 lines with `doctor/`, 1,711 lines more) and `src/crisol/application/doctor/`.
+Scope: the top-level modules of `src/crisol/application/*.py` (23 files, 4,538
+lines) and `src/crisol/application/doctor/` (1,711 lines) 
 The subfolders `bench`, `evals`, `tuning` and `perf` belong to other readers.
 Focus: code added or grown since v0.9.0 (model router and its signals, CPU
 backend and flags, licence notice in `model_pull`, doctor growth). Method:
@@ -23,8 +23,8 @@ half docstrings; churn since v0.9.0 is one commit per file in this slice
 State of the Phase 9 findings for this slice: `app-core-01` (KV table),
 `app-core-03` (MiB/GiB, now `crisol.domain.sizes`), `app-core-08`
 (`ChatSession.reset`) and the `ModelId` split in `model_names` were done.
-`app-core-02` and `app-core-06` are still open and come back below as
-`app-core-p15-01` and `-04`.
+`app-core-02`, `-04` and `-06` are still open and come back below as
+`core-01`, `core-05` and `core-04`.
 
 | Id | Title | Principle | Public surface | Risk | Effort | Proposed commit |
 |---|---|---|---|---|---|---|
