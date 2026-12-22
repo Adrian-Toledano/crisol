@@ -1127,7 +1127,7 @@ defaults; making quick the default.
 | 282 | `feat: quick runs use a 512-token answer budget` | `src/crisol/application/evals/runner.py` | A `max_tokens` option on the runner; quick passes 512; full runs unchanged. Test on the request the fake provider receives. |
 | 283 | `feat: the report prints the margin of error and the sample size` | `src/crisol/application/evals/report.py`, `bench_eval.py` | A line "n=30 of 97, 95 percent range +-x" and the truncated count; says "sample" when the rows are not the whole suite. |
 | 284 | `feat: bench eval --against stops when the verdict is decided` | `src/crisol/application/evals/runner.py`, `compare.py`, `bench_eval.py` | The exact count rule above; the reference score comes from `eval.csv` rows on the same items; no reference rows is an error that says so. Pure function for the rule, unit tested. |
-| 285 | `feat: eval.csv records the item hash` | `src/crisol/application/evals/results_csv.py`, `runner.py`, `src/crisol/domain/evals.py` | Appended column `item_hash` (hash of prompt, tools and the answer budget); old files migrate through `OLDER_HEADERS`; old rows read as empty. |
+| 285 | `feat: eval.csv records the item hash and the run mode` | `src/crisol/application/evals/results_csv.py`, `runner.py`, `src/crisol/domain/evals.py` | Appended columns `item_hash` (hash of prompt, tools and the answer budget) and `mode` (`quick` or `full`, so the report and `compare` can tell the two apart; a quick row is still a valid row of the full run); old files migrate through `OLDER_HEADERS`; old rows read as empty. |
 | 286 | `feat: reuse a stored result for an unchanged item` | `src/crisol/application/evals/runner.py`, `bench_eval.py` | Key: model, preset, think, server build, item id, item hash. A hit is copied, not requested; prints "reused N of M"; `--fresh` turns it off. Weights replaced under the same id are not seen: stated in the help text. |
 | 287 | `docs: measure the time saved and the agreement with the full run` | `docs/runtime.md`, `docs/adr/0040-faster-evals.md` | Needs the owner's go-ahead for GPU time. Runs `--quick` and the full suites on `qwen3-1.7b-q8_0` and `qwen3-8b-q4_k_m`; records seconds, the ranges, whether the quick comparison of the two models agrees with the full one, and a rerun with reuse. ADR-0040 becomes Accepted, or the sizes in 280 are changed. |
 | 288 | `docs: faster evals, CHANGELOG, release v0.12.0` | `docs/runtime.md`, `README.md`, `CHANGELOG.md`, `pyproject.toml` | States the cost: a quick score has a wider range and is no-think; do not read it against a thinking-on table. |
@@ -1146,9 +1146,9 @@ says so). No-think scores can rank models differently from thinking-on scores. A
 after the weights were replaced under the same id is wrong (documented, `--fresh`). The sample
 sizes are a guess until 287.
 
-**Open questions.** (1) Sample sizes (30/30/20) or larger. (2) Whether `--quick` should also
-write to a separate CSV (recommendation: no, rows are valid rows). (3) Whether reuse is on by
-default in full runs too (recommendation: yes, same rule, `--fresh` to turn off).
+**Decided (owner, 2026-12-22).** Sample sizes 30/30/20. Quick runs write to the same CSV as full runs, but each row records its `mode` (`quick` or `full`) so they can be told apart. Reuse of stored results: see the open question below.
+
+**Open question.** Whether reuse is on by default in full runs too (recommendation: yes, same rule, `--fresh` to turn off).
 
 
 ## 5. First 10 tests
