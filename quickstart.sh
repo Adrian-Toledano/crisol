@@ -56,20 +56,26 @@ run() {
 
 real_server_ready() {
   local missing=""
-  nvidia-smi >/dev/null 2>&1 || missing="no working NVIDIA GPU (nvidia-smi)"
-  if [ -z "${missing}" ]; then
-    docker compose version >/dev/null 2>&1 \
-      || missing="Docker with the compose plugin is not ready"
-  fi
-  if [ -z "${missing}" ]; then
-    grep -qs '^provider: openai_compat' "${CONFIG_FILE}" \
-      || missing="${CONFIG_FILE} does not use the real server (run ./install.sh)"
-  fi
+  missing="$(missing_for_real_server)"
   if [ -n "${missing}" ]; then
     echo "Real server not available: ${missing}."
     echo "Using the fake provider instead (canned text, not a model)."
     echo "For Docker and GPU support: make docker-setup ARGS=--yes"
     return 1
+  fi
+}
+
+missing_for_real_server() {
+  local fix="run ./install.sh"
+  if ! nvidia-smi >/dev/null 2>&1; then
+    echo "no working NVIDIA GPU (nvidia-smi)"
+  elif ! docker compose version >/dev/null 2>&1; then
+    echo "Docker with the compose plugin is not ready"
+  elif [ ! -f "${ENV_FILE}" ]; then
+    echo "${ENV_FILE} is missing (${fix})"
+  elif ! grep -qs '^provider: openai_compat' "${CONFIG_FILE}" \
+    || ! grep -qs '^runtime: llamaswap' "${CONFIG_FILE}"; then
+    echo "${CONFIG_FILE} does not use the real server (${fix})"
   fi
 }
 

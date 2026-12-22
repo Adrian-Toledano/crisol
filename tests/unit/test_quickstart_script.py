@@ -16,7 +16,7 @@ from tests.unit.script_support import (
 MODEL_NAME = "Qwen3-1.7B-Q8_0.gguf"
 STUB_SHA = hashlib.sha256(STUB_BYTES.encode()).hexdigest()
 SHA_ENV = {"CRISOL_MODEL_SHA256": STUB_SHA}
-REAL_CONFIG = "provider: openai_compat\n"
+REAL_CONFIG = "provider: openai_compat\nruntime: llamaswap\n"
 
 
 def ready_box(
@@ -37,9 +37,22 @@ def ready_box(
     config.write_text(REAL_CONFIG)
     models = box.home / "models"
     models.mkdir()
+    write_env(box, f"MODELS_DIR={models}\n")
     if with_model:
         (models / MODEL_NAME).write_text("x")
     return box
+
+
+def write_env(box: Sandbox, text: str) -> None:
+    """
+    Write deploy/runtime/.env in the sandbox.
+
+    :param Sandbox box: the sandbox.
+    :param str text: the file content.
+    :returns: nothing.
+    :rtype: None
+    """
+    (box.root / "deploy/runtime/.env").write_text(text)
 
 
 def uv_calls(box: Sandbox) -> list[str]:
@@ -96,6 +109,43 @@ def test_quickstart_falls_back_when_settings_are_fake(
     done = run_script(box, "quickstart.sh")
     assert "run ./install.sh" in done.stdout
     assert "uv run crisol chat hello --provider fake" in box.calls()
+
+
+def test_quickstart_hints_install_when_env_is_missing(
+    tmp_path: Path,
+) -> None:
+    """
+    Check a missing .env gives a hint and the fake chat, no compose call.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 0, the ./install.sh hint, no compose.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=True)
+    (box.root / "deploy/runtime/.env").unlink()
+    done = run_script(box, "quickstart.sh")
+    assert done.returncode == 0, done.stderr
+    assert "./install.sh" in done.stdout
+    assert "uv run crisol chat hello --provider fake" in box.calls()
+    assert not any(
+        call.startswith("docker compose -f") for call in box.calls()
+    )
+
+
+def test_quickstart_falls_back_when_runtime_is_fake(tmp_path: Path) -> None:
+    """
+    Check provider openai_compat with another runtime still falls back.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means the fake chat and no server start.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=True)
+    config = box.home / ".config/crisol/config.yaml"
+    config.write_text("provider: openai_compat\nruntime: fake\n")
+    run_script(box, "quickstart.sh")
+    assert "uv run crisol chat hello --provider fake" in box.calls()
+    assert not any("up -d" in call for call in box.calls())
 
 
 def test_quickstart_runs_the_real_path_when_model_exists(
