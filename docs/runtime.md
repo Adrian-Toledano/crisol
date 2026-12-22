@@ -839,7 +839,12 @@ once. `reused N of M` counts the items the run was meant to do.
 whose stored rows are the score to beat. Only rows with the same item hash
 (same prompts, tools, answer budget and scoring inputs), the same mode
 (`quick` or `full`) and the same thinking switch count; a `quick-stopped` row
-never does. A suite stops as soon as the run cannot reach that score ("worse
+never does. The reference must also have run on the same server build as this
+run: after the one-token build probe and before any item, a reference of
+another build, a reference row with no build, or a server that reports no build
+is refused with one line naming both builds, and the advice is to run the
+reference again on this server (an unknown build is never matched, as in
+reuse). A suite stops as soon as the run cannot reach that score ("worse
 than the reference; stopped early at n=12 of 97") or already has it ("at
 least as good on this sample; stopped early at n=12 of 97"); the items left
 are not run, and the rows of that suite are saved with the mode

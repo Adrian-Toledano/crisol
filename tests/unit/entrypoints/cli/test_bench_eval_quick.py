@@ -44,6 +44,7 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 SHIPPED_PROMPTS = REPO_ROOT / "config" / "bench" / "prompts.yaml"
 IDS = ["id-a"]
 QUICK_TOTAL = 80
+BUILD = "b1-abc"
 
 
 def make_container(provider: FakeLLMProvider) -> Container:
@@ -79,7 +80,11 @@ def run_quick(*args: str) -> Result:
 
 
 def store_reference(
-    path: Path, passed: bool, mode: str = "quick", other_hash: str = ""
+    path: Path,
+    passed: bool,
+    mode: str = "quick",
+    other_hash: str = "",
+    build: str = BUILD,
 ) -> None:
     """
     Write rows of the model `ref` for the quick sample of GSM8K, with
@@ -90,6 +95,7 @@ def store_reference(
     :param str mode: The mode of every row.
     :param str other_hash: The item hash of every row, or empty for the
         real hash of the item.
+    :param str build: The server build of every row, or empty.
     :returns: Nothing.
     :rtype: None
     """
@@ -109,6 +115,7 @@ def store_reference(
             think=False,
             item_hash=other_hash or item_hash(item, QUICK_MAX_TOKENS),
             mode=mode,
+            server_build=build,
         )
         for item in picked
     ]
@@ -164,7 +171,7 @@ def quick_env(
     monkeypatch.setenv("CRISOL_EVAL_CSV", str(tmp_path / "out" / "eval.csv"))
     monkeypatch.setenv("CRISOL_BENCH_CSV", str(tmp_path / "out" / "b.csv"))
     monkeypatch.setenv("CRISOL_BENCH_PROMPTS", str(SHIPPED_PROMPTS))
-    provider = FakeLLMProvider(known_models=IDS)
+    provider = FakeLLMProvider(known_models=IDS, fingerprint=BUILD)
     container = make_container(provider)
     monkeypatch.setattr(
         eval_module, "build_container", lambda _settings: container
@@ -396,6 +403,75 @@ def test_against_refuses_a_reference_of_other_items_or_another_mode(
     assert "same items and budget" in result.stderr
     assert "--quick" in result.stderr
     assert quick_env.requests == []
+
+
+def test_against_refuses_a_reference_of_another_server_build(
+    quick_env: FakeLLMProvider, tmp_path: Path
+) -> None:
+    """
+    A reference run on another build is not a score to beat: one error
+    line names both builds and says to run the reference again.
+
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: None when exit is 1, the line names both builds and no row
+        was saved.
+    :rtype: None
+    """
+    path = tmp_path / "out" / "eval.csv"
+    store_reference(path, True, build="b0-old")
+    before = len(read_ids(path))
+    result = run_quick("--suite", "gsm8k", "--against", "ref")
+    assert result.exit_code == 1
+    lines = plain(result.stderr).splitlines()
+    assert len([x for x in lines if x.startswith("error:")]) == 1
+    assert "b0-old" in result.stderr
+    assert BUILD in result.stderr
+    assert "run the reference again" in result.stderr
+    assert len(item_requests(quick_env)) == 0
+    assert len(read_ids(path)) == before
+
+
+def test_against_refuses_a_reference_of_unknown_build(
+    quick_env: FakeLLMProvider, tmp_path: Path
+) -> None:
+    """
+    A reference stored without a build cannot be tied to this server, so
+    it is refused like reuse does, and the line says the build is unknown.
+
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: None when exit is 1 and the line says the build is unknown.
+    :rtype: None
+    """
+    store_reference(tmp_path / "out" / "eval.csv", True, build="")
+    result = run_quick("--suite", "gsm8k", "--against", "ref")
+    assert result.exit_code == 1
+    assert "unknown" in result.stderr
+    assert len(item_requests(quick_env)) == 0
+
+
+def test_against_refuses_when_the_server_build_is_unknown(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A server that reports no build gives no match with any reference.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: None when exit is 1 and the line says the build is unknown.
+    :rtype: None
+    """
+    store_reference(tmp_path / "out" / "eval.csv", True)
+    silent = FakeLLMProvider(known_models=IDS)
+    container = make_container(silent)
+    monkeypatch.setattr(
+        eval_module, "build_container", lambda _settings: container
+    )
+    result = run_quick("--suite", "gsm8k", "--against", "ref")
+    assert result.exit_code == 1
+    assert "unknown" in result.stderr
+    assert len(item_requests(silent)) == 0
 
 
 def test_a_run_without_against_scores_every_item(

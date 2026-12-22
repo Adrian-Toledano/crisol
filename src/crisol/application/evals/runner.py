@@ -20,7 +20,11 @@ from datetime import datetime
 
 from crisol.application.evals.auto import Choice, EvalAutoRouter
 from crisol.application.evals.bfcl import ReturnedCall, check_bfcl
-from crisol.application.evals.compare import STOPPED_MODE, EarlyStop
+from crisol.application.evals.compare import (
+    STOPPED_MODE,
+    EarlyStop,
+    check_reference_build,
+)
 from crisol.application.evals.gsm8k import check_gsm8k
 from crisol.application.evals.ifeval_checks import check_ifeval
 from crisol.application.runner_support import release_after, utc_now
@@ -100,6 +104,7 @@ class EvalRunner:
         against: Mapping[str, int] | None = None,
         mode: str = "full",
         reuse: Mapping[ReuseKey, EvalResult] | None = None,
+        against_builds: frozenset[str] = frozenset(),
     ) -> None:
         """
         Build the runner.
@@ -125,6 +130,10 @@ class EvalRunner:
         :param Mapping[ReuseKey, EvalResult] | None reuse: Stored results
             by `reuse_index`. An item whose key is in it is copied, not
             requested. None asks for every item. Not used by `run_auto`.
+        :param frozenset[str] against_builds: The server builds of the
+            reference rows. With `against` set, a run whose server build is
+            not exactly this one (or is unknown) is refused after the
+            build probe, before any item.
         :returns: Nothing.
         :rtype: None
         """
@@ -135,6 +144,7 @@ class EvalRunner:
         self._on_item = on_item
         self._max_tokens = max_tokens
         self._against = against
+        self._against_builds = against_builds
         self._mode = mode
         self._reuse = reuse or {}
         self.reused = 0
@@ -157,6 +167,8 @@ class EvalRunner:
         :rtype: list[EvalResult]
         :raises ProviderError: If the provider fails, or if the GPU cannot
             be released after a good run.
+        :raises ReferenceBuildError: If `against` is set and the server
+            build differs from the reference's or is unknown.
         """
         run_id = self._clock().isoformat()
         self.reused = 0
@@ -269,8 +281,12 @@ class EvalRunner:
         :returns: One result per item.
         :rtype: list[EvalResult]
         :raises ProviderError: If the provider fails.
+        :raises ReferenceBuildError: If `against` is set and the server
+            build differs from the reference's or is unknown.
         """
         build = self._read_build(model_id)
+        if self._against is not None:
+            check_reference_build(self._against_builds, build)
         totals = Counter(item.suite for item in items)
         done: Counter[str] = Counter()
         stop = EarlyStop(self._against or {}, totals)

@@ -31,6 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `install.sh` on a re-run lists `uv sync --locked` under Skipped when the
   environment is already in sync, instead of under Done.
 - `crisol --version` prints the same as `crisol version`.
+- `crisol bench eval --against` also requires the reference to have run on the
+  same server build as the current run. A different build, or an unknown build
+  on either side, is refused after the build probe and before any item, with a
+  one-line message naming both builds and saying to run the reference again.
+
 
 
 ## [0.12.0] - 2026-12-21
