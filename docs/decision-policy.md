@@ -22,7 +22,8 @@ Reversible choices inside the approved plan:
 - fixing a bug a reviewer or a test found;
 - a threshold that follows a number already measured;
 - documentation-only changes, including merging a docs-only PR when CI is
-  green (the standing rule);
+  green (the standing rule), except a PR that edits `README.md`, a licence
+  notice or other public wording: tier 3 wins and the owner decides;
 - splitting work between agents and the order of the merges.
 
 **Tier 2: the coordinator decides, states the choice and the reason, and the
@@ -77,8 +78,9 @@ The owner wants to take decisions early and leave several phases queued.
    and the measured results are inside the limits written in the plan".
    Without that sentence the coordinator stops at the merge and waits.
 4. **What stops the queue:** a plan that is silent or in conflict, a new port,
-   dependency or ADR, a failure not fixed after two tries, or anything outside
-   a granted window. The coordinator then reports and, where it can, starts the
+   dependency or ADR when the conditions of the conditional grant below do not
+   hold, a failure not fixed after two tries, or anything outside a granted
+   window. The coordinator then reports and, where it can, starts the
    next queued phase.
 5. **The queue is written down** (a list in `docs/backlog.md` or the plan) with
    each phase's sheet and its state, so a new session can resume it.
@@ -109,33 +111,24 @@ If the standard library or a short function does the job, no dependency is
 added. A dependency used in one small place is a reason to write that place
 ourselves.
 
-This takes effect when the owner approves this policy and the stop rule in
-`CLAUDE.md` is updated to match.
-
 ## Standing grants (owner, 2026-12-22)
 
-- **Release authorization for Phases 12, 14 and 13**, in that order (v0.10.0,
-  v0.11.0, v0.12.0): the coordinator merges and tags when CI is green on the head
-  commit, the review finds no real bug left, the docs audit has no HIGH or MEDIUM
-  item left, a fresh-checkout `make check` passes and, for Phases 14 and 13, the
-  measured results are inside the limits written in the plan. Merged branches
-  are deleted afterwards. Phase 15 (consolidation) is not covered.
+Spent and removed: the release grant for Phases 12, 14 and 13 (v0.10.0 to
+v0.12.0) and the 75 minute machine-time window for Phases 14 and 13, both used up.
+
 - **Small code PRs (owner, 2026-12-22):** the coordinator squash-merges a code
   PR itself, and tells the owner afterwards, when all of these hold: CI is green
   on the exact head commit; a fresh locked checkout passes `make check`; the
   review finds no real bug left; and the change is small, adds no port and no
   dependency, and changes no default or behavior a user would notice beyond the
   fix or feature it names. Merged branches are deleted afterwards. Still asked:
-  anything that adds a port or a dependency, anything that changes a default,
-  every tag and release, and Phase 15.
-- **Machine time:** 75 minutes in total for the router eval and the quick-eval
-  timing (Phase 14), the CPU measurement and the CPU baseline run (Phase 13), and
-  the real-stack tests. A run starts only when the GPU has no model loaded and
-  Open WebUI has had no request for 10 minutes; the coordinator reports each
-  start and end.
-- **`crisol runtime recover`** may be run under the same idle condition
-  (Open WebUI is down for about a minute).
-- **Consolidation findings (Phase 15):** the coordinator applies the low-risk
+  anything that adds a port or a dependency beyond the conditional grant,
+  anything that changes a default, and every tag and release.
+- **`crisol runtime recover`** may be run when the GPU has no model loaded and
+  Open WebUI has had no request for 10 minutes (Open WebUI is down for about a
+  minute).
+- **Consolidation findings (Phase 15):** the owner approves findings by name;
+  the coordinator applies the approved ones and, alone, the low-risk
   behavior-preserving ones (renames, unused code, duplicated helpers, tests
-  unchanged) and waits for the owner on anything that moves modules or changes a
-  structure.
+  unchanged). Anything that moves modules or changes a structure, and every
+  release and tag of Phase 15, waits for the owner.

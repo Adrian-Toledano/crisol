@@ -39,8 +39,10 @@ Style rules (all enforced in review):
   means. Port docstrings list invariants and `Since:`.
 
 Stop and return, without committing, when: the plan is silent or conflicts; a
-new port, dependency or ADR is needed; something needs the user's hardware or
-a choice; or a failure is not fixed after two tries.
+new port, dependency or ADR is needed and the conditions of the conditional
+grant in `docs/decision-policy.md` do not hold (when they hold, add it and
+list it in your return); something needs the user's hardware or a choice; or
+a failure is not fixed after two tries.
 
 Return: the commit hash, files with +N/-M, the modified line ranges and what
 was done in each, the tests one plain line each, the `make check` summary, and
