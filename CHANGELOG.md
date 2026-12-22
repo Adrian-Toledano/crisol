@@ -7,39 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-22
+
 ### Added
 
+- Router signals (ADR-0038): `prompt_contains` (a case-insensitive substring
+  of the last user message; a list, blank entries refused) and `has_tools`
+  (`true` or `false`; chat sends no tools, so only `has_tools: false` matches
+  there). `crisol model route --tools` tries a request with tools.
+- `crisol model pull` shows the licence from the model card before it
+  downloads and asks to continue (`--yes` skips the question). Apache-2.0 and
+  MIT count as checked; any other licence gets a plain warning that it is the
+  user's responsibility, and an unreadable card says "licence unknown". The
+  `ModelStore` port gains `licence(source)` (ADR-0041).
 - `make live-ttl MODEL=<gguf> [BACKEND=cpu]`: an opt-in live check that a
   model unloads after a 5 s ttl, in about a minute (`docs/runtime.md`).
-
-### Fixed
-
-- `crisol doctor` on `backend: cpu` now gives the CPU compose command in the
-  hint of the "Default model configured" check, as it already did for "Server
-  reachable". It named the CUDA compose file before.
 
 ### Changed
 
 - The doctor hint for a missing model file says the model is optional until
   it is used and names `crisol model pull <id>` to fetch it.
 - `quickstart.sh` runs its first chat with `--no-think`, so the reply is short.
-- The README and `docs/install.md` start with the command that installs uv on a
-  clean machine; the README says "Four lines" over its four-line block;
-  `docs/install.md` describes the `install.sh` and `quickstart.sh` flow and
-  records the clean-container test (2026-12-22, no GPU, no Docker) as passed.
-  The real GPU, Docker and download path is still untested.
+- The README opens with what Crisol is, does and is for, names a capability
+  in each feature heading, and explains the architecture; `docs/install.md`
+  describes the `install.sh` and `quickstart.sh` flow and records the real-path
+  test on a GPU machine (2026-12-22) and the clean-container test as passed.
+- Internal clean-up from the Phase 15 review, no change of behavior: one
+  `RunMode` enum for the eval run modes, one `is_count` and one CSV cell helper,
+  and a few duplicate helpers removed.
 
 ### Fixed
 
+- `crisol doctor` on `backend: cpu` now gives the CPU compose command in the
+  hint of the "Default model configured" check, as it already did for "Server
+  reachable". It named the CUDA compose file before.
 - The tuning checks and the KV estimate read `--flag=value` as they read
   `--flag value`; before, a flag written with `=` was read as not set.
 - `install.sh` names git's error line (the first line starting with `fatal:`
   or `error:`, else the first line, else `no message`) when `git pull` fails,
   in the Skipped list. The pull output is now shown after the pull ends, not
   live.
-- `quickstart.sh` waits up to 60 s (`CRISOL_WAIT_SECONDS`, each poll limited to 2 s) for Open WebUI to
-  answer before it runs `crisol doctor`, so doctor no longer warns that the UI
-  does not answer right after `docker compose up -d`.
+- `quickstart.sh` waits up to 60 s (`CRISOL_WAIT_SECONDS`, each poll limited to
+  2 s) for Open WebUI to answer before it runs `crisol doctor`, so doctor no
+  longer warns that the UI does not answer right after `docker compose up -d`.
 - `install.sh` on a re-run lists `uv sync --locked` under Skipped when the
   environment is already in sync, instead of under Done.
 - `crisol --version` prints the same as `crisol version`.
@@ -47,7 +57,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same server build as the current run. A different build, or an unknown build
   on either side, is refused after the build probe and before any item, with a
   one-line message naming both builds and saying to run the reference again.
-
 
 ## [0.12.0] - 2026-12-21
 
@@ -1145,7 +1154,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.6...v0.10.0
