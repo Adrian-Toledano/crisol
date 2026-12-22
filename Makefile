@@ -37,6 +37,9 @@ live-ttl:
 # throwaway uv environment: it is not a project dependency and .venv,
 # pyproject dependencies and uv.lock are untouched. Results go to mutants/.
 MUTMUT = uv run --isolated --frozen --with mutmut --with pytest-xdist mutmut
+# `run` goes through scripts/mutate_run.py, which limits mutant generation to
+# FILES (the other 200 or so files of src/ are not mutated, so about 20 s less).
+MUTMUT_RUN = uv run --isolated --frozen --with mutmut --with pytest-xdist python scripts/mutate_run.py $(subst $(comma), ,$(FILES)) -- run
 MUTANT_GLOBS = $(addsuffix .*,$(subst /,.,$(patsubst src/%.py,%,$(subst $(comma), ,$(FILES)))))
 comma := ,
 
@@ -45,7 +48,7 @@ mutate:
 		echo "make mutate: set FILES, e.g. make mutate FILES=src/crisol/application/runtime_control.py"; \
 		exit 2; \
 	fi
-	@$(MUTMUT) run $(MUTANT_GLOBS); status=$$?; \
+	@$(MUTMUT_RUN) $(MUTANT_GLOBS); status=$$?; \
 	echo; echo "List the survivors with: $(MUTMUT) results"; \
 	echo "Show one mutant with: $(MUTMUT) show <name>"; \
 	exit $$status
