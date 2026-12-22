@@ -82,7 +82,7 @@ markers = [
 
 [tool.mutmut]
 source_paths = ["src"]
-also_copy = ["src", "tests", "config", "deploy", "docs", "scripts", "pyproject.toml", "README.md", "install.sh", "quickstart.sh"]
+also_copy = ["src", "tests", "config", "deploy", "docs", "scripts", "pyproject.toml", "README.md", "CHANGELOG.md", "CLAUDE.md", "LICENSE", "NOTICE", "Makefile", ".gitignore", "install.sh", "quickstart.sh"]
 pytest_add_cli_args = ["-p", "no:cacheprovider"]
 
 [tool.coverage.run]
