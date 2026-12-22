@@ -684,6 +684,27 @@ def test_the_item_hash_follows_the_prompt_the_tools_and_the_budget() -> None:
     assert item_hash(replace(BFCL, item_id="bf-2"), 512) == base
 
 
+def test_the_item_hash_follows_the_scoring_inputs() -> None:
+    """
+    Correcting what scores an item (its instructions, expected answer or
+    expected calls) changes the hash.
+
+    :returns: Nothing. Passes when each scoring input changes the hash.
+    :rtype: None
+    """
+    other_call = (ExpectedCall("get_weather", (("city", ("Rome",)),)),)
+    other_rule = (ExpectedInstruction("punctuation:no_comma", (("n", 1),)),)
+    assert item_hash(replace(GSM8K, final_number=8), 512) != item_hash(
+        GSM8K, 512
+    )
+    assert item_hash(replace(BFCL, calls=other_call), 512) != item_hash(
+        BFCL, 512
+    )
+    assert item_hash(
+        replace(IFEVAL, instructions=other_rule), 512
+    ) != item_hash(IFEVAL, 512)
+
+
 def test_the_hash_uses_the_budget_the_request_was_sent_with() -> None:
     """
     A quick runner (512 tokens) and a think runner (4096) record

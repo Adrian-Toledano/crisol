@@ -548,15 +548,19 @@ def returned_call(call: ToolCall) -> ReturnedCall:
 
 def item_hash(item: EvalItem, budget: int | None) -> str:
     """
-    Hash what decides the answer of an item: its prompt, its tools and the
-    answer budget it is run with.
+    Hash what decides the answer of an item: its prompt, its tools, the
+    answer budget it is run with and what scores the answer (the
+    instructions, the expected number and the expected calls). Correcting an
+    items file therefore stops the reuse of the old rows. Rows written
+    before this change keep their old hashes and never match.
 
     :param EvalItem item: The item.
     :param int | None budget: The `max_tokens` of the request.
     :returns: The first 16 hex digits of a SHA-256 over those parts.
     :rtype: str
     """
-    parts = (item.prompt, *item.tools, f"max_tokens={budget}")
+    scoring = repr((item.instructions, item.final_number, item.calls))
+    parts = (item.prompt, *item.tools, f"max_tokens={budget}", scoring)
     text = "\x00".join(parts)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
