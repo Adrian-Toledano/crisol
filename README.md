@@ -18,15 +18,12 @@ rendered page (2026-12-22): check that both show on GitHub before merging. -->
 
 ## Features
 
-Each animation shows one capability. The line under it says what the command
-does and which tools it uses to do it.
-
 ### Connect your editor
 
 ![crisol connect](docs/img/connect.gif)
 
 *`crisol connect` reads the models in `config/models.yaml` and prints or
-writes the VS Code settings for Copilot Chat and Continue, merging into your
+writes the VS Code settings for Copilot Chat or Continue, merging into your
 file with a backup. Uses: Python and the VS Code settings files. The code and
 the chat in the animation are an example. See [docs/editor.md](docs/editor.md).*
 
@@ -59,9 +56,7 @@ llama-swap, llama-server and `nvidia-smi`. See
 set, with repeats and a median. `crisol bench eval` scores models on the public
 question sets IFEval, GSM8K and BFCL and prints pass counts with a 95 percent
 range. Both send requests to the OpenAI-compatible endpoint of llama-swap. The
-bars and counts in the animation are an example. `--quick` runs a fixed sample
-in about a third of the time, with a wider range and thinking off by default:
-do not read it against a thinking-on table, and it cannot rank close models.
+bars and counts in the animation are an example.
 See [docs/runtime.md](docs/runtime.md#quality-eval-with-crisol-bench-eval).*
 
 ### Chat in the terminal
@@ -69,8 +64,7 @@ See [docs/runtime.md](docs/runtime.md#quality-eval-with-crisol-bench-eval).*
 ![crisol chat](docs/img/chat.gif)
 
 *`crisol chat` streams a reply from any OpenAI-compatible server;
-`--think/--no-think` switches the thinking, and `--model auto` picks the model
-for each turn by rules you write. Uses: the streaming chat API of llama-swap
+`--think/--no-think` switches the thinking. Uses: the streaming chat API of llama-swap
 (or any compatible server). Steps: [docs/install.md](docs/install.md#quickstart).*
 
 ### Check the setup
@@ -91,7 +85,8 @@ commands you can repeat: it measures speed, load time and VRAM, scores answer
 quality on public question sets, tunes the server flags with designed
 experiments, and connects Open WebUI and VS Code to the local models.
 It is built so any tool that speaks the OpenAI API can use the same endpoint
-([contract](docs/endpoint-contract.md); not yet tested live).
+([contract](docs/endpoint-contract.md); its live checks pass, and only Continue
+has been tried as an outside tool).
 
 **Built with** Python 3.12 and uv, llama.cpp, llama-swap, Open WebUI and Docker
 (typer, pydantic, httpx and pytest inside). Licenses of everything it runs:
@@ -170,9 +165,10 @@ it from spreading:
   bootstrap. Models come from a plain HTTP download or from the Hugging Face
   hub: one contract, two adapters, chosen by a setting.
 - A new rule touches the use case and its tests. It needs no GPU to test.
-- A contract change shows where it reaches. The licence notice before a model
+- A change to a contract is easy to follow. The licence notice before a model
   pull added one method to the model-store contract. The fake and the two real
-  adapters all had to implement it, and one contract test checked all three.
+  adapters had to answer it, and one contract test checked all three, so none
+  was forgotten.
 - A refactor is safe because the fast tests catch a slip. A recent
   cleanup fixed 13 review findings and ran 5,656 tests in about 34 seconds.
 
@@ -189,8 +185,8 @@ accepted on purpose. See [architecture](docs/architecture.md) and
   `make check` runs them with ruff, `mypy --strict` and the layer rules.
 - Test quality is checked with
   [mutation testing](https://en.wikipedia.org/wiki/Mutation_testing), not only
-  coverage. Coverage says which lines ran, not whether a test would notice a
-  bug there. Mutation testing breaks the code on purpose, one small change at a
+  coverage. Coverage shows which lines the tests run. It does not show whether
+  they would catch a bug. Mutation testing breaks the code on purpose, one small change at a
   time, and a test suite that still passes has missed that bug.
 - Significant decisions are ADRs in `docs/adr/`; every change goes through a pull
   request and CI.
