@@ -42,4 +42,14 @@ Flow for a checkpoint:
    done in each fragment. Do not shorten them away. Say what you did not
    verify.
 
-Never merge a PR or create a tag unless the user asks.
+Merging and tags:
+- Never create a tag or a release unless the user asks.
+- Never merge a PR unless the user asks, except under the two standing rules
+  of CLAUDE.md, and then tell the user afterwards:
+  - a PR that changes only documentation (no `src/`, `tests/`, `config/`,
+    `deploy/`, version or release change) is squash-merged when CI is green
+    (a PR of only `*.md` files has no CI run, so there is nothing to wait for);
+  - a small code PR is squash-merged when CI is green on the exact head
+    commit, a fresh locked checkout passes `make check`, the review finds no
+    real bug left, and the change adds no port or dependency and changes no
+    default.
