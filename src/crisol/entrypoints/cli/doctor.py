@@ -44,6 +44,9 @@ from crisol.application.doctor.residency_checks import (
     TtlPolicyCheck,
 )
 from crisol.application.doctor.server_checks import (
+    CPU_START_HINT,
+    START_HINT,
+    CpuImageCheck,
     DefaultModelCheck,
     ServerReachableCheck,
 )
@@ -180,8 +183,9 @@ def build_server_checks(
     """
     runtime = container.runtime
     config_file = settings.llama_swap_config
+    cpu = settings.backend == "cpu"
     return [
-        ServerReachableCheck(runtime),
+        ServerReachableCheck(runtime, CPU_START_HINT if cpu else START_HINT),
         DefaultModelCheck(runtime, container.registry, settings.default_model),
         ModelFilesCheck(container.registry, container.model_files),
         ModelsFolderCheck(
@@ -189,11 +193,14 @@ def build_server_checks(
         ),
         TtlPolicyCheck(container.model_config),
         MultipleRunningCheck(runtime),
-        OrphanedGpuProcessCheck(runtime, container.hardware, config_file),
+        OrphanedGpuProcessCheck(
+            runtime, container.hardware, config_file, settings.backend
+        ),
         OpenWebUiReachableCheck(container.ui_probe),
         ImagePinnedCheck(container.image_tags, config_file.with_name(".env")),
         CmdCommentCheck(config_file),
         UnlistedModelCheck(config_file),
+        *([CpuImageCheck(container.image_tags)] if cpu else []),
     ]
 
 
