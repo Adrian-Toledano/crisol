@@ -699,3 +699,145 @@ def test_the_report_joins_two_parts_with_a_comma_and_a_space() -> None:
     """
     report = RemoveReport("m", ("file a.gguf", "preset 'x'"), False)
     assert render_remove_report(report) == "removed file a.gguf, preset 'x'"
+
+
+def test_flags_with_a_preset_id_say_to_remove_it_with_no_flag() -> None:
+    """
+    The refusal ends with what to do instead.
+
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    message = refused(f"{BASE_ID}:long", FILE_ONLY)
+    assert message == (
+        f"'{BASE_ID}:long' is a preset: --file, --presets and --all apply "
+        "to a base model only. Remove the preset with no flag"
+    )
+
+
+def test_all_with_other_flags_says_which_flags_to_drop() -> None:
+    """
+    The refusal names the two flags that `--all` makes redundant.
+
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    scope = RemoveScope(file=True, everything=True)
+    assert refused(BASE_ID, scope) == (
+        "--all already removes the file and the presets: drop "
+        "--file and --presets"
+    )
+
+
+def test_a_shared_file_message_names_the_other_entry() -> None:
+    """
+    The refusal says which entry uses the file and that nothing is deleted.
+
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    specs = (*default_specs(), make_spec("qwen3-4b-q4_k_m", FILE))
+    assert refused(BASE_ID, FILE_ONLY, specs=specs) == (
+        f"{FILE} is also used by 'qwen3-4b-q4_k_m': not deleting it"
+    )
+
+
+def test_a_loaded_model_message_gives_the_unload_command() -> None:
+    """
+    The refusal names the loaded id and the command that unloads it.
+
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    message = refused(BASE_ID, FILE_ONLY, running=(f"{BASE_ID}:long",))
+    assert message == (
+        f"'{BASE_ID}:long' is loaded in llama-swap: unload it first with "
+        "'crisol runtime unload <id>' (or '--all') and try again"
+    )
+
+
+def test_an_unreachable_runtime_message_says_to_start_llama_swap() -> None:
+    """
+    The refusal gives the reason and what to do.
+
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    message = refused(BASE_ID, FILE_ONLY, reachable=False)
+    assert message == (
+        f"cannot tell whether '{BASE_ID}' is loaded: llama-swap is down. "
+        "Start llama-swap and try again"
+    )
+
+
+def test_an_unwritable_models_file_message_says_what_to_do() -> None:
+    """
+    The message gives the OS error and says to fix it and run again.
+
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    tools = make_tools(Disk())
+
+    def fail(_text: str) -> None:
+        raise OSError("read-only file system")
+
+    broken = replace(tools, edit=replace(tools.edit, write_models=fail))
+    request = RemoveRequest(ModelId.parse(BASE_ID), EVERYTHING)
+    with pytest.raises(ModelEditError) as caught:
+        run_remove(broken, request)
+    assert str(caught.value) == (
+        "cannot write models.yaml: read-only file system; nothing was "
+        "changed. Fix the problem and run the command again"
+    )
+
+
+def test_an_entry_layout_error_keeps_the_prefix_and_the_reason() -> None:
+    """
+    The `ValueError` text follows `cannot edit models.yaml`.
+
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    tools = make_tools(Disk())
+
+    def cannot(_text: str, _runtime_id: str) -> str:
+        raise ValueError("models is not a block list")
+
+    request = RemoveRequest(ModelId.parse(BASE_ID), EVERYTHING)
+    with pytest.raises(ModelEditError) as caught:
+        run_remove(replace(tools, delete_entry=cannot), request)
+    assert str(caught.value) == (
+        "cannot edit models.yaml: models is not a block list"
+    )
+
+
+@pytest.mark.parametrize(
+    ("scope", "done"),
+    [
+        (EVERYTHING, "models.yaml was already changed"),
+        (FILE_ONLY, "nothing else was changed"),
+    ],
+)
+def test_a_delete_failure_message_is_complete(
+    scope: RemoveScope, done: str
+) -> None:
+    """
+    The delete failure names the file, the cause, what changed and the fix.
+
+    :param RemoveScope scope: What was asked.
+    :param str done: What the message says already happened.
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    tools = make_tools(Disk())
+
+    def fail(_name: str) -> None:
+        raise ModelStoreError("disk error")
+
+    request = RemoveRequest(ModelId.parse(BASE_ID), scope)
+    with pytest.raises(ModelEditError) as caught:
+        run_remove(replace(tools, remove_file=fail), request)
+    assert str(caught.value) == (
+        f"cannot delete {FILE}: disk error; {done}. Delete {FILE} by hand"
+    )

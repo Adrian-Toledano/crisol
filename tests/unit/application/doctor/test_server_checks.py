@@ -240,3 +240,28 @@ def test_the_cpu_image_check_is_skipped_when_nothing_is_wired() -> None:
     result = CpuImageCheck(None).run()
     assert result.status is Status.WARN
     assert "skipped" in result.message
+
+
+def test_a_down_server_and_an_unknown_alias_say_what_to_do() -> None:
+    """
+    The messages and hints carry the facts the user needs.
+
+    :returns: None; a pass means the exact messages and hints.
+    :rtype: None
+    """
+    down = ServerReachableCheck(FakeRuntime(reachable=False)).run()
+    ghost = make_check(FakeRuntime([RUNTIME_ID]), "ghost").run()
+    assert down.message == "the server is down"
+    assert ghost.message == "default model alias 'ghost' is not registered"
+    assert ghost.fix_hint == "Set default_model to a registered alias"
+
+
+def test_the_cpu_image_check_names_the_env_file_it_cannot_read() -> None:
+    """
+    The WARN names the file and carries the pinning hint.
+
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    result = CpuImageCheck(lambda: None).run()
+    assert result.message == "cannot read deploy/runtime/.env"

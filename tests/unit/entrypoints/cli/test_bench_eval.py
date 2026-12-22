@@ -853,3 +853,23 @@ def test_help_names_the_yes_option() -> None:
         env={"COLUMNS": "200", "NO_COLOR": "1"},
     )
     assert "--yes" in plain(result.stdout)
+
+
+def test_one_entry_is_said_in_the_singular_and_the_question_is_shown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The long-run notice counts one entry as "entry" and the question text
+    is on screen.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means "1 entry of 187 items each" and the
+        question are in the output.
+    :rtype: None
+    """
+    as_terminal(monkeypatch, True)
+    install(monkeypatch, make_container(FailsOn(), FakeRuntime(IDS)))
+    result = full_run("-m", "alpha", answer="n\n")
+    text = plain(result.output)
+    assert "scores 1 entry of 187 items each" in text
+    assert "Run it?" in text

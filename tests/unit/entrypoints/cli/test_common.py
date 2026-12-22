@@ -16,6 +16,7 @@ from crisol.entrypoints.cli.common import (
     docstring_summary,
     exit_with_error,
     require_route_policy,
+    summarize_help,
 )
 
 
@@ -100,3 +101,44 @@ def test_a_missing_policy_names_the_models_file() -> None:
         require_route_policy(None, settings, "no rules in {models_file}")
     assert str(caught.value) == "no rules in /srv/crisol/models.yaml"
     assert "{models_file}" not in str(caught.value)
+
+
+def test_summarize_help_sets_only_missing_help_in_app_and_sub_apps() -> None:
+    """
+    Commands without `help=` get their docstring summary, in sub-apps too;
+    an explicit help text is kept.
+
+    :returns: None; a pass means the two summaries and the explicit text.
+    :rtype: None
+    """
+    app = typer.Typer()
+    sub = typer.Typer()
+
+    @app.command()
+    def top() -> None:
+        """
+        Top summary.
+
+        :returns: Nothing.
+        :rtype: None
+        """
+
+    @app.command(help="kept")
+    def explicit() -> None:
+        """
+        Not used.
+        """
+
+    @sub.command()
+    def inner() -> None:
+        """
+        Inner summary.
+        """
+
+    app.add_typer(sub, name="sub")
+    summarize_help(app)
+    helps = [command.help for command in app.registered_commands]
+    assert helps == ["Top summary.", "kept"]
+    (group,) = app.registered_groups
+    assert group.typer_instance is sub
+    assert sub.registered_commands[0].help == "Inner summary."

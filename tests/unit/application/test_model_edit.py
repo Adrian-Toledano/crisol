@@ -22,6 +22,7 @@ from crisol.application.model_edit import (
     Parsed,
     generate_checked,
     plan_edit,
+    reload_hint,
     render_report,
     run_edit,
 )
@@ -511,3 +512,197 @@ def test_a_config_that_cannot_be_generated_is_an_edit_error() -> None:
         "cannot generate the llama-swap config: "
         "shared.base is required to generate the config"
     )
+
+
+def test_set_keeps_the_fields_it_was_not_given() -> None:
+    """
+    A base with a ttl keeps ctx, ttl and roles when only the alias is set.
+
+    :returns: None; a pass means those three values are unchanged.
+    :rtype: None
+    """
+    base = make_base(ttl=120, roles=frozenset({ModelRole.CODE}))
+    spec = plan_edit((base,), request(BASE_ID, False, alias="x"))
+    assert (spec.context_length, spec.ttl) == (16384, 120)
+    assert spec.roles == frozenset({ModelRole.CODE})
+
+
+def test_set_replaces_the_roles_when_given() -> None:
+    """
+    `--role` on `set` replaces the roles of the base.
+
+    :returns: None; a pass means the new roles are the only ones.
+    :rtype: None
+    """
+    spec = plan(BASE_ID, False, roles=(ModelRole.CODE,))
+    assert spec.roles == frozenset({ModelRole.CODE})
+
+
+def test_set_repo_on_a_base_without_source_uses_its_file() -> None:
+    """
+    `--repo` alone builds a source with the base file and branch `main`.
+
+    :returns: None; a pass means the source file is the model file.
+    :rtype: None
+    """
+    base = make_base(source=None, file="own.gguf")
+    spec = plan_edit((base,), request(BASE_ID, False, repo="o/r"))
+    assert spec.source == ModelSource("o/r", "own.gguf", "main")
+
+
+def test_set_repo_keeps_the_current_source_file_and_revision() -> None:
+    """
+    A new repository keeps the file and revision of the current source.
+
+    :returns: None; a pass means only the repository changed.
+    :rtype: None
+    """
+    source = ModelSource("org/repo", "src.gguf", "v1")
+    base = make_base(source=source, file="other.gguf")
+    spec = plan_edit((base,), request(BASE_ID, False, repo="o/r"))
+    assert spec.source == ModelSource("o/r", "src.gguf", "v1")
+
+
+def test_set_repo_without_any_file_is_an_invalid_value() -> None:
+    """
+    No source file and no model file: the source is refused as blank.
+
+    :returns: None; a pass means ModelEditError naming the blank file.
+    :rtype: None
+    """
+    base = make_base(source=None, file=None)
+    with pytest.raises(ModelEditError, match="file must not be blank"):
+        plan_edit((base,), request(BASE_ID, False, repo="o/r"))
+
+
+def test_a_source_option_without_a_repository_says_to_pass_repo() -> None:
+    """
+    `--revision` on a base with no source names the fix.
+
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    base = make_base(source=None)
+    with pytest.raises(ModelEditError) as caught:
+        plan_edit((base,), request(BASE_ID, False, revision="v2"))
+    assert str(caught.value) == (
+        "--source-file and --revision need a source repository: pass --repo"
+    )
+
+
+def test_set_of_one_preset_leaves_the_other_presets_alone() -> None:
+    """
+    Only the named preset changes among several.
+
+    :returns: None; a pass means the other preset is identical.
+    :rtype: None
+    """
+    other = Preset("fast", ("--y",), 2048, 10)
+    base = make_base(presets=(Preset("long", ("--x",), 4096, 300), other))
+    spec = plan_edit((base,), request(f"{BASE_ID}:long", False, ttl=5))
+    assert spec.presets[1] == other
+    assert spec.presets[0] == Preset("long", ("--x",), 4096, 5)
+
+
+def test_set_of_a_preset_ttl_keeps_its_ctx_size() -> None:
+    """
+    `--ttl` alone does not clear the context length of the preset.
+
+    :returns: None; a pass means ctx and flags are kept.
+    :rtype: None
+    """
+    spec = plan(f"{BASE_ID}:long", False, ttl=7)
+    assert spec.presets == (Preset("long", ("--x",), 32768, 7),)
+
+
+def test_a_base_only_option_on_a_preset_is_named_with_dashes() -> None:
+    """
+    `--source-file` is shown as typed and the message says what to use.
+
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    with pytest.raises(ModelEditError) as caught:
+        plan(f"{BASE_ID}:fast", True, source_file="x.gguf")
+    assert str(caught.value) == (
+        f"--source-file does not apply to the preset '{BASE_ID}:fast': a "
+        "preset only takes --flag, --ctx-size and --ttl"
+    )
+
+
+def test_a_non_canonical_id_message_gives_format_and_examples() -> None:
+    """
+    The user learns the id format from the error.
+
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    with pytest.raises(ModelEditError) as caught:
+        plan("Qwen-Coder", True, ctx_size=1, file="a")
+    assert str(caught.value) == (
+        "'Qwen-Coder' is not a canonical id: use <family>-<size>-<quant> "
+        "in lowercase, for example qwen3-8b-q4_k_m or "
+        "qwen3-30b-a3b-q4_k_m"
+    )
+
+
+def test_missing_options_on_add_name_the_flags_to_pass() -> None:
+    """
+    A new model without ctx or file says which flag to add.
+
+    :returns: None; a pass means both exact messages.
+    :rtype: None
+    """
+    with pytest.raises(ModelEditError) as no_ctx:
+        plan(NEW_ID, True, file="a")
+    with pytest.raises(ModelEditError) as no_file:
+        plan(NEW_ID, True, ctx_size=1)
+    assert str(no_ctx.value) == "a new model needs --ctx-size"
+    assert str(no_file.value) == (
+        "a new model needs --file (or --repo with --source-file)"
+    )
+
+
+@pytest.mark.parametrize(
+    "target", [NEW_ID, f"{BASE_ID}:typo", f"{NEW_ID}:long"]
+)
+def test_set_of_an_unknown_id_names_the_id_and_the_commands(
+    target: str,
+) -> None:
+    """
+    The unknown-id error repeats the id and lists the two commands.
+
+    :param str target: An id that is not registered.
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    with pytest.raises(ModelEditError) as caught:
+        plan(target, False, ttl=1)
+    assert str(caught.value) == (
+        f"unknown model '{target}': 'set' changes an existing model or "
+        "preset. Run 'crisol model list' to see the ids, or use "
+        "'crisol model add' to create one"
+    )
+
+
+def test_a_preset_option_error_names_the_preset_id() -> None:
+    """
+    The base-only option error repeats the preset id.
+
+    :returns: None; a pass means the id is in the message.
+    :rtype: None
+    """
+    with pytest.raises(ModelEditError, match=f"'{BASE_ID}:fast'"):
+        plan(f"{BASE_ID}:fast", True, file="x.gguf")
+
+
+def test_the_reload_hint_says_whether_the_running_model_unloads() -> None:
+    """
+    The default hint warns about the unload; `unloads=False` does not.
+
+    :returns: None; a pass means the two exact hints.
+    :rtype: None
+    """
+    hint = "llama-swap reloads it within about 2 seconds"
+    assert reload_hint() == f"{hint}; this unloads the running model"
+    assert reload_hint(False) == hint

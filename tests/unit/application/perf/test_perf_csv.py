@@ -3,6 +3,7 @@
 The file is ordered constants, functions, then tests.
 """
 
+import codecs
 import csv
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -17,6 +18,7 @@ from crisol.application.perf.perf_csv import (
     PerfRow,
     build_row,
     parse_cells,
+    read_dicts,
     read_rows,
 )
 from crisol.application.perf.perf_csv import append_rows as append_with
@@ -618,3 +620,43 @@ def test_a_missing_column_keeps_the_key_error_as_the_cause(
         read_rows(path)
     assert str(caught.value).startswith(f"{path}: row 2: ")
     assert isinstance(caught.value.__cause__, KeyError)
+
+
+def test_read_dicts_keeps_line_breaks_inside_a_quoted_cell(
+    tmp_path: Path,
+) -> None:
+    """
+    A cell with a Windows line break comes back as written.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: Nothing; a pass means the carriage return survives.
+    :rtype: None
+    """
+    path = tmp_path / "cells.csv"
+    write_text(path, 'note,x\r\n"a\r\nb",1\r\n')
+    assert read_dicts(path) == [(2, {"note": "a\r\nb", "x": "1"})]
+
+
+def test_read_dicts_opens_the_file_as_utf8(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The encoding is set explicitly, not left to the machine's locale.
+
+    :param Path tmp_path: A temporary folder.
+    :param pytest.MonkeyPatch monkeypatch: Spies on `Path.open`.
+    :returns: Nothing; a pass means a UTF-8 codec was asked for by name.
+    :rtype: None
+    """
+    path = tmp_path / "cells.csv"
+    write_text(path, "note\ncaf\u00e9\n")
+    seen: list[object] = []
+    real_open = Path.open
+
+    def spy(self: Path, *args: object, **kwargs: object) -> object:
+        seen.append(kwargs.get("encoding"))
+        return real_open(self, *args, **kwargs)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(Path, "open", spy)
+    assert read_dicts(path) == [(2, {"note": "caf\u00e9"})]
+    assert [codecs.lookup(str(name)).name for name in seen] == ["utf-8"]

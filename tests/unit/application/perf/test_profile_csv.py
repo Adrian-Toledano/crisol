@@ -335,3 +335,20 @@ def test_a_profile_row_error_names_file_and_row_and_keeps_the_cause(
         read_profile_rows(path)
     assert str(caught.value).startswith(f"{path}: row 2: ")
     assert isinstance(caught.value.__cause__, KeyError)
+
+
+def test_empty_version_and_machine_cells_read_as_empty_text(
+    tmp_path: Path,
+) -> None:
+    """
+    Empty optional text cells read as empty strings, not placeholders.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means both fields are empty strings.
+    :rtype: None
+    """
+    path = tmp_path / "profile.csv"
+    row = ProfileCsvRow(FunctionProfile("m", "f", 1, 1, 0.0, 0.0), "c")
+    append_profile(path, [row], write_if_changed)
+    (read,) = read_profile_rows(path)
+    assert (read.crisol_version, read.machine) == ("", "")
