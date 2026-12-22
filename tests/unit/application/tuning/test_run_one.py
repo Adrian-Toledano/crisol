@@ -906,3 +906,27 @@ def test_a_fall_of_exactly_the_tolerance_counts_as_settled(
     assert edge.reads == 2
     assert foreign_baseline(replace(rig.deps, sensor=over)) == 983
     assert over.reads == 3
+
+
+def test_a_run_with_an_empty_gpu_sensor_has_no_gpu_responses(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify one measurement on a machine whose sensor reads nothing (the
+    CPU backend).
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means the run does not crash, it is OK, the
+        speed is there and the GPU responses are None.
+    :rtype: None
+    """
+    rig = make_rig(
+        tmp_path,
+        responses=("gen_tps", "vram_used_mb", "power_w", "gpu_temp_c"),
+    )
+    deps = replace(rig.deps, sensor=FakeGpuSensor(()))
+    record = run_one(deps, CORNER)
+    assert record.status is RunStatus.OK
+    assert record.value("gen_tps") == 100.0
+    for name in ("vram_used_mb", "power_w", "gpu_temp_c"):
+        assert record.value(name) is None
