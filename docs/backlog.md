@@ -65,9 +65,11 @@ not have (the CPU path was measured on this machine), and the retry of a failed
   `crisol chat --model auto` conversation.
 - README rendering on GitHub and the GIF pacing (the owner looks).
 
-## High priority: mutation testing, after `v1.0.0` (owner, 2026-12-22)
+## Order after `v1.0.0` (owner, 2026-12-22)
 
-Both items start after the `v1.0.0` release, not before. Two items, in this order.
+One release per item, in this order, from the roadmap in `docs/plan.md`: `v1.0.1` monitor a mutation run, `v1.0.2` measure the execution time of mutation testing, `v1.0.3` speed up mutation runs, `v1.0.4` tests for the survivors in older code, `v1.0.5` the small items found in Phase 15. After that the owner decides about the MoE model and the other kept features (the MoE model was postponed on 2026-12-22).
+
+The first two items, as first written:
 
 1. **Monitor a mutation run.** `make mutate` shows nothing while it runs, so nobody
    can tell whether it is working, how far it is or how long is left. Add a way to

@@ -1254,7 +1254,12 @@ The release of Phase 15 is `v1.0.0` (owner, 2026-12-22): the first stable releas
 | Order | Release | What | Who decides |
 |---|---|---|---|
 | 1 | `v1.0.0` | Phase 15 consolidation (above), then a live smoke run on the real stack (GPU window granted by the owner; done 2026-12-22). The first release of the project | owner (version fixed by the owner; the release notes wording is his) |
-| 2 | none planned | The owner reviewed the README before `v1.0.0` (2026-12-22) and found it fine; the two `bench eval` rows and the test count shipped in it. A patch (`v1.0.1`) only if a fix is needed | owner reviews the README; agents only help edit |
+| 2 | `v1.0.1` | A way to watch a mutation run: mutants done of total, survivors, current module, elapsed time and time left (`make mutate-status`, `make mutate-watch`) | owner (order and one tag per item fixed 2026-12-22) |
+| 3 | `v1.0.2` | Measure the execution time of mutation testing (time per module and per mutant, which tests each mutant runs) | owner |
+| 4 | `v1.0.3` | Speed up mutation runs, using the measurements; each change reports the minutes it saves | owner |
+| 5 | `v1.0.4` | Tests for the survivors in older code (`bench_eval.py`, `evals/compare.py`, `bench/runner.py` and the CLI modules never mutated) | owner |
+| 6 | `v1.0.5` | The small items found in Phase 15: wrapped run id in `bench eval runs`, duplicate separator constants, `perf run` covering the `stack` group, a note on running `tune` against the real stack | owner |
+| 7 | later | A real MoE model, the tuning extras, the `llama-bench` cross-check and the other kept features; the owner decides after `v1.0.5` | owner |
 
 
 
