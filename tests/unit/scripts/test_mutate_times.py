@@ -472,3 +472,80 @@ def test_a_bool_stats_time_is_unknown(tmp_path: Path) -> None:
     write_meta(tmp_path, MODULE_A, {f"{FUNC_A}__mutmut_1": (1, 1.0)})
     write_stats(tmp_path, True, {FUNC_A: 1})
     assert script.read_report(tmp_path, ()).baseline is None
+
+
+def test_a_function_missing_from_the_stats_counts_zero_tests(
+    tmp_path: Path,
+) -> None:
+    """
+    Check a mutated function the stats file does not list.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the minimum is 0 and the max is 4.
+    :rtype: None
+    """
+    build_run(tmp_path)
+    write_stats(tmp_path, 1.0, {FUNC_A: 4})
+    report = script.read_report(tmp_path, ())
+    assert report.tests_per_function == (0, 2.0, 4)
+
+
+def test_an_existing_empty_csv_gets_the_header(tmp_path: Path) -> None:
+    """
+    Check the CSV file that exists with no bytes.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the header is the first line.
+    :rtype: None
+    """
+    build_run(tmp_path)
+    target = tmp_path / "times.csv"
+    target.write_text("", encoding="utf-8")
+    script.append_csv(target, "2026-01-02", script.read_report(tmp_path, ()))
+    first = target.read_text(encoding="utf-8").splitlines()[0]
+    assert first == "date,module,mutants,seconds"
+
+
+def test_a_kind_with_no_mutants_shows_zero(tmp_path: Path) -> None:
+    """
+    Check the time by result line when a kind is absent.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means survived and timed out show 0.0s (0%).
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, {f"{FUNC_A}__mutmut_1": (1, 2.0)})
+    text = script.format_report(script.read_report(tmp_path, ()))
+    assert (
+        "time by result: killed 2.0s (100%), survived 0.0s (0%), "
+        "timed out 0.0s (0%)"
+    ) in text
+
+
+def test_a_non_numeric_stats_time_is_unknown(tmp_path: Path) -> None:
+    """
+    Check a `stats_time` that is text.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the baseline is unknown.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, {f"{FUNC_A}__mutmut_1": (1, 1.0)})
+    write_stats(tmp_path, "slow", {FUNC_A: 1})
+    assert script.read_report(tmp_path, ()).baseline is None
+
+
+def test_a_string_exit_code_is_not_counted(tmp_path: Path) -> None:
+    """
+    Check that the exit code "1" (text) is not a code.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means only the integer-coded mutant counts.
+    :rtype: None
+    """
+    results: dict[str, tuple[Any, Any]] = {
+        f"{FUNC_A}__mutmut_1": ("1", 5.0),
+        f"{FUNC_A}__mutmut_2": (1, 2.0),
+    }
+    write_meta(tmp_path, MODULE_A, results)
+    assert script.read_report(tmp_path, ()).total_seconds == 2.0

@@ -266,14 +266,18 @@ def read_meta(path: Path, name: str) -> list[Mutant]:
     return mutants
 
 
-def is_timed(code: int | None) -> bool:
+def is_timed(code: object) -> bool:
     """
     Tell whether an exit code belongs to a mutant that finished.
 
-    :param int | None code: The value in `exit_code_by_key`.
-    :returns: False for a pending code (None, 2), as `mutate_status` does.
+    :param object code: The value in `exit_code_by_key`.
+    :returns: False for a pending code (None, 2), as `mutate_status`
+        does, and for a value that is not an integer (a string or a
+        bool is not a code).
     :rtype: bool
     """
+    if isinstance(code, bool) or not isinstance(code, int):
+        return False
     return kind_of(code) != "pending"
 
 
