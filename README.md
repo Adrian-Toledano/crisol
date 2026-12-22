@@ -12,10 +12,6 @@ the model presets.
 Pick the right model for your machine. Compare models before you trust one.
 Point any OpenAI-compatible tool at one local endpoint.
 
-<!-- Keep the six animations under Features in this order: connect, ui, tune,
-bench, chat, doctor. The owner did not see the tune and chat animations in the
-rendered page (2026-12-22): check that both show on GitHub before merging. -->
-
 ## Features
 
 ### Connect your editor
