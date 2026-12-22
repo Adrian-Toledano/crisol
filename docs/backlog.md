@@ -22,6 +22,29 @@ Decide first, then build. The decision note is `docs/research/light-models.md`.
   preferred; candidates in the note, Qwen3-1.7B suggested). Until a GPU is
   detected the provider stays the fake one (owner, 2026-12-21).
 
+## Priority after Phase 13 and Phase 14 (owner, 2026-12-22)
+
+**Test what has never run for real.** Once Phase 13 and Phase 14 are done (and
+the quickstart clean-machine test below), spend a pass on real-machine checks of
+things that are merged but were only tested with fakes or stubs. Each one is
+listed here so it stays on the radar. The README review and the quiz come after
+this pass.
+
+- Three-command quickstart (`install.sh`, `quickstart.sh`) on a clean machine:
+  the real download prompt, `git pull` on a real remote, the image pulls.
+- `crisol runtime recover` against a real stack (never run live).
+- The perf foreign-GPU baseline (limit `min(1000, baseline+300)`): the "300 run
+  live, 1000 not" statement in `docs/runtime.md`.
+- The automatic retry of a failed `tune` run on transient errors.
+- The router in real use: `crisol chat --model auto` in a long conversation,
+  and a short eval of `auto` once Phase 14 exists.
+- The CPU backend end to end on a machine without an NVIDIA GPU (Phase 13).
+- The items already listed under "Not verified on a real server": `model_download:
+  hub`, a gated Hugging Face repo with a token, `model pull --force`, models
+  larger than 1.7B in the download path, a ttl expiring; `ttl: 0` and a "/" in
+  ids; Open WebUI default model and order.
+- README rendering on GitHub and the GIF pacing.
+
 ## Priority (owner, 2026-12-22)
 
 - **HIGH PRIORITY: faster, shorter evals.** The full eval suites take too long
