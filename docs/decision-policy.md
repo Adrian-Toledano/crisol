@@ -33,7 +33,8 @@ wait for an answer, and a change of mind costs one small commit.
 
 **Tier 3: the coordinator always asks first.**
 
-- a new port, dependency or decision record (ADR);
+- a dependency whose licence is not permissive, or a banned one (torch,
+  transformers, unsloth), and anything that breaks the layering rules;
 - a licence or the model a project ships;
 - anything that touches the owner's running stack, config or real data files;
 - CPU or GPU time, downloads and anything that changes how his machine behaves;
@@ -79,3 +80,18 @@ The owner wants to take decisions early and leave several phases queued.
    next queued phase.
 5. **The queue is written down** (a list in `docs/backlog.md` or the plan) with
    each phase's sheet and its state, so a new session can resume it.
+
+## Conditional grant: new ports, dependencies and ADRs (owner, 2026-12-22)
+
+The owner grants the coordinator the right to add, without stopping the queue:
+
+- **a new port or ADR** when the plan needs it. The coordinator writes the ADR,
+  adds the contract test CLAUDE.md requires for a port, and lists the change at
+  the top of the report;
+- **a new dependency** when its licence is permissive (Apache-2.0, MIT or BSD),
+  it is pinned in `uv.lock`, it is recorded in `docs/licenses.md` and in an ADR
+  line saying why, and it respects the layering rules (`domain` stays stdlib
+  only).
+
+This takes effect when the owner approves this policy and the stop rule in
+`CLAUDE.md` is updated to match.
