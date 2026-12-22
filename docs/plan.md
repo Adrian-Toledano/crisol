@@ -1043,7 +1043,7 @@ endpoint.
 | 266 | `feat(cli): accept --model auto in chat and print the choice` | `src/crisol/entrypoints/cli/chat.py`, `ChatSession`, tests |
 | 267 | `feat(evals): resolve auto per item in crisol bench eval` | `src/crisol/application/evals/`, `src/crisol/entrypoints/cli/bench_eval.py`, tests |
 | 268 | `docs: record the dry-run split and set the router pass mark` | `docs/runtime.md`, `docs/research/model-router.md`, this section |
-| 269 | `docs: record the router eval result and tune the rules` | `docs/runtime.md`, `config/models.yaml`; GPU window |
+| 269 | `docs: record the router eval result and tune the rules` | `docs/runtime.md`, `config/models.yaml`; GPU window Moved (owner, 2026-12-22): not part of the `v0.10.0` release. It runs after Phase 14 is merged, as a quick-sample eval, in the same GPU window as Phase 14's commit 287. `v0.10.0` ships the router with the dry-run split and the pass mark (268) and says the router eval is pending. |
 
 Parallel work and merge order (separate files, separate worktrees): 260 runs alone and first.
 261 is the first code commit. Then 262 and 264 are independent (different packages); 263
