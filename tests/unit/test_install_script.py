@@ -82,6 +82,23 @@ def test_install_creates_models_dir_and_env(tmp_path: Path) -> None:
     assert f"MODELS_DIR={box.home / 'models'}" in env_text.splitlines()
 
 
+def test_install_env_line_survives_special_characters_in_home(
+    tmp_path: Path,
+) -> None:
+    """
+    Check a HOME with sed-special characters is written to .env as is.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means the MODELS_DIR line holds the exact path.
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=True, docker=True, home_name="a|b&c\\d e")
+    done = run_script(box, "install.sh")
+    env_text = (box.root / "deploy/runtime/.env").read_text()
+    assert done.returncode == 0, done.stderr
+    assert f"MODELS_DIR={box.home}/models" in env_text.splitlines()
+
+
 def test_install_pulls_and_syncs_in_a_clean_checkout(tmp_path: Path) -> None:
     """
     Check a clean checkout with a remote runs the pull and the locked sync.
@@ -95,6 +112,36 @@ def test_install_pulls_and_syncs_in_a_clean_checkout(tmp_path: Path) -> None:
     calls = box.calls()
     assert any(call.endswith("pull --ff-only") for call in calls)
     assert "uv sync --locked" in calls
+
+
+def test_install_continues_when_the_pull_fails(tmp_path: Path) -> None:
+    """
+    Check a failed git pull warns and the sync and settings still run.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 0, a warning, the sync and the config.
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=True, docker=True, pull_ok=False)
+    done = run_script(box, "install.sh")
+    assert done.returncode == 0, done.stderr
+    assert "git pull failed" in done.stderr
+    assert "uv sync --locked" in box.calls()
+    assert (box.home / ".config/crisol/config.yaml").exists()
+
+
+def test_install_leaves_only_the_config_file(tmp_path: Path) -> None:
+    """
+    Check the config is moved into place and no temp file stays behind.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means the config folder holds one file.
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=True, docker=True)
+    run_script(box, "install.sh")
+    names = [p.name for p in (box.home / ".config/crisol").iterdir()]
+    assert names == ["config.yaml"]
 
 
 def test_install_skips_pull_when_tree_is_dirty(tmp_path: Path) -> None:
@@ -124,20 +171,52 @@ def test_install_dry_run_changes_nothing(tmp_path: Path) -> None:
     assert list(box.home.rglob("*")) == []
     assert not (box.root / "deploy/runtime/.env").exists()
     assert "[dry-run] uv sync --locked" in done.stdout
+    assert "Would do" in done.stdout
+    assert "Done:" not in done.stdout
     assert not any(call.startswith("uv ") for call in box.calls())
 
 
-def test_install_never_calls_sudo(tmp_path: Path) -> None:
+def test_install_never_calls_sudo_with_gpu_and_docker(
+    tmp_path: Path,
+) -> None:
     """
-    Check sudo is never invoked, with or without Docker and GPU.
+    Check sudo is never invoked when GPU and Docker work.
 
     :param Path tmp_path: the pytest temporary folder.
     :returns: None; a pass means no sudo line in the stub log.
     :rtype: None
     """
-    for working in (True, False):
-        box = make_sandbox(
-            tmp_path / str(working), gpu=working, docker=working
-        )
-        run_script(box, "install.sh")
-        assert not any(call.startswith("sudo") for call in box.calls())
+    box = make_sandbox(tmp_path, gpu=True, docker=True)
+    run_script(box, "install.sh")
+    assert not any(call.startswith("sudo") for call in box.calls())
+
+
+def test_install_never_calls_sudo_without_gpu_and_docker(
+    tmp_path: Path,
+) -> None:
+    """
+    Check sudo is never invoked when GPU and Docker are missing.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means no sudo line in the stub log.
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=False, docker=False)
+    run_script(box, "install.sh")
+    assert not any(call.startswith("sudo") for call in box.calls())
+
+
+def test_install_help_prints_usage_and_runs_nothing(tmp_path: Path) -> None:
+    """
+    Check --help prints the usage lines and exits 0 without any call.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 0, a Usage block, no stub calls.
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=True, docker=True)
+    done = run_script(box, "install.sh", "--help")
+    assert done.returncode == 0
+    assert "Usage:" in done.stdout
+    assert "--dry-run" in done.stdout
+    assert box.calls() == []

@@ -13,6 +13,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+STUB_BYTES = "stub-model-bytes"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COPIED_FILES = (
     "install.sh",
@@ -31,6 +32,18 @@ BASIC_TOOLS = (
     "grep",
     "tail",
     "sha256sum",
+    "mv",
+    "rm",
+    "mktemp",
+    "printf",
+)
+CURL_BODY = (
+    'out=""\n'
+    'while [ "$#" -gt 0 ]; do\n'
+    '  if [ "$1" = "-o" ]; then out="$2"; fi\n'
+    "  shift\n"
+    "done\n"
+    f'[ -n "$out" ] && printf %s "{STUB_BYTES}" > "$out"'
 )
 STUB_NAMES = ("uv", "git", "nvidia-smi", "docker", "curl", "sudo")
 
@@ -69,6 +82,9 @@ def make_sandbox(
     gpu: bool,
     docker: bool,
     git_clean: bool = True,
+    curl_ok: bool = True,
+    home_name: str = "home",
+    pull_ok: bool = True,
 ) -> Sandbox:
     """
     Build a sandbox.
@@ -77,6 +93,9 @@ def make_sandbox(
     :param bool gpu: whether the nvidia-smi stub works.
     :param bool docker: whether the docker stub works.
     :param bool git_clean: whether the git stub reports a clean tree.
+    :param bool curl_ok: whether the curl stub succeeds.
+    :param str home_name: the name of the HOME folder.
+    :param bool pull_ok: whether ``git pull`` succeeds in the git stub.
     :returns: the sandbox.
     :rtype: Sandbox
     """
@@ -85,15 +104,15 @@ def make_sandbox(
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO_ROOT / name, target)
-    home = tmp_path / "home"
+    home = tmp_path / home_name
     home.mkdir()
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     log = tmp_path / "calls.log"
     link_basic_tools(bin_dir)
-    working = {"nvidia-smi": gpu, "docker": docker}
+    working = {"nvidia-smi": gpu, "docker": docker, "curl": curl_ok}
     for name in STUB_NAMES:
-        write_stub(bin_dir, name, working.get(name, True), git_clean)
+        write_stub(bin_dir, name, working.get(name, True), git_clean, pull_ok)
     return Sandbox(root=root, home=home, bin=bin_dir, log=log)
 
 
@@ -111,7 +130,13 @@ def link_basic_tools(bin_dir: Path) -> None:
         (bin_dir / tool).symlink_to(found)
 
 
-def write_stub(bin_dir: Path, name: str, works: bool, git_clean: bool) -> None:
+def write_stub(
+    bin_dir: Path,
+    name: str,
+    works: bool,
+    git_clean: bool,
+    pull_ok: bool = True,
+) -> None:
     """
     Write one executable stub that logs its call.
 
@@ -119,30 +144,36 @@ def write_stub(bin_dir: Path, name: str, works: bool, git_clean: bool) -> None:
     :param str name: the command name.
     :param bool works: whether the stub exits 0.
     :param bool git_clean: whether a ``git status --porcelain`` is empty.
+    :param bool pull_ok: whether ``git pull`` succeeds.
     :returns: nothing.
     :rtype: None
     """
     status = 0 if works else 1
     lines = ["#!/bin/sh", f'echo "{name} $*" >> "$STUB_LOG"']
     if name == "git":
-        lines.append(git_body(git_clean))
+        lines.append(git_body(git_clean, pull_ok))
+    if name == "curl":
+        lines.append(CURL_BODY)
     lines.append(f"exit {status}")
     path = bin_dir / name
     path.write_text("\n".join(lines) + "\n")
     path.chmod(0o755)
 
 
-def git_body(git_clean: bool) -> str:
+def git_body(git_clean: bool, pull_ok: bool) -> str:
     """
     Shell lines that make the git stub answer the script's queries.
 
     :param bool git_clean: whether the tree has no changes.
+    :param bool pull_ok: whether ``git pull`` succeeds.
     :returns: the shell text.
     :rtype: str
     """
     changes = "" if git_clean else "M file"
+    pull_status = 0 if pull_ok else 1
     return (
         'case "$*" in\n'
+        f'  *" pull "*) exit {pull_status} ;;\n'
         "  *rev-parse*) exit 0 ;;\n"
         "  *remote*) echo origin; exit 0 ;;\n"
         f"  *status*) echo '{changes}'; exit 0 ;;\n"
@@ -155,6 +186,7 @@ def run_script(
     script: str,
     *args: str,
     stdin: int | None = subprocess.DEVNULL,
+    extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """
     Run a script of the sandbox with the stub PATH.
@@ -163,6 +195,7 @@ def run_script(
     :param str script: ``install.sh`` or ``quickstart.sh``.
     :param str args: the script arguments.
     :param int | None stdin: the stdin of the process (never a tty).
+    :param dict[str, str] | None extra_env: more environment variables.
     :returns: the finished process, text mode.
     :rtype: subprocess.CompletedProcess[str]
     """
@@ -170,6 +203,7 @@ def run_script(
         "PATH": str(box.bin),
         "HOME": str(box.home),
         "STUB_LOG": str(box.log),
+        **(extra_env or {}),
     }
     return subprocess.run(
         [str(box.root / script), *args],

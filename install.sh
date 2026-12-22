@@ -68,8 +68,12 @@ update_checkout() {
     SKIPPED+=("git pull (${reason})")
     return
   fi
-  run git -C "${ROOT}" pull --ff-only
-  DONE+=("git pull --ff-only")
+  if run git -C "${ROOT}" pull --ff-only; then
+    DONE+=("git pull --ff-only")
+  else
+    echo "install.sh: git pull failed; continuing with this checkout." >&2
+    SKIPPED+=("git pull (failed, kept the current checkout)")
+  fi
 }
 
 sync_python() {
@@ -95,11 +99,14 @@ write_config() {
     return
   fi
   run mkdir -p "${CONFIG_DIR}"
-  run cp "${ROOT}/config/crisol.example.yaml" "${CONFIG_FILE}"
+  local tmp="${CONFIG_FILE}.tmp.$$"
+  run cp "${ROOT}/config/crisol.example.yaml" "${tmp}"
   if gpu_ready && docker_ready; then
-    set_real_server
+    set_real_server "${tmp}"
+    run mv "${tmp}" "${CONFIG_FILE}"
     DONE+=("created ${CONFIG_FILE} for the real server")
   else
+    run mv "${tmp}" "${CONFIG_FILE}"
     DONE+=("created ${CONFIG_FILE} with the fake provider")
     SKIPPED+=("real server settings (no NVIDIA GPU or no Docker compose)")
     echo "To get Docker and GPU support, run: make docker-setup ARGS=--yes"
@@ -107,7 +114,7 @@ write_config() {
 }
 
 set_real_server() {
-  local pair
+  local file="$1" pair
   local pairs=(
     "provider: openai_compat"
     "runtime: llamaswap"
@@ -115,7 +122,7 @@ set_real_server() {
     "registry: yaml"
   )
   for pair in "${pairs[@]}"; do
-    run sed -i "s/^${pair%%:*}:.*/${pair}/" "${CONFIG_FILE}"
+    run sed -i "s/^${pair%%:*}:.*/${pair}/" "${file}"
   done
 }
 
@@ -133,14 +140,32 @@ write_env() {
     SKIPPED+=("${ENV_FILE} (exists, left as it is)")
     return
   fi
-  run cp "${ROOT}/deploy/runtime/.env.example" "${ENV_FILE}"
-  run sed -i "s|^MODELS_DIR=.*|MODELS_DIR=${MODELS_DIR}|" "${ENV_FILE}"
+  if [ "${DRY_RUN}" -eq 1 ]; then
+    echo "[dry-run] write ${ENV_FILE} (MODELS_DIR=${MODELS_DIR})"
+  else
+    write_env_file
+  fi
   DONE+=("created ${ENV_FILE} (MODELS_DIR=${MODELS_DIR})")
 }
 
+write_env_file() {
+  local tmp line
+  tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
+  while IFS= read -r line || [ -n "${line}" ]; do
+    case "${line}" in
+      MODELS_DIR=*) printf 'MODELS_DIR=%s\n' "${MODELS_DIR}" ;;
+      *) printf '%s\n' "${line}" ;;
+    esac
+  done < "${ROOT}/deploy/runtime/.env.example" > "${tmp}"
+  mv "${tmp}" "${ENV_FILE}"
+}
+
 report() {
-  local item
-  echo "Done:"
+  local item heading="Done:"
+  if [ "${DRY_RUN}" -eq 1 ]; then
+    heading="Would do (dry run, nothing was changed):"
+  fi
+  echo "${heading}"
   for item in "${DONE[@]}"; do echo "  - ${item}"; done
   echo "Skipped:"
   for item in "${SKIPPED[@]+"${SKIPPED[@]}"}"; do echo "  - ${item}"; done

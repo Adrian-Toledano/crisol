@@ -3,8 +3,8 @@
 # First chat with Crisol. Run ./install.sh first. It never uses sudo.
 #
 # Usage:
-#   ./quickstart.sh             # asks before the model download
-#   ./quickstart.sh --yes       # download without asking
+#   ./quickstart.sh             # asks once: model download, image pulls
+#   ./quickstart.sh --yes       # model download and image pulls, no question
 #   ./quickstart.sh --dry-run   # print the commands, run nothing
 #
 # With no NVIDIA GPU, no Docker compose or no real-server settings it says
@@ -19,10 +19,11 @@ CONFIG_FILE="${HOME}/.config/crisol/config.yaml"
 ENV_FILE="${ROOT}/deploy/runtime/.env"
 MODEL_FILE="Qwen3-1.7B-Q8_0.gguf"
 MODEL_URL="https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/${MODEL_FILE}"
-MODEL_SHA256="061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a"
+MODEL_SHA256="${CRISOL_MODEL_SHA256:-061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a}"
 
 main() {
   parse_args "$@"
+  require_uv
   cd "${ROOT}"
   if ! real_server_ready; then
     run uv run crisol chat "hello" --provider fake
@@ -46,6 +47,13 @@ parse_args() {
   done
 }
 
+require_uv() {
+  if ! command -v uv >/dev/null 2>&1; then
+    echo "quickstart.sh: uv is not installed: https://docs.astral.sh/uv/" >&2
+    exit 1
+  fi
+}
+
 run() {
   if [ "${DRY_RUN}" -eq 1 ]; then
     echo "[dry-run] $*"
@@ -56,15 +64,7 @@ run() {
 
 real_server_ready() {
   local missing=""
-  nvidia-smi >/dev/null 2>&1 || missing="no working NVIDIA GPU (nvidia-smi)"
-  if [ -z "${missing}" ]; then
-    docker compose version >/dev/null 2>&1 \
-      || missing="Docker with the compose plugin is not ready"
-  fi
-  if [ -z "${missing}" ]; then
-    grep -qs '^provider: openai_compat' "${CONFIG_FILE}" \
-      || missing="${CONFIG_FILE} does not use the real server (run ./install.sh)"
-  fi
+  missing="$(missing_for_real_server)"
   if [ -n "${missing}" ]; then
     echo "Real server not available: ${missing}."
     echo "Using the fake provider instead (canned text, not a model)."
@@ -73,12 +73,43 @@ real_server_ready() {
   fi
 }
 
+missing_for_real_server() {
+  local fix="run ./install.sh"
+  if ! nvidia-smi >/dev/null 2>&1; then
+    echo "no working NVIDIA GPU (nvidia-smi)"
+  elif ! docker compose version >/dev/null 2>&1; then
+    echo "Docker with the compose plugin is not ready"
+  elif [ ! -f "${ENV_FILE}" ]; then
+    echo "${ENV_FILE} is missing (${fix})"
+  elif ! grep -qs '^provider: openai_compat' "${CONFIG_FILE}" \
+    || ! grep -qs '^runtime: llamaswap' "${CONFIG_FILE}"; then
+    echo "${CONFIG_FILE} does not use the real server (${fix})"
+  fi
+}
+
 models_dir() {
   local value=""
   if [ -f "${ENV_FILE}" ]; then
     value="$(sed -n 's/^MODELS_DIR=//p' "${ENV_FILE}" | tail -n 1)"
   fi
+  value="$(clean_env_value "${value}")"
+  case "${value}" in
+    "~") value="${HOME}" ;;
+    "~/"*) value="${HOME}/${value#"~/"}" ;;
+  esac
   echo "${value:-${HOME}/models}"
+}
+
+clean_env_value() {
+  local value="$1" comment trimmed
+  comment='[[:space:]][[:space:]]*#.*$'
+  trimmed='^[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$'
+  value="$(printf '%s' "${value}" | sed -e "s/${comment}//" -e "s/${trimmed}/\\1/")"
+  case "${value}" in
+    \"*\") value="${value#\"}"; value="${value%\"}" ;;
+    \'*\') value="${value#\'}"; value="${value%\'}" ;;
+  esac
+  printf '%s' "${value}"
 }
 
 ensure_model() {
@@ -89,23 +120,38 @@ ensure_model() {
     return
   fi
   confirm_download "${path}"
+  download_model "${path}"
+}
+
+download_model() {
+  local path="$1" part="$1.part"
   run mkdir -p "$(dirname "${path}")"
-  run curl -L -C - -o "${path}" "${MODEL_URL}"
-  verify_model "${path}"
+  if ! run curl -fL -C - -o "${part}" "${MODEL_URL}"; then
+    echo "The download failed; run again to resume: ${part}" >&2
+    exit 1
+  fi
+  verify_model "${part}"
+  run mv "${part}" "${path}"
 }
 
 confirm_download() {
   local path="$1" answer=""
   echo "The model ${MODEL_FILE} is missing: ${path}"
   echo "Download: about 1.8 GB (about 15 min at 2 MB/s) from ${MODEL_URL}"
+  echo "Then 'docker compose up -d' may also pull the llama-swap and"
+  echo "Open WebUI images (several GB, only the first time)."
   if [ "${ASSUME_YES}" -eq 1 ]; then
+    return
+  fi
+  if [ "${DRY_RUN}" -eq 1 ]; then
+    echo "[dry-run] Would ask: Download the model and pull the images?"
     return
   fi
   if [ ! -t 0 ]; then
     echo "Not a terminal, so I cannot ask. Run with --yes to download." >&2
     exit 1
   fi
-  read -r -p "Download it now? [y/N] " answer
+  read -r -p "Download the model and pull the images if needed? [y/N] " answer
   case "${answer}" in
     y | Y | yes) ;;
     *) echo "Cancelled; nothing downloaded."; exit 1 ;;
@@ -119,7 +165,8 @@ verify_model() {
     return
   fi
   if ! echo "${MODEL_SHA256}  ${path}" | sha256sum -c --quiet -; then
-    echo "The download is corrupt: ${path}" >&2
+    rm -f "${path}"
+    echo "The download is corrupt (sha256 differs), removed: ${path}" >&2
     exit 1
   fi
 }
