@@ -116,7 +116,7 @@ No GPU: `uv run crisol chat "hello" --provider fake` answers with canned text
 
 | Command | What it does |
 |---|---|
-| `crisol chat [PROMPT]` | Streams a reply; without a prompt it starts a conversation. `--think/--no-think` is the thinking switch. |
+| `crisol chat [PROMPT]` | Streams a reply; without a prompt it starts a conversation. `--think/--no-think` is the thinking switch; `--model auto` routes each turn ([runtime.md](docs/runtime.md)). |
 | `crisol doctor [--deep]` | Checks the setup; exit 1 on a FAIL. `--deep` loads a model ([table](docs/runtime.md#how-doctor-relates)). |
 | `crisol bench` / `bench report` | Times the fixed prompts and appends to `bench.csv`; shows the CSV ([runtime.md](docs/runtime.md)). |
 | `crisol bench eval` / `eval report` / `eval compare` | Scores models on IFEval, GSM8K and BFCL, shows and compares the results ([runtime.md](docs/runtime.md)). |

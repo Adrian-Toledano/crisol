@@ -12,8 +12,10 @@ from typing import Annotated, NoReturn
 import typer
 from rich.console import Console
 
+from crisol.application.chat_auto import AUTO_MODEL, AutoRouter
 from crisol.application.chat_session import ChatSession
 from crisol.bootstrap.container import build_container
+from crisol.bootstrap.models import build_route_policy
 from crisol.config.settings import load_settings
 from crisol.domain.chat import ChatChunk, GenerationOptions, Timings, Usage
 from crisol.domain.errors import (
@@ -145,7 +147,10 @@ def chat_command(
         typer.Option(
             "--model",
             "-m",
-            help="Model alias or id, or <id>:<preset>.",
+            help=(
+                "Model alias or id, or <id>:<preset>. `auto` picks one "
+                "per turn from the `routing:` block of the models file."
+            ),
             autocompletion=complete_model,
         ),
     ] = None,
@@ -178,29 +183,42 @@ def chat_command(
     :raises typer.Exit: With code 1 when a domain error happens.
     """
     try:
-        session = open_session(provider, think)
+        session = open_session(provider, think, model == AUTO_MODEL)
         converse(session, Console(), prompt, model)
     except (ProviderError, NoModelForRole, ConfigError) as error:
         fail(error)
 
 
 def open_session(
-    provider: ProviderChoice | None, think: bool | None
+    provider: ProviderChoice | None, think: bool | None, auto: bool = False
 ) -> ChatSession:
     """
     Load the settings, apply the overrides and build the session.
 
     :param ProviderChoice | None provider: Provider override, or None.
     :param bool | None think: Thinking override, or None for the setting.
+    :param bool auto: Whether the session routes each turn (`--model auto`).
     :returns: An empty session over the wired provider and registry.
     :rtype: ChatSession
-    :raises ConfigError: If the settings are invalid.
+    :raises ConfigError: If the settings are invalid, or `auto` is asked
+        and the models file has no `routing:` block.
     """
     settings = apply_provider(load_settings(), provider)
     container = build_container(settings)
     chosen = settings.think if think is None else think
     options = GenerationOptions(think=think_option(chosen))
-    return ChatSession(container.provider, container.registry, options=options)
+    router = None
+    if auto:
+        policy = build_route_policy(settings)
+        if policy is None:
+            raise ConfigError(
+                f"--model auto needs a routing: block in "
+                f"{settings.models_file}"
+            )
+        router = AutoRouter(policy, container.runtime, container.registry)
+    return ChatSession(
+        container.provider, container.registry, options=options, router=router
+    )
 
 
 def converse(
@@ -266,6 +284,8 @@ def show_reply(
     :raises ProviderError: If the provider fails.
     :raises NoModelForRole: If there is no default chat model.
     """
+    if alias == AUTO_MODEL:
+        alias = show_route(session, console, text)
     writer = ReplyWriter(console)
     final: ChatChunk | None = None
     for chunk in session.stream(text, alias):
@@ -274,6 +294,22 @@ def show_reply(
     writer.finish()
     if final is not None:
         show_footer(console, final)
+
+
+def show_route(session: ChatSession, console: Console, text: str) -> str:
+    """
+    Choose the model for this turn and print the `route:` line.
+
+    :param ChatSession session: The conversation, built with a router.
+    :param Console console: Where output goes.
+    :param str text: What the user said.
+    :returns: The alias to send the turn to.
+    :rtype: str
+    """
+    decision = session.route(text)
+    line = f"route: {decision.model} ({decision.reason})"
+    console.print(line, style="dim", markup=False, highlight=False)
+    return decision.model
 
 
 def show_footer(console: Console, final: ChatChunk) -> None:

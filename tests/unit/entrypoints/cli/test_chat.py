@@ -28,7 +28,8 @@ from crisol.domain.chat import (
 )
 from crisol.domain.errors import ModelNotFound, ProviderUnavailable
 from crisol.domain.hardware import HardwareProfile
-from crisol.domain.models import ModelRole, ModelSpec
+from crisol.domain.models import ModelRole, ModelSpec, RunningModel
+from crisol.domain.routing import RoutePolicy, RouteRule
 from crisol.entrypoints.cli import chat as chat_module
 from crisol.entrypoints.cli.chat import (
     ReplyWriter,
@@ -164,6 +165,7 @@ def install_provider(
     monkeypatch: pytest.MonkeyPatch,
     provider: RecordingProvider,
     specs: tuple[ModelSpec, ...] = (DEFAULT_SPEC, OTHER_SPEC),
+    runtime: FakeRuntime | None = None,
 ) -> None:
     """
     Make the command build a container around `provider`.
@@ -171,21 +173,40 @@ def install_provider(
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
     :param RecordingProvider provider: The provider to hand over.
     :param tuple[ModelSpec, ...] specs: The models the registry holds.
+    :param FakeRuntime | None runtime: The runtime to hand over, or an
+        empty one.
     :returns: Nothing.
     :rtype: None
     """
     registry = InMemoryRegistry(specs)
+    fake_runtime = runtime or FakeRuntime(available=[])
 
     def build(_settings: object) -> Container:
         return Container(
             provider=provider,  # type: ignore[arg-type]
             registry=registry,
-            runtime=FakeRuntime(available=[]),
+            runtime=fake_runtime,
             hardware=FakeHardware(HardwareProfile((), 0)),
             model_config=FakeModelConfigSource(),
         )
 
     monkeypatch.setattr(chat_module, "build_container", build)
+
+
+def install_policy(
+    monkeypatch: pytest.MonkeyPatch, policy: RoutePolicy | None
+) -> None:
+    """
+    Make the command read `policy` as the routing block.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param RoutePolicy | None policy: The policy, or None for no block.
+    :returns: Nothing.
+    :rtype: None
+    """
+    monkeypatch.setattr(
+        chat_module, "build_route_policy", lambda _settings: policy
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -1064,3 +1085,114 @@ def test_only_newlines_are_dropped_from_the_start_of_the_reply() -> None:
         ChatChunk("", False, reasoning="t"), ChatChunk("\n  ok", False)
     )
     assert written == "t\n\n  ok"
+
+
+FENCE = "`" * 3
+AUTO_POLICY = RoutePolicy(
+    "qwen3-8b-q4_k_m", True, (RouteRule(None, None, True, "other"),)
+)
+
+
+def test_auto_prints_the_route_line_before_each_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    --model auto prints one `route:` line per turn.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. A pass means two route lines naming each model.
+    :rtype: None
+    """
+    provider = RecordingProvider(reply_with(None))
+    install_provider(monkeypatch, provider)
+    install_policy(monkeypatch, AUTO_POLICY)
+    result = RUNNER.invoke(
+        app,
+        ["chat", "-m", "auto"],
+        input=f"plain\n{FENCE}x{FENCE}\n",
+    )
+    found = [x for x in plain(result.stdout).splitlines() if "route:" in x]
+    lines = [x[x.index("route:") :] for x in found]
+    assert [line.split()[1] for line in lines] == [
+        "qwen3-8b-q4_k_m",
+        "other",
+    ]
+    assert lines[0].startswith("route: qwen3-8b-q4_k_m (")
+    assert lines[0].endswith(")")
+
+
+def test_auto_sends_each_turn_to_its_chosen_model_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Each turn goes to the id of its own choice, with the shared history.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. A pass means two ids and a growing history.
+    :rtype: None
+    """
+    provider = RecordingProvider(reply_with(None))
+    install_provider(monkeypatch, provider)
+    install_policy(monkeypatch, AUTO_POLICY)
+    RUNNER.invoke(
+        app, ["chat", "-m", "auto"], input=f"plain\n{FENCE}x{FENCE}\n"
+    )
+    assert [r.model for r in provider.requests] == ["id-dense", "id-other"]
+    assert len(provider.requests[1].messages) == 3
+
+
+def test_auto_keeps_the_loaded_model_when_sticky(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    With the other model loaded, a plain turn stays on it.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. A pass means the request names the loaded id.
+    :rtype: None
+    """
+    provider = RecordingProvider(reply_with(None))
+    runtime = FakeRuntime(
+        ["id-other"], [RunningModel("id-other", "ready", None)]
+    )
+    install_provider(monkeypatch, provider, runtime=runtime)
+    install_policy(monkeypatch, AUTO_POLICY)
+    RUNNER.invoke(app, ["chat", "-m", "auto", "plain"])
+    assert provider.requests[0].model == "id-other"
+
+
+def test_auto_without_a_routing_block_is_a_short_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    No `routing:` block: exit 1, one line naming the block, no request.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. A pass means exit 1 and no request.
+    :rtype: None
+    """
+    provider = RecordingProvider(reply_with(None))
+    install_provider(monkeypatch, provider)
+    install_policy(monkeypatch, None)
+    result = RUNNER.invoke(app, ["chat", "-m", "auto", "hi"])
+    assert result.exit_code == 1
+    assert "routing:" in result.stderr
+    assert len(result.stderr.strip().splitlines()) == 1
+    assert provider.requests == []
+
+
+def test_a_named_model_prints_no_route_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Without auto the output has no route line.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. A pass means no `route:` in the output.
+    :rtype: None
+    """
+    provider = RecordingProvider(reply_with(None))
+    install_provider(monkeypatch, provider)
+    install_policy(monkeypatch, AUTO_POLICY)
+    result = RUNNER.invoke(app, ["chat", "-m", "other", "hi"])
+    assert "route:" not in result.stdout
