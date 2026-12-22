@@ -374,7 +374,7 @@ def run_eval(console: Console, options: EvalOptions) -> None:
         announce(console, model_id, position, len(model_ids))
         results = run_entry(runner, model_id, items, router)
         if not options.fresh and model_id != AUTO:
-            line = f"reused {runner.reused} of {len(items)}"
+            line = f"reused {runner.reused} of {len(results)}"
             console.print(line, markup=False, highlight=False)
         save_and_report(console, container, path, results, totals)
         saved += len(results)
