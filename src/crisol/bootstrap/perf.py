@@ -20,7 +20,10 @@ from crisol.application.perf.perf_parts import (
 )
 from crisol.application.perf.perf_runners import ExecCommands
 from crisol.application.perf.perf_store import describe_machine
-from crisol.application.perf.resource_probes import foreign_gpu_blocker
+from crisol.application.perf.resource_probes import (
+    SittingBaseline,
+    foreign_gpu_blocker,
+)
 from crisol.application.perf.stack_probes import GpuGuard, StackTools
 from crisol.application.ui import (
     UI_HOST,
@@ -82,10 +85,11 @@ def build_perf_parts(
         time.perf_counter,
         time.sleep,
     )
+    baseline = SittingBaseline()
     return PerfParts(
         commands=ExecCommands(run_exec),
         stack=stack,
-        guard=GpuGuard(max_foreign_mb=PERF_FOREIGN_GPU_MB),
+        guard=GpuGuard(max_foreign_mb=PERF_FOREIGN_GPU_MB, baseline=baseline),
         bench=BenchSetup(
             build_model_config_source(settings),
             lambda: load_bench_cases(settings.bench_prompts),
@@ -105,6 +109,7 @@ def build_perf_parts(
             PERF_GPU_SETTLE_S,
             time.sleep,
             runtime,
+            baseline,
         ),
         python=sys.executable,
         crisol_script=shutil.which("crisol") or "crisol",

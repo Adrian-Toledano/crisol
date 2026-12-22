@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol perf` stops a sitting when other programs grab GPU memory after it
+  starts. The first foreign-memory reading within the limit of the sitting
+  is kept; a later GPU probe is refused when other programs hold more than
+  that reading plus 300 MiB (the tuning default), and the 1000 MiB ceiling
+  still applies, so the rule can only get stricter. The refusal says how
+  much memory other programs hold now, the reading at the start and the
+  limit. Tuning is unchanged.
 - `crisol doctor` has a check, "No unlisted models", that warns when a
   model in the llama-swap config sets `unlisted: true`: llama-swap v280
   hides it from `/v1/models` but `/running` still lists it.
