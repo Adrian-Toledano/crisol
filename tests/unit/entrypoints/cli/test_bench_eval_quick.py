@@ -1,0 +1,199 @@
+"""Tests for `crisol bench eval --quick` (Phase 14).
+
+The command runs through Typer's `CliRunner` on fakes: a container with a
+fake provider replaces `build_container`, and every CSV goes to a temporary
+directory. No test reads model output.
+
+The file is ordered constants, functions, then tests.
+"""
+
+import csv
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner, Result
+
+from crisol.application.evals.sample import sample_items
+from crisol.application.evals.suites import QUICK_SIZES, SUITE_SOURCES
+from crisol.bootstrap import Container
+from crisol.domain.chat import ChatRequest
+from crisol.domain.evals import EvalSuite
+from crisol.domain.hardware import HardwareProfile
+from crisol.domain.models import ConfiguredModel, ModelRole, ModelSpec
+from crisol.entrypoints.cli import bench_eval as eval_module
+from crisol.entrypoints.cli.main import app
+from crisol.infrastructure.fakes import (
+    FakeHardware,
+    FakeLLMProvider,
+    FakeModelConfigSource,
+    FakeRuntime,
+    InMemoryRegistry,
+)
+from tests.unit.entrypoints.cli.cli_support import plain
+
+RUNNER = CliRunner()
+REPO_ROOT = Path(__file__).resolve().parents[4]
+SHIPPED_PROMPTS = REPO_ROOT / "config" / "bench" / "prompts.yaml"
+IDS = ["id-a"]
+QUICK_TOTAL = 80
+
+
+def make_container(provider: FakeLLMProvider) -> Container:
+    """
+    Build a container whose registry knows `alpha`.
+
+    :param FakeLLMProvider provider: The provider to wire in.
+    :returns: The container.
+    :rtype: Container
+    """
+    spec = ModelSpec("alpha", "id-a", frozenset(ModelRole), None)
+    models = [ConfiguredModel("id-a", timedelta(seconds=900), "srv")]
+    return Container(
+        provider=provider,
+        registry=InMemoryRegistry([spec]),
+        runtime=FakeRuntime(IDS),
+        hardware=FakeHardware(HardwareProfile((), 0)),
+        model_config=FakeModelConfigSource(models),
+    )
+
+
+def run_quick(*args: str) -> Result:
+    """
+    Run `bench eval -m alpha --quick` with extra arguments.
+
+    :param str args: The extra arguments.
+    :returns: The `CliRunner` result.
+    :rtype: Result
+    """
+    return RUNNER.invoke(
+        app, ["bench", "eval", "-m", "alpha", "--quick", *args]
+    )
+
+
+def read_ids(path: Path) -> list[str]:
+    """
+    Read the item ids of the CSV, in row order.
+
+    :param Path path: The eval CSV.
+    :returns: The ids.
+    :rtype: list[str]
+    """
+    with path.open(newline="", encoding="utf-8") as handle:
+        return [row["item_id"] for row in csv.DictReader(handle)]
+
+
+def item_requests(provider: FakeLLMProvider) -> list[ChatRequest]:
+    """
+    Keep the requests that carry an item, not the one-token build probe.
+
+    :param FakeLLMProvider provider: The provider that saw them.
+    :returns: The item requests.
+    :rtype: list[ChatRequest]
+    """
+    return [r for r in provider.requests if r.options.max_tokens != 1]
+
+
+@pytest.fixture(autouse=True)
+def quick_env(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> FakeLLMProvider:
+    """
+    Isolate settings, point eval at a temporary CSV and install the fakes.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: The provider the command will use.
+    :rtype: FakeLLMProvider
+    """
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    for name in (
+        "CRISOL_CONFIG",
+        "CRISOL_PROVIDER",
+        "CRISOL_RUNTIME",
+        "CRISOL_HARDWARE",
+        "CRISOL_DEFAULT_MODEL",
+        "CRISOL_LLAMA_SWAP_CONFIG",
+        "CRISOL_THINK",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("CRISOL_EVAL_CSV", str(tmp_path / "out" / "eval.csv"))
+    monkeypatch.setenv("CRISOL_BENCH_CSV", str(tmp_path / "out" / "b.csv"))
+    monkeypatch.setenv("CRISOL_BENCH_PROMPTS", str(SHIPPED_PROMPTS))
+    provider = FakeLLMProvider(known_models=IDS)
+    container = make_container(provider)
+    monkeypatch.setattr(
+        eval_module, "build_container", lambda _settings: container
+    )
+    return provider
+
+
+def test_quick_runs_the_fixed_sample_of_each_suite(
+    tmp_path: Path,
+) -> None:
+    """
+    `--quick` scores exactly the fixed sample of every suite, without a
+    question first (the run is not a terminal and no `--yes` is given).
+
+    :param Path tmp_path: An empty directory.
+    :returns: None when exit is 0 and the rows are the sample ids.
+    :rtype: None
+    """
+    result = run_quick()
+    assert result.exit_code == 0, plain(result.output)
+    expected: list[str] = []
+    for name, source in SUITE_SOURCES.items():
+        path = SHIPPED_PROMPTS.parent / source.folder / source.filename
+        picked = sample_items(source.load(path), QUICK_SIZES[name])
+        expected.extend(item.item_id for item in picked)
+    assert read_ids(tmp_path / "out" / "eval.csv") == expected
+    assert len(expected) == QUICK_TOTAL
+
+
+def test_quick_turns_thinking_off(quick_env: FakeLLMProvider) -> None:
+    """
+    `--quick` sends every item with thinking off.
+
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :returns: None when every item request has think False.
+    :rtype: None
+    """
+    run_quick("--suite", "gsm8k")
+    sent = item_requests(quick_env)
+    assert len(sent) == QUICK_SIZES[EvalSuite.GSM8K]
+    assert {r.options.think for r in sent} == {False}
+
+
+def test_quick_with_think_keeps_thinking_on(
+    quick_env: FakeLLMProvider,
+) -> None:
+    """
+    An explicit `--think` wins over the quick default.
+
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :returns: None when every item request has think True.
+    :rtype: None
+    """
+    run_quick("--suite", "gsm8k", "--think")
+    sent = item_requests(quick_env)
+    assert {r.options.think for r in sent} == {True}
+
+
+def test_quick_with_limit_is_an_error_before_any_request(
+    quick_env: FakeLLMProvider, tmp_path: Path
+) -> None:
+    """
+    `--quick` and `--limit` cannot be combined.
+
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: None when exit is 1, the message names both flags and
+        nothing was sent or written.
+    :rtype: None
+    """
+    result = run_quick("--limit", "3")
+    assert result.exit_code == 1
+    assert "--quick" in result.stderr
+    assert "--limit" in result.stderr
+    assert quick_env.requests == []
+    assert not (tmp_path / "out" / "eval.csv").exists()
