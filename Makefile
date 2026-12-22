@@ -36,7 +36,7 @@ live-ttl:
 # FILES="src/a.py src/b.py" (space or comma separated). mutmut runs from a
 # throwaway uv environment: it is not a project dependency and .venv,
 # pyproject dependencies and uv.lock are untouched. Results go to mutants/.
-MUTMUT = uv run --isolated --frozen --with mutmut mutmut
+MUTMUT = uv run --isolated --frozen --with mutmut --with pytest-xdist mutmut
 MUTANT_GLOBS = $(addsuffix .*,$(subst /,.,$(patsubst src/%.py,%,$(subst $(comma), ,$(FILES)))))
 comma := ,
 
