@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-22
+
+### Added
+
+- `make mutate-times` shows where the time of a `make mutate` run went, from
+  the `mutants/` folder: per module the mutants, seconds, mean per mutant and
+  slowest mutant; for the run the stats phase, the tests that cover each
+  mutated function, the time spent in killed, survived and timed-out mutants
+  and the five slowest mutants. `ARGS="--csv <path>"` appends one row per
+  module to a CSV file to compare runs. It only reads the folder, so it does
+  not change what the run measures (`scripts/mutate_times.py`, standard
+  library only).
+
 ## [1.0.1] - 2026-12-22
 
 ### Added
@@ -1266,7 +1279,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.2...v1.0.0
 [0.12.2]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.1...v0.12.2

@@ -1290,6 +1290,33 @@ Run them in this order. Every `run` says how long it takes and asks first;
    A test run whose pytest exit code is not 0 marks the suite row and every
    test row `partial` (note `exit code N`); that is why the first baseline's
    `tooling.*` rows are `partial`.
+   To see where the time of a run went, `make mutate-times [FILES=a.py,b.py]`
+   (`scripts/mutate_times.py`, standard library only) reads the same
+   `mutants/` folder after or during a run. It prints per module the mutants,
+   total seconds, mean seconds per mutant and the slowest mutant; for the run
+   the mutant seconds, the stats phase (`stats_time` in
+   `mutants/mutmut-stats.json`, "unknown" when the file lacks it), the tests
+   that cover each mutated function (min, median, max), the share of time in
+   killed, survived and timed-out mutants, and the five slowest mutants.
+   The seconds are summed over mutants that mutmut runs in parallel, so they
+   are larger than the wall time of the run. It writes nothing unless you pass
+   `ARGS="--csv <path>"`, which appends one row per module (date, module,
+   mutants, seconds) to that file so runs can be compared. Example:
+   ```text
+   src/crisol/application/model_remove.py: 263 mutants, 72.4s, 0.275s per mutant, slowest crisol.application.model_remove.x_plan_preset__mutmut_12 2.07s
+   src/crisol/infrastructure/fakes/ui.py: 25 mutants, 8.9s, 0.358s per mutant, slowest crisol.infrastructure.fakes.ui.xǁRecordingRunnerǁ__call____mutmut_4 0.65s
+
+   mutant seconds 81.3s, stats phase 32.2s
+   tests per mutated function: min 2, median 42, max 90
+   time by result: killed 73.1s (90%), survived 8.0s (10%), timed out 0.0s (0%)
+
+   slowest mutants (top 5)
+   1. 2.07s crisol.application.model_remove.x_plan_preset__mutmut_12
+   2. 2.06s crisol.application.model_remove.x_plan_preset__mutmut_13
+   3. 0.67s crisol.application.model_remove.x_unknown_model__mutmut_1
+   4. 0.65s crisol.infrastructure.fakes.ui.xǁRecordingRunnerǁ__call____mutmut_4
+   5. 0.65s crisol.infrastructure.fakes.ui.xǁRecordingRunnerǁ__call____mutmut_3
+   ```
 
 #### Other programs using the GPU during a sitting
 
