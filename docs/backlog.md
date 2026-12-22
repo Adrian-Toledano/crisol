@@ -124,6 +124,18 @@ pick the model, he passes `--model` himself.
   chat through Open WebUI, `crisol doctor`, and `git pull` on a real remote.
   Do not leave this pending: ask the owner for the window as soon as the
   v0.12.0 release is done.
+- **Quickstart clean-container test, result (2026-12-22, no GPU, no Docker,
+  45 s):** all 9 steps passed (dry runs, `install.sh` twice with identical
+  state, `quickstart.sh --yes` on the fake provider, `crisol version`, `chat`,
+  `doctor` 6 pass / 11 warn / 0 fail, bad option exit 2). Rough edges to fix:
+  `uv` has no install command in the README or `docs/install.md` (only a
+  link); `docs/install.md` still describes the old manual flow and says the
+  clean-machine run is still to do; the README says "three commands" over a
+  block that has four lines; `crisol --version` is not an option (only
+  `crisol version` works); on a re-run `install.sh` lists `uv sync --locked`
+  under "Done" although nothing changed. Not covered: real GPU, Docker, the
+  download, `git pull` on a real clone (the repository is private, so an
+  anonymous clone gives 404, as expected until it is public).
 
 ## Priority (user, 2026-12-21)
 
