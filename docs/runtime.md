@@ -393,10 +393,24 @@ A rule set is default-worthy only if both hold on the quick sample
 Otherwise the rules stay an example. The 300 rule above sends 30% in the
 dry run, so it meets the second condition; the first needs the GPU.
 
-Status: `v0.10.0` ships the router with this split and this pass mark. The
-router eval (plan commit 269) is pending: it is measured with Phase 14, in
-its GPU window (owner, 2026-12-22). Until then the rules are an example, not
-a default.
+Router eval (plan commit 269, 2026-12-21, quick sample, no-think, sticky
+off, the 300-character rule and the hard code-fence rule above, one PC):
+`auto` passed 68 of 80 items (85 percent), always-1.7B passed 65 of 80
+(81 percent), always-8B passed 73 of 80 (91 percent). `auto` sent 28 of the
+80 items to the 8B (35 percent: IFEval 4 of 30, GSM8K 24 of 30, BFCL 0 of
+20). The run took 265 s (1.7B alone 128 s, 8B alone 340 s). Per suite
+against always-1.7B, paired: IFEval 22 against 23 of 30 (range of the
+difference -9.8 to +3.1), GSM8K 28 against 24 of 30 (+13.3 points, range
++1.2 to +25.5, sign test p 0.125), BFCL 18 against 18 of 20; none is
+distinguishable from noise, and the printed margins are +-15, +-10 and +-14
+points.
+
+Both conditions of the pass mark hold: 68 is not below 65, and 35 percent
+is not above 50. The result is small: three more passes on 80 items, all of
+them on GSM8K, where 24 of 30 items are over 300 characters and go to
+the 8B. The length rule sends no BFCL item to the 8B and only 4 IFEval
+items. The rules were not tuned: no change beats the sample's noise. `config/models.yaml` keeps the
+example commented out; turning it on is the owner's choice.
 
 One-time migration: Compose now mounts the `deploy/runtime` directory
 (`./:/app/cfg:ro`) instead of the single file. If llama-swap was started
