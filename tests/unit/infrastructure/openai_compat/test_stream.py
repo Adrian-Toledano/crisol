@@ -522,7 +522,13 @@ def test_a_stream_without_tool_calls_has_none() -> None:
 
 @pytest.mark.parametrize(
     "fragments",
-    ["x", [1], [{"index": "0"}], [{"index": 0, "function": "x"}]],
+    [
+        "x",
+        [1],
+        [{"index": "0"}],
+        [{"index": True}],
+        [{"index": 0, "function": "x"}],
+    ],
 )
 def test_malformed_tool_call_fragments_are_a_provider_error(
     fragments: Any,
