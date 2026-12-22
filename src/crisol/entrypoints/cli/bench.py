@@ -41,6 +41,7 @@ from crisol.entrypoints.cli.bench_report import report_command
 from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
+    say,
     think_option,
 )
 from crisol.entrypoints.cli.completion import complete_model
@@ -275,7 +276,7 @@ def summarize(
     :rtype: None
     """
     message = f"{len(results)} rows appended to {settings.bench_csv}"
-    console.print(message, markup=False, highlight=False, soft_wrap=True)
+    say(console, message)
 
 
 def format_result(result: BenchResult) -> str:

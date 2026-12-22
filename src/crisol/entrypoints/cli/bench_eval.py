@@ -71,6 +71,7 @@ from crisol.entrypoints.cli.common import (
     SuiteChoice,
     apply_provider,
     exit_with_error,
+    say,
     think_option,
 )
 from crisol.entrypoints.cli.completion import complete_model
@@ -369,7 +370,7 @@ def run_eval(console: Console, options: EvalOptions) -> None:
         save_and_report(console, container, path, results, totals)
         saved += len(results)
     message = f"{saved} rows appended to {path}"
-    console.print(message, markup=False, highlight=False, soft_wrap=True)
+    say(console, message)
 
 
 def build_runner(
@@ -647,7 +648,7 @@ def print_progress(console: Console, progress: ItemProgress) -> None:
     if progress.decision:
         lines.append(f"  {progress.suite}: {progress.decision}")
     for line in lines:
-        console.print(line, markup=False, highlight=False, soft_wrap=True)
+        say(console, line)
 
 
 def progress_line(progress: ItemProgress) -> str:

@@ -36,13 +36,13 @@ from crisol.domain.tuning_runs import (
 )
 from crisol.entrypoints.cli import (
     tune_apply,
-    tune_choose,
     tune_confirm,
     tune_noise,
     tune_plan,
     tune_report,
     tune_run,
 )
+from crisol.entrypoints.cli.common import say
 from tests.unit.application.tuning.tool_support import unavailable_tools
 from tests.unit.entrypoints.cli.test_tune_choose import (
     best_choice,
@@ -68,9 +68,7 @@ from tests.unit.entrypoints.cli.test_tune_run import (
 
 FILE = Path("experiment.yaml")
 LINE_PRINTERS: list[Callable[[Console, str], None]] = [
-    tune_run.say,
-    tune_choose.print_line,
-    tune_report.print_line,
+    say,
 ]
 EXPERIMENT = Path("exp.yaml")
 

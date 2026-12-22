@@ -33,7 +33,7 @@ from crisol.entrypoints.cli.bench_report import (
     number,
     think_text,
 )
-from crisol.entrypoints.cli.common import SuiteChoice, exit_with_error
+from crisol.entrypoints.cli.common import SuiteChoice, exit_with_error, say
 from crisol.entrypoints.cli.completion import complete_model
 
 SMALL_MARK = "*"
@@ -135,7 +135,7 @@ def report_command(
         exit_with_error(str(error))
     console = Console()
     if not results:
-        print_message(
+        say(
             console,
             f"no eval results in {path}. Run `crisol "
             "bench eval` to create some.",
@@ -145,22 +145,10 @@ def report_command(
     suites = tuple(s.value for s in suite or ())
     rows = build_eval_report(results, models, suites, show_all)
     if not rows:
-        print_message(console, f"no eval results match the filters in {path}.")
+        say(console, f"no eval results match the filters in {path}.")
         return
     console.print(make_table(rows, wide))
     print_notes(console, rows)
-
-
-def print_message(console: Console, message: str) -> None:
-    """
-    Print one line without wrapping or markup.
-
-    :param Console console: Where output goes.
-    :param str message: The text.
-    :returns: Nothing.
-    :rtype: None
-    """
-    console.print(message, markup=False, highlight=False, soft_wrap=True)
 
 
 def make_table(rows: Sequence[EvalReportRow], wide: bool = False) -> Table:
@@ -274,4 +262,4 @@ def print_notes(console: Console, rows: Sequence[EvalReportRow]) -> None:
             "one by one and can tell."
         )
     for note in notes:
-        print_message(console, note)
+        say(console, note)

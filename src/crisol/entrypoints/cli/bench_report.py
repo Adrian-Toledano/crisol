@@ -24,7 +24,7 @@ from crisol.application.bench.report import (
 from crisol.application.bench.results_csv import BenchCsvError, read_results
 from crisol.config.settings import load_settings
 from crisol.domain.errors import ConfigError
-from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.common import exit_with_error, say
 from crisol.entrypoints.cli.completion import complete_model
 
 NOISY_MARK = "*"
@@ -171,7 +171,7 @@ def print_empty(console: Console, path: Path) -> None:
     :rtype: None
     """
     message = f"no bench results in {path}. Run `crisol bench` to create some."
-    console.print(message, markup=False, highlight=False, soft_wrap=True)
+    say(console, message)
 
 
 def make_table(rows: Sequence[ReportRow], wide: bool = False) -> Table:
@@ -302,4 +302,4 @@ def print_notes(console: Console, rows: Sequence[ReportRow]) -> None:
             "do not trust small differences."
         )
     for note in notes:
-        console.print(note, markup=False, highlight=False, soft_wrap=True)
+        say(console, note)

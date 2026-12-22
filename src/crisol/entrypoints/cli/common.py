@@ -6,12 +6,15 @@ The file is ordered constants, classes, then functions.
 import inspect
 from collections.abc import Callable
 from enum import StrEnum
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 import typer
 
 from crisol.config.settings import Settings
 from crisol.domain.evals import EvalSuite
+
+if TYPE_CHECKING:
+    from rich.console import Console
 
 SuiteChoice = EvalSuite
 """The values `--suite` accepts: the domain `EvalSuite`."""
@@ -64,6 +67,18 @@ def exit_with_error(message: str) -> NoReturn:
     """
     typer.echo(f"error: {message}", err=True)
     raise typer.Exit(code=1)
+
+
+def say(console: "Console", text: str) -> None:
+    """
+    Print one plain line: no markup, no wrapping.
+
+    :param Console console: Where output goes.
+    :param str text: The line.
+    :returns: Nothing.
+    :rtype: None
+    """
+    console.print(text, markup=False, highlight=False, soft_wrap=True)
 
 
 def summarize_help(app: typer.Typer) -> None:

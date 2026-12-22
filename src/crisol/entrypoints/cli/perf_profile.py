@@ -31,9 +31,8 @@ from crisol.application.perf.profile import (
 )
 from crisol.application.perf.profile_csv import ProfileCsvRow
 from crisol.domain.perf import FunctionProfile
-from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.common import exit_with_error, say
 from crisol.entrypoints.cli.perf_run import PerfToolError
-from crisol.entrypoints.cli.tune_run import say
 
 HEADERS = ("function", "ncalls", "tottime s", "cumtime s", "share")
 LEFT_COLUMNS = (0,)
