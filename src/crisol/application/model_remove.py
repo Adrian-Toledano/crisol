@@ -24,6 +24,7 @@ from crisol.application.model_edit import (
     ModelEditError,
     find_base,
     splice_checked,
+    value_checked,
 )
 from crisol.domain.errors import ModelStoreError, ProviderError
 from crisol.domain.model_ids import ModelId
@@ -475,10 +476,10 @@ def delete_checked(tools: RemoveTools, text: str, runtime_id: str) -> str:
     :rtype: str
     :raises ModelEditError: If the file layout cannot be edited.
     """
-    try:
-        return tools.delete_entry(text, runtime_id)
-    except ValueError as error:
-        raise ModelEditError(f"cannot edit models.yaml: {error}") from error
+    return value_checked(
+        lambda: tools.delete_entry(text, runtime_id),
+        "cannot edit models.yaml",
+    )
 
 
 def delete_file(
