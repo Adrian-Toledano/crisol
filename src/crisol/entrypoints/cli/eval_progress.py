@@ -3,7 +3,7 @@
 One line per finished item (with its verdict, truncation and, for `auto`,
 the model that served it) and the reminder that BFCL needs `--jinja`.
 
-The file is ordered constants, classes, then functions.
+The file holds only functions: the printers and the line builder.
 """
 
 from collections.abc import Sequence

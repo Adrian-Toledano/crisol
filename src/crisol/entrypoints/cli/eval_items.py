@@ -5,7 +5,7 @@ The item files sit beside the bench prompts file, in one folder per suite.
 or to the fixed `--quick` sample; `model route --eval` reads them to show
 how the routing rules would split them.
 
-The file is ordered constants, classes, then functions.
+The file holds only functions: the loader, the cut and the readers.
 """
 
 from collections.abc import Mapping, Sequence
