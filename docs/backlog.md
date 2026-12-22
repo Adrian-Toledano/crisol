@@ -139,8 +139,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   steepest-ascent designs, a weighted desirability score, more models than
   `qwen3-1.7b-q8_0`, and the power limit by hand (needs root, out of scope).
 
-- Make the foreign-memory limit relative to the reading at the start of the
-  sitting, instead of a fixed number (needs a plan decision).
 
 ## Low priority (user, 2026-12-21)
 
