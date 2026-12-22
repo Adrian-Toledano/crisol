@@ -68,12 +68,21 @@ update_checkout() {
     SKIPPED+=("git pull (${reason})")
     return
   fi
-  if run git -C "${ROOT}" pull --ff-only; then
+  local output
+  if output="$(run git -C "${ROOT}" pull --ff-only 2>&1)"; then
+    [ -n "${output}" ] && echo "${output}"
     DONE+=("git pull --ff-only")
   else
     echo "install.sh: git pull failed; continuing with this checkout." >&2
-    SKIPPED+=("git pull (failed, kept the current checkout)")
+    SKIPPED+=("git pull (failed: $(pull_error_line "${output}"))")
   fi
+}
+
+pull_error_line() {
+  local text="$1" line
+  line="$(printf '%s\n' "${text}" | grep -m1 -E '^(fatal|error):' || true)"
+  [ -z "${line}" ] && line="$(printf '%s\n' "${text}" | sed -n 1p)"
+  echo "${line:-no message}"
 }
 
 sync_python() {

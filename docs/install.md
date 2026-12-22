@@ -100,7 +100,13 @@ git clone https://github.com/Adrian-Toledano/crisol.git && cd crisol
                   # (docker compose up -d may also pull the llama-swap and
                   # Open WebUI images, several GB), doctor, first chat.
                   # One question covers both; --yes skips it
+                  # (it then waits for Open WebUI, 2 s per poll, up to
+                  # CRISOL_WAIT_SECONDS, default 60)
 ```
+
+Compose names the project after the folder (`runtime`). If a project with
+that name already exists on the machine, set `COMPOSE_PROJECT_NAME` (for
+example `COMPOSE_PROJECT_NAME=crisol`) to avoid a collision.
 
 Run `./install.sh` again any time to update; when the environment is already
 in sync it lists `uv sync --locked` under "Skipped".
@@ -164,6 +170,10 @@ The same steps without the scripts. Step times are the plan's estimates.
    docker compose -f deploy/runtime/compose.yaml up -d
    ```
 
+   Compose names the project after the folder (`runtime`). If a project with
+   that name already exists on the machine, set `COMPOSE_PROJECT_NAME` (for
+   example `COMPOSE_PROJECT_NAME=crisol`) to avoid a collision.
+
 5. Check the setup (1 min). On a first run expect a few WARN lines: the
    default 8B model is not downloaded by the quickstart, and Open WebUI may
    still be starting. A WARN or FAIL comes with a fix hint (see Troubleshooting in the [README](../README.md#troubleshooting)):
@@ -175,7 +185,7 @@ The same steps without the scripts. Step times are the plan's estimates.
 6. Talk to the model (1 min). The first request waits for the model to load:
 
    ```bash
-   uv run crisol chat "hello"
+   uv run crisol chat "hello" --no-think
    ```
 
 7. Optional: measure it with

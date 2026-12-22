@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The doctor hint for a missing model file says the model is optional until
+  it is used and names `crisol model pull <id>` to fetch it.
+- `quickstart.sh` runs its first chat with `--no-think`, so the reply is short.
 - The README and `docs/install.md` start with the command that installs uv on a
   clean machine; the README says "Four lines" over its four-line block;
   `docs/install.md` describes the `install.sh` and `quickstart.sh` flow and
@@ -19,6 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `install.sh` names git's error line (the first line starting with `fatal:`
+  or `error:`, else the first line, else `no message`) when `git pull` fails,
+  in the Skipped list. The pull output is now shown after the pull ends, not
+  live.
+- `quickstart.sh` waits up to 60 s (`CRISOL_WAIT_SECONDS`, each poll limited to 2 s) for Open WebUI to
+  answer before it runs `crisol doctor`, so doctor no longer warns that the UI
+  does not answer right after `docker compose up -d`.
 - `install.sh` on a re-run lists `uv sync --locked` under Skipped when the
   environment is already in sync, instead of under Done.
 - `crisol --version` prints the same as `crisol version`.

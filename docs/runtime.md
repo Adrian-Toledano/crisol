@@ -609,7 +609,7 @@ short message if docker or the file is missing, or compose fails.
 |---|---|---|---|
 | Server reachable | the server's model list | FAIL if it does not answer | `docker compose -f deploy/runtime/compose.yaml up -d` |
 | Default model configured | the registry and the server | FAIL if the alias is unknown or not served | Set `default_model` to a registered alias; add it to `llama-swap.yaml` or start the server |
-| Model files present | the registered models and `models_dir` | WARN for each model whose GGUF is not in the folder (a `file` in a subfolder is "not checked") | `crisol model pull <id>`, or `crisol model remove <id> --all` if abandoned |
+| Model files present | the registered models and `models_dir` | WARN for each model whose GGUF is not in the folder (a `file` in a subfolder is "not checked") | optional until the model is used: `crisol model pull <id>` to fetch it, or `crisol model remove <id> --all` if abandoned |
 | Models folder matches the .env | `CRISOL_MODELS_DIR` and `MODELS_DIR` in the `.env` | WARN if they differ; "not checked" when it cannot tell | Set both to the same folder, then `crisol ui start` |
 | TTL policy | the llama-swap YAML | WARN if a model has no ttl or `ttl: 0` | Set a `ttl` on the model ([ADR-0005](adr/0005-finite-ttl-one-resident-model.md)); set `llama_swap_config` if the file cannot be read |
 | Multiple models running | running models | WARN if more than one | Remove llama-swap groups or matrix entries |

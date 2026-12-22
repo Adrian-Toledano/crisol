@@ -37,6 +37,7 @@ BASIC_TOOLS = (
     "rm",
     "mktemp",
     "printf",
+    "sleep",
 )
 CURL_BODY = (
     'out=""\n'
@@ -45,6 +46,11 @@ CURL_BODY = (
     "  shift\n"
     "done\n"
     f'[ -n "$out" ] && printf %s "{STUB_BYTES}" > "$out"'
+)
+PULL_ERROR = "fatal: not possible to fast-forward, aborting."
+PULL_ERROR_COMMAND = (
+    'if [ -n "${STUB_PULL_OUT+x}" ]; then printf %s "$STUB_PULL_OUT" >&2; '
+    f"else echo '{PULL_ERROR}' >&2; echo 'second line' >&2; fi; "
 )
 STUB_NAMES = ("uv", "git", "nvidia-smi", "docker", "curl", "sudo")
 
@@ -216,9 +222,10 @@ def git_body(git_clean: bool, pull_ok: bool) -> str:
     """
     changes = "" if git_clean else "M file"
     pull_status = 0 if pull_ok else 1
+    pull_message = "" if pull_ok else PULL_ERROR_COMMAND
     return (
         'case "$*" in\n'
-        f'  *" pull "*) exit {pull_status} ;;\n'
+        f'  *" pull "*) {pull_message}exit {pull_status} ;;\n'
         "  *rev-parse*) exit 0 ;;\n"
         "  *remote*) echo origin; exit 0 ;;\n"
         f"  *status*) echo '{changes}'; exit 0 ;;\n"

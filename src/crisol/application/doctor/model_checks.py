@@ -242,7 +242,8 @@ def fix_clause(spec: ModelSpec) -> str:
     Tell how to fix one missing file.
 
     :param ModelSpec spec: A model whose file is missing.
-    :returns: The commands for it.
+    :returns: The commands for it. A model with a source is optional until
+        it is used, and the text says so.
     :rtype: str
     """
     remove = f"'crisol model remove {spec.alias} --all' if abandoned"
@@ -251,4 +252,5 @@ def fix_clause(spec: ModelSpec) -> str:
             f"{spec.alias} has no source: copy the file into the models "
             f"folder or run {remove}"
         )
-    return f"run 'crisol model pull {spec.alias}' or {remove}"
+    pull = f"'crisol model pull {spec.alias}' to fetch it"
+    return f"optional until used, run {pull} or {remove}"
