@@ -38,7 +38,9 @@ report, choose, confirm, apply. See
 `crisol bench` measures speed, load time and VRAM per model, preset and flag
 set, with repeats and a median. `crisol bench eval` scores models on IFEval,
 GSM8K and BFCL and prints pass counts with a 95 percent range. The bars and
-counts in the animation are an example. See
+counts in the animation are an example. `--quick` runs a fixed sample in
+about a third of the time, with a wider range and thinking off by default:
+do not read it against a thinking-on table, and it cannot rank close models. See
 [docs/runtime.md](docs/runtime.md#quality-eval-with-crisol-bench-eval).
 
 ### Chat

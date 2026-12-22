@@ -839,6 +839,11 @@ rules out clearly worse models and spots large gaps; read a close result
 with the printed range, or run the full suite. The sizes 30, 30 and 20
 (ADR-0040) hold for that use.
 
+The cost of `--quick`, in short: a wider range than the full suite, no
+thinking unless `--think` is given (so do not read a quick score against a
+thinking-on table), a 512-token answer budget, and no power to rank two
+close models.
+
 Columns of `eval.csv`: `at`, `model`, `preset`, `think`, `suite`, `item_id`,
 `passed`, `detail`, `completion_tokens`, `server_build`, `run_id`,
 `item_hash` and `mode`. The `run_id` is the same for every row of one
