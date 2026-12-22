@@ -51,20 +51,24 @@ not have (the CPU path was measured on this machine), and the retry of a failed
 
 ## Priority (owner, 2026-12-22)
 
-- **HIGH PRIORITY: full real-path quickstart test, one dedicated window**
-  (owner, 2026-12-21). The throwaway-container test (fresh clone, `uv`
-  install, `install.sh`, `quickstart.sh --dry-run` and `--yes` with the fake
-  provider fallback, the ask-first prompts) runs right after the v0.12.0 tag
-  inside the 10 minutes of CPU the owner granted. What it cannot cover needs
-  one separate window of about 30 minutes on a quiet evening, with the owner's
-  yes to three things: the 1.8 GB model download (about 3 GB of disk), a short
-  real GPU load (needs a time limit), and Open WebUI down for about a minute
-  while the real stack is replaced and restored (the script starts a stack on
-  ports 3001 and 8080, which the running stack holds). Checks: the real
-  download prompt and the sha256 check, image pulls, `docker compose up`, a
-  chat through Open WebUI, `crisol doctor`, and `git pull` on a real remote.
-  Do not leave this pending: ask the owner for the window as soon as the
-  v0.12.0 release is done.
+- **Full real-path quickstart test, done (2026-12-22, on the owner's PC,
+  isolated compose project and home).** Passed: fresh `gh repo clone` and
+  `git pull`, `install.sh`, `quickstart.sh` with the real download prompt, the
+  1.8 GB download (76 s, 24 MB/s) and its sha256 check, `compose up`, doctor,
+  a chat on the GPU (model on the GPU in about 3 s, 116 tok/s), a chat through
+  Open WebUI, `crisol ui stop` and `start` (only Open WebUI is removed; llama-swap
+  and the data volume stay; login works after start). The real stack was down
+  10.5 minutes and came back healthy. Not verified: a first-time image pull,
+  the ttl (900 s) expiring (the model was still loaded after 8 minutes; the
+  agent unloaded it by hand), and whether Open WebUI background tasks keep it
+  alive (they are switched off in compose; a browser would be needed). Small
+  fixes found, to do: first-chat message in `quickstart.sh` has no token cap
+  and thinking on (use `--no-think`); `install.sh` says "git pull (failed)"
+  without the reason; the docs show `docker compose up` without a project
+  name, which collides with an existing `runtime` project; `quickstart.sh`
+  runs doctor right after `compose up`, so "Open WebUI does not answer" can
+  show; the default `config/models.yaml` lists an 8B model the quickstart does
+  not download (doctor warns).
 - **Quickstart clean-container test, result (2026-12-22, no GPU, no Docker,
   45 s):** all 9 steps passed (dry runs, `install.sh` twice with identical
   state, `quickstart.sh --yes` on the fake provider, `crisol version`, `chat`,
