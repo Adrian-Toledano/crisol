@@ -19,6 +19,34 @@ FENCE = "```"
 PLACEHOLDER_STARTS = ("-", "<", "[", "$", "/", ".", "(", "#")
 ALTERNATIVES = re.compile(r"\\?\|")
 
+LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)")
+PATH_ROOTS = (
+    "docs/",
+    "src/",
+    "config/",
+    "deploy/",
+    "tests/",
+    "scripts/",
+    ".github/",
+)
+NOT_A_PATH = ("*", "<", "{", "$", "...", "…")
+EXTERNAL = ("http://", "https://", "mailto:", "#")
+
+# Paths a doc names on purpose although the file is not in the checkout.
+# Key: (document, path as written). The value is the reason.
+ALLOWED_PATHS = {
+    ("docs/endpoint-contract.md", "deploy/runtime/.env"): "user file, ignored",
+    ("docs/install.md", "deploy/runtime/.env"): "user file, ignored",
+    ("docs/runtime.md", "deploy/runtime/.env"): "user file, ignored",
+    ("docs/runtime.md", "docs/config.example.yaml"): "upstream llama-swap",
+    ("docs/plan.md", "docs/research/plan-phase-N.md"): "N is a placeholder",
+    ("docs/plan.md", "docs/salvage.md"): "said to be removed",
+    ("docs/plan.md", "deploy/linux/"): "said to have no file",
+    ("docs/plan.md", "docs/research/phase-9-findings/domain.md"): (
+        "Phase 9 piece table written before the files were named"
+    ),
+}
+
 # Commands a doc names on purpose although the CLI does not have them: the
 # doc says they are deferred or dropped. Key: (document, unknown word).
 ALLOWED_MISSING = {
@@ -165,3 +193,69 @@ def stale_commands(path: Path, root: Any) -> list[str]:
         if word is not None and not allowed:
             problems.append(f"{doc_name(path)}: `{command}` ({word})")
     return problems
+
+
+def missing_paths(path: Path) -> list[str]:
+    """
+    List the links and file paths in a document that do not exist.
+
+    Two things are checked: markdown link targets (relative to the
+    document) and inline code spans that start with a repository folder,
+    such as `docs/runtime.md` (relative to the repository root).
+
+    :param Path path: The document.
+    :returns: One line per missing target, naming the file.
+    :rtype: list[str]
+    """
+    text = path.read_text(encoding="utf-8")
+    targets = [(path.parent / t, t) for t in link_targets(text)]
+    targets += [(ROOT / t, t) for t in code_paths(text)]
+    return [
+        f"{doc_name(path)}: {shown}"
+        for full, shown in targets
+        if not full.exists() and (doc_name(path), shown) not in ALLOWED_PATHS
+    ]
+
+
+def link_targets(text: str) -> list[str]:
+    """
+    Find the local targets of the markdown links in a text.
+
+    :param str text: The markdown text.
+    :returns: Each target without its `#anchor`; web links are left out.
+    :rtype: list[str]
+    """
+    found = []
+    for target in LINK.findall(text):
+        if not target.startswith(EXTERNAL):
+            found.append(target.split("#")[0])
+    return [target for target in found if target]
+
+
+def code_paths(text: str) -> list[str]:
+    """
+    Find the inline code spans that name a file or folder of the repo.
+
+    :param str text: The markdown text.
+    :returns: Each path, with no trailing punctuation.
+    :rtype: list[str]
+    """
+    found = []
+    for snippet in INLINE_CODE.findall(text):
+        if is_repo_path(snippet):
+            found.append(snippet.split("#")[0].rstrip(".,:;"))
+    return found
+
+
+def is_repo_path(snippet: str) -> bool:
+    """
+    Tell whether a code span names one file or folder of the repository.
+
+    :param str snippet: The text of an inline code span.
+    :returns: True when it starts with a repository folder, has no space
+        and no wildcard or placeholder mark.
+    :rtype: bool
+    """
+    if not snippet.startswith(PATH_ROOTS) or " " in snippet:
+        return False
+    return not any(mark in snippet for mark in NOT_A_PATH)
