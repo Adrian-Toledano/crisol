@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+#
+# First chat with Crisol. Run ./install.sh first. It never uses sudo.
+#
+# Usage:
+#   ./quickstart.sh             # asks before the model download
+#   ./quickstart.sh --yes       # download without asking
+#   ./quickstart.sh --dry-run   # print the commands, run nothing
+#
+# With no NVIDIA GPU, no Docker compose or no real-server settings it says
+# so and chats with the fake provider (canned text, no model).
+
+set -euo pipefail
+
+DRY_RUN=0
+ASSUME_YES=0
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG_FILE="${HOME}/.config/crisol/config.yaml"
+ENV_FILE="${ROOT}/deploy/runtime/.env"
+MODEL_FILE="Qwen3-1.7B-Q8_0.gguf"
+MODEL_URL="https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/${MODEL_FILE}"
+MODEL_SHA256="061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a"
+
+main() {
+  parse_args "$@"
+  cd "${ROOT}"
+  if ! real_server_ready; then
+    run uv run crisol chat "hello" --provider fake
+    return
+  fi
+  ensure_model
+  run docker compose -f deploy/runtime/compose.yaml up -d
+  run uv run crisol doctor
+  run uv run crisol chat "hello"
+}
+
+parse_args() {
+  local arg
+  for arg in "$@"; do
+    case "${arg}" in
+      --dry-run) DRY_RUN=1 ;;
+      --yes) ASSUME_YES=1 ;;
+      -h | --help) sed -n '3,12p' "${BASH_SOURCE[0]}"; exit 0 ;;
+      *) echo "quickstart.sh: unknown option ${arg}" >&2; exit 2 ;;
+    esac
+  done
+}
+
+run() {
+  if [ "${DRY_RUN}" -eq 1 ]; then
+    echo "[dry-run] $*"
+  else
+    "$@"
+  fi
+}
+
+real_server_ready() {
+  local missing=""
+  nvidia-smi >/dev/null 2>&1 || missing="no working NVIDIA GPU (nvidia-smi)"
+  if [ -z "${missing}" ]; then
+    docker compose version >/dev/null 2>&1 \
+      || missing="Docker with the compose plugin is not ready"
+  fi
+  if [ -z "${missing}" ]; then
+    grep -qs '^provider: openai_compat' "${CONFIG_FILE}" \
+      || missing="${CONFIG_FILE} does not use the real server (run ./install.sh)"
+  fi
+  if [ -n "${missing}" ]; then
+    echo "Real server not available: ${missing}."
+    echo "Using the fake provider instead (canned text, not a model)."
+    echo "For Docker and GPU support: make docker-setup ARGS=--yes"
+    return 1
+  fi
+}
+
+models_dir() {
+  local value=""
+  if [ -f "${ENV_FILE}" ]; then
+    value="$(sed -n 's/^MODELS_DIR=//p' "${ENV_FILE}" | tail -n 1)"
+  fi
+  echo "${value:-${HOME}/models}"
+}
+
+ensure_model() {
+  local path
+  path="$(models_dir)/${MODEL_FILE}"
+  if [ -f "${path}" ]; then
+    echo "Model found: ${path}"
+    return
+  fi
+  confirm_download "${path}"
+  run mkdir -p "$(dirname "${path}")"
+  run curl -L -C - -o "${path}" "${MODEL_URL}"
+  verify_model "${path}"
+}
+
+confirm_download() {
+  local path="$1" answer=""
+  echo "The model ${MODEL_FILE} is missing: ${path}"
+  echo "Download: about 1.8 GB (about 15 min at 2 MB/s) from ${MODEL_URL}"
+  if [ "${ASSUME_YES}" -eq 1 ]; then
+    return
+  fi
+  if [ ! -t 0 ]; then
+    echo "Not a terminal, so I cannot ask. Run with --yes to download." >&2
+    exit 1
+  fi
+  read -r -p "Download it now? [y/N] " answer
+  case "${answer}" in
+    y | Y | yes) ;;
+    *) echo "Cancelled; nothing downloaded."; exit 1 ;;
+  esac
+}
+
+verify_model() {
+  local path="$1"
+  if [ "${DRY_RUN}" -eq 1 ]; then
+    echo "[dry-run] check sha256 of ${path} is ${MODEL_SHA256}"
+    return
+  fi
+  if ! echo "${MODEL_SHA256}  ${path}" | sha256sum -c --quiet -; then
+    echo "The download is corrupt: ${path}" >&2
+    exit 1
+  fi
+}
+
+main "$@"

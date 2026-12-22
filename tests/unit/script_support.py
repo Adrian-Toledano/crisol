@@ -16,6 +16,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COPIED_FILES = (
     "install.sh",
+    "quickstart.sh",
     "config/crisol.example.yaml",
     "deploy/runtime/.env.example",
 )

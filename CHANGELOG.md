@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in a clean checkout, `uv sync --locked`, and the settings, `~/models` and
   `deploy/runtime/.env` only when missing. `--dry-run` prints the actions.
   It never uses sudo.
+- `./quickstart.sh` runs the first chat: it starts the server, runs
+  `crisol doctor` and `crisol chat "hello"`. It asks before the 1.8 GB model
+  download (`--yes` skips the question; `--dry-run` prints the commands) and
+  falls back to the fake provider when there is no GPU or Docker.
 
 ## [0.9.6] - 2026-12-21
 
