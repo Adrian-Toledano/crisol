@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- With `backend: cpu` the hardware detector never runs `nvidia-smi`: the
+  profile has no GPU and the system RAM, which is a normal result.
 - With `backend: cpu`, `crisol model apply` writes CPU runner flags into the
   llama-swap config: `--n-gpu-layers 0`, an explicit `--threads`, and no
   `--flash-attn` or `--cache-type-*`. The CUDA output is unchanged.

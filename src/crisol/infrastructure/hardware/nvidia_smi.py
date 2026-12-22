@@ -44,6 +44,7 @@ class NvidiaSmiDetector:
         runner: Runner | None = None,
         ram_total_mb: Callable[[], int] | None = None,
         clock: Clock | None = None,
+        use_gpu: bool = True,
     ) -> None:
         """
         Build the detector.
@@ -54,22 +55,27 @@ class NvidiaSmiDetector:
             MiB. Defaults to psutil.
         :param Clock | None clock: Returns seconds from a monotonic clock.
             Defaults to `time.monotonic`.
+        :param bool use_gpu: False for the CPU backend: nvidia-smi is never
+            run and the profile has no GPU (ADR-0039).
         :returns: Nothing.
         :rtype: None
         """
         self._run = runner or run_command
         self._ram_total_mb = ram_total_mb or psutil_ram_total_mb
         self._clock = clock or time.monotonic
+        self._use_gpu = use_gpu
 
     def detect(self) -> HardwareProfile:
         """
         Inspect the machine. Never raises.
 
-        :returns: The GPUs found (empty if nvidia-smi is missing or fails)
-            and the total RAM (0 if it cannot be read).
+        :returns: The GPUs found (empty if nvidia-smi is missing or fails,
+            or when built with `use_gpu=False`) and the total RAM (0 if it
+            cannot be read).
         :rtype: HardwareProfile
         """
-        return HardwareProfile(self._detect_gpus(), self._read_ram())
+        gpus = self._detect_gpus() if self._use_gpu else ()
+        return HardwareProfile(gpus, self._read_ram())
 
     def _detect_gpus(self) -> tuple[GpuInfo, ...]:
         """
