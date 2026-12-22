@@ -244,3 +244,29 @@ def test_gpu_flags_in_the_equals_spelling_are_dropped() -> None:
     """
     line = "--flash-attn=on --cache-type-k=q8_0 -ctv=a=b -fa=x=y=z keep"
     assert cpu_line(line) == "keep"
+
+
+def test_a_layers_value_with_a_second_equals_sign_is_still_zeroed() -> None:
+    """
+    The flag name is what stands before the first `=`, so a value that
+    holds another `=` does not hide the flag.
+
+    :returns: None; a pass means the layers flag is recognized and zeroed
+        and no second layers flag is added.
+    :rtype: None
+    """
+    assert cpu_line("-ngl=a=b") == "-ngl=0"
+    base = cpu_base("/app/llama-server -ngl=a=b --threads 6")
+    assert base == "/app/llama-server -ngl=0 --threads 6"
+
+
+def test_a_threads_value_with_a_second_equals_sign_is_a_threads_flag() -> None:
+    """
+    The flag name is what stands before the first `=`, so a threads value
+    that holds another `=` still counts as the threads flag.
+
+    :returns: None; a pass means no default `--threads` is added.
+    :rtype: None
+    """
+    base = cpu_base("/app/llama-server --threads=a=b --n-gpu-layers 0")
+    assert base == "/app/llama-server --threads=a=b --n-gpu-layers 0"

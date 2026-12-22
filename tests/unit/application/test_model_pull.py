@@ -491,6 +491,21 @@ def test_plan_pull_on_cpu_assumes_an_f16_cache(tmp_path: Path) -> None:
     assert "f16 KV cache" in render_plan(plan)
 
 
+def test_plan_pull_carries_the_header_it_read(tmp_path: Path) -> None:
+    """
+    The plan holds the geometry parsed from the remote file.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when the plan header is the file's header
+        (a GgufHeader with the file's trained context).
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, SMALL)
+    plan = plan_for(store, make_spec())
+    assert isinstance(plan.header, GgufHeader)
+    assert plan.header.context_length == 4096
+
+
 def test_plan_pull_uses_the_context_of_the_spec_else_the_files(
     tmp_path: Path,
 ) -> None:
