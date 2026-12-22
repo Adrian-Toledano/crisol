@@ -310,6 +310,26 @@ llama-swap, so editing the registry does not unload the running model. Only
 | `crisol runtime unload <id>` / `--all` | Unloads one model or every model. With neither it prints a hint, unloads nothing and exits 1. There is no `restart` (ADR-0028). |
 | `crisol runtime recover [--yes]` | Unloads every model, then recreates the `llama-swap` container. See Troubleshooting. |
 
+### Routing dry run
+
+`crisol model route "<text>"` applies the `routing:` block of
+`config/models.yaml` (ADR-0038) to one text and prints the model and the
+reason. It sends no request and needs no GPU or server. It assumes no model
+is loaded; `--loaded <alias>` pretends one is, to show the sticky choice.
+
+```bash
+uv run crisol model route "Explain this loop"
+uv run crisol model route "Explain this loop" --loaded qwen3-8b-q4_k_m
+uv run crisol model route --eval            # the 187 bundled questions
+uv run crisol model route --eval --show     # and each question's model
+```
+
+`--eval` reads the three suites under `config/bench/` (IFEval, GSM8K, BFCL)
+and prints, per suite and in total, how many questions go to each model.
+Each question is routed alone, with the same loaded model (none unless
+`--loaded` is given). Without a `routing:` block the command says so on
+one line and exits 1.
+
 Any change to the generated file unloads the running model and cuts
 in-flight requests: llama-swap watches the file and reloads it within about
 2 seconds. So `apply` asks before writing when a model is running (or when

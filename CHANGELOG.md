@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `config/models.yaml` may have an optional `routing:` block (default model,
   sticky, rules) for the model router; it is read and validated but not used
   yet. Setting `default_model` to `auto` is now an error.
+- `crisol model route "<text>"` shows which model the routing rules would
+  pick, with no request and no GPU; `--loaded <alias>` shows the sticky
+  choice. `crisol model route --eval` counts, per suite and in total, how
+  many of the 187 bundled eval questions go to each model (`--show` lists
+  them).
 
 ## [0.9.6] - 2026-12-21
 
