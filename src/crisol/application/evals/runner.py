@@ -278,21 +278,98 @@ class EvalRunner:
         for item in items:
             if stop.decided(item.suite):
                 continue
-            result = self._copied(model_id, item, build, run_id)
-            result = result or self._run_item(model_id, item, build, run_id)
-            done[item.suite] += 1
+            result = self._answered(model_id, item, build, run_id)
             results.append(result)
-            decision = stop.note(item.suite, result.passed, done[item.suite])
-            self._report(
-                ItemProgress(
-                    item.suite,
-                    done[item.suite],
-                    totals[item.suite],
-                    result,
-                    decision=decision,
-                )
-            )
+            done[item.suite] += 1
+            self._noted(item, result, stop, totals, done)
         return self._marked(results, stop, totals, done)
+
+    def _noted(
+        self,
+        item: EvalItem,
+        result: EvalResult,
+        stop: EarlyStop,
+        totals: Counter[str],
+        done: Counter[str],
+    ) -> None:
+        """
+        Tell the stop tracker and the callback about a finished item.
+
+        :param EvalItem item: The item.
+        :param EvalResult result: Its result.
+        :param EarlyStop stop: The tracker of the run.
+        :param Counter[str] totals: Items of each suite in the run.
+        :param Counter[str] done: Items of each suite scored, this one
+            included.
+        :returns: Nothing.
+        :rtype: None
+        """
+        suite = item.suite
+        decision = stop.note(suite, result.passed, done[suite])
+        progress = ItemProgress(
+            suite, done[suite], totals[suite], result, decision=decision
+        )
+        self._report(progress)
+
+    def _answered(
+        self, model_id: str, item: EvalItem, build: str, run_id: str
+    ) -> EvalResult:
+        """
+        Copy the stored result of the item, or request and score it.
+
+        :param str model_id: The runtime id.
+        :param EvalItem item: The item.
+        :param str build: The server build, or empty.
+        :param str run_id: The id of the run.
+        :returns: The result.
+        :rtype: EvalResult
+        :raises ProviderError: If the provider fails.
+        """
+        copied = self._copied(model_id, item, build, run_id)
+        return copied or self._run_item(model_id, item, build, run_id)
+
+    def _copied(
+        self, model_id: str, item: EvalItem, build: str, run_id: str
+    ) -> EvalResult | None:
+        """
+        Copy the stored result of an unchanged item, when there is one.
+
+        An unknown build is never matched: the result could not be tied to
+        a server.
+
+        :param str model_id: The runtime id.
+        :param EvalItem item: The item.
+        :param str build: The server build, or empty.
+        :param str run_id: The id of the run.
+        :returns: The stored result under this run's id, time and mode, or
+            None when the item must be requested.
+        :rtype: EvalResult | None
+        """
+        if not build:
+            return None
+        stored = self._reuse.get(self._reuse_key(model_id, item, build))
+        if stored is None:
+            return None
+        self.reused += 1
+        return replace(
+            stored, at=self._clock(), run_id=run_id, mode=self._mode
+        )
+
+    def _reuse_key(
+        self, model_id: str, item: EvalItem, build: str
+    ) -> ReuseKey:
+        """
+        Name what makes a stored result the same request as this one.
+
+        :param str model_id: The runtime id.
+        :param EvalItem item: The item.
+        :param str build: The server build.
+        :returns: The key into the reuse index.
+        :rtype: ReuseKey
+        """
+        base, _, preset = model_id.partition(PRESET_SEPARATOR)
+        hashed = item_hash(item, self._budget())
+        return (base, preset, self._think, build, item.item_id, hashed)
 
     def _marked(
         self,
@@ -323,42 +400,6 @@ class EvalRunner:
             else result
             for result in results
         ]
-
-    def _copied(
-        self, model_id: str, item: EvalItem, build: str, run_id: str
-    ) -> EvalResult | None:
-        """
-        Copy the stored result of an unchanged item, when there is one.
-
-        An unknown build is never matched: the result could not be tied to
-        a server.
-
-        :param str model_id: The runtime id.
-        :param EvalItem item: The item.
-        :param str build: The server build, or empty.
-        :param str run_id: The id of the run.
-        :returns: The stored result under this run's id, time and mode, or
-            None when the item must be requested.
-        :rtype: EvalResult | None
-        """
-        if not build:
-            return None
-        base, _, preset = model_id.partition(PRESET_SEPARATOR)
-        key = (
-            base,
-            preset,
-            self._think,
-            build,
-            item.item_id,
-            item_hash(item, self._budget()),
-        )
-        stored = self._reuse.get(key)
-        if stored is None:
-            return None
-        self.reused += 1
-        return replace(
-            stored, at=self._clock(), run_id=run_id, mode=self._mode
-        )
 
     def _budget(self) -> int:
         """
