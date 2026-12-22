@@ -75,6 +75,22 @@ def test_cpu_base_keeps_a_threads_flag_in_any_spelling(spelling: str) -> None:
     assert cpu_base(base) == expected
 
 
+def test_a_dropped_flag_takes_the_next_plain_word_as_its_value() -> None:
+    """
+    A dropped flag followed by a word that does not start with a dash
+    drops that word too (its value); a flag or a `${...}` placeholder
+    after it is kept.
+
+    :returns: None; a pass means the value goes and the others stay.
+    :rtype: None
+    """
+    assert cpu_line("--flash-attn on --jinja") == "--jinja"
+    assert cpu_line("--cache-type-k q8_0 --jinja") == "--jinja"
+    assert cpu_line("--flash-attn --jinja") == "--jinja"
+    assert cpu_line("--flash-attn ${PORT}") == "${PORT}"
+    assert cpu_line("-fa=on on") == "on"
+
+
 def test_cpu_line_drops_gpu_flags_and_zeroes_layers() -> None:
     """
     A model's own flag line loses the GPU-only flags and any layer count.

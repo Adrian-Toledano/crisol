@@ -17,6 +17,7 @@ GPU_ONLY_FLAGS = DROPPED_FLAGS + SHORT_GPU_FLAGS
 THREADS_FLAG = "--threads"
 THREADS_FLAGS = (THREADS_FLAG, "-t")
 DEFAULT_THREADS = 6
+NOT_A_VALUE = ("-", "${")
 
 
 def cpu_base(base: str) -> str:
@@ -63,7 +64,9 @@ def cpu_words(words: list[str]) -> list[str]:
     previous = ""
     skipping = False
     for word in words:
-        if skipping and not word.startswith("-"):
+        # A dropped flag takes the next plain word as its value; a flag or
+        # a `${...}` placeholder after it is not a value and stays.
+        if skipping and not word.startswith(NOT_A_VALUE):
             skipping = False
             continue
         if is_gpu_only(word):
