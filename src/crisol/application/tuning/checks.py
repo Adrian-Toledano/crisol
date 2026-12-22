@@ -7,6 +7,7 @@ what the settings say: a flag that is not in a setting is not judged.
 
 from dataclasses import dataclass
 
+from crisol.application.cpu_flags import split_flag_line
 from crisol.application.tuning.decode import decode_run
 from crisol.domain.tuning import Experiment, RunSetting
 from crisol.domain.tuning_runs import DesignPlan, PlannedRun
@@ -191,7 +192,9 @@ def invalid_reasons(setting: RunSetting) -> list[str]:
 
 def flag_values(setting: RunSetting) -> dict[str, str]:
     """
-    Read `flag value` lines into a mapping; the last line wins.
+    Read `flag value` and `flag=value` lines into a mapping.
+
+    The last line wins.
 
     :param RunSetting setting: The setting.
     :returns: Flag name to its value; a flag without a value maps to an
@@ -200,8 +203,8 @@ def flag_values(setting: RunSetting) -> dict[str, str]:
     """
     values: dict[str, str] = {}
     for line in setting.flags:
-        name, _, value = line.strip().partition(" ")
-        values[name] = value.strip()
+        name, value = split_flag_line(line)
+        values[name] = value
     return values
 
 

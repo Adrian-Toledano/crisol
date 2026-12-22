@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The tuning checks and the KV estimate read `--flag=value` as they read
+  `--flag value`; before, a flag written with `=` was read as not set.
 - `install.sh` names git's error line (the first line starting with `fatal:`
   or `error:`, else the first line, else `no message`) when `git pull` fails,
   in the Skipped list. The pull output is now shown after the pull ends, not

@@ -14,6 +14,7 @@ from crisol.application.cpu_flags import (
     DROPPED_FLAGS,
     LAYERS_FLAGS,
     SHORT_GPU_FLAGS,
+    split_flag_line,
 )
 from crisol.domain.tuning import Experiment, Factor, Source
 from crisol.domain.tuning_catalog import RESPONSE_CATALOG
@@ -79,10 +80,7 @@ def flag_name(line: str) -> str:
         line.
     :rtype: str
     """
-    words = line.split()
-    if not words:
-        return ""
-    return words[0].split("=")[0]
+    return split_flag_line(line)[0]
 
 
 def factor_lines(factor: Factor) -> Iterator[str]:
