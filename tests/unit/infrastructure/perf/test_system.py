@@ -129,20 +129,35 @@ def test_read_git_dirty_is_false_outside_a_repository(tmp_path: Path) -> None:
     assert read_git_dirty(tmp_path) is False
 
 
-def test_read_git_dirty_sees_uncommitted_changes(tmp_path: Path) -> None:
+def test_read_git_dirty_sees_uncommitted_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """
     :param Path tmp_path: A scratch folder made a repository here.
+    :param pytest.MonkeyPatch monkeypatch: Hides the system git config.
     :returns: None. A pass means a new file makes the tree dirty and a
         commit makes it clean again.
     :rtype: None
     """
-    identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
-    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    identity = (
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+    )
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "init", "-q"], check=True, timeout=60
+    )
     (tmp_path / "file.txt").write_text("one")
     assert read_git_dirty(tmp_path) is True
-    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "add", "."], check=True, timeout=60
+    )
     commit = ["git", "-C", str(tmp_path), *identity, "commit", "-qm", "x"]
-    subprocess.run(commit, check=True)
+    subprocess.run(commit, check=True, timeout=60)
     assert read_git_dirty(tmp_path) is False
 
 

@@ -555,7 +555,9 @@ def test_importing_bootstrap_does_not_import_huggingface_hub() -> None:
         "build_model_store(Settings(model_download='hub'))\n"
         "raise SystemExit('huggingface_hub' in sys.modules)\n"
     )
-    result = subprocess.run([sys.executable, "-I", "-c", code], check=False)
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", code], check=False, timeout=60
+    )
     assert result.returncode == 0
 
 

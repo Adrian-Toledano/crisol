@@ -68,6 +68,7 @@ def run_script(
         text=True,
         env=env,
         check=False,
+        timeout=60,
     )
 
 
@@ -90,7 +91,10 @@ def test_script_syntax_is_valid() -> None:
     :rtype: None
     """
     result = subprocess.run(
-        ["bash", "-n", str(SCRIPT)], capture_output=True, check=False
+        ["bash", "-n", str(SCRIPT)],
+        capture_output=True,
+        check=False,
+        timeout=60,
     )
     assert result.returncode == 0
 
@@ -103,7 +107,11 @@ def test_help_exits_zero_and_lists_the_flags() -> None:
     :rtype: None
     """
     result = subprocess.run(
-        [str(SCRIPT), "--help"], capture_output=True, text=True, check=False
+        [str(SCRIPT), "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
     )
     assert result.returncode == 0
     for flag in ("--dry-run", "--yes", "--verify", "--help"):
@@ -118,7 +126,11 @@ def test_unknown_option_is_refused() -> None:
     :rtype: None
     """
     result = subprocess.run(
-        [str(SCRIPT), "--nope"], capture_output=True, text=True, check=False
+        [str(SCRIPT), "--nope"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
     )
     assert result.returncode == 1
     assert "--nope" in result.stderr
@@ -163,7 +175,11 @@ def test_help_mentions_upgrade() -> None:
     :rtype: None
     """
     result = subprocess.run(
-        [str(SCRIPT), "--help"], capture_output=True, text=True, check=False
+        [str(SCRIPT), "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
     )
     assert result.returncode == 0
     assert "--upgrade" in result.stdout
