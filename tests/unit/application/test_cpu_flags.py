@@ -5,6 +5,7 @@ The rewrite is pure text work: no GPU, no Docker, no server.
 The file is ordered constants, functions, then tests.
 """
 
+import shlex
 from pathlib import Path
 
 import yaml
@@ -63,20 +64,22 @@ def test_cpu_line_drops_gpu_flags_and_zeroes_layers() -> None:
     assert cpu_line("--n-cpu-moe 4") == "--n-cpu-moe 4"
 
 
-def test_cuda_output_is_byte_identical_to_the_default() -> None:
+def test_cuda_output_is_byte_identical_to_the_committed_file() -> None:
     """
-    Asking for `cuda` gives the same text as not asking, and it matches the
-    committed runtime file in structure.
+    The CUDA text is the committed runtime file, byte for byte. That file
+    was generated before the CPU backend existed (the text at Phase 12),
+    so it does not depend on the code under test.
 
-    :returns: None; a pass means the texts are equal and the structures match.
+    :returns: None; a pass means the generated text equals the file text
+        and asking for `cuda` equals not asking.
     :rtype: None
     """
     registry = YamlModelRegistry(ROOT / "config" / "models.yaml")
     specs, shared = registry.list(), registry.shared
+    committed = (ROOT / "deploy" / "runtime" / "llama-swap.yaml").read_bytes()
     default = generate_llama_swap_config(specs, shared)
+    assert default.encode("utf-8") == committed
     assert generate_llama_swap_config(specs, shared, "cuda") == default
-    runtime = (ROOT / "deploy" / "runtime" / "llama-swap.yaml").read_text()
-    assert yaml.safe_load(default) == yaml.safe_load(runtime)
 
 
 def test_cpu_config_has_cpu_flags_in_every_command() -> None:
@@ -101,3 +104,34 @@ def test_cpu_config_has_cpu_flags_in_every_command() -> None:
     assert "--n-gpu-layers 0" in document["macros"]["base"]
     for flag in GPU_ONLY_FLAGS:
         assert flag not in text
+
+
+def test_cpu_base_zeroes_the_short_layers_flag_without_adding_a_second() -> (
+    None
+):
+    """
+    A base that sets the layers with `-ngl` keeps one layers flag, at 0.
+
+    :returns: None; a pass means no `--n-gpu-layers` was added and `-ngl`
+        is followed by 0.
+    :rtype: None
+    """
+    words = cpu_base("/app/llama-server -ngl 99 --threads 4").split()
+    assert "--n-gpu-layers" not in words
+    assert words[words.index("-ngl") + 1] == "0"
+
+
+def test_quoted_arguments_stay_one_argument() -> None:
+    """
+    A value with a space keeps its quotes, in the base and in a line.
+
+    :returns: None; a pass means a shell-style split of the result still
+        has the value as one word, and `${PORT}` is left bare.
+    :rtype: None
+    """
+    base = '/app/llama-server --port ${PORT} --alias "my  model" --jinja'
+    words = shlex.split(cpu_base(base))
+    assert words[words.index("--alias") + 1] == "my  model"
+    assert "${PORT}" in cpu_base(base).split()
+    line = shlex.split(cpu_line("--flash-attn on --alias 'a  b'"))
+    assert line == ["--alias", "a  b"]

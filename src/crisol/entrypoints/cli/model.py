@@ -259,7 +259,9 @@ def pull_command(
         typer.Option(
             "--vram",
             help="Check against this VRAM instead of the detected one, "
-            "for example 8GiB or 12288MiB.",
+            "for example 8GiB or 12288MiB. On the CPU backend it "
+            "replaces the detected total RAM (80 percent of it is the "
+            "budget).",
         ),
     ] = None,
 ) -> None:

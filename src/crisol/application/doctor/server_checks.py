@@ -3,6 +3,7 @@
 Each check gets only the ports it needs.
 """
 
+import re
 from collections.abc import Callable, Mapping
 
 from crisol.application.doctor.check import FAKE_SKIPPED, CheckResult, Status
@@ -12,6 +13,8 @@ from crisol.domain.ports import ModelRegistry, ModelRuntime
 START_HINT = "docker compose -f deploy/runtime/compose.yaml up -d"
 CPU_START_HINT = "docker compose -f deploy/runtime/compose.cpu.yaml up -d"
 CPU_TAG_VARIABLE = "LLAMA_SWAP_CPU_TAG"
+# A pinned CPU tag: llama-swap release, `cpu`, llama.cpp build.
+CPU_TAG_PATTERN = r"v\d+-cpu-b\d+"
 CPU_TAG_HINT = (
     "Set LLAMA_SWAP_CPU_TAG in deploy/runtime/.env to a versioned CPU tag "
     "(copy deploy/runtime/.env.example, ADR-0039)"
@@ -168,8 +171,8 @@ class CpuImageCheck:
         """
         Look at the CPU image tag.
 
-        :returns: PASS for a versioned tag with a `cpu` part. WARN when
-            the tag is missing, floating or not a CPU tag, or the file
+        :returns: PASS for a pinned tag such as `v280-cpu-b13119`. WARN when
+            the tag is missing, floating or not a pinned CPU tag, or the file
             cannot be read. A "skipped" WARN with no tag source.
         :rtype: CheckResult
         """
@@ -181,9 +184,10 @@ class CpuImageCheck:
                 Status.WARN, "cannot read deploy/runtime/.env", CPU_TAG_HINT
             )
         tag = values.get(CPU_TAG_VARIABLE, "")
-        if tag == "cpu" or "cpu" not in tag:
+        if not re.fullmatch(CPU_TAG_PATTERN, tag):
             message = (
-                f"{CPU_TAG_VARIABLE} is missing, floating or not a CPU tag"
+                f"{CPU_TAG_VARIABLE} is missing, floating or not a "
+                "pinned CPU tag"
             )
             return CheckResult(Status.WARN, message, CPU_TAG_HINT)
         return CheckResult(Status.PASS, f"the CPU image tag is {tag}", None)

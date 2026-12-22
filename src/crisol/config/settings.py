@@ -24,6 +24,7 @@ from pydantic_settings import (
 )
 
 from crisol.domain.errors import ConfigError
+from crisol.domain.hardware import Backend
 from crisol.domain.routing import AUTO
 from crisol.yaml_file import read_yaml_file
 
@@ -38,7 +39,7 @@ class Settings(BaseSettings):
         "llamaswap".
     :ivar str hardware: Which `HardwareDetector` bootstrap builds: "fake"
         (sees no GPU) or "nvidia-smi".
-    :ivar str backend: Which hardware the llama-swap runtime targets:
+    :ivar Backend backend: Which hardware the llama-swap runtime targets:
         "cuda" (NVIDIA GPU, the default) or "cpu" (an explicit opt-in, no
         GPU needed). It does not change the default provider.
     :ivar str registry: Which `ModelRegistry` bootstrap builds: "fake" (one
@@ -85,7 +86,7 @@ class Settings(BaseSettings):
     provider: Literal["fake", "openai_compat"] = "fake"
     runtime: Literal["fake", "llamaswap"] = "fake"
     hardware: Literal["fake", "nvidia-smi"] = "fake"
-    backend: Literal["cuda", "cpu"] = "cuda"
+    backend: Backend = "cuda"
     registry: Literal["fake", "yaml"] = "fake"
     models_file: Path = Path("config/models.yaml")
     llama_swap_config: Path = Path("deploy/runtime/llama-swap.yaml")

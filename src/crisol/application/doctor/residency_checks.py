@@ -11,6 +11,7 @@ from pathlib import Path
 from crisol.application.doctor.check import CheckResult, Status
 from crisol.application.model_edit import COMPOSE_FILE_NAME
 from crisol.domain.errors import ModelConfigError, ProviderError
+from crisol.domain.hardware import Backend
 from crisol.domain.models import RunningModel
 from crisol.domain.ports import (
     HardwareDetector,
@@ -131,7 +132,7 @@ class OrphanedGpuProcessCheck:
         runtime: ModelRuntime,
         hardware: HardwareDetector,
         config_file: Path,
-        backend: str = "cuda",
+        backend: Backend = "cuda",
     ) -> None:
         """
         Build the check.
@@ -140,7 +141,7 @@ class OrphanedGpuProcessCheck:
         :param HardwareDetector hardware: Reports GPU compute processes.
         :param Path config_file: The llama-swap config file; the Compose
             file sits next to it.
-        :param str backend: "cpu" skips the check: no GPU is in use.
+        :param Backend backend: "cpu" skips the check: no GPU is in use.
         :returns: Nothing.
         :rtype: None
         """

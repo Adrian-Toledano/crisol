@@ -594,3 +594,18 @@ def test_cpu_backend_checks_against_the_system_ram(
     assert "does not fit" in output
     assert "RAM" in output
     assert store.files() == ()
+
+
+def test_the_vram_help_mentions_the_ram_budget() -> None:
+    """
+    The `--vram` help tells what it does on the CPU backend.
+
+    :returns: Nothing. Passes when the help names the CPU backend, RAM and
+        the 80 percent budget.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["model", "pull", "--help"])
+    flat = " ".join(result.output.replace("│", " ").split())
+    assert "CPU backend" in flat
+    assert "total RAM" in flat
+    assert "80 percent" in flat

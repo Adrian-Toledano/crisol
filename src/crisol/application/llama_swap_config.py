@@ -8,7 +8,7 @@ in every `cmd`, no comments inside `cmd` and no `groups`.
 The file is ordered constants, classes, then functions.
 """
 
-from typing import Any, Literal
+from typing import Any
 
 from crisol.application.cpu_flags import cpu_base, cpu_line
 from crisol.application.launch_command import (
@@ -16,10 +16,9 @@ from crisol.application.launch_command import (
     build_cmd,
     expand,
 )
+from crisol.domain.hardware import Backend
 from crisol.domain.models import ModelSpec, SharedSettings
 from crisol.yaml_file import dump_block_yaml
-
-Backend = Literal["cuda", "cpu"]
 
 HEADER = (
     "# Generated from config/models.yaml by Crisol: do not edit.\n"

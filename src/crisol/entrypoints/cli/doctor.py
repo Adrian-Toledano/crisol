@@ -184,7 +184,7 @@ def build_server_checks(
     runtime = container.runtime
     config_file = settings.llama_swap_config
     cpu = settings.backend == "cpu"
-    return [
+    checks: list[Check] = [
         ServerReachableCheck(runtime, CPU_START_HINT if cpu else START_HINT),
         DefaultModelCheck(runtime, container.registry, settings.default_model),
         ModelFilesCheck(container.registry, container.model_files),
@@ -200,8 +200,10 @@ def build_server_checks(
         ImagePinnedCheck(container.image_tags, config_file.with_name(".env")),
         CmdCommentCheck(config_file),
         UnlistedModelCheck(config_file),
-        *([CpuImageCheck(container.image_tags)] if cpu else []),
     ]
+    if cpu:
+        checks.append(CpuImageCheck(container.image_tags))
+    return checks
 
 
 def build_editor_checks(container: Container) -> list[Check]:

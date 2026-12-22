@@ -1,6 +1,9 @@
 """Hardware entities: what the machine offers to run models."""
 
 from dataclasses import dataclass
+from typing import Literal
+
+Backend = Literal["cuda", "cpu"]
 
 
 @dataclass(frozen=True, slots=True)

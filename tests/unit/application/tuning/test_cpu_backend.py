@@ -7,7 +7,13 @@ The file is ordered constants, functions, then tests.
 
 from dataclasses import replace
 
-from crisol.application.tuning.cpu_backend import cpu_tune_blocker
+import pytest
+
+from crisol.application.tuning.cpu_backend import (
+    GPU_RESPONSES,
+    cpu_tune_blocker,
+    flag_name,
+)
 from crisol.config.experiment_file import load_experiment
 from crisol.domain.tuning import (
     Comparator,
@@ -18,7 +24,9 @@ from crisol.domain.tuning import (
     Level,
     Limit,
     Objective,
+    Source,
 )
+from crisol.domain.tuning_catalog import RESPONSE_CATALOG
 from tests.unit.test_bootstrap_tune import EXPERIMENT
 
 SPEED_ONLY = Objective("gen_tps", Goal.MAXIMIZE)
@@ -125,3 +133,57 @@ def test_gpu_responses_that_nothing_depends_on_are_allowed() -> None:
         cpu_friendly(), responses=("gen_tps", "vram_used_mb", "power_w")
     )
     assert cpu_tune_blocker(listed) is None
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "-fa on",
+        "-ctk q8_0",
+        "-ctv q8_0",
+        "-ngl 10",
+        "--n-gpu-layers=10",
+        "--flash-attn=on",
+        "--cache-type-k=q8_0",
+    ],
+)
+def test_short_flags_and_the_equals_form_are_refused(line: str) -> None:
+    """
+    Refuse a level that sets a GPU flag in its short or `=` spelling.
+
+    :param str line: The flag line of the level.
+    :returns: None. A pass means the factor is refused.
+    :rtype: None
+    """
+    factor = Factor(
+        "gpu",
+        FactorKind.CATEGORICAL,
+        levels=(Level("a", (line,)), Level("b", ("--jinja",))),
+    )
+    reason = cpu_tune_blocker(replace(cpu_friendly(), factors=(factor,)))
+    assert reason is not None
+    assert "gpu" in reason
+
+
+def test_an_empty_flag_line_has_no_flag_name() -> None:
+    """
+    Read a blank line as no flag instead of failing with an IndexError.
+
+    :returns: None. A pass means blank text gives an empty name and the
+        name of `--flag=value` is the flag.
+    :rtype: None
+    """
+    assert flag_name("  ") == ""
+    assert flag_name("--n-gpu-layers=10") == "--n-gpu-layers"
+
+
+def test_the_gpu_responses_follow_the_catalog() -> None:
+    """
+    Every sensor response of the catalog, and the energy that is derived
+    from it, is a GPU response; no request or computed one is.
+
+    :returns: None. A pass means the sets are equal.
+    :rtype: None
+    """
+    sensor = {r.name for r in RESPONSE_CATALOG if r.source is Source.SENSOR}
+    assert set(GPU_RESPONSES) == sensor | {"energy_j_per_token"}

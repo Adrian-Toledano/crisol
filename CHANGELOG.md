@@ -46,8 +46,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On the CPU backend, `crisol doctor` no longer accepts a tag such as
+  `latest-cpu` as pinned, and `crisol model apply` keeps a quoted flag value
+  as one argument and treats `-ngl` as the layers flag.
+- `crisol tune` on the CPU backend also refuses a factor that sets a GPU flag
+  in its short spelling (`-fa`, `-ctk`, `-ctv`) or as `--flag=value`.
 - `crisol model pull` with `backend: cpu` checks the model against the
-  system RAM (no CUDA overhead) and its messages say RAM, not VRAM.
+  system RAM (no CUDA overhead) and its messages say RAM, not VRAM. The
+  budget is 80 percent of the total RAM, so the system keeps some; `--vram`
+  then stands for the total RAM.
 - `crisol runtime status` with `backend: cpu` prints a `System RAM` line
   instead of the GPU memory line.
 - The model router's `prompt_chars_over` and `prompt_chars_under` rules now

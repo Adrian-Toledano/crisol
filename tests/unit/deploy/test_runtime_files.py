@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 import yaml
 
+from crisol.application.doctor.server_checks import CPU_TAG_PATTERN
 from crisol.application.ui import UI_HOST, UI_PORT
 from crisol.config.settings import Settings
 from crisol.domain.models import ModelRole
@@ -481,7 +482,7 @@ def test_cpu_compose_pins_a_cpu_tag_from_env() -> None:
     image = cpu_service()["image"]
     assert image == "ghcr.io/mostlygeek/llama-swap:${LLAMA_SWAP_CPU_TAG}"
     tag = read_env_example()["LLAMA_SWAP_CPU_TAG"]
-    assert re.fullmatch(r"v\d+-cpu-b\d+", tag), tag
+    assert re.fullmatch(CPU_TAG_PATTERN, tag), tag
 
 
 def test_cpu_compose_keeps_the_cuda_service_policy() -> None:
