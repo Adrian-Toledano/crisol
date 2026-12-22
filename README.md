@@ -122,18 +122,26 @@ The arrows show who may import whom. Each part has one job:
   rest). It reads what you type, calls a use case and prints the result. It
   holds the commands, the help texts and the output formatting.
 - **bootstrap:** the tools to do the work. It reads your settings, picks the
-  real or the fake adapter and builds it. It holds one module per command
+  real or the fake adapter and configures it (URLs, paths, timeouts). It holds one module per command
   group, and it is the only place that creates adapters.
 - **application:** what to do. It holds the use cases: the chat session,
   the doctor checks, the bench and eval runners, the model pull and apply, the
   tuning and the model router. It reaches the outside only through ports.
-- **infrastructure:** the code that talks to the outside. It holds the
-  adapters: the HTTP client for the OpenAI-compatible API, llama-swap, Docker
+- **infrastructure:** the tools themselves, the code that talks to the
+  outside. It holds the adapters: the HTTP client for the OpenAI-compatible API, llama-swap, Docker
   Compose, `nvidia-smi`, the model downloads, the YAML files and the fakes
   used in tests.
 - **domain:** the vocabulary and the contracts. It holds plain data types
   (messages, model specs, hardware profile, eval results) and the ports, which
-  are the interfaces the outside must meet. It uses only the standard library.
+  are the contracts. It uses only the standard library.
+
+A **contract** (a port) is a short list of the methods the application may call,
+plus the rules every implementation must follow. For example, `LLMProvider`
+says: send a conversation, get the next reply; the thinking text never appears
+in the reply; an unknown model raises `ModelNotFound`; an unreachable server
+raises `ProviderUnavailable`. The real HTTP client and the fake both meet it,
+so the use cases do not care which one they get. The contract tests in
+`tests/contracts/` run the same checks on every implementation.
 
 **How they relate.** A command goes down the stack. The entrypoint asks
 bootstrap for the tools and hands them to a use case in application. The use
