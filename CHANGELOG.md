@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `make live-ttl MODEL=<gguf> [BACKEND=cpu]`: an opt-in live check that a
   model unloads after a 5 s ttl, in about a minute (`docs/runtime.md`).
 
+### Fixed
+
+- `crisol doctor` on `backend: cpu` now gives the CPU compose command in the
+  hint of the "Default model configured" check, as it already did for "Server
+  reachable". It named the CUDA compose file before.
+
 ### Changed
 
 - The doctor hint for a missing model file says the model is optional until
