@@ -24,7 +24,8 @@ from crisol.domain.chat import (
 )
 from crisol.domain.context_size import CONTEXT_FLAGS
 from crisol.domain.errors import ProviderError
-from crisol.domain.models import PRESET_SEPARATOR, ConfiguredModel
+from crisol.domain.model_ids import split_id
+from crisol.domain.models import ConfiguredModel
 from crisol.domain.ports import (
     HardwareDetector,
     LLMProvider,
@@ -232,7 +233,7 @@ class BenchRunner:
         :rtype: Entry
         :raises ModelConfigError: If the config cannot be read.
         """
-        _, _, preset = model_id.partition(PRESET_SEPARATOR)
+        _, preset = split_id(model_id)
         for model in self._model_config.models():
             if model.id == model_id and model.cmd is not None:
                 return Entry(fingerprint_of(model.cmd), ctx_of(model), preset)
