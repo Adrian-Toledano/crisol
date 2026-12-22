@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from rich.console import Console, JustifyMethod
+from rich.console import Console
 from rich.table import Table
 
 from crisol.application.evals.report import (
@@ -29,8 +29,8 @@ from crisol.config.settings import load_settings
 from crisol.domain.errors import ConfigError
 from crisol.entrypoints.cli.bench_report import (
     MISSING,
-    longest_word,
     number,
+    render_table,
     think_text,
 )
 from crisol.entrypoints.cli.common import SuiteChoice, exit_with_error, say
@@ -155,33 +155,14 @@ def make_table(rows: Sequence[EvalReportRow], wide: bool = False) -> Table:
     """
     Build the rich table.
 
-    Every column except the model has a fixed width, that of its longest
-    cell or header word, so only the header lines wrap and no cell is cut.
-    The model column takes what is left and its id folds onto the next
-    line when the terminal is too narrow, instead of ending in an
-    ellipsis.
-
     :param Sequence[EvalReportRow] rows: The report rows.
     :param bool wide: Whether to include the `wide` columns.
     :returns: The table.
     :rtype: Table
     """
-    table = Table(box=None, pad_edge=False, padding=(0, 1, 0, 0))
     columns = shown_columns(wide)
     texts = [[column.cell(row) for column in columns] for row in rows]
-    for position, column in enumerate(columns):
-        widest = max(len(line[position]) for line in texts)
-        keep = max(widest, longest_word(column.title))
-        justify: JustifyMethod = "right" if column.numeric else "left"
-        table.add_column(
-            column.title,
-            justify=justify,
-            overflow="fold",
-            width=None if position == 0 else keep,
-        )
-    for line in texts:
-        table.add_row(*line)
-    return table
+    return render_table(columns, texts)
 
 
 def shown_columns(wide: bool) -> tuple[Column, ...]:

@@ -9,7 +9,7 @@ The file is ordered constants, functions.
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Protocol
 
 import typer
 from rich.console import Console, JustifyMethod
@@ -29,6 +29,31 @@ from crisol.entrypoints.cli.completion import complete_model
 
 NOISY_MARK = "*"
 MISSING = "-"
+
+
+class Titled(Protocol):
+    """
+    What `render_table` needs of a column.
+
+    :ivar str title: The header text.
+    :ivar bool numeric: Whether the cells are right-aligned.
+    """
+
+    @property
+    def title(self) -> str:
+        """
+        :returns: The header text.
+        :rtype: str
+        """
+        ...
+
+    @property
+    def numeric(self) -> bool:
+        """
+        :returns: True when the cells are right-aligned.
+        :rtype: bool
+        """
+        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,20 +203,33 @@ def make_table(rows: Sequence[ReportRow], wide: bool = False) -> Table:
     """
     Build the rich table.
 
-    Every column except the model has a fixed width, that of its longest
-    cell or header word, so only the header lines wrap and no cell is cut.
-    The model column takes what is left and its id folds onto the next
-    line when the terminal is too narrow, instead of ending in an
-    ellipsis.
-
     :param Sequence[ReportRow] rows: The report rows.
     :param bool wide: Whether to include the `wide` columns.
     :returns: The table.
     :rtype: Table
     """
-    table = Table(box=None, pad_edge=False, padding=(0, 1, 0, 0))
-    columns = shown_columns(wide)
     texts = [cells(row, wide) for row in rows]
+    return render_table(shown_columns(wide), texts)
+
+
+def render_table(
+    columns: Sequence[Titled], texts: Sequence[Sequence[str]]
+) -> Table:
+    """
+    Build a rich table from columns and the text of each row.
+
+    Every column except the first has a fixed width, that of its longest
+    cell or header word, so only the header lines wrap and no cell is cut.
+    The first column (the model) takes what is left and its id folds onto
+    the next line when the terminal is too narrow, instead of ending in an
+    ellipsis.
+
+    :param Sequence[Titled] columns: The columns to show, in order.
+    :param Sequence[Sequence[str]] texts: One list of cells per row.
+    :returns: The table.
+    :rtype: Table
+    """
+    table = Table(box=None, pad_edge=False, padding=(0, 1, 0, 0))
     for position, column in enumerate(columns):
         widest = max(len(line[position]) for line in texts)
         keep = max(widest, longest_word(column.title))
