@@ -3,6 +3,25 @@
 Ideas that were deferred, each with one line saying why. Nothing here is
 scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 
+## Priority (owner, 2026-12-21)
+
+Decide first, then build. The decision note is `docs/research/light-models.md`.
+
+- **PRIORITY 1: run LLMs on integrated graphics or on the CPU (targeted at
+  light models).** Today Crisol needs an NVIDIA GPU (CUDA image, `nvidia-smi`
+  detection, GPU-based tune and doctor). Goal: a machine without one can run a
+  light model. **Decide CPU only vs integrated graphics only vs both first**
+  (and on which one the light model runs) before implementing. Unmeasured
+  whether the integrated graphics beats the CPU (the backlog checked this
+  machine: Intel UHD Graphics 630, Mesa Vulkan works). Replaces the old items
+  "Small model for PCs without a GPU" and "Lighter models for measurement
+  runs" (smaller models, for example under 1B, also make tuning and timing
+  runs on the owner's PC faster).
+- **PRIORITY 2: pick a light model that runs on CPU or integrated graphics and
+  make it the project's default.** Needs the model and licence choice (Apache-2.0
+  preferred; candidates in the note, Qwen3-1.7B suggested). Until a GPU is
+  detected the provider stays the fake one (owner, 2026-12-21).
+
 ## Priority (user, 2026-12-21)
 
 Do this before the other items. The plan is agreed (`docs/research/model-router.md`); it is being built as Phase 12.
@@ -127,18 +146,6 @@ Kept, not scheduled. Continue is parked: the owner is not pursuing it.
   registry; `docs/examples/models-moe.yaml` shows the entry. Pick a GGUF
   (needs a model and license choice), add it and tune it with `bench`.
   Deferred again in Phase 6 (2026-12-19).
-- **Lighter models for measurement runs (2026-12-20).** Phases 7 and 10 time
-  and tune with the 1.7B and the 8B on the owner's personal PC. Look for
-  smaller models (for example under 1B) so tuning and timing runs finish
-  faster and leave the PC free. Needs a model and license choice.
-- **Small model for PCs without a GPU (autocomplete, integrated graphics).**
-  A small model that runs on integrated graphics or CPU, so machines without a
-  GPU can use editor autocomplete. Needs a CPU/Vulkan llama-swap image and a
-  model and license choice. Deferred from Phase 6 (2026-12-19): this machine
-  has an Intel UHD Graphics 630 with a working Mesa Vulkan driver (checked with
-  `lspci` and `vulkaninfo`). It would need a Vulkan llama-swap image, device
-  access in the container and a second `HardwareDetector` adapter beside
-  `nvidia_smi.py`. Unmeasured whether it beats the CPU.
 - **Named connectors (2026-12-21).** Cline, Zed, Aider and JetBrains connectors are built
   only for programs the user actually runs; their config formats are unverified. The
   generic `crisol connect env` covers any other client (see Done).
