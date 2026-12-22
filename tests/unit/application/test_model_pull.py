@@ -26,8 +26,10 @@ from crisol.application.model_pull import (
     parse_size,
     percent_of,
     plan_pull,
+    read_licence,
     read_remote_header,
     refusal,
+    render_licence_notice,
     render_plan,
 )
 from crisol.domain.errors import InvalidGguf, SourceUnavailable, TruncatedGguf
@@ -675,3 +677,73 @@ def test_format_progress_gives_percent_and_sizes() -> None:
     """
     line = format_progress(Progress("a.gguf", 512 * MIB, GIB))
     assert line == "a.gguf: 50% (512.0 MiB of 1.0 GiB)"
+
+
+LICENCE_SOURCE = ModelSource("org/repo", "a.gguf")
+CHECKED_LICENCES = ["apache-2.0", "mit"]
+UNCHECKED_LICENCES = ["gemma", "llama3.1", "cc-by-nc-4.0", "other"]
+
+
+def test_read_licence_gives_the_tag_of_the_card() -> None:
+    """
+    The licence read is the one the store reports for the source.
+
+    :returns: Nothing. Passes when the seeded tag comes back.
+    :rtype: None
+    """
+    store = FakeModelStore()
+    store.seed_licence(LICENCE_SOURCE, "mit")
+    assert read_licence(store, LICENCE_SOURCE) == "mit"
+
+
+def test_read_licence_is_none_when_the_card_is_unreachable() -> None:
+    """
+    An unreachable card is an unknown licence, not a failed pull.
+
+    :returns: Nothing. Passes when None is returned and nothing is raised.
+    :rtype: None
+    """
+    assert read_licence(FakeModelStore(), LICENCE_SOURCE) is None
+
+
+@pytest.mark.parametrize("licence", CHECKED_LICENCES)
+def test_a_checked_licence_is_shown_without_a_warning(licence: str) -> None:
+    """
+    Apache-2.0 and MIT are printed as they are, with no warning.
+
+    :param str licence: A licence of the checked list, from the table.
+    :returns: Nothing. Passes when the notice names the licence and has no
+        warning line.
+    :rtype: None
+    """
+    notice = render_licence_notice(licence)
+    assert licence in notice
+    assert "warning" not in notice
+
+
+@pytest.mark.parametrize("licence", UNCHECKED_LICENCES)
+def test_an_unchecked_licence_is_shown_with_a_warning(licence: str) -> None:
+    """
+    Any other licence is printed with a warning that it is the user's own
+    responsibility.
+
+    :param str licence: A licence outside the checked list, from the table.
+    :returns: Nothing. Passes when the notice names the licence and warns.
+    :rtype: None
+    """
+    notice = render_licence_notice(licence)
+    assert licence in notice
+    assert "warning" in notice
+    assert "responsibility" in notice
+
+
+def test_an_unknown_licence_is_said_to_be_unknown_with_a_warning() -> None:
+    """
+    No licence tag, or no card, is "licence unknown" plus the warning.
+
+    :returns: Nothing. Passes when the notice says unknown and warns.
+    :rtype: None
+    """
+    notice = render_licence_notice(None)
+    assert "licence unknown" in notice
+    assert "responsibility" in notice

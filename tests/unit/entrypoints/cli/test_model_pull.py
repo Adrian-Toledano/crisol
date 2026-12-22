@@ -133,7 +133,22 @@ def pull(*options: str) -> tuple[int, str]:
     :returns: The exit code and the output (standard error included).
     :rtype: tuple[int, str]
     """
-    result = RUNNER.invoke(app, ["model", "pull", MODEL_ID, *options])
+    result = RUNNER.invoke(app, ["model", "pull", MODEL_ID, "--yes", *options])
+    return result.exit_code, result.output
+
+
+def pull_asking(answer: str, *options: str) -> tuple[int, str]:
+    """
+    Run `crisol model pull` without --yes, typing an answer.
+
+    :param str answer: What the user types at the question.
+    :param str options: Extra command-line options.
+    :returns: The exit code and the output (standard error included).
+    :rtype: tuple[int, str]
+    """
+    result = RUNNER.invoke(
+        app, ["model", "pull", MODEL_ID, *options], input=f"{answer}\n"
+    )
     return result.exit_code, result.output
 
 
@@ -609,3 +624,171 @@ def test_the_vram_help_mentions_the_ram_budget() -> None:
     assert "CPU backend" in flat
     assert "total RAM" in flat
     assert "80 percent" in flat
+
+
+def test_the_licence_is_shown_before_the_download(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    The card's licence is printed, then the download starts.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the licence comes before "100%" and a
+        checked licence has no warning.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    store.seed_licence(SOURCE, "apache-2.0")
+    code, output = pull()
+    assert code == 0
+    assert output.index("apache-2.0") < output.index("100%")
+    assert "warning" not in output
+
+
+def test_an_unchecked_licence_gets_a_warning(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A licence outside the checked list is shown with the warning.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the output names the licence and warns.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    store.seed_licence(SOURCE, "gemma")
+    code, output = pull()
+    assert code == 0
+    assert "gemma" in output
+    assert "responsibility" in output
+
+
+def test_a_card_that_cannot_be_read_is_an_unknown_licence(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    No card to read: "licence unknown" and the warning, and the pull goes
+    on with --yes.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the output says unknown and warns, and
+        the file is downloaded.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    code, output = pull()
+    assert code == 0
+    assert "licence unknown" in output
+    assert "responsibility" in output
+    assert [f.name for f in store.files()] == ["a.gguf"]
+
+
+def test_the_pull_asks_and_downloads_on_yes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Without --yes the licence is followed by a question; "y" continues.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the file is downloaded.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    store.seed_licence(SOURCE, "mit")
+    code, output = pull_asking("y")
+    assert code == 0
+    assert "Continue" in output
+    assert [f.name for f in store.files()] == ["a.gguf"]
+
+
+def test_the_pull_stops_on_no(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Answering "n" to the question downloads nothing and exits with 1.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1 and the store is empty.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    store.seed_licence(SOURCE, "mit")
+    code, _ = pull_asking("n")
+    assert code == 1
+    assert store.files() == ()
+
+
+def test_yes_skips_the_question(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    With --yes the licence is printed and no question is asked.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when "Continue" is not in the output.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    store.seed_licence(SOURCE, "mit")
+    code, output = pull()
+    assert code == 0
+    assert "Continue" not in output
+
+
+def test_a_dry_run_shows_the_licence_and_asks_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    --dry-run prints the licence but asks nothing and downloads nothing.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 0, the licence is shown, there
+        is no question and the store is empty.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    store.seed_licence(SOURCE, "mit")
+    code, output = pull_asking("", "--dry-run")
+    assert code == 0
+    assert "mit" in output
+    assert "Continue" not in output
+    assert store.files() == ()
+
+
+def test_a_model_that_does_not_fit_is_refused_before_the_licence(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    The refusal for a model that does not fit comes before the licence
+    and the question.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1 and no question was asked.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    store.seed_licence(SOURCE, "mit")
+    code, output = pull_asking("y", "--vram", "1MiB")
+    assert code == 1
+    assert "Continue" not in output
+
+
+def test_the_yes_help_says_it_skips_the_licence_question() -> None:
+    """
+    The `--yes` option is documented in the pull help.
+
+    :returns: Nothing. Passes when the help names --yes and the licence.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["model", "pull", "--help"])
+    flat = " ".join(result.output.replace("│", " ").split())
+    assert "--yes" in flat
+    assert "licence" in flat

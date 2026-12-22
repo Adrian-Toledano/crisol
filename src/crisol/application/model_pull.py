@@ -20,7 +20,7 @@ from crisol.application.fit_check import (
     uses_cpu_moe,
 )
 from crisol.application.model_list import format_size
-from crisol.domain.errors import InvalidGguf, TruncatedGguf
+from crisol.domain.errors import InvalidGguf, SourceUnavailable, TruncatedGguf
 from crisol.domain.gguf import GgufHeader
 from crisol.domain.model_files import ModelSource, Progress, RemoteFile
 from crisol.domain.models import ModelSpec, SharedSettings
@@ -34,6 +34,7 @@ SIZE_UNITS = {
     "g": GIB,
     "gib": GIB,
 }
+CHECKED_LICENCES = frozenset({"apache-2.0", "mit"})
 HeaderParser = Callable[[bytes, int, str], GgufHeader]
 
 
@@ -274,6 +275,43 @@ def render_plan(plan: PullPlan) -> str:
     size = format_size(plan.remote.size_bytes)
     assumed = f"{plan.cache_type} KV cache, context {plan.context_length}"
     return f"{plan.remote.source.file}: {size} ({assumed})\n{plan.fit.message}"
+
+
+def read_licence(store: ModelStore, source: ModelSource) -> str | None:
+    """
+    Read the licence tag of the source's card; None when it is unknown.
+
+    :param ModelStore store: Where the card is read.
+    :param ModelSource source: The source to be pulled.
+    :returns: The tag, or None for a card without one or one that cannot
+        be reached: the pull goes on and the notice says "unknown".
+    :rtype: str | None
+    """
+    try:
+        return store.licence(source)
+    except SourceUnavailable:
+        return None
+
+
+def render_licence_notice(licence: str | None) -> str:
+    """
+    Say which licence the model has and, unless it was checked, warn.
+
+    A licence of `CHECKED_LICENCES` (the ones `docs/licenses.md` lists) is
+    printed alone. Any other licence, and an unknown one, is followed by a
+    warning that it is the user's own responsibility.
+
+    :param str | None licence: The card's licence tag, or None.
+    :returns: One line, or two when there is a warning.
+    :rtype: str
+    """
+    if licence in CHECKED_LICENCES:
+        return f"licence: {licence}"
+    name = "licence unknown" if licence is None else f"licence: {licence}"
+    return (
+        f"{name}\nwarning: this licence has not been checked by Crisol; "
+        "reading and following it is your own responsibility"
+    )
 
 
 def parse_size(text: str) -> int:

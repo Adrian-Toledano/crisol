@@ -44,7 +44,9 @@ from crisol.application.model_pull import (
     percent_of,
     plan_pull,
     pullable_source,
+    read_licence,
     refusal,
+    render_licence_notice,
     render_plan,
 )
 from crisol.application.model_remove import (
@@ -264,23 +266,35 @@ def pull_command(
             "budget).",
         ),
     ] = None,
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes",
+            help="Do not ask to continue after the licence is shown "
+            "(needed without a terminal).",
+        ),
+    ] = False,
 ) -> None:
     """
-    Check that a model fits the VRAM, then download its file.
+    Check that a model fits the VRAM, show its licence, then download it.
 
     :param str model: The full id.
     :param bool force: Download although the model does not fit.
     :param bool dry_run: Check only; download nothing.
     :param str | None vram: A size such as `8GiB`, or None to detect it.
-    :returns: Nothing. Prints the check, then the download progress; on a
-        problem writes a message to standard error and exits with code 1.
+    :param bool yes: Do not ask to continue after the licence.
+    :returns: Nothing. Prints the check and the licence, asks to continue
+        (unless --yes or --dry-run), then prints the download progress; on
+        a problem, or when the answer is no, writes a message to standard
+        error and exits with code 1.
     :rtype: None
     :raises typer.Exit: With code 1 for an unknown id, a model without a
         source, a bad size, no VRAM to check against, a model that does
-        not fit without --force, or any store failure.
+        not fit without --force, a "no" to the question, or any store
+        failure.
     """
     try:
-        run_pull(model, force, dry_run, vram)
+        run_pull(model, force, dry_run, vram, yes)
     except ModelNotFound:
         exit_with_error(
             f"unknown model {model!r}. Run 'crisol model list' to see the ids."
@@ -289,18 +303,22 @@ def pull_command(
         exit_with_error(str(e))
 
 
-def run_pull(model: str, force: bool, dry_run: bool, vram: str | None) -> None:
+def run_pull(
+    model: str, force: bool, dry_run: bool, vram: str | None, yes: bool
+) -> None:
     """
-    Check the fit, print it, refuse or download.
+    Check the fit, print it, show the licence, then refuse or download.
 
     :param str model: The full id.
     :param bool force: Download although the model does not fit.
     :param bool dry_run: Check only; download nothing.
     :param str | None vram: A size such as `8GiB`, or None to detect it.
+    :param bool yes: Do not ask to continue after the licence.
     :returns: Nothing.
     :rtype: None
     :raises ModelNotFound: If the id is not registered.
-    :raises PullError: If the pull cannot or must not go on.
+    :raises PullError: If the pull cannot or must not go on, or the user
+        answered no to the question.
     :raises ValueError: For a malformed id, size or cache type.
     :raises ConfigError: If the settings or the models file are invalid.
     :raises ModelStoreError: For any store failure.
@@ -324,8 +342,11 @@ def run_pull(model: str, force: bool, dry_run: bool, vram: str | None) -> None:
     if plan is not None:
         typer.echo(render_plan(plan))
         stop_if_refused(plan, force)
-    if not dry_run:
-        show_progress(store.download(source), source)
+    typer.echo(render_licence_notice(read_licence(store, source)))
+    if dry_run:
+        return
+    stop_unless_confirmed(yes)
+    show_progress(store.download(source), source)
 
 
 def skips_check(force: bool, vram: str | None) -> bool:
@@ -439,6 +460,21 @@ def stop_if_refused(plan: PullPlan, force: bool) -> None:
     message = refusal(plan, force)
     if message is not None:
         raise PullError(message)
+
+
+def stop_unless_confirmed(yes: bool) -> None:
+    """
+    Ask whether to download, unless --yes was passed.
+
+    :param bool yes: True when the user passed --yes.
+    :returns: Nothing.
+    :rtype: None
+    :raises PullError: If the answer is no (also at the end of input).
+    """
+    if yes:
+        return
+    if not typer.confirm("Continue with the download?", default=False):
+        raise PullError("stopped at the licence: nothing was downloaded")
 
 
 def show_progress(updates: Iterator[Progress], source: ModelSource) -> None:

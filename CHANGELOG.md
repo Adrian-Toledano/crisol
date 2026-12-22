@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `crisol model pull` prints the licence tag of the model card before the
+  download and asks to continue; `--yes` skips the question and `--dry-run`
+  only shows the licence. Apache-2.0 and MIT, the licences checked in
+  `docs/licenses.md`, are printed alone; any other licence, a card without a
+  licence tag or an unreachable card ("licence unknown") gets a warning that
+  the licence is the user's own responsibility (ADR-0041).
+- The `ModelStore` port has a `licence(source)` method, implemented by the
+  HTTP store, the hub store and the fake (ADR-0041).
+
 ## [0.12.0] - 2026-12-21
 
 Phase 13, the CPU backend (ADR-0039), an opt-in; the default is unchanged.
