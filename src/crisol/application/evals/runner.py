@@ -473,15 +473,13 @@ class EvalRunner:
             detail = f"[{model_id}] {detail}"
         detail = mark_truncated(reply, detail)
         usage = reply.usage
-        base, _, preset = model_id.partition(PRESET_SEPARATOR)
-        if label is not None:
-            base, preset = label, ""
+        model, preset = recorded_name(model_id, label)
         return EvalResult(
             item_id=item.item_id,
             suite=item.suite,
             passed=passed,
             detail=detail,
-            model=base,
+            model=model,
             at=self._clock(),
             preset=preset,
             think=self._think,
@@ -557,6 +555,22 @@ def mark_truncated(reply: ChatResult, detail: str) -> str:
     if reply.finish_reason != LENGTH_FINISH:
         return detail
     return one_line(f"{TRUNCATED_PREFIX}{detail}")
+
+
+def recorded_name(model_id: str, label: str | None) -> tuple[str, str]:
+    """
+    Give the model and preset names a result is recorded under.
+
+    :param str model_id: The runtime id, `model` or `model:preset`.
+    :param str | None label: The name to record instead (`auto`), or None.
+    :returns: The label with no preset when given, else the base model and
+        the preset of the id.
+    :rtype: tuple[str, str]
+    """
+    if label is not None:
+        return label, ""
+    base, _, preset = model_id.partition(PRESET_SEPARATOR)
+    return base, preset
 
 
 def score_ifeval(item: EvalItem, answer: str) -> tuple[bool, str]:
