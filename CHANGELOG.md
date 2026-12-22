@@ -22,8 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `install.sh` names the first line of git's error when `git pull` fails, in
-  the Skipped list.
+- `install.sh` names git's error line (the first line starting with `fatal:`
+  or `error:`, else the first line, else `no message`) when `git pull` fails,
+  in the Skipped list. The pull output is now shown after the pull ends, not
+  live.
 - `quickstart.sh` waits up to 60 s (`CRISOL_WAIT_SECONDS`, each poll limited to 2 s) for Open WebUI to
   answer before it runs `crisol doctor`, so doctor no longer warns that the UI
   does not answer right after `docker compose up -d`.

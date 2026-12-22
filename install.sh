@@ -74,8 +74,15 @@ update_checkout() {
     DONE+=("git pull --ff-only")
   else
     echo "install.sh: git pull failed; continuing with this checkout." >&2
-    SKIPPED+=("git pull (failed: $(printf '%s\n' "${output}" | sed -n 1p))")
+    SKIPPED+=("git pull (failed: $(pull_error_line "${output}"))")
   fi
+}
+
+pull_error_line() {
+  local text="$1" line
+  line="$(printf '%s\n' "${text}" | grep -m1 -E '^(fatal|error):' || true)"
+  [ -z "${line}" ] && line="$(printf '%s\n' "${text}" | sed -n 1p)"
+  echo "${line:-no message}"
 }
 
 sync_python() {

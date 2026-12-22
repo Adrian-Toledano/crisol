@@ -186,6 +186,40 @@ def test_install_says_why_the_pull_failed(tmp_path: Path) -> None:
     assert "second line" not in skipped_part
 
 
+def test_install_skips_git_from_line_to_show_the_error(
+    tmp_path: Path,
+) -> None:
+    """
+    Check a ``From <url>`` line before the error is not the reason shown.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means the error line is shown, not the From line.
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=True, docker=True, pull_ok=False)
+    output = f"From https://example.test/crisol.git\n{PULL_ERROR}\n"
+    done = run_script(box, "install.sh", extra_env={"STUB_PULL_OUT": output})
+    skipped_part = done.stdout.split("Skipped:")[1]
+    assert PULL_ERROR in skipped_part
+    assert "From https" not in skipped_part
+
+
+def test_install_says_no_message_when_the_pull_is_silent(
+    tmp_path: Path,
+) -> None:
+    """
+    Check a failed pull with no output shows the text ``no message``.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means the Skipped line says ``no message``.
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=True, docker=True, pull_ok=False)
+    done = run_script(box, "install.sh", extra_env={"STUB_PULL_OUT": ""})
+    skipped_part = done.stdout.split("Skipped:")[1]
+    assert "failed: no message" in skipped_part
+
+
 def test_install_leaves_only_the_config_file(tmp_path: Path) -> None:
     """
     Check the config is moved into place and no temp file stays behind.

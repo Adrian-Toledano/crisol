@@ -48,7 +48,10 @@ CURL_BODY = (
     f'[ -n "$out" ] && printf %s "{STUB_BYTES}" > "$out"'
 )
 PULL_ERROR = "fatal: not possible to fast-forward, aborting."
-PULL_ERROR_COMMAND = f"echo '{PULL_ERROR}' >&2; echo 'second line' >&2; "
+PULL_ERROR_COMMAND = (
+    'if [ -n "${STUB_PULL_OUT+x}" ]; then printf %s "$STUB_PULL_OUT" >&2; '
+    f"else echo '{PULL_ERROR}' >&2; echo 'second line' >&2; fi; "
+)
 STUB_NAMES = ("uv", "git", "nvidia-smi", "docker", "curl", "sudo")
 
 
