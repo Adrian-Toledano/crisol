@@ -28,9 +28,98 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`LLAMA_SWAP_CPU_TAG` in `.env`) with no NVIDIA device, for `backend: cpu`.
 - New `backend` setting (`cuda` by default, or `cpu`) for the llama-swap
   runtime; any other value is a config error. The default is unchanged.
+
+### Fixed
+
+- On the CPU backend, `crisol doctor` no longer accepts a tag such as
+  `latest-cpu` as pinned, and `crisol model apply` keeps a quoted flag value
+  as one argument and treats `-ngl` as the layers flag.
+- `crisol model apply` on the CPU backend also zeroes the layers flag written
+  as `--n-gpu-layers=99` or `-ngl=99`, instead of adding a second flag.
+- `crisol tune` on the CPU backend also refuses a factor that sets a GPU flag
+  in its short spelling (`-fa`, `-ctk`, `-ctv`) or as `--flag=value`.
+- `crisol model pull` with `backend: cpu` checks the model against the
+  system RAM (no CUDA overhead) and its messages say RAM, not VRAM. The
+  budget is 80 percent of the total RAM, so the system keeps some; `--vram`
+  then stands for the total RAM.
+- `crisol runtime status` with `backend: cpu` prints a `System RAM` line
+  instead of the GPU memory line.
+
+## [0.11.0] - 2026-12-21
+
+Phase 14, faster and shorter evals (ADR-0040).
+
+Measured on one PC (8 GB card): a quick run takes about a third of the full
+time (8B: 340 of 967 s) and a rerun with reuse takes seconds. The full score
+of every model and suite cell lies inside the quick 95 percent range and the
+model order agrees, but quick cannot separate close models. The router eval
+of `auto` (quick sample): 68 of 80 items against 65 of 80 for always-1.7B,
+28 of 80 sent to the 8B; the pass mark is met but thin, so routing stays a
+commented-out example.
+
+### Added
+
+- `crisol bench eval` copies the stored result of an item whose model, preset,
+  thinking switch, server build, id and prompt are unchanged instead of
+  requesting it, in full runs too, and prints `reused N of M`; `--fresh` turns
+  it off (needed after replacing the weights under the same model id).
+- `eval.csv` has two more columns, `item_hash` (prompt, tools and answer
+  budget) and `mode` (`quick` or `full`); older files migrate when next
+  appended to and their rows read as empty. `eval report` shows the mode and
+  no longer lets a quick run hide a full one; `eval compare` names the mode of
+  each side and notes a quick-against-full pair.
+- `crisol bench eval --against MODEL` stops a suite as soon as the count of
+  passes decides it against the stored score of a reference model on the
+  same items ("worse than the reference" or "at least as good on this
+  sample"); no stored rows of the reference is an error.
+- A suite that `--against` ended early is written with the run mode
+  `quick-stopped`: `eval report` and `eval compare` show it as its own row,
+  never as the quick score of that model, and it is never used as a
+  reference. The margin line says "stopped early at n=12 of 97" and the
+  `reused N of M` line counts the items the run was meant to do.
+- `--against` only uses a reference with the same items and answer budget:
+  the stored rows must carry the item hash of this run (same prompt, tools,
+  scoring inputs and budget) and the same run mode, quick or full; otherwise
+  the command exits with a one-line error asking for a reference run with
+  `--quick`. The item hash now also covers what scores the item, so
+  correcting an items file stops the reuse of its old rows; rows written
+  before keep their old hashes and never match.
+- `crisol bench eval` prints, after each suite, a margin line: the number of
+  items run out of the suite ("sample" when it is not all of it), the 95
+  percent range as plus or minus points, and how many replies were cut.
+- `crisol bench eval --quick` (with a 512-token answer budget) runs a fixed stratified sample of each suite
+  (30 IFEval, 30 GSM8K, 20 BFCL items) with thinking off unless `--think`
+  is given, and does not ask the long-run question; not with `--limit`.
+
+## [0.10.0] - 2026-12-21
+
+Phase 12, the model router. The router eval of `auto` was measured later,
+with Phase 14 (see 0.11.0).
+
+### Changed
+
+- The README Quickstart is three commands: clone, `./install.sh`,
+  `./quickstart.sh`.
+
+### Added
+
+- `./install.sh` installs or updates Crisol in one step: `git pull --ff-only`
+  in a clean checkout, `uv sync --locked`, and the settings, `~/models` and
+  `deploy/runtime/.env` only when missing. `--dry-run` prints the actions.
+  It never uses sudo.
+- `./quickstart.sh` runs the first chat: it starts the server, runs
+  `crisol doctor` and `crisol chat "hello"`. It asks before the 1.8 GB model
+  download (`--yes` skips the question; `--dry-run` prints the commands) and
+  falls back to the fake provider when there is no GPU or Docker. When the
+  model exists but the llama-swap or Open WebUI image is missing locally, it
+  asks before the first pull (several GB) too.
+
 - `config/models.yaml` may have an optional `routing:` block (default model,
   sticky, rules) for the model router; it is read and validated, and used by
   `chat --model auto` and `bench eval -m auto`. Setting `default_model` to `auto` is now an error.
+  `config/models.yaml` ships a commented-out example block (switched off,
+  so the shipped config has no routing); its dry-run split and the pass mark
+  are in `docs/runtime.md`. The router eval is pending (Phase 14).
 - `crisol model route "<text>"` shows which model the routing rules would
   pick, with no request and no GPU; `--loaded <alias>` shows the sticky
   choice. `crisol model route --eval` counts, per suite and in total, how
@@ -47,17 +136,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- On the CPU backend, `crisol doctor` no longer accepts a tag such as
-  `latest-cpu` as pinned, and `crisol model apply` keeps a quoted flag value
-  as one argument and treats `-ngl` as the layers flag.
-- `crisol tune` on the CPU backend also refuses a factor that sets a GPU flag
-  in its short spelling (`-fa`, `-ctk`, `-ctv`) or as `--flag=value`.
-- `crisol model pull` with `backend: cpu` checks the model against the
-  system RAM (no CUDA overhead) and its messages say RAM, not VRAM. The
-  budget is 80 percent of the total RAM, so the system keeps some; `--vram`
-  then stands for the total RAM.
-- `crisol runtime status` with `backend: cpu` prints a `System RAM` line
-  instead of the GPU memory line.
 - The model router's `prompt_chars_over` and `prompt_chars_under` rules now
   measure the whole request (all messages), not only the last user message.
   The code-fence rule still checks the last user message.
@@ -68,6 +146,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `routing:` rule that sets both `prompt_chars_over` and
   `prompt_chars_under` with over not below under can never match; the
   models file now fails with a message naming both values.
+
 
 ## [0.9.6] - 2026-12-21
 
@@ -1016,7 +1095,14 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.10.0...v0.11.0
+[0.10.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.6...v0.10.0
+[0.9.6]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.5...v0.9.6
+[0.9.5]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.4...v0.9.5
+[0.9.4]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.3...v0.9.4
+[0.9.3]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.2...v0.9.3
+[0.9.2]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.8.1...v0.9.0
 [0.7.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.7.0...v0.7.1

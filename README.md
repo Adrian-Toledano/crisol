@@ -38,7 +38,9 @@ report, choose, confirm, apply. See
 `crisol bench` measures speed, load time and VRAM per model, preset and flag
 set, with repeats and a median. `crisol bench eval` scores models on IFEval,
 GSM8K and BFCL and prints pass counts with a 95 percent range. The bars and
-counts in the animation are an example. See
+counts in the animation are an example. `--quick` runs a fixed sample in
+about a third of the time, with a wider range and thinking off by default:
+do not read it against a thinking-on table, and it cannot rank close models. See
 [docs/runtime.md](docs/runtime.md#quality-eval-with-crisol-bench-eval).
 
 ### Chat
@@ -92,21 +94,21 @@ It is built so any tool that speaks the OpenAI API can use the same endpoint
 
 ## Quickstart
 
-The minimal path to a first chat with the real server. The full steps (Docker
-and GPU setup, the download, timings, the 8B model, adding models, the chat UI
-and a no-GPU try) are in [docs/install.md](docs/install.md).
+Three commands: clone, install (or update), run. The scripts never use sudo
+and never overwrite your files; add `--dry-run` to either to see what it would
+do. The full steps (Docker and GPU setup, the download, timings, the 8B model,
+adding models, the chat UI and a no-GPU try) are in
+[docs/install.md](docs/install.md).
 
 ```bash
-git clone https://github.com/Adrian-Toledano/crisol.git && cd crisol && make setup
-mkdir -p ~/.config/crisol
-cp config/crisol.example.yaml ~/.config/crisol/config.yaml
-# then set provider: openai_compat, runtime: llamaswap,
-# hardware: nvidia-smi, registry: yaml in that file
-mkdir -p ~/models   # download the first GGUF, set MODELS_DIR in deploy/runtime/.env
-docker compose -f deploy/runtime/compose.yaml up -d
-uv run crisol doctor
-uv run crisol chat "hello"
+git clone https://github.com/Adrian-Toledano/crisol.git && cd crisol
+./install.sh      # git pull, uv sync, settings, ~/models, deploy/runtime/.env
+./quickstart.sh   # server up, doctor, first chat (asks once before the 1.8 GB model download and the several-GB image pulls)
 ```
+
+Without an NVIDIA GPU and Docker, `install.sh` keeps the fake provider and
+`quickstart.sh` says so and chats with canned text. For Docker and GPU support
+run `make docker-setup ARGS=--yes` yourself.
 
 No GPU: `uv run crisol chat "hello" --provider fake` answers with canned text
 ([try it](docs/install.md#no-gpu-try-it-anyway)). Then

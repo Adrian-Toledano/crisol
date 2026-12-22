@@ -125,6 +125,21 @@ def test_cpu_base_zeroes_the_short_layers_flag_without_adding_a_second() -> (
     assert words[words.index("-ngl") + 1] == "0"
 
 
+def test_cpu_base_zeroes_the_layers_flag_written_with_an_equals_sign() -> None:
+    """
+    A base with `--n-gpu-layers=99` or `-ngl=99` keeps one layers flag, at 0.
+
+    :returns: None; a pass means the equals form is set to 0 and no second
+        layers flag is added.
+    :rtype: None
+    """
+    long_form = cpu_base("/app/llama-server --n-gpu-layers=99 --threads 4")
+    assert "--n-gpu-layers=0" in long_form.split()
+    assert long_form.count("--n-gpu-layers") == 1
+    short_form = cpu_line("-ngl=99 --jinja")
+    assert short_form.split() == ["-ngl=0", "--jinja"]
+
+
 def test_quoted_arguments_stay_one_argument() -> None:
     """
     A value with a space keeps its quotes, in the base and in a line.

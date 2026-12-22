@@ -350,6 +350,68 @@ Each question is routed alone, with the same loaded model (none unless
 `--loaded` is given). Without a `routing:` block the command says so on
 one line and exits 1.
 
+#### The example rules and their split
+
+`config/models.yaml` ends with a commented-out `routing:` block (ADR-0038),
+so the shipped config has no routing and `crisol model route` exits 1 until
+someone enables it. Its rules, in order (first match wins):
+
+1. `code_fence: true` -> `qwen3-8b-q4_k_m`, `hard: true`. It is first so a
+   request with code never falls to a sticky length rule and stays on the
+   1.7B; hard makes it override the loaded model.
+2. `prompt_chars_over: 300` -> `qwen3-8b-q4_k_m` (not hard).
+
+The default is `qwen3-1.7b-q8_0` and `sticky` is true. `--eval` routes each
+question alone, so sticky has no effect in it. The split of the 187 bundled
+questions (measured 2026-12-21 with a temporary copy of the file and
+`CRISOL_REGISTRY=yaml`, no GPU), shown as 1.7B/8B:
+
+| Length threshold | IFEval (97) | GSM8K (50) | BFCL (40) | Total (187) |
+|---|---|---|---|---|
+| over 150 | 31/66 | 0/50 | 40/0 | 71/116 |
+| over 300 (the example) | 80/17 | 10/40 | 40/0 | 130/57 |
+| over 600 | 95/2 | 47/3 | 40/0 | 182/5 |
+
+Reading it: with 300, 57 of 187 questions (30%) go to the 8B, mostly GSM8K,
+which is the suite where the 8B is expected to help. A length rule cannot
+single out IFEval: the table shows IFEval's questions spread across the
+same lengths as GSM8K's, so a threshold low enough to catch most of IFEval
+(150) also sends all of GSM8K, and one that spares GSM8K (600) sends almost
+no IFEval. Rules on words (for example
+"at least N words") and a tools rule are in the backlog
+([Router follow-up: more signals](backlog.md)).
+
+#### Pass mark
+
+A rule set is default-worthy only if both hold on the quick sample
+(the quick sample, a flag Phase 14 adds):
+
+- its pass rate is not below the pass rate of always-1.7B, taking the
+  printed margin into account; and
+- it sends no more than half of the items to the 8B.
+
+Otherwise the rules stay an example. The 300 rule above sends 30% in the
+dry run, so it meets the second condition; the first needs the GPU.
+
+Router eval (plan commit 269, 2026-12-21, quick sample, no-think, sticky
+off, the 300-character rule and the hard code-fence rule above, one PC):
+`auto` passed 68 of 80 items (85 percent), always-1.7B passed 65 of 80
+(81 percent), always-8B passed 73 of 80 (91 percent). `auto` sent 28 of the
+80 items to the 8B (35 percent: IFEval 4 of 30, GSM8K 24 of 30, BFCL 0 of
+20). The run took 265 s (1.7B alone 128 s, 8B alone 340 s). Per suite
+against always-1.7B, paired: IFEval 22 against 23 of 30 (range of the
+difference -9.8 to +3.1), GSM8K 28 against 24 of 30 (+13.3 points, range
++1.2 to +25.5, sign test p 0.125), BFCL 18 against 18 of 20; none is
+significant by the sign test, and the printed margins are +-15, +-10 and +-14
+points.
+
+Both conditions of the pass mark hold: 68 is not below 65, and 35 percent
+is not above 50. The result is small: three more passes on 80 items, all of
+them on GSM8K, where 24 of 30 items are over 300 characters and go to
+the 8B. The length rule sends no BFCL item to the 8B and only 4 IFEval
+items. The rules were not tuned: no change beats the sample's noise. `config/models.yaml` keeps the
+example commented out; turning it on is the owner's choice.
+
 One-time migration: Compose now mounts the `deploy/runtime` directory
 (`./:/app/cfg:ro`) instead of the single file. If llama-swap was started
 before this change, run `crisol ui start` once to recreate the container. It
@@ -658,6 +720,7 @@ uv run crisol bench eval -m qwen3-1.7b-q8_0                 # all three suites
 uv run crisol bench eval -m qwen3-1.7b-q8_0 --presets       # base, then presets
 uv run crisol bench eval -m <a> -m <b> --suite gsm8k --limit 30
 uv run crisol bench eval -m qwen3-1.7b-q8_0 --no-think      # much faster
+uv run crisol bench eval -m qwen3-1.7b-q8_0 --quick         # fixed sample, no-think
 uv run crisol bench eval report                             # pass counts, ranges
 uv run crisol bench eval compare <a> <b> --suite ifeval     # paired
 ```
@@ -666,12 +729,53 @@ The settings of a real run are the ones of `bench` (provider, runtime,
 registry, hardware). The results go to `~/.local/share/crisol/eval.csv`
 (setting `eval_csv`, environment `CRISOL_EVAL_CSV`, or `--csv`); the file is
 apart from `bench.csv`. `--limit N` runs the first N items of each suite.
+`--quick` runs a fixed sample of each suite instead (30 IFEval, 30 GSM8K,
+20 BFCL items, stratified, the same on every run; ADR-0040) with thinking off
+unless `--think` is given, and never asks the long-run question. Its range is
+wider and its scores are not comparable with thinking-on ones. Its answer
+budget is 512 tokens (a longer reply is cut and marked `truncated`); full
+runs keep 1024 (no-think) and 4096. It cannot be combined with `--limit`.
+The IFEval strata are the first instruction id; the BFCL strata are the id
+category (`simple_python`, `multiple`), because the function names are almost
+all different; GSM8K has none.
+Reuse of stored results (any run; a quick one never reuses a full one,
+because the budget is in the hash): an item whose model, preset,
+thinking switch, server build, id and item hash (prompt, tools, answer
+budget and scoring inputs: instructions, expected answer, expected calls)
+match a row already in the CSV is copied into the new run, not
+requested, and `reused N of M` is printed for each entry. The build is read
+by one one-token request first, so a result with an unknown build is never
+reused, and a quick (512-token) result is not reused by a full run. Two
+presets of one model never share results. Replacing the weights under the same
+model id is not seen: add `--fresh` to ask for every item again. `auto`
+entries are never reused. Rows written before the hash covered the scoring
+inputs keep their old hashes and never match, so those items are asked again
+once. `reused N of M` counts the items the run was meant to do.
+`--against MODEL` names a reference model (alias, id, or `<base>:<preset>`)
+whose stored rows are the score to beat. Only rows with the same item hash
+(same prompts, tools, answer budget and scoring inputs), the same mode
+(`quick` or `full`) and the same thinking switch count; a `quick-stopped` row
+never does. A suite stops as soon as the run cannot reach that score ("worse
+than the reference; stopped early at n=12 of 97") or already has it ("at
+least as good on this sample; stopped early at n=12 of 97"); the items left
+are not run, and the rows of that suite are saved with the mode
+`quick-stopped`, a row of its own in `eval report` and `eval compare`, never
+the quick score of that model. This is a count on the items run, not a test of
+the whole suite. If no row of the reference matches, the command stops before
+any request with one line: a reference run with the same items and budget is
+needed; run the reference with `--quick`. Not with `-m auto`.
 `--think/--no-think` is recorded in each row. The server's prompt cache is
 off for every request.
 
 While an entry runs, one line per finished item is printed, for example
 `  ifeval 12/97 ifeval-136 passed` (`failed`, and `(truncated)` when the reply
-was cut at the token limit); the counter is per suite. A run with more than
+was cut at the token limit); the counter is per suite. After each suite's
+count a margin line says how much certainty the run gives, for example
+`ifeval sample: n=30 of 97, 95 percent range +-17 points,
+2 truncated` ("sample" only when the run has fewer items than the suite;
+`ifeval stopped early at n=12 of 97, ...` for a suite `--against` ended;
+the half-width is that of the Wilson range; `truncated` counts replies cut
+at the token budget, which score as failures). A run with more than
 60 items per model (no `--limit`, or a limit that leaves more) first prints
 how many entries and items it will score, says it can take hours with
 thinking on and what `--limit N` and `--no-think` do, and asks `Run it?`
@@ -695,10 +799,63 @@ the first time each model is used and the GPU is released at the end. A real
 `auto` run loads both models in turn, so it needs the GPU and the owner's
 go-ahead.
 
+**Measured: quick against full (plan commit 287, 2026-12-21).** One PC
+(8 GB card, `--parallel 1`), one request at a time, no-think for both modes,
+`llama-swap` config as shipped. Seconds are wall clock of one `bench eval`
+entry, all three suites.
+
+| Run | Model | Items | Seconds |
+|---|---|---|---|
+| quick | `qwen3-1.7b-q8_0` | 80 | 128 |
+| quick | `qwen3-8b-q4_k_m` | 80 | 340 |
+| quick, rerun, `reused 80 of 80` | `qwen3-1.7b-q8_0` | 80 | 1.9 |
+| full | `qwen3-1.7b-q8_0` | 187 | 380 |
+| full | `qwen3-8b-q4_k_m` | 187 | 967 |
+
+A quick run takes about a third of the full time (1.7B: 128 of 380 s; 8B:
+340 of 967 s), so 8B goes from 16 to under 6 minutes. A rerun that reuses
+every item takes seconds, because it only reads the build and copies rows.
+The 8B per-item cost is the reason: about 2.5 times the 1.7B.
+
+| Suite | Model | Quick (n, range) | Full (n, range) |
+|---|---|---|---|
+| ifeval | 1.7B | 23/30, 77%, 59-88% | 61/97, 63%, 53-72% |
+| ifeval | 8B | 24/30, 80%, 63-90% | 77/97, 79%, 70-86% |
+| gsm8k | 1.7B | 24/30, 80%, 63-90% | 41/50, 82%, 69-90% |
+| gsm8k | 8B | 29/30, 97%, 83-99% | 45/50, 90%, 79-96% |
+| bfcl | 1.7B | 18/20, 90%, 70-97% | 37/40, 92%, 80-97% |
+| bfcl | 8B | 20/20, 100%, 84-100% | 40/40, 100%, 91-100% |
+
+Agreement: the full score of every one of the six model and suite cells lies
+inside the quick 95 percent range, and the order of the two models (8B at
+least as good as 1.7B) is the same in all three suites. What quick cannot do
+is separate close models: on IFEval it shows 80 against 77 percent (a gap of
+3 points, inside the noise), where the full run shows 79 against 63 percent
+(paired, +16.5 points, 95 percent range +7.2 to +25.8, sign test p 0.002,
+distinguishable). The quick IFEval sample is kinder to the 1.7B than the
+whole suite (77 against 63 percent). GSM8K and BFCL are not distinguishable
+in either mode (full: p 0.289 and 0.250). So a quick run is a screen that
+rules out clearly worse models and spots large gaps; read a close result
+with the printed range, or run the full suite. The sizes 30, 30 and 20
+(ADR-0040) hold for that use.
+
+The cost of `--quick`, in short: a wider range than the full suite, no
+thinking unless `--think` is given (so do not read a quick score against a
+thinking-on table), a 512-token answer budget, and no power to rank two
+close models.
+
 Columns of `eval.csv`: `at`, `model`, `preset`, `think`, `suite`, `item_id`,
-`passed`, `detail`, `completion_tokens`, `server_build` and `run_id`. The
-`run_id` is the same for every row of one `bench eval` entry (one model or
-preset), so two runs of the same id can be told apart. A reply cut at the
+`passed`, `detail`, `completion_tokens`, `server_build`, `run_id`,
+`item_hash` and `mode`. The `run_id` is the same for every row of one
+`bench eval` entry (one model or preset), so two runs of the same id can be
+told apart. `item_hash` is a short hash of the item's prompt, its tools,
+the answer budget and the scoring inputs. `mode` is `quick` (the fixed sample),
+`full`, or `quick-stopped` (a quick run stopped early by `--against`);
+a quick row is still a valid row of the full run. An older file without the
+two columns is migrated when it is next appended to, and its rows read with
+both empty. `eval report` shows the mode and keeps a quick and a full run of
+the same model as two rows; `eval compare` names the mode of each side and
+notes when one is quick and the other full. A reply cut at the
 token limit is marked as truncated in `detail`; a truncated reply usually
 fails, so many of them mean the limit, not the model, decided the score.
 

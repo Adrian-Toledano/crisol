@@ -1,6 +1,6 @@
 # Model router: plan draft (for the owner to review)
 
-Status: DRAFT, 2026-12-21. Nothing here is built. The owner answered the
+Status: implemented in v0.10.0 (commits 260-268); the eval of commit 269 is pending with Phase 14. The owner answered the
 questions on 2026-12-21; they are recorded in section 6. Source of the
 request: the "PRIORITY: a model router" entry in `docs/backlog.md`. This note
 only uses what was read in the repository; guesses are marked GUESS and
@@ -307,6 +307,12 @@ Settled by the owner:
    purpose (command line or an explicit choice).
 
 Still open:
-- The pass mark: how much worse than always-8B is allowed and what share of
-  items must stay on the 1.7B. Decided after the dry run split is read.
-- The GPU window and its time cap for the final eval (commit 10).
+- (Closed 2026-12-22) The pass mark: on the quick sample a rule set is
+  default-worthy only if its pass rate is not below always-1.7B's (taking
+  the printed margin into account) and it sends at most half the items to
+  the 8B; otherwise the rules stay an example. The dry-run split (over 300
+  plus code fence: 130 on the 1.7B, 57 on the 8B of 187) is in
+  `docs/runtime.md`, "Routing dry run". The shipped rules are a
+  commented-out example block in `config/models.yaml`.
+- The GPU window for the final eval (commit 10): moved to Phase 14's GPU
+  window (owner, 2026-12-22); `v0.10.0` ships without it.

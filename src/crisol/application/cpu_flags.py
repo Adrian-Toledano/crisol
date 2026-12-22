@@ -30,7 +30,7 @@ def cpu_base(base: str) -> str:
     :raises ValueError: If a quote is not closed.
     """
     words = cpu_words(shlex.split(base))
-    if not any(flag in words for flag in LAYERS_FLAGS):
+    if not any(is_layers_flag(word) for word in words):
         words.extend(("--n-gpu-layers", "0"))
     if THREADS_FLAG not in words:
         words.extend((THREADS_FLAG, str(DEFAULT_THREADS)))
@@ -68,9 +68,38 @@ def cpu_words(words: list[str]) -> list[str]:
             skipping = "=" not in word
             continue
         skipping = False
-        kept.append("0" if previous in LAYERS_FLAGS else word)
+        kept.append(zeroed(word, previous))
         previous = word
     return kept
+
+
+def zeroed(word: str, previous: str) -> str:
+    """
+    Set a layer count to 0, in the spaced or the `flag=value` spelling.
+
+    :param str word: One word of a command.
+    :param str previous: The word before it.
+    :returns: `0` for the value of a layers flag, `-ngl=0` for `-ngl=99`,
+        else the word unchanged.
+    :rtype: str
+    """
+    if previous in LAYERS_FLAGS:
+        return "0"
+    flag, separator, _ = word.partition("=")
+    if separator and flag in LAYERS_FLAGS:
+        return f"{flag}=0"
+    return word
+
+
+def is_layers_flag(word: str) -> bool:
+    """
+    Tell whether a word is the layers flag, in either spelling.
+
+    :param str word: One word of a command.
+    :returns: True for `--n-gpu-layers`, `-ngl` and `-ngl=99`.
+    :rtype: bool
+    """
+    return word.split("=", 1)[0] in LAYERS_FLAGS
 
 
 def is_gpu_only(word: str) -> bool:
