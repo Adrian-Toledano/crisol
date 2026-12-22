@@ -45,6 +45,25 @@ this pass.
   ids; Open WebUI default model and order.
 - README rendering on GitHub and the GIF pacing.
 
+## Router follow-up: more signals (owner, 2026-12-22)
+
+After Phase 14 (so a rule can be tested in minutes), add two rule signals to
+the model router (ADR-0038), both pure functions of the request with no model
+call:
+
+- **A word rule** (`prompt_contains`): route to the bigger model when the
+  message contains listed phrases, for example "at least", "without using",
+  "exactly", "in all lowercase", "format as". Aimed at instruction-heavy
+  prompts, where the 8B beat the 1.7B on IFEval. Risk: the phrases must not be
+  written by reading the eval items; check the rule on items that were not used
+  to choose the phrases.
+- **A tools rule** (`has_tools`): route to a chosen model when the request
+  defines tools. On BFCL the 1.7B and the 8B scored the same, so measure before
+  assuming a gain.
+
+Left out on purpose: an explicit hint such as `@big`. When the owner wants to
+pick the model, he passes `--model` himself.
+
 ## Priority (owner, 2026-12-22)
 
 - **HIGH PRIORITY: faster, shorter evals.** The full eval suites take too long
