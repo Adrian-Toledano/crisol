@@ -185,16 +185,20 @@ def test_quickstart_runs_the_real_path_when_model_exists(
     Check the server start, the doctor and the chat run in order.
 
     :param Path tmp_path: the pytest temporary folder.
-    :returns: None; a pass means the three calls, in order, no download.
+    :returns: None; a pass means the server start, doctor and chat ran in that
+        order, and no download.
     :rtype: None
     """
     box = ready_box(tmp_path, with_model=True)
     done = run_script(box, "quickstart.sh")
-    calls = uv_calls(box)
-    started = [call for call in box.calls() if "up -d" in call]
+    acting = ("uv ", "docker compose -f")
+    order = [call for call in box.calls() if call.startswith(acting)]
     assert done.returncode == 0, done.stderr
-    assert started == ["docker compose -f deploy/runtime/compose.yaml up -d"]
-    assert calls == ["uv run crisol doctor", "uv run crisol chat hello"]
+    assert order == [
+        "docker compose -f deploy/runtime/compose.yaml up -d",
+        "uv run crisol doctor",
+        "uv run crisol chat hello",
+    ]
     assert not any(call.startswith("curl") for call in box.calls())
 
 
@@ -336,17 +340,47 @@ def test_quickstart_stops_early_without_uv(tmp_path: Path) -> None:
     assert not any("up -d" in call for call in box.calls())
 
 
-def test_quickstart_never_calls_sudo(tmp_path: Path) -> None:
+def test_quickstart_never_calls_sudo_on_the_real_path(
+    tmp_path: Path,
+) -> None:
     """
-    Check sudo is never invoked on the real path or the fallback.
+    Check sudo is never invoked while downloading and starting.
 
     :param Path tmp_path: the pytest temporary folder.
     :returns: None; a pass means no sudo line in the stub log.
     :rtype: None
     """
-    ready = ready_box(tmp_path / "ready", with_model=False)
-    run_script(ready, "quickstart.sh", "--yes")
-    bare = make_sandbox(tmp_path / "bare", gpu=False, docker=False)
-    run_script(bare, "quickstart.sh")
-    for box in (ready, bare):
-        assert not any(call.startswith("sudo") for call in box.calls())
+    box = ready_box(tmp_path, with_model=False)
+    run_script(box, "quickstart.sh", "--yes", extra_env=SHA_ENV)
+    assert not any(call.startswith("sudo") for call in box.calls())
+
+
+def test_quickstart_never_calls_sudo_on_the_fallback(tmp_path: Path) -> None:
+    """
+    Check sudo is never invoked on the fake-provider fallback.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means no sudo line in the stub log.
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=False, docker=False)
+    run_script(box, "quickstart.sh")
+    assert not any(call.startswith("sudo") for call in box.calls())
+
+
+def test_quickstart_help_prints_usage_and_runs_nothing(
+    tmp_path: Path,
+) -> None:
+    """
+    Check --help prints the usage lines and exits 0 without any call.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 0, a Usage block, no stub calls.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=True)
+    done = run_script(box, "quickstart.sh", "--help")
+    assert done.returncode == 0
+    assert "Usage:" in done.stdout
+    assert "--dry-run" in done.stdout
+    assert box.calls() == []

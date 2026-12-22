@@ -176,17 +176,47 @@ def test_install_dry_run_changes_nothing(tmp_path: Path) -> None:
     assert not any(call.startswith("uv ") for call in box.calls())
 
 
-def test_install_never_calls_sudo(tmp_path: Path) -> None:
+def test_install_never_calls_sudo_with_gpu_and_docker(
+    tmp_path: Path,
+) -> None:
     """
-    Check sudo is never invoked, with or without Docker and GPU.
+    Check sudo is never invoked when GPU and Docker work.
 
     :param Path tmp_path: the pytest temporary folder.
     :returns: None; a pass means no sudo line in the stub log.
     :rtype: None
     """
-    for working in (True, False):
-        box = make_sandbox(
-            tmp_path / str(working), gpu=working, docker=working
-        )
-        run_script(box, "install.sh")
-        assert not any(call.startswith("sudo") for call in box.calls())
+    box = make_sandbox(tmp_path, gpu=True, docker=True)
+    run_script(box, "install.sh")
+    assert not any(call.startswith("sudo") for call in box.calls())
+
+
+def test_install_never_calls_sudo_without_gpu_and_docker(
+    tmp_path: Path,
+) -> None:
+    """
+    Check sudo is never invoked when GPU and Docker are missing.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means no sudo line in the stub log.
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=False, docker=False)
+    run_script(box, "install.sh")
+    assert not any(call.startswith("sudo") for call in box.calls())
+
+
+def test_install_help_prints_usage_and_runs_nothing(tmp_path: Path) -> None:
+    """
+    Check --help prints the usage lines and exits 0 without any call.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 0, a Usage block, no stub calls.
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=True, docker=True)
+    done = run_script(box, "install.sh", "--help")
+    assert done.returncode == 0
+    assert "Usage:" in done.stdout
+    assert "--dry-run" in done.stdout
+    assert box.calls() == []
