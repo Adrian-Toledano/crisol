@@ -159,7 +159,7 @@ Considered and rejected are listed at the end.
   moved parts or their neighbours.
 - **Proof:** sameness of direction, not duplication: `git grep -n "from
   crisol.application.evals.runner import" -- src` gives `report.py:22`,
-  `bench_eval.py:36-44`, `tuning/*` users; the moved functions have no use of
+  `bench_eval.py:36-44`; the moved functions have no use of
   `self` (they are module functions) and are called only from
   `_run_item`/`_reuse_key` (`runner.py:487,490,505,388`). `git grep -n
   "score_ifeval\|score_bfcl\|returned_call\|recorded_name\|mark_truncated" --
@@ -234,9 +234,8 @@ Considered and rejected are listed at the end.
   `split_id`, so each module re-derives it. Two domain constants hold the same
   `":"` (`models.py:10` `PRESET_SEPARATOR`, `model_ids.py:6` `ID_SEPARATOR`),
   which this slice uses from the first. This is the Phase 9 finding
-  bench-evals-05 reached again: it was fixed for `join_id` in the app side
-  only in part, and the v0.10.0 to v0.11.0 code (runner reuse key,
-  `_last_rows`) added two new copies.
+  bench-evals-05 again: `join_id` now exists, but the split was not added, and
+  the v0.11.0 code (runner reuse key, `_last_rows`) added two more copies.
 - **Cost of keeping:** the reuse key (`runner.py:386`), the reference lookup
   (`compare.py:494`) and the recorded name (`runner.py:588`) must agree on how
   a stored `model`/`preset` pair is split, or reuse and `--against` silently
@@ -317,8 +316,7 @@ Considered and rejected are listed at the end.
   also built in two places: `exit_with_error("--against cannot be used with
   `-m auto`")` in `bench_eval.py:480` is the entrypoint's own, consistent
   with the rule; the application messages are the ones that break it.
-- **Cost of keeping:** a flag rename (the plan has one such rename already, in
-  `--quick`) edits `src/crisol/application` and its tests, not only the CLI.
+- **Cost of keeping:** a flag rename edits `src/crisol/application` and its tests, not only the CLI.
 - **Benefit of changing:** the application raises a plain statement ("the
   reference has no rows for gsm8k with the same items and budget") and the
   entrypoint adds "run it first with --quick". Today the three messages are
