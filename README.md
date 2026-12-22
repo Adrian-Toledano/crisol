@@ -116,13 +116,32 @@ flowchart LR
     infrastructure --> domain
 ```
 
-The arrows show who may import whom. `domain` holds the plain data types and
-the ports (the interfaces) and uses only the standard library. `application`
-holds the use cases and depends on `domain` only. `infrastructure` holds the
-adapters that talk to the outside (the HTTP client, Docker, `nvidia-smi`, files)
-and also depends on `domain` only. `entrypoints` is the command line, and the
-`bootstrap` package is the one place that builds the adapters. `application`
-and `infrastructure` never import each other.
+The arrows show who may import whom. Each part has one job:
+
+- **entrypoints:** the command line (`crisol chat`, `crisol doctor` and the
+  rest). It reads what you type, calls a use case and prints the result. It
+  holds the commands, the help texts and the output formatting.
+- **bootstrap:** the wiring. It reads your settings, picks the real or the
+  fake adapter and builds it. It holds one module per command group, and it is
+  the only place that creates adapters.
+- **application:** what Crisol does. It holds the use cases: the chat session,
+  the doctor checks, the bench and eval runners, the model pull and apply, the
+  tuning and the model router. It reaches the outside only through ports.
+- **infrastructure:** the code that talks to the outside. It holds the
+  adapters: the HTTP client for the OpenAI-compatible API, llama-swap, Docker
+  Compose, `nvidia-smi`, the model downloads, the YAML files and the fakes
+  used in tests.
+- **domain:** the vocabulary and the contracts. It holds plain data types
+  (messages, model specs, hardware profile, eval results) and the ports, which
+  are the interfaces the outside must meet. It uses only the standard library.
+
+**How they relate.** A command goes down the stack. The entrypoint asks
+bootstrap for the built parts and hands them to a use case in application. The
+use case calls a port defined in domain, and an adapter in infrastructure
+answers it. Entrypoints never import infrastructure. Application and
+infrastructure never import each other. Both import only domain. Bootstrap is
+what lets this hold: someone has to create the adapters, and this one place
+does it.
 
 **Why this shape.** Projects like this usually rot through coupling: logic
 that imports an HTTP client, a command that talks to Docker directly.
