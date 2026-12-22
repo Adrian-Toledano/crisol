@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `crisol --version` prints the same as `crisol version`.
+
 ## [0.12.0] - 2026-12-21
 
 Phase 13, the CPU backend (ADR-0039), an opt-in; the default is unchanged.
