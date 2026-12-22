@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `make live-ttl MODEL=<gguf> [BACKEND=cpu]`: an opt-in live check that a
+  model unloads after a 5 s ttl, in about a minute (`docs/runtime.md`).
+
 ### Changed
 
 - The doctor hint for a missing model file says the model is optional until
