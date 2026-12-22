@@ -5,6 +5,14 @@ as many decisions as early as possible, so he can do other things while the
 project is built, and the coordinator has enough autonomy to keep moving
 without waiting on small choices.
 
+## The owner's stance (2026-12-22)
+
+The owner does not want to babysit the work, and does want to take the
+important decisions that steer the project toward the outcome he wants. So the
+rule of thumb is: **the owner decides direction and anything that costs
+him something** (his machine, his money, his name, hard-to-undo choices); **the
+coordinator decides how**, and reports it.
+
 ## Three tiers
 
 **Tier 1: the coordinator decides alone and tells the owner afterwards.**
