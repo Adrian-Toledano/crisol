@@ -169,11 +169,11 @@ thinking off (2026-12-21; details in `docs/research/light-models.md`,
 section 6). The CPU backend is an opt-in (ADR-0039); the default provider
 stays the fake one.
 
-| Model | Decode tok/s | Prompt tok/s | BFCL /20 | IFEval /30 |
-|---|---|---|---|---|
-| Qwen3.5-0.8B Q4_K_M (the light model, 0.53 GB) | 41.3 | 287.4 | 9 | 15 |
-| Qwen3.5-2B Q4_K_M (better quality, 1.28 GB) | 19.7 | 136.8 | 14 | 21 |
-| Qwen3-1.7B Q8_0 (zero-download fallback) | 14.2 | 82.5 | 18 | 22 |
+| Model | Decode tok/s | Prompt tok/s | BFCL /20 | IFEval /30 | GSM8K /30 |
+|---|---|---|---|---|---|
+| Qwen3.5-0.8B Q4_K_M (the light model, 0.53 GB) | 41.3 | 287.4 | 9 | 15 | 17 |
+| Qwen3.5-2B Q4_K_M (better quality, 1.28 GB) | 19.7 | 136.8 | 14 | 21 | 21 |
+| Qwen3-1.7B Q8_0 (zero-download fallback) | 14.2 | 82.5 | 18 | 22 | 23 |
 
 The 0.8B is for short, simple answers: it can invent details and often
 answers in plain text instead of a tool call. Neither Qwen3.5 file is in
@@ -187,9 +187,10 @@ uv run crisol model apply
 ```
 
 The quality columns are quick samples (`crisol bench eval --quick
---no-think`: 20 BFCL and 30 IFEval items, greedy), so their ranges are wide
-and they cannot rank close models. GSM8K was run only for the 0.8B (17 of
-30); it was not run for the 2B and the 1.7B. Anything you
+--no-think`: 20 BFCL, 30 IFEval and 30 GSM8K items, greedy), so their ranges
+are wide (about 15 points either way for GSM8K) and they cannot rank close
+models. On the CPU a GSM8K quick run took 598 s for the 2B (19.9 s per item)
+and 463 s for the 1.7B (15.4 s per item). Anything you
 download is under its own licence and your responsibility
 (`docs/licenses.md`).
 

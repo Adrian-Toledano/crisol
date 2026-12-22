@@ -277,13 +277,21 @@ by `crisol model apply` with `backend: cpu` (`--n-gpu-layers 0`), context
 models, the existing local `Qwen3-1.7B-Q8_0.gguf` for the baseline. Quality:
 `crisol bench eval --quick --yes --no-think` (30 IFEval, 20 BFCL, 30 GSM8K;
 a small sample, wide range, greedy). Run window 23:01 to 23:34 (UTC-6); the
-GSM8K run was stopped at the 35 minute cap, so two cells are missing.
+GSM8K run was stopped at the 35 minute cap, so two cells were missing; they
+were filled in a second 19 minute run (23:42 to 00:00) with only the GSM8K
+suite.
 
 | Model (file) | Size | Decode tok/s | Prompt tok/s | BFCL (20) | IFEval (30) | GSM8K (30) |
 |---|---|---|---|---|---|---|
 | Qwen3.5-0.8B Q4_K_M | 0.53 GB | 41.3 | 287.4 | 9 | 15 | 17 |
-| Qwen3.5-2B Q4_K_M | 1.28 GB | 19.7 | 136.8 | 14 | 21 | not run |
-| Qwen3-1.7B Q8_0 (baseline) | 1.83 GB | 14.2 | 82.5 | 18 | 22 | not run |
+| Qwen3.5-2B Q4_K_M | 1.28 GB | 19.7 | 136.8 | 14 | 21 | 21 |
+| Qwen3-1.7B Q8_0 (baseline) | 1.83 GB | 14.2 | 82.5 | 18 | 22 | 23 |
+
+GSM8K on the CPU, 30 items each: the 2B passed 21 (7 truncated) in 598 s,
+19.9 s per item; the 1.7B Q8_0 passed 23 (1 truncated) in 463 s, 15.4 s per
+item. The 95 percent range of a 30 item sample is about 15 to 16 points, so
+the two are not distinguishable and the 0.8B (17 of 30) is the only one
+clearly lower.
 
 Speed is one request of 343 prompt tokens and up to 128 generated, greedy,
 thinking off. BFCL items where the model answered in plain text instead of a
