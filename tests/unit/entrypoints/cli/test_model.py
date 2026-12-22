@@ -141,6 +141,28 @@ def test_model_help_lists_the_commands() -> None:
         assert [name] in lines
 
 
+def test_model_help_keeps_the_command_order() -> None:
+    """
+    `crisol model --help` lists the commands in the order they are shown.
+
+    :returns: Nothing. A pass means the registered order is route, list,
+        show, pull, add, set, remove, apply.
+    :rtype: None
+    """
+    group = typer.main.get_group(model_module.model_app)
+    expected = [
+        "route",
+        "list",
+        "show",
+        "pull",
+        "add",
+        "set",
+        "remove",
+        "apply",
+    ]
+    assert list(group.commands) == expected
+
+
 def test_list_prints_a_row_for_the_base_and_the_preset(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
