@@ -919,15 +919,15 @@ Merge order: B, H, E, D, F, G, A, Z. They share `docs/runtime.md`, `CHANGELOG.md
 
 #### Left out on purpose (each needs a decision or a live check)
 
-`model apply` for a llama-swap outside Compose (needs a design for finding it); a `doctor`
-check for hidden models (the setting was never verified in the source); hardware detection with an
-"unknown" compute-process state (changes the `GpuInfo` entity, so it needs its own plan;
-done after v0.9.5, see CHANGELOG [Unreleased]);
-the foreign-memory limit relative to the start of a sitting (approved 2026-12-21 for the perf
-sitting: option A, the lower of 1000 MiB and the first reading plus 300 MiB; see CHANGELOG
-[Unreleased]); the
-Continue `maxTokens` hand test (needs the user's VS Code); the license and the README rework
-(need the user).
+`model apply` for a llama-swap outside Compose (dropped by the owner, 2026-12-21); the
+Continue `maxTokens` hand test (parked, needs the user's VS Code); the license and the README
+rework (done in v0.9.4 and v0.9.5).
+
+Done after v0.9.5, see CHANGELOG [Unreleased]: the `doctor` check "No unlisted models"
+(the setting `unlisted` was verified in the v280 source); hardware detection with an "unknown"
+compute-process state (`GpuInfo.compute_known`); `crisol runtime recover`; the foreign-memory
+limit relative to the start of a perf sitting (option A: the lower of 1000 MiB and the first
+reading plus 300 MiB); one automatic retry of a failed `tune` run.
 
 ### v0.9.4: license and README rework (approved 2026-12-21)
 
@@ -1078,7 +1078,7 @@ The check table (name, what it looks at, status, fix hint) lives in one place: [
 | TTL policy | config reader | any model with no `ttl` or `ttl: 0` | WARN | "Model never unloads; set ttl (ADR-0005)" |
 | No unlisted models | llama-swap config file | any model with `unlisted: true` (v280 hides it from `/v1/models` but `/running` lists it) | WARN | Remove `unlisted`; see `docs/runtime.md` |
 | Multiple running | running models | count > 1 | WARN | "Remove llama-swap groups; concurrent models block GPU idle" |
-| Orphaned GPU process | nvidia-smi compute processes vs running models | GPU process exists while nothing is running; also WARN "could not tell whether a process holds the GPU" when the compute query failed and nothing runs | WARN | `crisol runtime unload --all`, then recreate the container if the GPU stays held |
+| Orphaned GPU process | nvidia-smi compute processes vs running models | GPU process exists while nothing is running; also WARN "could not tell whether a process holds the GPU" when the compute query failed and nothing runs | WARN | `crisol runtime recover` (unloads everything, then recreates the container) |
 | VRAM headroom (planned, not implemented) | nvidia-smi while a model runs | free < 800 MB | WARN | Raise `--n-cpu-moe` or lower `--ctx-size` |
 | GPU visible (planned, not implemented; the orphan check says "skipped: no GPU detected") | HardwareDetector | `gpus == ()` | WARN | Driver / nvidia-container-toolkit |
 | Image pinned | compose `.env` | floating tag | WARN | Pin a versioned tag (ADR-0015) |
