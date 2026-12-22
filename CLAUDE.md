@@ -105,6 +105,7 @@ and stop instead of improvising.
 - After a reset, read that note first.
 
 ## After a release (directive, user, 2026-12-20)
+- A GitHub release is titled `v<version>` (for example `v1.0.0`, `v1.0.1`), the same as its tag (rule, user, 2026-12-22).
 - After the release tag of a phase is pushed, delete the merged branches other than `main`, local
   and remote, and remove their worktrees. Check each is merged first and keep any that is not.
 
