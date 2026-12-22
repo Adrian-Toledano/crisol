@@ -233,6 +233,27 @@ Not Crisol work; kept as notes so the idea is not lost.
 - `model apply` outside Compose: dropped; it already says "NOT validated" and the setup is Compose.
 - Energy of short requests: keep the warning, do not drop short runs from the median.
 
+## Found during Phase 15 (2026-12-22)
+
+- **Continue agent edits (cause found):** with thinking on, a whole-file edit of 30
+  functions was cut at `max_tokens` 4096 (`finish_reason` length, 16 of 30 functions);
+  at 8192 it finished (5797 tokens), and with `/no_think` it finished at 2309 tokens.
+  Continue's default `maxTokens` is 4096, so a long answer is cut. Workaround: set
+  `maxTokens: 8192` in the Continue model options. The owner decided not to change
+  `crisol connect continue` for this (2026-12-22).
+- **Short ttl:** a model with a short ttl unloads as set, and a live test of it must not
+  wait 15 minutes: use `make live-ttl` with a 5 s ttl.
+- **`crisol bench eval runs`:** the run id wraps onto a second line in a narrow terminal.
+- **Duplicate separator constants:** `ID_SEPARATOR` and `PRESET_SEPARATOR` are still
+  defined in `application/model_names.py`, `cli/bench_models.py` and `cli/completion.py`;
+  moving them to `domain/model_ids.py` is low risk and optional.
+- **`crisol perf run`:** on a real stack it timed only the `cli` and `memory` groups
+  (5 probes, under a minute); the `stack` group did not run, so the stack baseline was
+  not compared.
+- **`crisol tune run`:** it works against the real stack only when it reads the
+  `llama-swap.yaml` that the stack mounts (`CRISOL_LLAMA_SWAP_CONFIG`); from another
+  checkout the server never picks up the settings.
+
 ## Done
 
 - `doctor` warns about a `#` line inside a `cmd` or macro block of the llama-swap
