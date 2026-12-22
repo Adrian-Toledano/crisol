@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- With `backend: cpu`, `crisol doctor` checks that `LLAMA_SWAP_CPU_TAG` is a
+  pinned CPU tag, prints the `compose.cpu.yaml` start command when the server
+  is down, and skips the GPU residency check (the CPU backend uses no GPU).
+- `crisol perf` on a machine with no GPU (the CPU backend) reports the
+  `stack.vram` probe as refused ("no GPU found") instead of an empty row.
+- With `backend: cpu`, `crisol tune` runs with no GPU sensor: the GPU
+  responses are left out of the results, and an experiment that sets a GPU
+  flag (layers, `--flash-attn`, KV cache type) or optimizes or limits a GPU
+  response is refused with a one-line reason.
 - With `backend: cpu` the hardware detector never runs `nvidia-smi`: the
   profile has no GPU and the system RAM, which is a normal result.
 - With `backend: cpu`, `crisol model apply` writes CPU runner flags into the

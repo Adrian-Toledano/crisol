@@ -456,3 +456,45 @@ def test_orphan_hint_is_the_exact_two_step_command() -> None:
         "run 'docker compose -f /srv/crisol/compose.yaml up -d "
         "--force-recreate llama-swap'"
     )
+
+
+def test_orphaned_process_is_skipped_on_the_cpu_backend() -> None:
+    """
+    There is no GPU to hold on the CPU backend, so the check is a skip.
+
+    :returns: None. A pass means a PASS that says the check was skipped
+        because of the CPU backend, with no hint, even with the engine
+        down.
+    :rtype: None
+    """
+    check = OrphanedGpuProcessCheck(
+        FakeRuntime(reachable=False),
+        FakeHardware(HardwareProfile((), 16000)),
+        CONFIG_FILE,
+        backend="cpu",
+    )
+
+    result = check.run()
+
+    assert result.status is Status.PASS
+    assert "skipped" in result.message
+    assert "CPU backend" in result.message
+    assert result.fix_hint is None
+
+
+def test_orphaned_process_ignores_a_held_gpu_on_the_cpu_backend() -> None:
+    """
+    A GPU that another program holds is not this stack's business on CPU.
+
+    :returns: None. A pass means the skip happens even when the detector
+        lists a GPU with a process on it.
+    :rtype: None
+    """
+    check = OrphanedGpuProcessCheck(
+        runtime_with(0),
+        hardware_with("42:other"),
+        CONFIG_FILE,
+        backend="cpu",
+    )
+
+    assert check.run().status is Status.PASS
