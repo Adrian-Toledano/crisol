@@ -50,6 +50,10 @@ from crisol.domain.ports import ModelRegistry
 from crisol.domain.routing import AUTO, RoutePolicy
 from crisol.entrypoints.cli.bench_eval_compare import compare_command
 from crisol.entrypoints.cli.bench_eval_report import report_command
+from crisol.entrypoints.cli.bench_eval_runs import (
+    remove_run_command,
+    runs_command,
+)
 from crisol.entrypoints.cli.bench_models import (
     announce,
     resolve_model_id,
@@ -158,6 +162,14 @@ eval_app.command(
     name="compare",
     help="Compare two runs item by item, with a 95% range, read only.",
 )(compare_command)
+eval_app.command(
+    name="runs",
+    help="List the runs in the eval CSV, read only.",
+)(runs_command)
+eval_app.command(
+    name="remove-run",
+    help="Remove the rows of one run from the eval CSV, after asking.",
+)(remove_run_command)
 
 
 @eval_app.callback(invoke_without_command=True)

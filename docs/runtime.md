@@ -858,6 +858,8 @@ uv run crisol bench eval -m qwen3-1.7b-q8_0 --no-think      # much faster
 uv run crisol bench eval -m qwen3-1.7b-q8_0 --quick         # fixed sample, no-think
 uv run crisol bench eval report                             # pass counts, ranges
 uv run crisol bench eval compare <a> <b> --suite ifeval     # paired
+uv run crisol bench eval runs                               # run ids, rows, models
+uv run crisol bench eval remove-run <run_id>                # drop one run, asks first (--yes skips)
 ```
 
 The settings of a real run are the ones of `bench` (provider, runtime,
