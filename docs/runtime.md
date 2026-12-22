@@ -699,7 +699,7 @@ off for every request.
 While an entry runs, one line per finished item is printed, for example
 `  ifeval 12/97 ifeval-136 passed` (`failed`, and `(truncated)` when the reply
 was cut at the token limit); the counter is per suite. After each suite's count a margin line says how much certainty the run
-gives, for example `ifeval sample: n=30 of 97, 95 percent range +-9 points,
+gives, for example `ifeval sample: n=30 of 97, 95 percent range +-17 points,
 2 truncated` ("sample" only when the run has fewer items than the suite;
 the half-width is that of the Wilson range; `truncated` counts replies cut
 at the token budget, which score as failures). A run with more than

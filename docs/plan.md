@@ -1137,7 +1137,7 @@ a "shared memory" field is needed is deferred to the Vulkan phase (ADR-0039).
 
 ### Phase 14: faster, shorter evals → `v0.12.0`
 
-Status: plan (2026-12-22), nothing built. ADR-0040 (Proposed). Version: Phase 13 takes
+Status: commits 280-286 built, 287-288 pending. ADR-0040 (Proposed). Version: Phase 13 takes
 `v0.11.0`, so this is `v0.12.0`. Commit numbers continue after 279; renumber on merge if
 Phase 13 ends elsewhere.
 
@@ -1184,13 +1184,13 @@ the ones both ran, so the sample must be the same: the sample is fixed (below).
 **The fixed sample.** A pure function takes the suite items and a size and returns the same
 items every time (no random generator at run time: strata are sorted by `item_id` and chosen
 by a hash of the id, so the sample never changes unless the items file does). IFEval strata:
-the first instruction id of the item; BFCL: the function name; GSM8K: no stratum, hash order.
+the first instruction id of the item; BFCL: the id category (the id without its trailing number, because function names are almost all different); GSM8K: no stratum, hash order.
 Sizes: IFEval 30, GSM8K 30, BFCL 20 (a first guess; commit 287 checks them against the full
 run). The sample is a subset of the full suite, so quick rows are valid rows of the full run.
 
 **Scope.** `src/crisol/application/evals/` (a sample module, runner early stop, reuse),
 `src/crisol/entrypoints/cli/bench_eval.py` (`--quick`, `--against`, `--fresh`),
-`results_csv.py` (one appended column, using the existing `OLDER_HEADERS` migration),
+`results_csv.py` (two appended columns, `item_hash` and `mode`, using the existing `OLDER_HEADERS` migration),
 `report.py` (the margin line), docs.
 
 **Left out.** Parallel requests; shorter prompts; sequential p-values; a new port (none is
@@ -1224,7 +1224,7 @@ says so). No-think scores can rank models differently from thinking-on scores. A
 after the weights were replaced under the same id is wrong (documented, `--fresh`). The sample
 sizes are a guess until 287.
 
-**Decided (owner, 2026-12-22).** Sample sizes 30/30/20. Quick runs write to the same CSV as full runs, but each row records its `mode` (`quick` or `full`) so they can be told apart. Reuse of stored results: see the open question below.
+**Decided (owner, 2026-12-22).** Sample sizes 30/30/20. Quick runs write to the same CSV as full runs, but each row records its `mode` (`quick` or `full`) so they can be told apart.
 
 **Decided (owner, 2026-12-22).** Reuse of stored results is on in full runs too, with `--fresh` to turn it off. The key includes the preset, so two presets of one model never share results.
 

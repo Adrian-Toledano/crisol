@@ -26,8 +26,9 @@ budget, an early stop that is a count bound against a reference model's score on
 items, and reuse of stored results keyed by model, preset, think, server build, item id and an
 item hash. Every quick result prints its sample size and range. The full run is unchanged.
 No new port: the sample is a pure function over `EvalItem`, and the reuse reads `eval.csv`
-through the existing reader. `eval.csv` gets one appended column (`item_hash`), migrated by the
-existing header mechanism. The sample sizes are a first guess, checked in plan commit 287.
+through the existing reader. `eval.csv` gets two appended columns (`item_hash` and `mode`), migrated by the
+existing header mechanism. The item hash includes the answer budget, so a quick (512-token)
+result is never reused by a full run. The sample sizes are a first guess, checked in plan commit 287.
 
 ## Consequences
 
