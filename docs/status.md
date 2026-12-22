@@ -7,8 +7,9 @@ and Qwen3-8B, and Open WebUI v0.14.0; Phase 4 on a throwaway llama-swap with
 Qwen3-0.6B (2026-12-18); Copilot Chat in a real VS Code session (2026-12-19,
 Agent mode answers with `Qwen3 1.7B · agent`). Continue was tried on
 2026-12-19: the models load and chat works, agent edits failed (see
-[editor.md](editor.md) and the backlog item "Continue agent edits
-(maxTokens)"). Tool-call quality is unverified.
+[editor.md](editor.md)). The cause was found on 2026-12-22: Continue's default
+`maxTokens` of 4096 cuts a long answer when the model thinks; at 8192 the same
+request finished (backlog, "Found during Phase 15"). Tool-call quality is unverified.
 
 Not verified or not done yet:
 
@@ -23,3 +24,5 @@ Not verified or not done yet:
   unmeasured (`crisol ui stop` and `start` were checked on 2026-12-22).
 - There is no screen recording of Crisol; the README GIFs are illustrations
   (`docs/gif-guidelines.md`).
+
+The live smoke run on the real stack (2026-12-22, RTX 4060): `doctor`, a chat, a quick eval, and the full `tune` design (18 runs) passed; `perf run` timed only the `cli` and `memory` groups, so the `stack` group was not compared with the baseline.

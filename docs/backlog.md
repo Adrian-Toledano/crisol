@@ -37,7 +37,7 @@ meant to repeat every few phases.
 - **Then the README review and the quiz** (owner), with the quiz questions in
   `docs/research/quiz-questions.md`.
 
-## After Phase 15: clearer commands in the README usage table, next patch release (owner, 2026-12-22)
+## Clearer commands in the README usage table (owner, 2026-12-22): done
 
 The owner is not fully convinced by how the commands are presented in the
 README "Usage" table. Improve it so it is clear how to write each command:
@@ -45,7 +45,7 @@ the exact form, which arguments and options are required or optional, one
 short example per command, and when to use it. The owner reviews the new
 table (he is the main reviewer of the README); agents only help edit.
 
-The table itself shipped in `v0.12.2` (PR #110). Phase 15 is released as `v1.0.0` (owner, 2026-12-22). The README edits that follow his review go in the next patch release after it. See the roadmap in `docs/plan.md`.
+The table itself shipped in `v0.12.2` (PR #110). Phase 15 is released as `v1.0.0` (owner, 2026-12-22). The owner reviewed the whole README before `v1.0.0` and found it fine (2026-12-22); the last edits (two `bench eval` rows, the test count) shipped in it. A patch release only if a fix is needed.
 
 ## Priority after Phase 13 and Phase 14 (owner, 2026-12-22)
 

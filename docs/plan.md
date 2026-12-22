@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.12.2). Phase 12 (the model router, `v0.10.0`), Phase 14 (faster evals, `v0.11.0`) and Phase 13 (the CPU backend, `v0.12.0`) are released; execution order 12, 14, 13, 15. The router eval of `auto` is measured (commit 269): the pass mark is met but thin, so routing stays an example. Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
+> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v1.0.0). Phase 12 (the model router, `v0.10.0`), Phase 14 (faster evals, `v0.11.0`) and Phase 13 (the CPU backend, `v0.12.0`) are released; execution order 12, 14, 13, 15. The router eval of `auto` is measured (commit 269): the pass mark is met but thin, so routing stays an example. Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -1241,20 +1241,20 @@ sizes are a guess until 287.
 
 ### Phase 15: consolidation → `v1.0.0`
 
-Status: **in progress.** No new feature and no new port: a read-only review of the
+Status: **released as v1.0.0 (2026-12-22).** No new feature and no new port: a read-only review of the
 whole code base, then only the findings the owner approved become behavior-preserving
 refactor commits (the Phase 9 method). The findings and the owner's decision are in
 [docs/research/phase-15-findings/README.md](research/phase-15-findings/README.md).
 Batch 1 (PR #105) is merged. Batch 2 (shared helpers in the CLI, application and perf
-CSV, plus the missing tests) is merged (PR #108). The splits of `bench_eval.py` and `model.py` are in PR #112.
+CSV, plus the missing tests) is merged (PR #108). The splits of `bench_eval.py` and `model.py` are merged (PR #112); batch 3 (tests, CI, `psutil`) is PR #117, and the survivor tests are PRs #123 and #124.
 The release of Phase 15 is `v1.0.0` (owner, 2026-12-22): the first stable release and the first release of the project as the owner counts it.
 
 ### Roadmap after Phase 15 (owner, 2026-12-22)
 
 | Order | Release | What | Who decides |
 |---|---|---|---|
-| 1 | `v1.0.0` | Phase 15 consolidation (above), then a live smoke run on the real stack (GPU window granted by the owner). The first stable release | owner (version fixed by the owner; the release notes wording is his) |
-| 2 | next patch (`v1.0.1`) | README edits and fixes that follow the owner's review. The clearer usage table already shipped in `v0.12.2` | owner reviews the README; agents only help edit |
+| 1 | `v1.0.0` | Phase 15 consolidation (above), then a live smoke run on the real stack (GPU window granted by the owner; done 2026-12-22). The first release of the project | owner (version fixed by the owner; the release notes wording is his) |
+| 2 | none planned | The owner reviewed the README before `v1.0.0` (2026-12-22) and found it fine; the two `bench eval` rows and the test count shipped in it. A patch (`v1.0.1`) only if a fix is needed | owner reviews the README; agents only help edit |
 
 
 
