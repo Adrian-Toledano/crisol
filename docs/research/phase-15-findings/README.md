@@ -61,10 +61,23 @@ and only the splits of `bench_eval.py` and `model.py`.
 (`RunMode`), dc15-02, dc15-03, core-02, ep-07, perf-01, infra-01, infra-02,
 infra-06, infra-07.
 
-**Next batch (approved, not started):** the duplicate merges ep-01, ep-02,
-ep-03, ep-11, ep-08, core-03, core-04, core-05, core-07, perf-02 and
-bench-evals-05, then the splits ep-04 (`bench_eval.py`) and ep-05
-(`model.py`).
+**Done (PR #108):** ep-01, ep-02, ep-03, ep-11, ep-08, core-03, core-04, core-05,
+core-07, perf-02, and the missing tests core-10, bench-evals-08, ep-12 and ep-13.
+
+**Done (PR #112):** the splits ep-04 (`bench_eval.py`, now with `eval_items.py` and
+`eval_progress.py`) and ep-05 (`model.py`, now with `model_pull.py`), bench-evals-05
+(`split_id` and `full_id` in `domain/model_ids.py`).
+
+**Readers R7 and R8 (owner decision, 2026-12-22: "go" on the recommendations).**
+The findings are in [tests-scripts-ci.md](tests-scripts-ci.md) and
+[config-deps-agents.md](config-deps-agents.md).
+
+- Done (PR #117): tests-01, tests-03, tests-04, tests-05, tests-07, tests-08;
+  cda-07 (the `psutil` dependency removed, ADR-0042) and cda-08 (the
+  `huggingface-hub` pin written once).
+- Done (PR #116): cda-01 to cda-06 and cda-10, the rule changes in `CLAUDE.md`,
+  `docs/decision-policy.md` and the two agent files.
+- Closed, no change: tests-02, tests-06, tests-09, cda-09, cda-11.
 
 **Closed for now, with the reason:** not approved, so no commit unless the
 owner asks. bench-evals-01 to 04 (the `compare.py` and `runner.py` splits,
@@ -72,5 +85,4 @@ the `Reference` object, the run-key tuple: larger structural changes);
 bench-evals-07 and core-09 (wording and signature changes that touch the
 public surface); core-01, core-08, tuning-02 to 05, perf-03, perf-04, ep-06,
 ep-09, ep-10, infra-03 to 05 (more churn than gain, or a hub split with no
-bug). Tests-only findings core-10, bench-evals-08, ep-12 and ep-13 (missing
-tests) wait for the owner's decision; they carry no risk.
+bug). 
