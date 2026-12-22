@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `crisol model pull` with `backend: cpu` checks the model against the
+  system RAM (no CUDA overhead) and its messages say RAM, not VRAM.
 - The model router's `prompt_chars_over` and `prompt_chars_under` rules now
   measure the whole request (all messages), not only the last user message.
   The code-fence rule still checks the last user message.

@@ -567,3 +567,30 @@ def test_progress_on_a_terminal_ends_the_redrawn_line_before_the_summary(
     model_module.show_progress(updates, SOURCE)
     output = capsys.readouterr().out
     assert output.endswith("\ndownloaded a.gguf\n")
+
+
+def test_cpu_backend_checks_against_the_system_ram(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    With `backend: cpu` a machine with no GPU has a budget: its RAM, and
+    the refusal names RAM.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when 1 MiB of RAM refuses the model and the
+        output names RAM.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path, vram_mb=None)
+
+    def hardware(_settings: Settings) -> HardwareDetector:
+        return FakeHardware(HardwareProfile((), 1))
+
+    monkeypatch.setattr(model_module, "build_hardware", hardware)
+    monkeypatch.setenv("CRISOL_BACKEND", "cpu")
+    code, output = pull()
+    assert code == 1
+    assert "does not fit" in output
+    assert "RAM" in output
+    assert store.files() == ()

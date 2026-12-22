@@ -1,4 +1,4 @@
-"""Check whether a model's weights plus KV cache fit in VRAM.
+"""Check whether a model's weights plus KV cache fit in VRAM (or RAM).
 
 The check is pure: sizes in, a frozen result out. It never reads files
 and never raises for "does not fit"; it returns `fits=False` and the
@@ -99,6 +99,7 @@ def check_fit(
     cache_type: CacheType,
     available_bytes: int,
     cpu_moe: bool = False,
+    on_cpu: bool = False,
 ) -> FitResult:
     """
     Estimate the VRAM a model needs and compare it with what is free.
@@ -114,6 +115,8 @@ def check_fit(
     :param CacheType cache_type: The KV cache type.
     :param int available_bytes: The VRAM offered, at least 1.
     :param bool cpu_moe: True when the model uses `--n-cpu-moe`.
+    :param bool on_cpu: True for the CPU backend: `available_bytes` is
+        system RAM, there is no CUDA overhead, and messages say RAM.
     :returns: The result; never raises for "does not fit".
     :rtype: FitResult
     :raises ValueError: If a number is zero or negative.
@@ -127,7 +130,8 @@ def check_fit(
     kv_bytes = compute_kv_bytes(
         kv_elements_per_token, context_length, cache_type
     )
-    required = weights_bytes + kv_bytes + OVERHEAD_BYTES
+    overhead = 0 if on_cpu else OVERHEAD_BYTES
+    required = weights_bytes + kv_bytes + overhead
     margin = available_bytes - required
     kind = EstimateKind.NOT_ESTIMATED if cpu_moe else EstimateKind.FULL
     fits = margin >= 0 or cpu_moe
@@ -135,12 +139,14 @@ def check_fit(
         fits=fits,
         weights_bytes=weights_bytes,
         kv_bytes=kv_bytes,
-        overhead_bytes=OVERHEAD_BYTES,
+        overhead_bytes=overhead,
         required_bytes=required,
         available_bytes=available_bytes,
         margin_bytes=margin,
         estimate_kind=kind,
-        message=build_message(kind, required, available_bytes, margin),
+        message=build_message(
+            kind, required, available_bytes, margin, "RAM" if on_cpu else ""
+        ),
     )
 
 
@@ -176,7 +182,11 @@ def compute_kv_bytes(
 
 
 def build_message(
-    kind: EstimateKind, required: int, available: int, margin: int
+    kind: EstimateKind,
+    required: int,
+    available: int,
+    margin: int,
+    memory: str = "",
 ) -> str:
     """
     Build the sentence for the CLI.
@@ -185,10 +195,13 @@ def build_message(
     :param int required: Estimated bytes needed.
     :param int available: Bytes offered.
     :param int margin: available - required.
+    :param str memory: "RAM" to name the memory; empty for VRAM, which the
+        message leaves unnamed.
     :returns: The message.
     :rtype: str
     """
-    need = f"needs about {mib(required)} MiB of {mib(available)} MiB"
+    offered = f"{mib(available)} MiB" + (f" {memory}" if memory else "")
+    need = f"needs about {mib(required)} MiB of {offered}"
     if kind is EstimateKind.NOT_ESTIMATED:
         return (
             "not estimated: the model uses --n-cpu-moe, so part of the "
