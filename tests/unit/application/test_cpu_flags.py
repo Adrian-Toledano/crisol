@@ -8,6 +8,7 @@ The file is ordered constants, functions, then tests.
 import shlex
 from pathlib import Path
 
+import pytest
 import yaml
 
 from crisol.application.cpu_flags import (
@@ -53,6 +54,25 @@ def test_cpu_base_adds_the_missing_layer_and_thread_flags() -> None:
     assert words.count("--n-gpu-layers") == 1
     assert words[words.index("--n-gpu-layers") + 1] == "0"
     assert words.count("--threads") == 1
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    ["--threads 4", "-t 4", "--threads=4", "-t=4"],
+)
+def test_cpu_base_keeps_a_threads_flag_in_any_spelling(spelling: str) -> None:
+    """
+    A base that already sets the threads, in any spelling, gets no second
+    threads flag.
+
+    :param str spelling: One spelling of the threads flag.
+    :returns: None; a pass means the text is the base without GPU flags
+        and carries no `--threads` default.
+    :rtype: None
+    """
+    base = f"/app/llama-server {spelling} --flash-attn on --jinja"
+    expected = f"/app/llama-server {spelling} --jinja --n-gpu-layers 0"
+    assert cpu_base(base) == expected
 
 
 def test_cpu_line_drops_gpu_flags_and_zeroes_layers() -> None:

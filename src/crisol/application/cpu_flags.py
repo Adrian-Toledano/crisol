@@ -15,6 +15,7 @@ DROPPED_FLAGS = ("--flash-attn", "--cache-type-k", "--cache-type-v")
 SHORT_GPU_FLAGS = ("-fa", "-ctk", "-ctv")
 GPU_ONLY_FLAGS = DROPPED_FLAGS + SHORT_GPU_FLAGS
 THREADS_FLAG = "--threads"
+THREADS_FLAGS = (THREADS_FLAG, "-t")
 DEFAULT_THREADS = 6
 
 
@@ -24,15 +25,16 @@ def cpu_base(base: str) -> str:
 
     :param str base: The CUDA base text (one or more lines).
     :returns: The text on one line with `--n-gpu-layers 0`, no GPU-only
-        flag, and a `--threads` flag (kept, or added with the default).
-        `-ngl` counts as the layers flag. A quoted value stays one word.
+        flag, and a threads flag (kept in any spelling, or `--threads`
+        added with the default). `-ngl` counts as the layers flag. A
+        quoted value stays one word.
     :rtype: str
     :raises ValueError: If a quote is not closed.
     """
     words = cpu_words(shlex.split(base))
     if not any(is_layers_flag(word) for word in words):
         words.extend(("--n-gpu-layers", "0"))
-    if THREADS_FLAG not in words:
+    if not any(is_threads_flag(word) for word in words):
         words.extend((THREADS_FLAG, str(DEFAULT_THREADS)))
     return join_words(words)
 
@@ -100,6 +102,17 @@ def is_layers_flag(word: str) -> bool:
     :rtype: bool
     """
     return word.split("=", 1)[0] in LAYERS_FLAGS
+
+
+def is_threads_flag(word: str) -> bool:
+    """
+    Tell whether a word is the threads flag, in either spelling.
+
+    :param str word: One word of a command.
+    :returns: True for `--threads`, `-t`, `--threads=6` and `-t=6`.
+    :rtype: bool
+    """
+    return word.split("=", 1)[0] in THREADS_FLAGS
 
 
 def is_gpu_only(word: str) -> bool:
