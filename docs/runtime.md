@@ -254,6 +254,29 @@ fake, and the fake runtime and detector check nothing real), wait longer
 than the ttl, then check `nvidia-smi`. No `llama-server` compute process
 should be listed.
 
+### A quick live check of the ttl
+
+`make live-ttl MODEL=<path to a .gguf> [BACKEND=cpu]` checks the idle
+unload in about a minute instead of the default 900 s. It is opt-in and
+`make check` and CI never run it. `BACKEND` is `cuda` (the default, needs
+the NVIDIA runtime) or `cpu`; the pinned image tag comes from
+`deploy/runtime/.env` (or `.env.example`) and the image must already be
+pulled.
+
+The test writes a `models.yaml` with one model and `ttl: 5`, runs `crisol
+model apply --yes`, starts its own llama-swap container on a free loopback
+port, runs `crisol chat "hi" --no-think` and reads `crisol runtime status`.
+It passes when the status shows the model with `unloads after 5 s idle`
+and then, within 40 s, shows `no model is loaded`. Everything (HOME, the
+settings and every `CRISOL_*` path) is under a temp folder and the
+container is removed afterwards, so your stack on port 8080 is not touched.
+
+What it proves: llama-swap unloads a model after its configured idle ttl
+and `crisol runtime status` reports it. What it does not prove: the
+shipped 900 s value (only that the mechanism works with 5 s), or that
+background requests from a browser UI, such as Open WebUI tasks, leave the
+model idle.
+
 ## The models file
 
 `config/models.yaml` is the source of truth for the models Crisol knows. It

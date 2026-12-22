@@ -7,7 +7,11 @@ import pytest
 import typer.rich_utils
 
 ENV_PREFIX = "CRISOL_"
-LIVE_SERVER_VARIABLE = "CRISOL_BASE_URL"
+LIVE_VARIABLES = (
+    "CRISOL_BASE_URL",
+    "CRISOL_LIVE_TTL_MODEL",
+    "CRISOL_LIVE_TTL_BACKEND",
+)
 COLOUR_VARIABLES = ("FORCE_COLOR", "PY_COLORS", "GITHUB_ACTIONS")
 HOME_VARIABLES = ("HOME", "USERPROFILE")
 SANDBOXED_FOLDERS = (
@@ -28,7 +32,8 @@ def isolated_environment(
     Remove every `CRISOL_*` variable, point the home and config folders
     under `tmp_path` and turn terminal colours off.
 
-    Slow tests keep `CRISOL_BASE_URL`: it says where the live server is.
+    Slow tests keep `LIVE_VARIABLES`: where the live server is and the
+    opt-in inputs of the live ttl test.
 
     :param pytest.FixtureRequest request: The running test's request.
     :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
@@ -36,9 +41,9 @@ def isolated_environment(
     :returns: Nothing.
     :rtype: None
     """
-    kept = LIVE_SERVER_VARIABLE if is_slow(request) else ""
+    kept = LIVE_VARIABLES if is_slow(request) else ()
     for name in list(os.environ):
-        if name.startswith(ENV_PREFIX) and name != kept:
+        if name.startswith(ENV_PREFIX) and name not in kept:
             monkeypatch.delenv(name)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     sandbox_home(monkeypatch, tmp_path)

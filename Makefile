@@ -1,4 +1,4 @@
-.PHONY: check lint format typecheck imports test mutate mutate-progress review-hints setup docker-setup perf-tooling design-metrics
+.PHONY: live-ttl check lint format typecheck imports test mutate mutate-progress review-hints setup docker-setup perf-tooling design-metrics
 
 # Single quality gate shared by local runs and CI (plan §11).
 check: lint typecheck imports test
@@ -19,6 +19,18 @@ typecheck:
 
 test:
 	uv run pytest
+
+# Opt-in live check of the ttl (about a minute, ttl 5 s). It starts its own
+# throwaway llama-swap container. MODEL is the path to a .gguf file; BACKEND
+# is cuda (default) or cpu. Not part of check or CI.
+live-ttl:
+	@if [ -z "$(MODEL)" ]; then \
+		echo "make live-ttl: set MODEL=<path to a .gguf> [BACKEND=cpu]"; \
+		exit 2; \
+	fi
+	CRISOL_LIVE_TTL_MODEL="$(MODEL)" \
+	CRISOL_LIVE_TTL_BACKEND="$(or $(BACKEND),cuda)" \
+	uv run pytest -m slow -k live_ttl
 
 # First-pass mutation test of chosen files (not part of check or CI).
 # FILES="src/a.py src/b.py" (space or comma separated). mutmut runs from a
