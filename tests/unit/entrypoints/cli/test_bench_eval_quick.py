@@ -8,17 +8,18 @@ The file is ordered constants, functions, then tests.
 """
 
 import csv
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner, Result
 
+from crisol.application.evals.results_csv import append_eval_results
 from crisol.application.evals.sample import sample_items
 from crisol.application.evals.suites import QUICK_SIZES, SUITE_SOURCES
 from crisol.bootstrap import Container
 from crisol.domain.chat import ChatRequest
-from crisol.domain.evals import EvalSuite
+from crisol.domain.evals import EvalResult, EvalSuite
 from crisol.domain.hardware import HardwareProfile
 from crisol.domain.models import ConfiguredModel, ModelRole, ModelSpec
 from crisol.entrypoints.cli import bench_eval as eval_module
@@ -30,6 +31,7 @@ from crisol.infrastructure.fakes import (
     FakeRuntime,
     InMemoryRegistry,
 )
+from crisol.infrastructure.files.atomic_write import write_if_changed
 from tests.unit.entrypoints.cli.cli_support import plain
 
 RUNNER = CliRunner()
@@ -69,6 +71,36 @@ def run_quick(*args: str) -> Result:
     return RUNNER.invoke(
         app, ["bench", "eval", "-m", "alpha", "--quick", *args]
     )
+
+
+def store_reference(path: Path, passed: bool) -> None:
+    """
+    Write rows of the model `ref` for the quick sample of GSM8K, with
+    thinking off, every one with the same verdict.
+
+    :param Path path: The eval CSV to create.
+    :param bool passed: The verdict of every row.
+    :returns: Nothing.
+    :rtype: None
+    """
+    source = SUITE_SOURCES[EvalSuite.GSM8K]
+    found = source.load(
+        SHIPPED_PROMPTS.parent / source.folder / source.filename
+    )
+    picked = sample_items(found, QUICK_SIZES[EvalSuite.GSM8K])
+    rows = [
+        EvalResult(
+            item.item_id,
+            "gsm8k",
+            passed,
+            "x",
+            "ref",
+            datetime(2026, 12, 22, tzinfo=UTC),
+            think=False,
+        )
+        for item in picked
+    ]
+    append_eval_results(path, rows, write_if_changed)
 
 
 def read_ids(path: Path) -> list[str]:
@@ -265,3 +297,79 @@ def test_a_whole_suite_run_does_not_say_sample() -> None:
     text = plain(result.stdout)
     assert "bfcl: n=40 of 40, 95 percent range +-" in text, text
     assert "sample" not in text
+
+
+def test_against_stops_a_suite_that_cannot_reach_the_reference(
+    quick_env: FakeLLMProvider, tmp_path: Path
+) -> None:
+    """
+    A reference that passed every sample item cannot be reached once the
+    candidate fails one: the suite stops at item 1 and says so.
+
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: None when one item was sent, one row saved and the decision
+        printed.
+    :rtype: None
+    """
+    path = tmp_path / "out" / "eval.csv"
+    store_reference(path, True)
+    before = len(read_ids(path))
+    result = run_quick("--suite", "gsm8k", "--against", "ref")
+    assert result.exit_code == 0, plain(result.output)
+    assert len(item_requests(quick_env)) == 1
+    assert len(read_ids(path)) == before + 1
+    text = plain(result.stdout)
+    assert "worse than the reference, decided at item 1 of 30" in text
+
+
+def test_against_stops_when_the_candidate_matches_the_reference(
+    quick_env: FakeLLMProvider, tmp_path: Path
+) -> None:
+    """
+    A reference that failed every item is matched at the first item.
+
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: None when one item was sent and the matching text printed.
+    :rtype: None
+    """
+    store_reference(tmp_path / "out" / "eval.csv", False)
+    result = run_quick("--suite", "gsm8k", "--against", "ref")
+    assert len(item_requests(quick_env)) == 1
+    assert "at least as good on this sample" in plain(result.stdout)
+
+
+def test_against_without_reference_rows_is_an_error_before_any_request(
+    quick_env: FakeLLMProvider, tmp_path: Path
+) -> None:
+    """
+    No stored rows of the reference is refused, naming the model.
+
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: None when exit is 1, the message says there are no stored
+        rows and nothing was sent or written.
+    :rtype: None
+    """
+    result = run_quick("--suite", "gsm8k", "--against", "ref")
+    assert result.exit_code == 1
+    assert "no stored rows of ref" in result.stderr
+    assert quick_env.requests == []
+    assert not (tmp_path / "out" / "eval.csv").exists()
+
+
+def test_a_run_without_against_scores_every_item(
+    quick_env: FakeLLMProvider, tmp_path: Path
+) -> None:
+    """
+    Without `--against` a run never stops early, whatever is stored.
+
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: None when the whole sample was sent.
+    :rtype: None
+    """
+    store_reference(tmp_path / "out" / "eval.csv", True)
+    run_quick("--suite", "gsm8k")
+    assert len(item_requests(quick_env)) == QUICK_SIZES[EvalSuite.GSM8K]

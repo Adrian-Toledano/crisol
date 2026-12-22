@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol bench eval --against MODEL` stops a suite as soon as the count of
+  passes decides it against the stored score of a reference model on the
+  same items ("worse than the reference" or "at least as good on this
+  sample"); no stored rows of the reference is an error.
 - `crisol bench eval` prints, after each suite, a margin line: the number of
   items run out of the suite ("sample" when it is not all of it), the 95
   percent range as plus or minus points, and how many replies were cut.

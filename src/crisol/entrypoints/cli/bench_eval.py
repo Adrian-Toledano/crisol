@@ -21,12 +21,17 @@ import typer
 from rich.console import Console
 
 from crisol.application.evals.auto import EvalAutoRouter
-from crisol.application.evals.compare import Rate, pass_rate
+from crisol.application.evals.compare import (
+    Rate,
+    pass_rate,
+    reference_scores,
+)
 from crisol.application.evals.report import margin_line
 from crisol.application.evals.results_csv import (
     EvalCsvError,
     append_eval_results,
     check_header,
+    read_eval_results,
 )
 from crisol.application.evals.runner import (
     TRUNCATED_PREFIX,
@@ -87,6 +92,8 @@ class EvalOptions:
     :ivar bool yes: Whether to skip the question before a long run.
     :ivar bool quick: Whether to run the fixed sample of each suite, with
         thinking off unless `think` is given (ADR-0040).
+    :ivar str against: A reference model whose stored score ends a suite
+        early once the verdict is decided; empty for none.
     """
 
     models: tuple[str, ...]
@@ -98,6 +105,7 @@ class EvalOptions:
     csv: Path | None
     yes: bool = False
     quick: bool = False
+    against: str = ""
 
 
 eval_app = typer.Typer(help=EVAL_HELP)
@@ -180,6 +188,21 @@ def eval_command(
             "--limit.",
         ),
     ] = False,
+    against: Annotated[
+        str,
+        typer.Option(
+            "--against",
+            help="A reference model (alias or id, `<base>:<preset>` for "
+            "a preset) whose stored rows on the same items are the score "
+            "to beat. A suite stops as soon as the run cannot reach it "
+            "('worse than the reference') or already has it ('at least "
+            "as good on this sample'); the verdict is about the items "
+            "run, not the whole suite. Needs rows of that model with the "
+            "same thinking switch, so run it first on the same sample. "
+            "Not with `auto`.",
+            autocompletion=complete_model,
+        ),
+    ] = "",
     yes: Annotated[
         bool,
         typer.Option(
@@ -206,6 +229,7 @@ def eval_command(
     :param int | None limit: Items per suite, at least 1, or None for all.
     :param Path | None csv: The CSV path, or None for the setting.
     :param bool quick: Run the fixed sample of each suite.
+    :param str against: The reference model, or empty.
     :param bool yes: Skip the question before a long run.
     :returns: Nothing. Prints one block per model and the CSV path; on a
         domain error writes a message to standard error and exits with
@@ -225,6 +249,7 @@ def eval_command(
         csv,
         yes,
         quick,
+        against,
     )
     try:
         run_eval(Console(), options)
@@ -271,12 +296,14 @@ def run_eval(console: Console, options: EvalOptions) -> None:
     think = think_for(options, settings)
     if not confirmed(console, options, len(model_ids), len(items)):
         return
+    against = against_scores(options, container.registry, path, items, think)
     runner = EvalRunner(
         container.provider,
         container.runtime,
         think=think,
         on_item=lambda progress: print_progress(console, progress),
         max_tokens=QUICK_MAX_TOKENS if options.quick else None,
+        against=against,
     )
     note_jinja(console, options.suites)
     router = auto_router(container, policy)
@@ -304,6 +331,41 @@ def check_quick(options: EvalOptions) -> None:
             "--quick runs a fixed sample of each suite; do not combine "
             "it with --limit"
         )
+
+
+def against_scores(
+    options: EvalOptions,
+    registry: ModelRegistry,
+    path: Path,
+    items: Sequence[EvalItem],
+    think: bool | None,
+) -> dict[str, int] | None:
+    """
+    Read the reference score of `--against` from the stored rows.
+
+    :param EvalOptions options: What was asked.
+    :param ModelRegistry registry: Resolves the reference name.
+    :param Path path: The eval CSV.
+    :param Sequence[EvalItem] items: The items of the run.
+    :param bool | None think: The thinking switch of the run.
+    :returns: The reference passes by suite, or None without `--against`.
+    :rtype: dict[str, int] | None
+    :raises typer.Exit: With code 1 when `auto` is among the models or the
+        reference has no stored rows on these items.
+    :raises EvalCsvError: If the CSV header is not a known one.
+    :raises OSError: If the CSV cannot be read.
+    """
+    if not options.against:
+        return None
+    if AUTO in options.models:
+        exit_with_error("--against cannot be used with `-m auto`")
+    reference = resolve_model_id(registry, options.against)
+    try:
+        return reference_scores(
+            read_eval_results(path), reference, think, items
+        )
+    except ValueError as error:
+        exit_with_error(str(error))
 
 
 def think_for(options: EvalOptions, settings: Settings) -> bool | None:
@@ -458,12 +520,15 @@ def print_progress(console: Console, progress: ItemProgress) -> None:
 
     :param Console console: Where output goes.
     :param ItemProgress progress: The finished item.
-    :returns: Nothing. Prints one line.
+    :returns: Nothing. Prints one line, and a second one when the item
+        decided the suite against the reference.
     :rtype: None
     """
-    console.print(
-        progress_line(progress), markup=False, highlight=False, soft_wrap=True
-    )
+    lines = [progress_line(progress)]
+    if progress.decision:
+        lines.append(f"  {progress.suite}: {progress.decision}")
+    for line in lines:
+        console.print(line, markup=False, highlight=False, soft_wrap=True)
 
 
 def progress_line(progress: ItemProgress) -> str:

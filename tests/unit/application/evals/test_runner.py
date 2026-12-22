@@ -617,3 +617,29 @@ def test_a_max_tokens_option_replaces_the_answer_budget() -> None:
         sent = item_requests(provider)
         assert [r.options.max_tokens for r in sent] == [512]
         assert provider.requests[0].options.max_tokens == 1
+
+
+def test_a_suite_stops_when_its_verdict_against_the_reference_is_set() -> None:
+    """
+    With a reference of 3 over 3 items, the first failure (the fake
+    answer is wrong) decides it: one request, one result, the decision on
+    that progress report, and a suite without a reference is run whole.
+
+    :returns: Nothing. Passes when the skipped items are never requested.
+    :rtype: None
+    """
+    heard: list[ItemProgress] = []
+    items = tuple(replace(GSM8K, item_id=f"gs-{n}") for n in range(3))
+    provider = FakeLLMProvider(known_models=[MODEL])
+    runner = EvalRunner(
+        provider,
+        LoggedRuntime(),
+        clock=fixed_clock,
+        on_item=heard.append,
+        against={"gsm8k": 3},
+    )
+    results = runner.run(MODEL, (*items, IFEVAL))
+    assert [r.item_id for r in results] == ["gs-0", "if-1"]
+    assert len(item_requests(provider)) == 2
+    assert heard[0].decision.startswith("worse than the reference")
+    assert heard[1].decision == ""

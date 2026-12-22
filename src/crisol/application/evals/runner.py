@@ -13,12 +13,13 @@ The file is ordered constants, classes, then functions.
 
 import json
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
 from crisol.application.evals.auto import Choice, EvalAutoRouter
 from crisol.application.evals.bfcl import ReturnedCall, check_bfcl
+from crisol.application.evals.compare import EarlyStop
 from crisol.application.evals.gsm8k import check_gsm8k
 from crisol.application.evals.ifeval_checks import check_ifeval
 from crisol.application.runner_support import release_after, utc_now
@@ -67,6 +68,8 @@ class ItemProgress:
     :ivar EvalResult result: The scored result of the item.
     :ivar str served_by: The runtime id that answered, set only by an
         `auto` run; empty otherwise.
+    :ivar str decision: What this item decided against the reference
+        (the rest of its suite is skipped), or empty.
     """
 
     suite: str
@@ -74,6 +77,7 @@ class ItemProgress:
     total: int
     result: EvalResult
     served_by: str = ""
+    decision: str = ""
 
 
 class EvalRunner:
@@ -89,6 +93,7 @@ class EvalRunner:
         think: bool | None = None,
         on_item: Callable[[ItemProgress], None] | None = None,
         max_tokens: int | None = None,
+        against: Mapping[str, int] | None = None,
     ) -> None:
         """
         Build the runner.
@@ -105,6 +110,11 @@ class EvalRunner:
         :param int | None max_tokens: The answer budget of every item, in
             place of the default of the thinking switch. None keeps the
             default. The build probe is not affected.
+        :param Mapping[str, int] | None against: The passes of a
+            reference model by suite, on the same items. A suite stops as
+            soon as its verdict against that score is decided (ADR-0040);
+            the items left are not run. None runs every item. Not used by
+            `run_auto`.
         :returns: Nothing.
         :rtype: None
         """
@@ -114,6 +124,7 @@ class EvalRunner:
         self._think = think
         self._on_item = on_item
         self._max_tokens = max_tokens
+        self._against = against
 
     def run(
         self, model_id: str, items: Sequence[EvalItem]
@@ -248,14 +259,22 @@ class EvalRunner:
         build = self._read_build(model_id)
         totals = Counter(item.suite for item in items)
         done: Counter[str] = Counter()
+        stop = EarlyStop(self._against or {}, totals)
         results: list[EvalResult] = []
         for item in items:
+            if stop.decided(item.suite):
+                continue
             result = self._run_item(model_id, item, build, run_id)
             done[item.suite] += 1
             results.append(result)
+            decision = stop.note(item.suite, result.passed, done[item.suite])
             self._report(
                 ItemProgress(
-                    item.suite, done[item.suite], totals[item.suite], result
+                    item.suite,
+                    done[item.suite],
+                    totals[item.suite],
+                    result,
+                    decision=decision,
                 )
             )
         return results

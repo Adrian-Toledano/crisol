@@ -675,6 +675,15 @@ wider and its scores are not comparable with thinking-on ones. Its answer budget
 combined with `--limit`. The IFEval strata are the first instruction id; the
 BFCL strata are the id category (`simple_python`, `multiple`), because the
 function names are almost all different; GSM8K has none.
+`--against MODEL` names a reference model (alias, id, or `<base>:<preset>`)
+whose stored rows on the same items are the score to beat. A suite stops as
+soon as the run cannot reach that score ("worse than the reference, decided
+at item i of n") or already has it ("at least as good on this sample"); the
+items left are not run and not saved. This is a count on the items run, not a
+test of the whole suite. The reference needs rows with the same thinking
+switch for every item of the run, so run it first on the same sample (`--quick`
+for both); without them the command stops before any request and says so. Not
+with `-m auto`.
 `--think/--no-think` is recorded in each row. The server's prompt cache is
 off for every request.
 
