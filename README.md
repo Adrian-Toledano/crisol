@@ -162,6 +162,20 @@ one place. Three things depend on it:
 - Swapping an engine means writing one adapter and changing bootstrap. The use
   cases stay as they are.
 
+**How this helps change.** Each kind of change has a home, and the rules keep
+it from spreading:
+
+- A new command or a new output touches entrypoints and the use case behind it.
+- A new engine or a new place to download models touches one adapter and
+  bootstrap. Models come from a plain HTTP download or from the Hugging Face
+  hub: one contract, two adapters, chosen by a setting.
+- A new rule touches the use case and its tests. It needs no GPU to test.
+- A contract change shows where it reaches. The licence notice before a model
+  pull added one method to the model-store contract. The fake and the two real
+  adapters all had to implement it, and one contract test checked all three.
+- A refactor is safe because the fast tests catch a slip. The first Phase 15
+  batch changed 11 things in the code and ran 5,656 tests in about 34 seconds.
+
 Projects like this usually rot through coupling: logic that imports an HTTP
 client, a command that talks to Docker directly. Discipline alone does not hold
 over months, so seven import-linter contracts fail the build when a forbidden
