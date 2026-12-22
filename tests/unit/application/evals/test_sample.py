@@ -187,3 +187,50 @@ def test_the_shipped_suites_give_their_quick_sizes() -> None:
         chosen = sample_items(source.load(path), QUICK_SIZES[name])
         assert len(chosen) == QUICK_SIZES[name]
     assert QUICK_SIZES == {"ifeval": 30, "gsm8k": 30, "bfcl": 20}
+
+
+def test_a_full_sample_of_uneven_strata_takes_every_item_once() -> None:
+    """
+    Specify that rounds go deeper stratum by stratum and a short stratum
+    stops giving items once it is empty.
+
+    :returns: None when a sample as large as the items, over strata of 3
+        and 1 items, holds every item exactly once.
+    :rtype: None
+    """
+    items = (
+        ifeval_item(1, "a:one"),
+        ifeval_item(2, "a:one"),
+        ifeval_item(3, "a:one"),
+        ifeval_item(4, "b:two"),
+    )
+    chosen = sample_items(items, 4)
+    assert [i.item_id for i in chosen] == [i.item_id for i in items]
+
+
+def test_a_sample_larger_than_the_strata_ends_on_short_strata() -> None:
+    """
+    Specify that a stratum shorter than the round is skipped without error.
+
+    :returns: None when a sample of 5 over strata of 3 and 2 items returns
+        all five.
+    :rtype: None
+    """
+    items = (
+        ifeval_item(1, "a:one"),
+        ifeval_item(2, "a:one"),
+        ifeval_item(3, "a:one"),
+        ifeval_item(4, "b:two"),
+        ifeval_item(5, "b:two"),
+    )
+    assert len(sample_items(items, 99)) == 5
+
+
+def test_a_gsm8k_item_has_the_single_empty_stratum() -> None:
+    """
+    Specify that GSM8K has one stratum, named by the empty string.
+
+    :returns: None when the stratum name is empty.
+    :rtype: None
+    """
+    assert stratum_of(gsm8k_item(1)) == ""

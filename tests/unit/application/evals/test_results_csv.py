@@ -505,3 +505,32 @@ def test_a_file_of_the_first_version_reads_with_empty_new_fields(
     assert tuple(rows[0]) == COLUMNS
     assert rows[1][-2:] == ["", ""]
     assert read_eval_results(path)[1] == fresh
+
+
+def test_the_file_is_opened_as_utf8_with_no_newline_translation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Specify how both readers open the file, whatever the locale is.
+
+    :param Path tmp_path: Temporary folder.
+    :param pytest.MonkeyPatch monkeypatch: Spies on `Path.open`.
+    :returns: None when every open of the file asks for UTF-8 and
+        `newline=""`.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    append_eval_results(path, [make_result()], write_if_changed)
+    calls: list[dict[str, object]] = []
+    original = Path.open
+
+    def spy(self: Path, *args: Any, **kwargs: Any) -> Any:
+        calls.append(kwargs)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", spy)
+    check_header(path)
+    read_eval_results(path)
+    assert len(calls) == 3
+    for kwargs in calls:
+        assert kwargs == {"newline": "", "encoding": "utf-8"}
