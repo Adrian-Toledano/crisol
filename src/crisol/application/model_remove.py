@@ -22,6 +22,7 @@ from crisol.application.model_edit import (
     APPLY_HINT,
     EditTools,
     ModelEditError,
+    find_base,
     splice_checked,
 )
 from crisol.domain.errors import ModelStoreError, ProviderError
@@ -197,10 +198,10 @@ def find_registered(
     :rtype: ModelSpec
     :raises ModelEditError: If there is no such base.
     """
-    for spec in specs:
-        if spec.runtime_id == base_id:
-            return spec
-    raise unknown_model(model_id)
+    spec = find_base(specs, base_id)
+    if spec is None:
+        raise unknown_model(model_id)
+    return spec
 
 
 def unknown_model(model_id: ModelId) -> ModelEditError:
