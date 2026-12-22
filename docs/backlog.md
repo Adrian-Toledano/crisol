@@ -65,6 +65,24 @@ not have (the CPU path was measured on this machine), and the retry of a failed
   `crisol chat --model auto` conversation.
 - README rendering on GitHub and the GIF pacing (the owner looks).
 
+## High priority: mutation testing (owner, 2026-12-22)
+
+Two items, in this order.
+
+1. **Monitor a mutation run.** `make mutate` shows nothing while it runs, so nobody
+   can tell whether it is working, how far it is or how long is left. Add a way to
+   watch it: how many mutants are done of the total, how many survived so far, the
+   current module, the elapsed time and an estimate of the time left. It could be
+   a progress line from `mutmut` output, or a small `make mutate-status` that reads
+   the `mutants/` folder of a run in progress. It must not change what the run
+   measures.
+2. **Speed up mutation testing, after item 1.** A run on the changed modules of one
+   checkpoint takes tens of minutes and holds back reviews. Measure first (time per
+   mutant, which tests each mutant runs), then try: run only the tests that cover
+   the mutated module, split the module list across parallel runs, skip mutants in
+   code that is only message text, and stop a mutant at its first failing test. Keep
+   what works, and say what each change saves in minutes.
+
 ## Priority (owner, 2026-12-22)
 
 - **Full real-path quickstart test, done (2026-12-22, on the owner's PC,
