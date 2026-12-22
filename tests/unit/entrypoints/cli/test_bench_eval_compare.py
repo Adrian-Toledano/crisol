@@ -442,3 +442,24 @@ def test_the_sides_say_their_mode_and_a_mixed_pair_is_flagged(
     write_runs(same, quick, [replace(r, mode="quick") for r in full])
     again = plain(run_compare(same, "alpha", "beta", "--suite", "gsm8k"))
     assert "note:" not in again
+
+
+def test_one_id_over_the_limit_says_one_more_and_no_mode_when_unset(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means 21 missing ids show 20 and "and 1 more",
+        the heading names the suite, and a side with no mode says none.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    write_runs(
+        path,
+        make_run("alpha", [0], n=31),
+        make_run("beta", [0], n=10, minutes=1),
+    )
+    text = plain(run_compare(path, "alpha", "beta", "--suite", "gsm8k"))
+    assert ", and 1 more\n" in text
+    assert "gsm8k, A minus B" in text
+    assert "A: alpha (think off, 31 items," in text
