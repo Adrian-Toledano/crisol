@@ -154,8 +154,11 @@ write_env_file() {
 }
 
 report() {
-  local item
-  echo "Done:"
+  local item heading="Done:"
+  if [ "${DRY_RUN}" -eq 1 ]; then
+    heading="Would do (dry run, nothing was changed):"
+  fi
+  echo "${heading}"
   for item in "${DONE[@]}"; do echo "  - ${item}"; done
   echo "Skipped:"
   for item in "${SKIPPED[@]+"${SKIPPED[@]}"}"; do echo "  - ${item}"; done

@@ -302,6 +302,24 @@ def test_quickstart_dry_run_prints_commands_only(tmp_path: Path) -> None:
     assert not any(call.startswith(("uv", "curl")) for call in box.calls())
 
 
+def test_quickstart_dry_run_never_prompts_or_blocks(tmp_path: Path) -> None:
+    """
+    Check --dry-run alone, with no terminal, prints the plan and exits 0.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 0, the planned download and no calls.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=False)
+    done = run_script(box, "quickstart.sh", "--dry-run")
+    assert done.returncode == 0, done.stderr
+    assert "Would ask" in done.stdout
+    assert "[dry-run] curl" in done.stdout
+    assert "[dry-run] docker compose" in done.stdout
+    acting = ("uv", "curl", "docker compose -f")
+    assert not any(call.startswith(acting) for call in box.calls())
+
+
 def test_quickstart_never_calls_sudo(tmp_path: Path) -> None:
     """
     Check sudo is never invoked on the real path or the fallback.

@@ -141,6 +141,8 @@ def test_install_dry_run_changes_nothing(tmp_path: Path) -> None:
     assert list(box.home.rglob("*")) == []
     assert not (box.root / "deploy/runtime/.env").exists()
     assert "[dry-run] uv sync --locked" in done.stdout
+    assert "Would do" in done.stdout
+    assert "Done:" not in done.stdout
     assert not any(call.startswith("uv ") for call in box.calls())
 
 

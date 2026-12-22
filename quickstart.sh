@@ -135,6 +135,10 @@ confirm_download() {
   if [ "${ASSUME_YES}" -eq 1 ]; then
     return
   fi
+  if [ "${DRY_RUN}" -eq 1 ]; then
+    echo "[dry-run] Would ask: Download the model and pull the images?"
+    return
+  fi
   if [ ! -t 0 ]; then
     echo "Not a terminal, so I cannot ask. Run with --yes to download." >&2
     exit 1
