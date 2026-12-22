@@ -11,10 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from crisol.application.llama_swap_config import (
-    Backend,
-    generate_llama_swap_config,
-)
+from crisol.application.llama_swap_config import generate_llama_swap_config
 from crisol.application.model_apply import (
     ApplyReport,
     ApplyTools,
@@ -31,6 +28,7 @@ from crisol.application.model_edit import (
     ModelEditError,
 )
 from crisol.domain.errors import ProviderUnavailable
+from crisol.domain.hardware import Backend
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 
 BASE_ID = "qwen3-8b-q4_k_m"

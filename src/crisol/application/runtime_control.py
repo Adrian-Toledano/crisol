@@ -5,7 +5,7 @@ The file is ordered constants, classes, then functions.
 
 from dataclasses import dataclass
 
-from crisol.domain.hardware import GpuInfo
+from crisol.domain.hardware import Backend, GpuInfo
 from crisol.domain.models import RunningModel
 from crisol.domain.ports import HardwareDetector, ModelRuntime
 
@@ -31,13 +31,13 @@ class RuntimeTools:
 
     :ivar ModelRuntime runtime: The inference engine.
     :ivar HardwareDetector hardware: Reads the GPU memory (or the RAM).
-    :ivar str backend: "cuda" (default) or "cpu": which memory line
+    :ivar Backend backend: "cuda" (default) or "cpu": which memory line
         `status` prints.
     """
 
     runtime: ModelRuntime
     hardware: HardwareDetector
-    backend: str = "cuda"
+    backend: Backend = "cuda"
 
 
 def run_status(tools: RuntimeTools) -> str:
@@ -60,7 +60,7 @@ def render_status(
     running: list[RunningModel],
     gpus: tuple[GpuInfo, ...],
     ram_total_mb: int = 0,
-    backend: str = "cuda",
+    backend: Backend = "cuda",
 ) -> str:
     """
     Write one line per loaded model, then the memory line.
@@ -70,7 +70,7 @@ def render_status(
     :param list[RunningModel] running: The loaded models.
     :param tuple[GpuInfo, ...] gpus: The GPUs found; empty when unknown.
     :param int ram_total_mb: Total RAM in MiB; 0 when unknown.
-    :param str backend: "cpu" prints a RAM line instead of the GPU line.
+    :param Backend backend: "cpu" prints a RAM line instead of the GPU line.
     :returns: The lines, joined by newlines.
     :rtype: str
     """

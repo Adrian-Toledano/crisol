@@ -195,6 +195,9 @@ def test_the_cpu_image_check_passes_with_a_pinned_cpu_tag() -> None:
         {"LLAMA_SWAP_CPU_TAG": ""},
         {"LLAMA_SWAP_CPU_TAG": "cpu"},
         {"LLAMA_SWAP_CPU_TAG": "v280-cuda-b13119"},
+        {"LLAMA_SWAP_CPU_TAG": "latest-cpu"},
+        {"LLAMA_SWAP_CPU_TAG": "v280-cpu"},
+        {"LLAMA_SWAP_CPU_TAG": "v280-cpu-b13119-rc1"},
     ],
 )
 def test_the_cpu_image_check_warns_on_a_missing_or_wrong_tag(

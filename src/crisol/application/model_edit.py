@@ -17,10 +17,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from crisol.application.llama_swap_config import (
-    Backend,
-    generate_llama_swap_config,
-)
+from crisol.application.llama_swap_config import generate_llama_swap_config
+from crisol.domain.hardware import Backend
 from crisol.domain.model_files import ModelSource
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelRole, ModelSpec, Preset, SharedSettings
