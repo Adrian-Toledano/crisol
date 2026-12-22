@@ -241,7 +241,10 @@ The notes that used to sit in it live here:
 - One model is resident at a time. Do not add llama-swap groups: concurrent
   models hold VRAM together and block GPU idle.
 - The domain has no per-request residency field. A model with no `ttl`, or
-  `ttl: 0`, never unloads.
+  `ttl: 0`, never unloads (checked on 2026-12-22 against llama-swap v280:
+the model stayed in `/running` after 45 s idle; `ttl: 20` unloaded after
+about 25 s). A model id with a `/` works in `/v1/models`, in chat and in
+`/upstream/<id>/health`. Not checked: a `ttl: 0` model unloaded by a swap.
 - Batch jobs release the GPU themselves: `crisol bench` calls
   `ModelRuntime.unload_all()` when it finishes.
 
@@ -259,6 +262,13 @@ the priority order: the first model with a role is that role's default.
 `crisol model list` shows `default_model` (the model `crisol chat` uses)
 first and marks it `(default)`; the other models keep the file order, and
 `crisol model apply` writes `llama-swap.yaml` in the file order too.
+Open WebUI does not follow that order: llama-swap v280 returns `/v1/models`
+sorted alphabetically, so the picker is alphabetical. Crisol sets neither the
+picker order nor a default model in Open WebUI; both are Open WebUI settings
+(`MODEL_ORDER_LIST` and `DEFAULT_MODELS`, in the admin settings or at
+`/api/v1/configs/models`). Checked on 2026-12-22 through the API of Open WebUI
+v0.14.0; whether the new-chat page preselects the default model needs a
+browser and is not verified.
 
 Each entry of `models`:
 
