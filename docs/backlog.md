@@ -65,9 +65,9 @@ not have (the CPU path was measured on this machine), and the retry of a failed
   `crisol chat --model auto` conversation.
 - README rendering on GitHub and the GIF pacing (the owner looks).
 
-## High priority: mutation testing (owner, 2026-12-22)
+## High priority: mutation testing, after `v1.0.0` (owner, 2026-12-22)
 
-Two items, in this order.
+Both items start after the `v1.0.0` release, not before. Two items, in this order.
 
 1. **Monitor a mutation run.** `make mutate` shows nothing while it runs, so nobody
    can tell whether it is working, how far it is or how long is left. Add a way to
