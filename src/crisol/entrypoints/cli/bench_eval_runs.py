@@ -231,7 +231,33 @@ def make_table(summaries: tuple[RunSummary, ...]) -> Table:
     :rtype: Table
     """
     texts = [summary_cells(summary) for summary in summaries]
-    return render_table(RUN_COLUMNS, texts)
+    table = render_table(RUN_COLUMNS, texts)
+    keep_run_id_whole(table, texts)
+    return table
+
+
+def keep_run_id_whole(table: Table, texts: list[list[str]]) -> None:
+    """
+    Give the run id column the width of its longest id and never wrap it.
+
+    The other columns lose their fixed width, so a narrow terminal wraps
+    them, not the id; only the numeric ones keep their width. The id can
+    then be copied whole.
+
+    :param Table table: The table, changed in place.
+    :param list[list[str]] texts: The cells of each line; the id is first.
+    :returns: Nothing.
+    :rtype: None
+    """
+    column = table.columns[0]
+    column.no_wrap = True
+    column.overflow = "ignore"
+    widest = max(len(line[0]) for line in texts)
+    column.width = widest
+    column.min_width = widest
+    for other, spec in zip(table.columns[1:], RUN_COLUMNS[1:], strict=True):
+        other.min_width = other.width if spec.numeric else None
+        other.width = None
 
 
 def summary_cells(summary: RunSummary) -> list[str]:
