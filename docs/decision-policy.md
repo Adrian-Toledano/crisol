@@ -93,5 +93,19 @@ The owner grants the coordinator the right to add, without stopping the queue:
   line saying why, and it respects the layering rules (`domain` stays stdlib
   only).
 
+**A dependency must carry its own weight (owner, 2026-12-22).** The grant is not a
+licence to add packages because they are handy. Before adding one, the
+coordinator checks, and the ADR line records:
+
+1. what the code would need without it (the standard library, or a few lines of
+   our own), and why that is worse;
+2. what it costs: install size, its own dependencies, how well it is maintained,
+   and its licence;
+3. that it is used by real code, not kept "just in case".
+
+If the standard library or a short function does the job, no dependency is
+added. A dependency used in one small place is a reason to write that place
+ourselves.
+
 This takes effect when the owner approves this policy and the stop rule in
 `CLAUDE.md` is updated to match.
