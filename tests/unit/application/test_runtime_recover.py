@@ -150,3 +150,22 @@ def test_recover_reports_a_failed_recreate() -> None:
     runner = RecordingRunner(exit_code=3)
     with pytest.raises(RuntimeCommandError, match="exit code 3"):
         recover(make_tools(runner))
+
+
+def test_recover_checks_the_compose_file_path() -> None:
+    """
+    The file check is asked about the Compose file, not another path.
+
+    :returns: None. A pass means a check true only for the Compose file
+        lets the recover run.
+    :rtype: None
+    """
+    runner = RecordingRunner()
+    tools = RecoverTools(
+        FakeRuntime(("alpha",), (LOADED,)),
+        runner,
+        COMPOSE,
+        lambda path: path == COMPOSE,
+    )
+    recover(tools)
+    assert runner.calls == [RECREATE]
