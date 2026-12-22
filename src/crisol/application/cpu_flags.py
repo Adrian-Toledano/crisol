@@ -96,6 +96,23 @@ def zeroed(word: str, previous: str) -> str:
     return word
 
 
+def split_flag_line(line: str) -> tuple[str, str]:
+    """
+    Split a flag line into its name and value, in either spelling.
+
+    :param str line: A line such as `--ubatch-size 64` or `-ub=64`.
+    :returns: (name, value); the name is empty for a blank line and the
+        value is empty for a flag without one. The value is everything
+        after the first space or `=`.
+    :rtype: tuple[str, str]
+    """
+    first, _, rest = line.strip().partition(" ")
+    name, equals, attached = first.partition("=")
+    if equals:
+        return name, f"{attached} {rest}".strip()
+    return name, rest.strip()
+
+
 def is_layers_flag(word: str) -> bool:
     """
     Tell whether a word is the layers flag, in either spelling.
