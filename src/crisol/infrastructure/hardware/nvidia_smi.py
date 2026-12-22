@@ -259,9 +259,9 @@ def total_mb(kib_text: str) -> int:
     Convert a kB count from meminfo to whole MiB.
 
     :param str kib_text: The number, such as `"16384"`.
-    :returns: MiB, floored; 0 when the text is not a number.
+    :returns: MiB, floored; 0 when the text is not ASCII digits.
     :rtype: int
     """
-    if not kib_text.isdigit():
+    if not (kib_text.isascii() and kib_text.isdigit()):
         return 0
     return int(kib_text) // KIB_PER_MIB
