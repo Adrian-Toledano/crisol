@@ -47,7 +47,8 @@ TOP_KEYS = (
     "guard",
     "baseline",
 )
-TOP_REQUIRED = TOP_KEYS[:-1]
+OPTIONAL_TOP_KEYS = ("baseline",)
+TOP_REQUIRED = tuple(key for key in TOP_KEYS if key not in OPTIONAL_TOP_KEYS)
 FACTOR_KEYS = (
     "name",
     "kind",
