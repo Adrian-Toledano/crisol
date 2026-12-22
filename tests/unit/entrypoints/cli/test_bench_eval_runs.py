@@ -107,6 +107,18 @@ def with_mode(results: list[EvalResult], mode: str) -> list[EvalResult]:
     return [dataclasses.replace(result, mode=mode) for result in results]
 
 
+def with_run_id(result: EvalResult, run_id: str) -> EvalResult:
+    """
+    Move a result to another run.
+
+    :param EvalResult result: The row.
+    :param str run_id: The run id.
+    :returns: A copy with that run id.
+    :rtype: EvalResult
+    """
+    return dataclasses.replace(result, run_id=run_id)
+
+
 def test_each_run_is_listed_with_its_id_rows_and_model(
     tmp_path: Path,
 ) -> None:
@@ -424,3 +436,66 @@ def test_the_question_and_the_decline_message(
     result = run_remove(path, "run-0")
     assert asked == ["Remove these rows from the eval CSV?"]
     assert "nothing was changed" in result.output.splitlines()
+
+
+def test_remove_run_matches_the_whole_run_id_only(tmp_path: Path) -> None:
+    """
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means removing `a1` leaves run `a12` alone, and
+        a prefix that is no run exits 1 and changes nothing.
+    :rtype: None
+    """
+    path = tmp_path / "eval.csv"
+    short = [with_run_id(r, "a1") for r in make_run("alpha", n=2)]
+    long = [with_run_id(r, "a12") for r in make_run("beta", n=3)]
+    append_eval_results(path, short, write_if_changed)
+    append_eval_results(path, long, write_if_changed)
+    before = path.read_bytes()
+    prefix = run_remove(path, "a", "--yes")
+    assert prefix.exit_code == 1
+    assert "no run 'a'" in prefix.output
+    assert path.read_bytes() == before
+    exact = run_remove(path, "a1", "--yes")
+    text = path.read_text(encoding="utf-8")
+    assert exact.exit_code == 0
+    assert "removed 2 rows of run a1" in exact.output
+    assert ",a1," not in text
+    assert text.count(",a12,") == 3
+
+
+def test_remove_run_on_a_missing_file_does_not_ask(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    :param Path tmp_path: A temporary directory.
+    :param pytest.MonkeyPatch monkeypatch: Pretends there is a terminal
+        and fails if anybody is asked.
+    :returns: None; a pass means exit 1, a message that says the file does
+        not exist, and no question.
+    :rtype: None
+    """
+
+    def fail_if_asked(question: str) -> bool:
+        raise AssertionError(question)
+
+    monkeypatch.setattr(runs_module, "stdin_is_tty", lambda: True)
+    monkeypatch.setattr(runs_module, "ask_user", fail_if_asked)
+    path = tmp_path / "none.csv"
+    result = run_remove(path, "run-0")
+    assert result.exit_code == 1
+    assert "none.csv: no such eval CSV file" in " ".join(result.output.split())
+
+
+def test_a_directory_as_the_csv_is_an_error_not_a_traceback(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A temporary directory.
+    :returns: None; a pass means `runs` exits 1 with a message and the
+        exception is the clean exit, not an OSError.
+    :rtype: None
+    """
+    result = run_runs(tmp_path)
+    assert result.exit_code == 1
+    assert "error: " in result.output
+    assert isinstance(result.exception, SystemExit)

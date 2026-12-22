@@ -68,3 +68,18 @@ def test_no_results_give_no_summaries() -> None:
     :rtype: None
     """
     assert summarize_runs(()) == ()
+
+
+def test_modes_are_listed_sorted_whatever_the_order_of_the_rows() -> None:
+    """
+    :returns: None; a pass means three modes seen in reverse order come out
+        sorted.
+    :rtype: None
+    """
+    results = (
+        make_result("a", mode="quick", minutes=0),
+        make_result("a", mode="quick-stopped", minutes=1),
+        make_result("a", mode="full", minutes=2),
+    )
+    (summary,) = summarize_runs(results)
+    assert summary.modes == ("full", "quick", "quick-stopped")
