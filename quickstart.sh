@@ -14,6 +14,8 @@ set -euo pipefail
 
 DRY_RUN=0
 ASSUME_YES=0
+IMAGES_CONFIRMED=0
+COMPOSE_FILE="deploy/runtime/compose.yaml"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_FILE="${HOME}/.config/crisol/config.yaml"
 ENV_FILE="${ROOT}/deploy/runtime/.env"
@@ -30,6 +32,7 @@ main() {
     return
   fi
   ensure_model
+  ensure_images
   run docker compose -f deploy/runtime/compose.yaml up -d
   run uv run crisol doctor
   run uv run crisol chat "hello"
@@ -120,6 +123,7 @@ ensure_model() {
     return
   fi
   confirm_download "${path}"
+  IMAGES_CONFIRMED=1
   download_model "${path}"
 }
 
@@ -135,26 +139,65 @@ download_model() {
 }
 
 confirm_download() {
-  local path="$1" answer=""
+  local path="$1"
   echo "The model ${MODEL_FILE} is missing: ${path}"
   echo "Download: about 1.8 GB (about 15 min at 2 MB/s) from ${MODEL_URL}"
   echo "Then 'docker compose up -d' may also pull the llama-swap and"
   echo "Open WebUI images (several GB, only the first time)."
+  ask "Download the model and pull the images if needed?" "download"
+}
+
+ensure_images() {
+  if [ "${IMAGES_CONFIRMED}" -eq 1 ] || images_present; then
+    return
+  fi
+  echo "'docker compose up -d' will pull the llama-swap and Open WebUI"
+  echo "images (several GB, only the first time)."
+  ask "Pull the images?" "pull"
+}
+
+images_present() {
+  local image found=0
+  while read -r image; do
+    if ! docker image inspect "${image}" >/dev/null 2>&1; then
+      found=1
+    fi
+  done < <(compose_images)
+  return "${found}"
+}
+
+compose_images() {
+  local swap_tag open_webui_tag
+  swap_tag="$(env_value LLAMA_SWAP_TAG)"
+  open_webui_tag="$(env_value OPEN_WEBUI_TAG)"
+  sed -n 's/^[[:space:]]*image:[[:space:]]*//p' "${COMPOSE_FILE}" \
+    | sed -e "s/\${LLAMA_SWAP_TAG}/${swap_tag}/" \
+      -e "s/\${OPEN_WEBUI_TAG}/${open_webui_tag}/"
+}
+
+env_value() {
+  local value
+  value="$(sed -n "s/^$1=//p" "${ENV_FILE}" | tail -n 1)"
+  clean_env_value "${value}"
+}
+
+ask() {
+  local question="$1" action="$2" answer=""
   if [ "${ASSUME_YES}" -eq 1 ]; then
     return
   fi
   if [ "${DRY_RUN}" -eq 1 ]; then
-    echo "[dry-run] Would ask: Download the model and pull the images?"
+    echo "[dry-run] Would ask: ${question}"
     return
   fi
   if [ ! -t 0 ]; then
-    echo "Not a terminal, so I cannot ask. Run with --yes to download." >&2
+    echo "Not a terminal, so I cannot ask. Run with --yes to ${action}." >&2
     exit 1
   fi
-  read -r -p "Download the model and pull the images if needed? [y/N] " answer
+  read -r -p "${question} [y/N] " answer
   case "${answer}" in
     y | Y | yes) ;;
-    *) echo "Cancelled; nothing downloaded."; exit 1 ;;
+    *) echo "Cancelled; nothing done."; exit 1 ;;
   esac
 }
 

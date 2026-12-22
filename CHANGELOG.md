@@ -21,7 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `./quickstart.sh` runs the first chat: it starts the server, runs
   `crisol doctor` and `crisol chat "hello"`. It asks before the 1.8 GB model
   download (`--yes` skips the question; `--dry-run` prints the commands) and
-  falls back to the fake provider when there is no GPU or Docker.
+  falls back to the fake provider when there is no GPU or Docker. When the
+  model exists but the llama-swap or Open WebUI image is missing locally, it
+  asks before the first pull (several GB) too.
 
 ## [0.9.6] - 2026-12-21
 
