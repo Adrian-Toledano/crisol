@@ -641,10 +641,9 @@ def load_items(
     settings: Settings,
     suites: Sequence[SuiteChoice],
     limit: int | None,
-    quick: bool = False,
 ) -> tuple[EvalItem, ...]:
     """
-    Read the items of the chosen suites, cut to `limit` each or sampled.
+    Read the items of the chosen suites, cut to `limit` each.
 
     The item files sit beside the bench prompts file, in one folder per
     suite.
@@ -652,15 +651,13 @@ def load_items(
     :param Settings settings: Supplies `bench_prompts`.
     :param Sequence[SuiteChoice] suites: The suites, in run order.
     :param int | None limit: Items per suite, or None for all.
-    :param bool quick: Take the fixed sample of each suite instead.
-    :returns: The items of each suite in file order (the sample, sorted by
-        id, when quick), suite after suite.
+    :returns: The items of each suite in file order, suite after suite.
     :rtype: tuple[EvalItem, ...]
     :raises ConfigError: If an items file is invalid.
     :raises OSError: If an items file cannot be read.
     """
     whole = read_suites(settings, suites)
-    return pick_items(whole, limit, quick)
+    return pick_items(whole, limit, False)
 
 
 def read_suites(
