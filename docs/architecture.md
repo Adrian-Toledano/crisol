@@ -33,7 +33,8 @@ Only the arrows that carry the rule are drawn: `entrypoints` and
   and `UiController`.
 - `infrastructure`: adapters that implement ports (`openai_compat`,
   `llamaswap`, `hardware`, `registry`, `modelstore`), helpers that are not
-  ports (`compose`, `files`, `gguf`) and the fakes.
+  ports (`compose`, `files`, `gguf`, `whole_number`, `exec_result`) and the
+  fakes.
 - `entrypoints`: the CLI. Reaches adapters only through `bootstrap`.
 - `config`: reads the user's settings (`Settings`, `load_settings`).
 - `bootstrap/`: the one package that instantiates adapters, one module per command group (ADR-0037).
@@ -89,7 +90,7 @@ the build; it is not left to discipline.
 | Bench runner (prompts, warmup and repeats with median and spread, VRAM baseline, launch-command fingerprint) | `src/crisol/application/bench/runner.py` |
 | Bench CSV: the header is the schema version, additive migration of older files, `BenchCsvError` on an unknown header ([ADR-0032](adr/0032-bench-csv-schema-and-vram-method.md)) | `src/crisol/application/bench/results_csv.py` |
 | Bench report rows (latest run per combination, change against the base, noisy flag) | `src/crisol/application/bench/report.py` |
-| Eval entities (`EvalItem`, `EvalResult`) | `src/crisol/domain/evals.py` |
+| Eval entities (`EvalItem`, `EvalResult`, `RunMode`) | `src/crisol/domain/evals.py` |
 | Eval suites: IFEval (items, checks), GSM8K, BFCL, each loading its copied set from `config/bench/` ([ADR-0033](adr/0033-default-model-chosen-from-data.md)) | `src/crisol/application/evals/ifeval.py`, `ifeval_checks.py`, `gsm8k.py`, `bfcl.py` |
 | Eval runner (one request per item, truncated marker, `cache_prompt` off) | `src/crisol/application/evals/runner.py` |
 | Eval CSV (own file, header is the schema, `run_id` column, one write per append) | `src/crisol/application/evals/results_csv.py` |

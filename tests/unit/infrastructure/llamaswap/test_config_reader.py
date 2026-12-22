@@ -168,6 +168,20 @@ def test_invalid_files_raise_a_config_error_naming_the_file(
     assert needle in str(caught.value)
 
 
+def test_a_negative_global_ttl_is_refused_as_negative(
+    tmp_path: Path,
+) -> None:
+    """
+    `globalTTL: -1` is refused with the reason, unlike a model `ttl: -1`.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the error says "must not be negative".
+    :rtype: None
+    """
+    with pytest.raises(ModelConfigError, match="must not be negative"):
+        read(tmp_path, "globalTTL: -1\nmodels:\n  a: {}\n")
+
+
 def test_missing_file_names_the_path(tmp_path: Path) -> None:
     """
     A file that does not exist raises ModelConfigError with its path.

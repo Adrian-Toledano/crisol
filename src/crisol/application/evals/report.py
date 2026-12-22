@@ -18,9 +18,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from crisol.application.evals.compare import STOPPED_MODE, Rate, pass_rate
+from crisol.application.evals.compare import Rate, pass_rate
 from crisol.application.evals.runner import TRUNCATED_PREFIX
-from crisol.domain.evals import EvalResult
+from crisol.domain.evals import EvalResult, RunMode
 from crisol.domain.models import PRESET_SEPARATOR
 
 SMALL_RUN_ITEMS = 30
@@ -138,7 +138,7 @@ def margin_line(results: Sequence[EvalResult], total: int) -> str:
     half = round((rate.high - rate.low) / 2 * PERCENT)
     cut = sum(1 for r in results if r.detail.startswith(TRUNCATED_PREFIX))
     name = results[0].suite
-    if results[0].mode == STOPPED_MODE:
+    if results[0].mode == RunMode.QUICK_STOPPED:
         label = f"{name} stopped early at"
     elif rate.n < total:
         label = f"{name} sample:"

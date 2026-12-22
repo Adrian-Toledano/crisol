@@ -22,6 +22,7 @@ from crisol.domain.models import (
     Preset,
     SharedSettings,
 )
+from crisol.infrastructure.whole_number import is_count
 
 MODEL_FLAGS = ("--model", "-m")
 # A short flag with its value glued on: `-c5`, `-m5`, `-m./a.gguf`.
@@ -66,7 +67,7 @@ def parse_int(where: str, name: str, raw: Any) -> int | None:
     """
     if raw is None:
         return None
-    if isinstance(raw, bool) or not isinstance(raw, int):
+    if not is_count(raw):
         raise ConfigError(f"{where}: {name} must be int")
     return raw
 

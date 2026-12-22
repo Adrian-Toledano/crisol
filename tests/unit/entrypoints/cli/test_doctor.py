@@ -18,6 +18,7 @@ from crisol.application.doctor.ui_checks import TagSource
 from crisol.application.editor_entries import EditorSource
 from crisol.bootstrap import Container
 from crisol.config.settings import Settings
+from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.hardware import GpuInfo, HardwareProfile
 from crisol.domain.models import (
     ModelRole,
@@ -89,6 +90,22 @@ FAKE_DEFAULT_REPORT = [
     ("Editor agent context", "warn", "skipped: fake runtime"),
 ]
 LONG_ALIAS = "x" * 120
+
+
+class ListFailsRuntime(FakeRuntime):
+    """
+    A runtime that answers the ping but fails when it lists its models.
+    """
+
+    def available(self) -> list[str]:
+        """
+        Fail like an engine that went down after the ping.
+
+        :returns: Never.
+        :rtype: list[str]
+        :raises ProviderUnavailable: Always.
+        """
+        raise ProviderUnavailable("went down")
 
 
 def make_container(
@@ -879,3 +896,38 @@ def test_the_cpu_backend_points_the_editor_hint_at_the_cpu_compose(
     assert "compose.cpu.yaml" in cpu_hint
     assert "compose.cpu.yaml" not in cuda_hint
     assert "compose.yaml" in cuda_hint
+
+
+def test_the_cuda_backend_default_model_hint_names_the_cuda_compose(
+    tmp_path: Path,
+) -> None:
+    """
+    On the CUDA backend a failed model listing says to start the CUDA stack.
+
+    :param Path tmp_path: A folder used for the configured paths.
+    :returns: None; a pass means the hint names `compose.yaml` and not
+        `compose.cpu.yaml`.
+    :rtype: None
+    """
+    config = tmp_path / "llama-swap.yaml"
+    container = make_container(ListFailsRuntime())
+    cuda = Settings(llama_swap_config=config)
+    hint = hint_of(container, cuda, "Default model configured")
+    assert hint == "docker compose -f deploy/runtime/compose.yaml up -d"
+
+
+def test_the_cpu_backend_default_model_hint_names_the_cpu_compose(
+    tmp_path: Path,
+) -> None:
+    """
+    On the CPU backend a failed model listing says to start the CPU stack.
+
+    :param Path tmp_path: A folder used for the configured paths.
+    :returns: None; a pass means the hint is the CPU start command.
+    :rtype: None
+    """
+    config = tmp_path / "llama-swap.yaml"
+    container = make_container(ListFailsRuntime())
+    cpu = Settings(llama_swap_config=config, backend="cpu")
+    hint = hint_of(container, cpu, "Default model configured")
+    assert hint == "docker compose -f deploy/runtime/compose.cpu.yaml up -d"

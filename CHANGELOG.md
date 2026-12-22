@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `make live-ttl MODEL=<gguf> [BACKEND=cpu]`: an opt-in live check that a
   model unloads after a 5 s ttl, in about a minute (`docs/runtime.md`).
 
+### Fixed
+
+- `crisol doctor` on `backend: cpu` now gives the CPU compose command in the
+  hint of the "Default model configured" check, as it already did for "Server
+  reachable". It named the CUDA compose file before.
+
 ### Changed
 
 - The doctor hint for a missing model file says the model is optional until
@@ -25,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The tuning checks and the KV estimate read `--flag=value` as they read
+  `--flag value`; before, a flag written with `=` was read as not set.
 - `install.sh` names git's error line (the first line starting with `fatal:`
   or `error:`, else the first line, else `no message`) when `git pull` fails,
   in the Skipped list. The pull output is now shown after the pull ends, not

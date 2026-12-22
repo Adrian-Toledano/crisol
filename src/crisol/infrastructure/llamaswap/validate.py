@@ -25,6 +25,7 @@ from crisol.infrastructure.files.atomic_write import (
 )
 
 VALIDATE_ARGS = ("llama-swap", "-config", "/dev/stdin", "-validate")
+ExecRunner = Callable[[Sequence[str], str], ExecResult]
 
 
 class Validation(StrEnum):
@@ -72,9 +73,6 @@ class WriteOutcome:
 
     written: bool
     validation: Validation | None
-
-
-ExecRunner = Callable[[Sequence[str], str], ExecResult]
 
 
 def compose_target(compose_file: Path, service: str) -> ContainerTarget:

@@ -33,7 +33,7 @@ NOT_READ = CheckResult(
     Status.WARN, "skipped: the model list was not read", None
 )
 UP_HINT = "docker compose -f deploy/runtime/compose.yaml up -d"
-APPLY_HINT = (
+DOCTOR_APPLY_HINT = (
     "crisol model apply, then check that llama-swap loaded the new "
     "config (docker compose logs llama-swap)"
 )
@@ -235,7 +235,7 @@ class EditorModelsListedCheck(ListedEntriesCheck):
         missing = [e.model_id for e in expected if e.model_id not in served]
         if missing:
             message = f"not listed by /v1/models: {', '.join(missing)}"
-            return CheckResult(Status.FAIL, message, APPLY_HINT)
+            return CheckResult(Status.FAIL, message, DOCTOR_APPLY_HINT)
         message = f"all {len(expected)} generated ids are listed"
         return CheckResult(Status.PASS, message, None)
 

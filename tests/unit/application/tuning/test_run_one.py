@@ -7,7 +7,11 @@ import csv
 from dataclasses import replace
 from pathlib import Path
 
-from crisol.application.tuning.run_one import foreign_baseline, run_one
+from crisol.application.tuning.run_one import (
+    cache_types,
+    foreign_baseline,
+    run_one,
+)
 from crisol.application.tuning.samples import samples_path
 from crisol.application.tuning.store import read_runs
 from crisol.domain.chat import Role
@@ -112,6 +116,28 @@ def run(rig: Rig, planned: PlannedRun = CORNER) -> RunRecord:
     :rtype: RunRecord
     """
     return run_one(rig.deps, planned)
+
+
+def test_cache_types_read_the_equals_spelling() -> None:
+    """
+    The K and V types are read from `--flag=value` as from `--flag value`.
+
+    :returns: None; a pass means both spellings give the same pair.
+    :rtype: None
+    """
+    spaced = RunSetting(("--cache-type-k q8_0", "-ctv q4_0"))
+    equals = RunSetting(("--cache-type-k=q8_0", "-ctv=q4_0"))
+    assert cache_types(equals) == cache_types(spaced) == ("q8_0", "q4_0")
+
+
+def test_cache_types_default_to_f16() -> None:
+    """
+    A setting without the flags reads as f16 for both caches.
+
+    :returns: None; a pass means (f16, f16).
+    :rtype: None
+    """
+    assert cache_types(RunSetting(("--x 1",))) == ("f16", "f16")
 
 
 def test_an_ok_run_records_responses_build_and_start(tmp_path: Path) -> None:

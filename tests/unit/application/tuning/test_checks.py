@@ -453,6 +453,72 @@ def test_a_flag_value_may_hold_spaces() -> None:
     assert flag_values(setting) == {"--a": "b c", "--d": "e", "--bare": ""}
 
 
+def test_a_tab_separates_a_flag_from_its_value() -> None:
+    """
+    Any whitespace ends the flag name, not only a space.
+
+    :returns: None; a pass means a tab gives the name and the value.
+    :rtype: None
+    """
+    setting = RunSetting(("-ub\t64",))
+    assert flag_values(setting) == {"-ub": "64"}
+
+
+def test_an_attached_value_keeps_its_tail() -> None:
+    """
+    `-ub=64 extra` reads as the name and the value "64 extra".
+
+    :returns: None; a pass means the tail after the space is kept.
+    :rtype: None
+    """
+    setting = RunSetting(("-ub=64 extra",))
+    assert flag_values(setting) == {"-ub": "64 extra"}
+
+
+def test_the_equals_spelling_is_read_as_name_and_value() -> None:
+    """
+    `--flag=value` gives the same name and value as `--flag value`.
+
+    :returns: None; a pass means both spellings read the same.
+    :rtype: None
+    """
+    spaced = RunSetting(("--cache-type-k q8_0", "-ub 64"))
+    equals = RunSetting(("--cache-type-k=q8_0", "-ub=64"))
+    assert flag_values(equals) == flag_values(spaced)
+    assert flag_values(equals) == {"--cache-type-k": "q8_0", "-ub": "64"}
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ("--cache-type-v=q8_0", "--flash-attn=off"),
+        ("-ctv=q8_0", "-fa=off"),
+    ],
+)
+def test_the_equals_spelling_trips_the_quantized_cache_check(
+    flags: tuple[str, ...],
+) -> None:
+    """
+    A quantized V cache with flash off is found in the `=` spelling.
+
+    :param tuple[str, ...] flags: The flag lines.
+    :returns: None; a pass means one reason is given.
+    :rtype: None
+    """
+    assert len(invalid_reasons(RunSetting(flags))) == 1
+
+
+def test_the_equals_spelling_trips_the_ubatch_check() -> None:
+    """
+    A ubatch above the batch is found in the `=` spelling.
+
+    :returns: None; a pass means one reason is given.
+    :rtype: None
+    """
+    setting = RunSetting(("--batch-size=64", "--ubatch-size=128"))
+    assert len(invalid_reasons(setting)) == 1
+
+
 def test_the_quantized_cache_reason_reads_in_full() -> None:
     """
     The sentence names the cache type and says flash attention is off.

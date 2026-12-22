@@ -16,12 +16,12 @@ from typing import Any
 from crisol.domain.chat import ChatChunk, Timings, ToolCall, Usage
 from crisol.domain.errors import ProviderError
 from crisol.infrastructure.openai_compat._wire import (
-    is_count,
     parse_fingerprint,
     parse_timings,
     parse_usage,
     require_mapping,
 )
+from crisol.infrastructure.whole_number import is_count
 
 
 @dataclass(frozen=True, slots=True)

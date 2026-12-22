@@ -13,6 +13,7 @@ from crisol.application.tuning.cpu_backend import (
     GPU_RESPONSES,
     cpu_tune_blocker,
     flag_name,
+    sets_gpu_flag,
 )
 from crisol.config.experiment_file import load_experiment
 from crisol.domain.tuning import (
@@ -182,6 +183,23 @@ def test_an_empty_flag_line_has_no_flag_name() -> None:
     """
     assert flag_name("  ") == ""
     assert flag_name("--n-gpu-layers=10") == "--n-gpu-layers"
+
+
+def test_a_tab_after_the_flag_name_still_marks_a_gpu_flag() -> None:
+    """
+    Read the name up to any whitespace, as the old `line.split()` did.
+
+    :returns: None. A pass means `-ngl<TAB>10` names `-ngl` and a factor
+        that sets it is seen as setting a GPU flag.
+    :rtype: None
+    """
+    assert flag_name("-ngl\t10") == "-ngl"
+    factor = Factor(
+        "layers",
+        FactorKind.CATEGORICAL,
+        levels=(Level("a", ("-ngl\t10",)), Level("b", ("--jinja",))),
+    )
+    assert sets_gpu_flag(factor)
 
 
 def test_the_gpu_responses_follow_the_catalog() -> None:
