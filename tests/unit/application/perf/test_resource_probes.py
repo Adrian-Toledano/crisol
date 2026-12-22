@@ -1,6 +1,7 @@
 """Tests for the resource probes."""
 
 from crisol.application.perf.resource_probes import (
+    SittingBaseline,
     VramStages,
     children_peak_kb,
     foreign_gpu_blocker,
@@ -425,3 +426,61 @@ def test_blocker_lists_the_holders_separated_by_commas() -> None:
     reason = foreign_gpu_blocker(hardware, 300, 0.0, lambda _s: None)
     assert reason is not None
     assert reason.endswith(": 1:a, 2:b")
+
+
+def test_blocker_records_the_first_reading_as_the_baseline() -> None:
+    """
+    :returns: None. A pass means a reading within the limit is kept in
+        the holder and a later reading does not replace it.
+    :rtype: None
+    """
+    baseline = SittingBaseline()
+    hardware = make_hardware(200, 250)
+    for _ in range(2):
+        reason = foreign_gpu_blocker(
+            hardware, 1000, 0.0, lambda _s: None, baseline=baseline
+        )
+        assert reason is None
+    assert baseline.mb == 200
+
+
+def test_blocker_refuses_memory_grabbed_after_the_start() -> None:
+    """
+    :returns: None. A pass means 600 MiB over a 200 baseline refuses under
+        a 1000 ceiling and the reason gives 600, 200 and the 500 limit.
+    :rtype: None
+    """
+    reason = foreign_gpu_blocker(
+        make_hardware(600),
+        1000,
+        0.0,
+        lambda _s: None,
+        baseline=SittingBaseline(200),
+    )
+    assert reason is not None
+    for number in ("600", "200", "500"):
+        assert number in reason
+
+
+def test_blocker_keeps_the_ceiling_over_a_high_baseline() -> None:
+    """
+    :returns: None. A pass means a 900 baseline never allows more than
+        the 1000 ceiling, and 500 over a 200 baseline is allowed.
+    :rtype: None
+    """
+    high = foreign_gpu_blocker(
+        make_hardware(1100),
+        1000,
+        0.0,
+        lambda _s: None,
+        baseline=SittingBaseline(900),
+    )
+    edge = foreign_gpu_blocker(
+        make_hardware(500),
+        1000,
+        0.0,
+        lambda _s: None,
+        baseline=SittingBaseline(200),
+    )
+    assert high is not None
+    assert edge is None

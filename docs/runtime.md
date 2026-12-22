@@ -925,6 +925,19 @@ Run them in this order. Every `run` says how long it takes and asks first;
    test row `partial` (note `exit code N`); that is why the first baseline's
    `tooling.*` rows are `partial`.
 
+#### Other programs using the GPU during a sitting
+
+A GPU probe refuses to run when other programs hold more than 1000 MiB of GPU
+memory (after unloading every model and waiting up to 10 s for it to drop).
+The first reading within that limit in a sitting (one `crisol perf` run) is
+also kept as the sitting baseline. Every later GPU probe of the sitting
+refuses when other programs hold more than the lower of 1000 MiB and the
+baseline plus 300 MiB (the tuning default `abort_if_foreign_gpu_mb_over`), so
+a program that starts after the sitting does stops it, and the rule can only
+get stricter than the plain limit. The refusal says how much memory other
+programs hold now, the reading at the start of the sitting and the limit.
+`tune` keeps its own check and is unchanged.
+
 ### Profiles
 
 `crisol perf profile [COMMAND]...` runs a command in this process under
