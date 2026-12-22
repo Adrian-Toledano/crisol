@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.9.5). Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
+> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.9.6). Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -967,6 +967,7 @@ conflicts. The README must keep every command and fact it has today, somewhere i
 - **v0.9.3** (PRs #56, #57): tests for the mutation survivors of `llamaswap/runtime.py` and `modelstore/http_store.py`.
 - **v0.9.4** (PR #58): see the section above.
 - **v0.9.5** (PRs #61, #62): the animated banner, six feature GIFs and a README for first-time readers; no behavior change.
+- **v0.9.6** (PR #65): the hardware "unknown" compute state, `crisol runtime recover`, the doctor check "No unlisted models", a perf baseline for foreign GPU memory, one retry of a failed `tune` run, `tune run` estimates, a live endpoint-contract test, the 8B full eval results, and the README without its Status section.
 
 ### Phase 11: Long GPU measurement runs on a separate computer → provisional
 

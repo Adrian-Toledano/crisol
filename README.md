@@ -83,14 +83,6 @@ It is built so any tool that speaks the OpenAI API can use the same endpoint
 - Significant decisions are ADRs in `docs/adr/`; every change goes through a pull
   request and CI.
 
-## Status
-
-v0.9.5 ([changelog](CHANGELOG.md)). Chat, `doctor`, `bench`, the model registry,
-Open WebUI on llama-swap and VS Code integration work. What was checked by hand
-and what is not verified yet: [docs/status.md](docs/status.md). Roadmap:
-[docs/backlog.md](docs/backlog.md) and [docs/plan.md](docs/plan.md). What each
-command does and what Crisol deliberately is not: [docs/scope.md](docs/scope.md).
-
 ## Requirements
 
 - Linux, Python 3.12 and [uv](https://docs.astral.sh/uv/).
