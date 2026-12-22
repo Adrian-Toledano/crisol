@@ -63,6 +63,7 @@ from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
     exit_with_error,
+    say,
 )
 
 SERVER_GROUP = "server"
@@ -275,7 +276,7 @@ def print_report(console: Console, report: Report) -> None:
         shown.add(group)
         print_result(console, name, result)
     summary = summarize([result for _, _, result in report])
-    console.print(summary, markup=False, highlight=False, soft_wrap=True)
+    say(console, summary)
 
 
 def print_result(console: Console, name: str, result: CheckResult) -> None:

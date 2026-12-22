@@ -13,8 +13,11 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from crisol.domain.errors import ModelStoreError
+from crisol.domain.model_files import ModelFile
 from crisol.domain.models import RunningModel
 from crisol.entrypoints.cli.main import app
+from crisol.infrastructure.fakes.model_store import FakeModelStore
 from crisol.infrastructure.fakes.runtime import FakeRuntime
 from tests.unit.bootstrap_support import patch_bootstrap
 from tests.unit.entrypoints.cli.docker_support import forbid_docker
@@ -98,6 +101,22 @@ def use_runtime(
     loaded = [RunningModel(name, "ready", None) for name in running]
     fake = FakeRuntime(available=running, running=loaded, reachable=reachable)
     patch_bootstrap(monkeypatch, "build_runtime", lambda _s: fake)
+
+
+class FailingStore(FakeModelStore):
+    """
+    A fake store that cannot list its files.
+    """
+
+    def files(self) -> tuple[ModelFile, ...]:
+        """
+        Fail as a store whose directory cannot be read.
+
+        :returns: Never.
+        :rtype: tuple[ModelFile, ...]
+        :raises ModelStoreError: Always.
+        """
+        raise ModelStoreError("models directory is unreadable")
 
 
 @pytest.fixture
@@ -382,3 +401,26 @@ def test_presets_go_while_loaded_and_apply_then_asks(
     assert applied.exit_code == 1
     assert f"this unloads {BASE_ID}; continue?" in applied.output
     assert project.config.read_text() == "old: config\n"
+
+
+def test_a_store_failure_is_an_error_line_not_a_traceback(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A `ModelStoreError` from the store is reported as `error: <msg>`.
+
+    :param Project project: The temporary files.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means exit 1, the message prefixed with
+        `error: ` on stderr and no exception left on the result.
+    :rtype: None
+    """
+    store = FailingStore()
+    patch_bootstrap(monkeypatch, "build_model_store", lambda _s: store)
+    result = RUNNER.invoke(app, ["model", "remove", BASE_ID, "--file"])
+    assert result.exit_code == 1
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+    assert result.stderr.startswith("error: ")
+    assert "models directory is unreadable" in result.stderr
+    assert "Traceback" not in result.output
+    assert project.snapshot()[0] == MODELS

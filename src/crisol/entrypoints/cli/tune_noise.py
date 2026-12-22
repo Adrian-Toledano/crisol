@@ -19,11 +19,10 @@ from crisol.application.tuning.tools import (
     TuneTools,
 )
 from crisol.domain.tuning_runs import Repeatability
-from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.common import exit_with_error, say
 from crisol.entrypoints.cli.tune_run import (
     ask_to_go_on,
     print_record,
-    say,
 )
 
 

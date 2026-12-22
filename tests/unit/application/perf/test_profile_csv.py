@@ -316,3 +316,22 @@ def test_select_run_by_a_prefix_of_two_commits_is_refused() -> None:
     rows = [make_row(sha="abc1111"), make_row(sha="abc2222")]
     with pytest.raises(PerfError, match="abc1111"):
         select_run(rows, "abc")
+
+
+def test_a_profile_row_error_names_file_and_row_and_keeps_the_cause(
+    tmp_path: Path,
+) -> None:
+    """
+    The shared helper reports a profile row the same way as a perf row.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the message starts with `<path>: row 2: `
+        and the cause is the original `KeyError`.
+    :rtype: None
+    """
+    path = tmp_path / "profile.csv"
+    path.write_text("command,module,function\nc,m,f\n")
+    with pytest.raises(PerfCsvError) as caught:
+        read_profile_rows(path)
+    assert str(caught.value).startswith(f"{path}: row 2: ")
+    assert isinstance(caught.value.__cause__, KeyError)

@@ -77,10 +77,15 @@ from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.domain.ports import ModelStore
 from crisol.domain.sizes import MIB
-from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.common import ask_user, exit_with_error
 from crisol.entrypoints.cli.completion import complete_model
 from crisol.entrypoints.cli.help_texts import MODEL_HELP
 from crisol.entrypoints.cli.model_route import route_command
+
+EDIT_ERRORS = (ModelEditError, ValueError, ConfigError, OSError)
+"""What the commands that edit the models file report as `error: ...`."""
+STORE_ERRORS = (*EDIT_ERRORS, ModelStoreError)
+"""`EDIT_ERRORS` plus the failures of the model store."""
 
 model_app = typer.Typer(no_args_is_help=True, help=MODEL_HELP)
 model_app.command(
@@ -182,7 +187,7 @@ def report_config_state(settings: Settings) -> None:
     """
     try:
         state = config_state(build_apply_tools(settings))
-    except (ModelEditError, ValueError, ConfigError, OSError) as error:
+    except EDIT_ERRORS as error:
         typer.echo(f"llama-swap config not checked: {error}", err=True)
         return
     line = render_config_state(state, settings.llama_swap_config)
@@ -661,7 +666,7 @@ def edit_models(model: str, options: EditOptions, create: bool) -> None:
         settings = load_settings()
         request = EditRequest(ModelId.parse(model), options, create)
         report = run_edit(build_edit_tools(settings), request)
-    except (ModelEditError, ValueError, ConfigError, OSError) as error:
+    except EDIT_ERRORS as error:
         exit_with_error(str(error))
     typer.echo(render_report(report, settings.models_file))
 
@@ -716,13 +721,7 @@ def remove_command(
         settings = load_settings()
         request = RemoveRequest(ModelId.parse(model), scope)
         report = run_remove(build_remove_tools(settings), request)
-    except (
-        ModelEditError,
-        ValueError,
-        ConfigError,
-        ModelStoreError,
-        OSError,
-    ) as error:
+    except STORE_ERRORS as error:
         exit_with_error(str(error))
     typer.echo(render_remove_report(report))
 
@@ -755,17 +754,6 @@ def apply_command(
     try:
         settings = load_settings()
         report = run_apply(build_apply_tools(settings), ask_user, yes)
-    except (ModelEditError, ValueError, ConfigError, OSError) as error:
+    except EDIT_ERRORS as error:
         exit_with_error(str(error))
     typer.echo(render_apply_report(report, settings.llama_swap_config))
-
-
-def ask_user(question: str) -> bool:
-    """
-    Ask a yes/no question on the terminal; the default is no.
-
-    :param str question: The question, without the `[y/N]` hint.
-    :returns: True when the user answered yes.
-    :rtype: bool
-    """
-    return typer.confirm(question, default=False)

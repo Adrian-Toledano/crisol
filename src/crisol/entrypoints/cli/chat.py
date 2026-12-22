@@ -7,7 +7,7 @@ The file is ordered constants, classes, then functions.
 """
 
 from dataclasses import dataclass
-from typing import Annotated, NoReturn
+from typing import Annotated
 
 import typer
 from rich.console import Console
@@ -22,13 +22,13 @@ from crisol.domain.errors import (
     ConfigError,
     NoModelForRole,
     ProviderError,
-    ProviderUnavailable,
 )
 from crisol.domain.routing import AUTO
 from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
-    exit_with_error,
+    fail,
+    require_route_policy,
     think_option,
 )
 from crisol.entrypoints.cli.completion import complete_model
@@ -210,12 +210,11 @@ def open_session(
     options = GenerationOptions(think=think_option(chosen))
     router = None
     if auto:
-        policy = build_route_policy(settings)
-        if policy is None:
-            raise ConfigError(
-                f"--model auto needs a routing: block in "
-                f"{settings.models_file}"
-            )
+        policy = require_route_policy(
+            build_route_policy(settings),
+            settings,
+            "--model auto needs a routing: block in {models_file}",
+        )
         router = ChatAutoRouter(policy, container.runtime, container.registry)
     return ChatSession(
         container.provider, container.registry, options=options, router=router
@@ -377,19 +376,3 @@ def timing_parts(timings: Timings | None) -> list[str]:
         seconds = timings.ttft.total_seconds()
         parts.append(f"{seconds:.2f} s prompt eval")
     return parts
-
-
-def fail(error: Exception) -> NoReturn:
-    """
-    Print a short message on standard error and exit with code 1.
-
-    :param Exception error: The domain error to report.
-    :returns: Never.
-    :rtype: NoReturn
-    :raises typer.Exit: Always, with code 1.
-    """
-    message = str(error)
-    if isinstance(error, ProviderUnavailable):
-        hint = "Hint: run `crisol doctor` to check the server."
-        message = f"{message}\n{hint}"
-    exit_with_error(message)

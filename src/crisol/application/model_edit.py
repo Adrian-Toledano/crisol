@@ -183,13 +183,43 @@ def plan_edit(specs: tuple[ModelSpec, ...], request: EditRequest) -> ModelSpec:
     if request.options == EditOptions():
         raise ModelEditError(f"nothing to set for '{model_id}': pass options")
     base = find_base(specs, model_id.base)
+    return value_checked(
+        lambda: plan_for_id(base, request),
+        f"invalid value for '{model_id}'",
+    )
+
+
+def plan_for_id(base: ModelSpec | None, request: EditRequest) -> ModelSpec:
+    """
+    Plan a base or a preset, by the shape of the id.
+
+    :param ModelSpec | None base: The registered base, if any.
+    :param EditRequest request: The command.
+    :returns: The spec to write.
+    :rtype: ModelSpec
+    :raises ValueError: If a value is invalid.
+    """
+    preset = request.model_id.preset
+    if preset is None:
+        return plan_base(base, request)
+    return plan_preset(base, preset, request)
+
+
+def value_checked[T](call: Callable[[], T], prefix: str) -> T:
+    """
+    Run the call, turning a `ValueError` into an edit error.
+
+    :param Callable[[], T] call: The work.
+    :param str prefix: The start of the error message.
+    :returns: What the call returns.
+    :rtype: T
+    :raises ModelEditError: If the call raises `ValueError`; the message is
+        the prefix, a colon and the original message.
+    """
     try:
-        if model_id.preset is None:
-            return plan_base(base, request)
-        return plan_preset(base, model_id.preset, request)
+        return call()
     except ValueError as error:
-        message = f"invalid value for '{model_id}': {error}"
-        raise ModelEditError(message) from error
+        raise ModelEditError(f"{prefix}: {error}") from error
 
 
 def find_base(specs: tuple[ModelSpec, ...], base_id: str) -> ModelSpec | None:
@@ -455,10 +485,9 @@ def splice_checked(tools: EditTools, text: str, base: ModelSpec) -> str:
     :rtype: str
     :raises ModelEditError: If the file layout cannot be edited.
     """
-    try:
-        return tools.splice(text, base)
-    except ValueError as error:
-        raise ModelEditError(f"cannot edit models.yaml: {error}") from error
+    return value_checked(
+        lambda: tools.splice(text, base), "cannot edit models.yaml"
+    )
 
 
 def generate_checked(
@@ -477,12 +506,10 @@ def generate_checked(
     :raises ModelEditError: If `shared.base` or a context length is
         missing.
     """
-    try:
-        return generate_llama_swap_config(specs, shared, backend)
-    except ValueError as error:
-        raise ModelEditError(
-            f"cannot generate the llama-swap config: {error}"
-        ) from error
+    return value_checked(
+        lambda: generate_llama_swap_config(specs, shared, backend),
+        "cannot generate the llama-swap config",
+    )
 
 
 def render_report(report: EditReport, models_file: Path) -> str:

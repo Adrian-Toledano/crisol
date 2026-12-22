@@ -24,7 +24,7 @@ from crisol.domain.tuning_runs import (
     CurvatureTest,
     Residuals,
 )
-from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.common import exit_with_error, say
 
 MISSING = "-"
 HIDDEN_TERMS = ("intercept", "block")
@@ -49,7 +49,7 @@ def report_command(tools: TuneTools, path: Path, console: Console) -> None:
         report = tools.report(path)
     except TuneError as error:
         exit_with_error(str(error))
-    print_line(console, header_text(report))
+    say(console, header_text(report))
     for item in report.analyses:
         print_response(console, item)
     print_closing(console, report)
@@ -85,12 +85,12 @@ def print_response(console: Console, item: ResponseAnalysis) -> None:
     terms = shown_terms(item)
     mains = [c for c in terms if INTERACTION_MARK not in c.term]
     pairs = [c for c in terms if INTERACTION_MARK in c.term]
-    print_line(console, "")
-    print_line(console, item.model.response)
+    say(console, "")
+    say(console, item.model.response)
     print_effects(console, "Main effects", mains)
     print_effects(console, "Interactions", pairs)
-    print_line(console, curvature_text(item.curvature))
-    print_line(console, residuals_text(item.residuals))
+    say(console, curvature_text(item.curvature))
+    say(console, residuals_text(item.residuals))
 
 
 def shown_terms(item: ResponseAnalysis) -> list[Coefficient]:
@@ -120,9 +120,9 @@ def print_effects(
     :returns: Nothing.
     :rtype: None
     """
-    print_line(console, title)
+    say(console, title)
     if not terms:
-        print_line(console, f"  {MISSING}")
+        say(console, f"  {MISSING}")
         return
     table = Table(box=None, pad_edge=False, padding=(0, 1, 0, 2))
     for position, header in enumerate(EFFECT_HEADERS):
@@ -202,27 +202,13 @@ def print_closing(console: Console, report: AnalysisReport) -> None:
     :returns: Nothing.
     :rtype: None
     """
-    print_line(console, "")
+    say(console, "")
     if report.runs_excluded:
-        print_line(
-            console, f"{report.runs_excluded} failed or dirty runs excluded."
-        )
+        say(console, f"{report.runs_excluded} failed or dirty runs excluded.")
     for note in report.notes:
-        print_line(console, f"Note: {note}")
-    print_line(
+        say(console, f"Note: {note}")
+    say(
         console,
         "A short run is a hint, not proof: confirm the best point with "
         "`crisol tune confirm` before applying it.",
     )
-
-
-def print_line(console: Console, text: str) -> None:
-    """
-    Print one line without wrapping or markup.
-
-    :param Console console: Where output goes.
-    :param str text: The text.
-    :returns: Nothing.
-    :rtype: None
-    """
-    console.print(text, markup=False, highlight=False, soft_wrap=True)

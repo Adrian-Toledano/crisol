@@ -87,3 +87,17 @@ def test_the_history_is_passed_with_the_new_text_last() -> None:
     history = (Message(Role.USER, f"{FENCE}x{FENCE}"),)
     decision = router(runtime).choose(history, "plain")
     assert decision.model == "small"
+
+
+def test_an_unregistered_loaded_id_is_passed_on_as_it_is() -> None:
+    """
+    The runtime reports ``big``, an id the registry does not know (its
+    runtime id is ``id-big``). The id is passed on unchanged, so it matches
+    the policy alias and sticky keeps it for a plain text.
+
+    :returns: Nothing. A pass means the decision names ``big``.
+    :rtype: None
+    """
+    runtime = FakeRuntime(available=["big"], running=[loaded("big")])
+    decision = router(runtime).choose((), "plain text")
+    assert decision.model == "big"
