@@ -20,6 +20,7 @@ COPIED_FILES = (
     "quickstart.sh",
     "config/crisol.example.yaml",
     "deploy/runtime/.env.example",
+    "deploy/runtime/compose.yaml",
 )
 BASIC_TOOLS = (
     "bash",
@@ -85,6 +86,7 @@ def make_sandbox(
     curl_ok: bool = True,
     home_name: str = "home",
     pull_ok: bool = True,
+    images_present: bool = True,
 ) -> Sandbox:
     """
     Build a sandbox.
@@ -96,6 +98,7 @@ def make_sandbox(
     :param bool curl_ok: whether the curl stub succeeds.
     :param str home_name: the name of the HOME folder.
     :param bool pull_ok: whether ``git pull`` succeeds in the git stub.
+    :param bool images_present: whether ``docker image inspect`` succeeds.
     :returns: the sandbox.
     :rtype: Sandbox
     """
@@ -112,7 +115,14 @@ def make_sandbox(
     link_basic_tools(bin_dir)
     working = {"nvidia-smi": gpu, "docker": docker, "curl": curl_ok}
     for name in STUB_NAMES:
-        write_stub(bin_dir, name, working.get(name, True), git_clean, pull_ok)
+        write_stub(
+            bin_dir,
+            name,
+            working.get(name, True),
+            git_clean,
+            pull_ok,
+            images_present,
+        )
     return Sandbox(root=root, home=home, bin=bin_dir, log=log)
 
 
@@ -136,6 +146,7 @@ def write_stub(
     works: bool,
     git_clean: bool,
     pull_ok: bool = True,
+    images_present: bool = True,
 ) -> None:
     """
     Write one executable stub that logs its call.
@@ -145,6 +156,7 @@ def write_stub(
     :param bool works: whether the stub exits 0.
     :param bool git_clean: whether a ``git status --porcelain`` is empty.
     :param bool pull_ok: whether ``git pull`` succeeds.
+    :param bool images_present: whether ``docker image inspect`` succeeds.
     :returns: nothing.
     :rtype: None
     """
@@ -154,10 +166,24 @@ def write_stub(
         lines.append(git_body(git_clean, pull_ok))
     if name == "curl":
         lines.append(CURL_BODY)
+    if name == "docker" and works:
+        lines.append(docker_body(images_present))
     lines.append(f"exit {status}")
     path = bin_dir / name
     path.write_text("\n".join(lines) + "\n")
     path.chmod(0o755)
+
+
+def docker_body(images_present: bool) -> str:
+    """
+    Shell lines that make the docker stub answer ``image inspect``.
+
+    :param bool images_present: whether the images exist locally.
+    :returns: the shell text.
+    :rtype: str
+    """
+    status = 0 if images_present else 1
+    return f'case "$*" in\n  *"image inspect"*) exit {status} ;;\nesac'
 
 
 def git_body(git_clean: bool, pull_ok: bool) -> str:

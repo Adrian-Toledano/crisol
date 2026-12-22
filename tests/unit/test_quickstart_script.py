@@ -25,11 +25,16 @@ ENV_LINES = (
     'MODELS_DIR="{home}/mm"  # quoted, then a comment',
     "MODELS_DIR=~/mm",
 )
+IMAGE_TAGS = "LLAMA_SWAP_TAG=v1-test\nOPEN_WEBUI_TAG=v2-test\n"
 REAL_CONFIG = "provider: openai_compat\nruntime: llamaswap\n"
 
 
 def ready_box(
-    tmp_path: Path, *, with_model: bool, curl_ok: bool = True
+    tmp_path: Path,
+    *,
+    with_model: bool,
+    curl_ok: bool = True,
+    images_present: bool = True,
 ) -> Sandbox:
     """
     Build a sandbox with GPU, Docker and real-server settings.
@@ -37,16 +42,23 @@ def ready_box(
     :param Path tmp_path: the pytest temporary folder.
     :param bool with_model: whether the default GGUF already exists.
     :param bool curl_ok: whether the curl stub succeeds.
+    :param bool images_present: whether the two images exist locally.
     :returns: the sandbox.
     :rtype: Sandbox
     """
-    box = make_sandbox(tmp_path, gpu=True, docker=True, curl_ok=curl_ok)
+    box = make_sandbox(
+        tmp_path,
+        gpu=True,
+        docker=True,
+        curl_ok=curl_ok,
+        images_present=images_present,
+    )
     config = box.home / ".config/crisol/config.yaml"
     config.parent.mkdir(parents=True)
     config.write_text(REAL_CONFIG)
     models = box.home / "models"
     models.mkdir()
-    write_env(box, f"MODELS_DIR={models}\n")
+    write_env(box, f"MODELS_DIR={models}\n{IMAGE_TAGS}")
     if with_model:
         (models / MODEL_NAME).write_text("x")
     return box
@@ -384,3 +396,74 @@ def test_quickstart_help_prints_usage_and_runs_nothing(
     assert "Usage:" in done.stdout
     assert "--dry-run" in done.stdout
     assert box.calls() == []
+
+
+def test_quickstart_existing_model_missing_images_asks_first(
+    tmp_path: Path,
+) -> None:
+    """
+    Check missing images with the model present ask before the pull.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 1, the notice is shown, the images were
+        looked up with the .env tags and the server was not started.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=True, images_present=False)
+    done = run_script(box, "quickstart.sh")
+    inspected = [c for c in box.calls() if "image inspect" in c]
+    assert done.returncode == 1
+    assert "Open WebUI" in done.stdout
+    assert "several GB" in done.stdout
+    assert any("llama-swap:v1-test" in c for c in inspected)
+    assert any("open-webui:v2-test" in c for c in inspected)
+    assert not any("up -d" in call for call in box.calls())
+
+
+def test_quickstart_existing_model_missing_images_yes_goes_on(
+    tmp_path: Path,
+) -> None:
+    """
+    Check --yes starts the server without a question when images are missing.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 0 and the server start ran.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=True, images_present=False)
+    done = run_script(box, "quickstart.sh", "--yes")
+    assert done.returncode == 0, done.stderr
+    assert any("up -d" in call for call in box.calls())
+
+
+def test_quickstart_existing_model_missing_images_dry_run_never_prompts(
+    tmp_path: Path,
+) -> None:
+    """
+    Check --dry-run with missing images prints the question and exits 0.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 0, "Would ask" and no server start.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=True, images_present=False)
+    done = run_script(box, "quickstart.sh", "--dry-run")
+    assert done.returncode == 0, done.stderr
+    assert "Would ask" in done.stdout
+    assert not any("up -d" in call for call in box.calls())
+
+
+def test_quickstart_existing_model_and_images_asks_nothing(
+    tmp_path: Path,
+) -> None:
+    """
+    Check no question and no notice when the model and images exist.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means exit 0 and no pull notice in the output.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=True, images_present=True)
+    done = run_script(box, "quickstart.sh")
+    assert done.returncode == 0, done.stderr
+    assert "several GB" not in done.stdout
