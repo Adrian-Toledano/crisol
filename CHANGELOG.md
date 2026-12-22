@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `install.sh` names the first line of git's error when `git pull` fails, in
   the Skipped list.
-- `quickstart.sh` waits up to 60 s (`CRISOL_WAIT_SECONDS`) for Open WebUI to
+- `quickstart.sh` waits up to 60 s (`CRISOL_WAIT_SECONDS`, each poll limited to 2 s) for Open WebUI to
   answer before it runs `crisol doctor`, so doctor no longer warns that the UI
   does not answer right after `docker compose up -d`.
 - `install.sh` on a re-run lists `uv sync --locked` under Skipped when the

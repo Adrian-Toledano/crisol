@@ -209,7 +209,7 @@ def test_quickstart_runs_the_real_path_when_model_exists(
     assert done.returncode == 0, done.stderr
     assert order == [
         "docker compose -f deploy/runtime/compose.yaml up -d",
-        f"curl -fs {UI_URL}",
+        f"curl -fs -m 2 {UI_URL}",
         "uv run crisol doctor",
         "uv run crisol chat hello --no-think",
     ]

@@ -100,6 +100,8 @@ git clone https://github.com/Adrian-Toledano/crisol.git && cd crisol
                   # (docker compose up -d may also pull the llama-swap and
                   # Open WebUI images, several GB), doctor, first chat.
                   # One question covers both; --yes skips it
+                  # (it then waits for Open WebUI, 2 s per poll, up to
+                  # CRISOL_WAIT_SECONDS, default 60)
 ```
 
 Compose names the project after the folder (`runtime`). If a project with

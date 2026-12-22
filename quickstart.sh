@@ -9,6 +9,9 @@
 #
 # With no NVIDIA GPU, no Docker compose or no real-server settings it says
 # so and chats with the fake provider (canned text, no model).
+#
+# After docker compose up -d it waits for Open WebUI, each poll limited to
+# 2 s, up to CRISOL_WAIT_SECONDS (default 60) in total.
 
 set -euo pipefail
 
@@ -47,7 +50,7 @@ wait_for_ui() {
     echo "[dry-run] wait for ${UI_URL} (up to ${WAIT_SECONDS} s)"
     return
   fi
-  until curl -fs "${UI_URL}" >/dev/null 2>&1; do
+  until curl -fs -m 2 "${UI_URL}" >/dev/null 2>&1; do
     if [ "${waited}" -ge "${WAIT_SECONDS}" ]; then
       echo "Open WebUI did not answer at ${UI_URL} after ${WAIT_SECONDS} s."
       return
@@ -63,7 +66,7 @@ parse_args() {
     case "${arg}" in
       --dry-run) DRY_RUN=1 ;;
       --yes) ASSUME_YES=1 ;;
-      -h | --help) sed -n '3,12p' "${BASH_SOURCE[0]}"; exit 0 ;;
+      -h | --help) sed -n '3,14p' "${BASH_SOURCE[0]}"; exit 0 ;;
       *) echo "quickstart.sh: unknown option ${arg}" >&2; exit 2 ;;
     esac
   done
