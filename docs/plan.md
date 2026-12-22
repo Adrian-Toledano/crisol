@@ -1254,10 +1254,8 @@ The `v0.13.0` release needs the owner.
 | Order | Release | What | Who decides |
 |---|---|---|---|
 | 1 | `v0.13.0` | Phase 15 consolidation (above), then a live smoke run on the real stack (GPU window granted by the owner) | owner tags |
-| 2 | `v0.13.1` | README "Usage" table made clearer: exact form of each command, required and optional arguments, one example, when to use it | owner reviews the README; agents only help edit |
-| 3 | `v1.0.0` | The first stable release | owner |
-
-The `v1.0.0` scope is not written yet. It is decided with the owner after `v0.13.1`.
+| 2 | `v0.13.1` | Separate release after Phase 15 is done. The clearer README usage table already shipped in `v0.12.2`; this one carries the README edits and fixes that follow the owner's review | owner reviews the README; agents only help edit |
+| 3 | `v1.0.0` | The first stable release, and the first release of the project as the owner counts it. No further promise is written; the owner decides the wording of the release notes | owner |
 
 
 ## 5. First 10 tests
