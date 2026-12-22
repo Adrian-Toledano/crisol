@@ -411,12 +411,12 @@ def reference_scores(
     totals = Counter(suite for suite, _ in wanted)
     for suite, total in totals.items():
         found = [passed for key, passed in last.items() if key[0] == suite]
-        scores[suite] = _checked_score(model_id, suite, found, total)
+        scores[suite] = _checked_score(model_id, suite, found, total, mode)
     return scores
 
 
 def _checked_score(
-    model_id: str, suite: str, found: Sequence[bool], total: int
+    model_id: str, suite: str, found: Sequence[bool], total: int, mode: str
 ) -> int:
     """
     Count the passes, refusing a reference that misses items.
@@ -425,19 +425,21 @@ def _checked_score(
     :param str suite: The suite name.
     :param Sequence[bool] found: Verdicts of the items that have a row.
     :param int total: Items of the suite in the run.
+    :param str mode: `quick` or `full`, to name it in the advice.
     :returns: The passes.
     :rtype: int
     :raises ValueError: If some item has no matching row.
     """
+    how = "with --quick" if mode == "quick" else "in full"
     if not found:
         raise ValueError(
             f"--against needs a reference run of {model_id} with the same "
-            f"items and budget for {suite}; run it first with --quick"
+            f"items and budget for {suite}; run it first {how}"
         )
     if len(found) < total:
         raise ValueError(
             f"{model_id} has stored rows for only {len(found)} of {total} "
             f"{suite} items that match this run's items and budget; run "
-            "it again with --quick"
+            f"it again {how}"
         )
     return sum(found)

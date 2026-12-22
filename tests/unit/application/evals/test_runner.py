@@ -19,6 +19,7 @@ from crisol.application.evals.runner import (
     THINK_MAX_TOKENS,
     EvalRunner,
     ItemProgress,
+    answer_budget,
     item_hash,
     reuse_index,
 )
@@ -620,6 +621,18 @@ def test_a_max_tokens_option_replaces_the_answer_budget() -> None:
         sent = item_requests(provider)
         assert [r.options.max_tokens for r in sent] == [512]
         assert provider.requests[0].options.max_tokens == 1
+
+
+def test_a_zero_max_tokens_is_a_budget_not_a_missing_one() -> None:
+    """
+    A budget of 0 is given, so it is used; only None falls back to the
+    default of the thinking switch.
+
+    :returns: None when 0 stays 0 and None gives the default.
+    :rtype: None
+    """
+    assert answer_budget(False, 0) == 0
+    assert answer_budget(False, None) == NO_THINK_MAX_TOKENS
 
 
 def test_a_suite_stops_when_its_verdict_against_the_reference_is_set() -> None:

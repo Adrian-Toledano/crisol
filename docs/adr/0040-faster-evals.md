@@ -58,6 +58,11 @@ the help says so. Parallel requests stay a later option, after a machine with ro
 (Phase 11). If commit 287 shows the quick ranking disagrees with the full one, the sizes
 change or this ADR is rejected.
 
+A reused row copies `completion_tokens` and `detail` from the old row but gets a fresh `at` and
+`run_id`, so an average over `at` counts reused rows as new. `--against` together with
+`--presets` applies the one reference score to every preset of the run, and naming the model
+under test as its own reference is not rejected.
+
 ## Measurement (plan commit 287, 2026-12-21)
 
 One PC, 8 GB card, one request at a time, no-think in both modes. Quick runs took 128 s

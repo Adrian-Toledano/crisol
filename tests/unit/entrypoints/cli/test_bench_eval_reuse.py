@@ -158,17 +158,17 @@ def test_the_help_says_what_fresh_is_for() -> None:
     assert "weights" in text
 
 
-def test_the_reuse_line_counts_the_items_the_run_was_meant_to_do() -> None:
+def test_the_reuse_line_counts_the_items_the_run_visited() -> None:
     """
-    A run stopped early by `--against` says `of 30`, the sample, not the
-    number of rows it wrote. Against itself with a score of zero it stops
+    A run stopped early by `--against` says `of 1`, the items it visited,
+    not the sample it skipped. Against itself with a score of zero it stops
     at the first item.
 
-    :returns: None when the line reads `reused 1 of 30` and the stop text names
-        item 1.
+    :returns: None when the line reads `reused 1 of 1` and the stop text
+        names item 1.
     :rtype: None
     """
     run_gsm8k("--quick")
     stopped = run_gsm8k("--quick", "--against", "alpha")
-    assert f"reused 1 of {SAMPLE}" in plain(stopped.stdout)
+    assert "reused 1 of 1" in plain(stopped.stdout)
     assert "stopped early at n=1 of 30" in plain(stopped.stdout)

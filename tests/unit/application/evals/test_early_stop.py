@@ -291,3 +291,24 @@ def test_the_message_for_a_partial_reference_says_to_run_it_again() -> None:
         reference_scores(
             (make_row("a", True),), "ref", False, wanted_for(items), "quick"
         )
+
+
+def test_the_refusals_name_the_mode_of_the_run() -> None:
+    """
+    Both refusals tell a full run to run the reference in full, not with
+    `--quick`, and a quick run to use `--quick`.
+
+    :returns: None when each mode appears in its own advice only.
+    :rtype: None
+    """
+    items = (make_item("a"), make_item("b"))
+    wanted = wanted_for(items)
+    partial = (make_row("a", True, mode="full"),)
+    with pytest.raises(ValueError, match="run it again in full") as full:
+        reference_scores(partial, "ref", False, wanted, "full")
+    assert "--quick" not in str(full.value)
+    with pytest.raises(ValueError, match="run it first in full") as none:
+        reference_scores((), "ref", False, wanted, "full")
+    assert "--quick" not in str(none.value)
+    with pytest.raises(ValueError, match="run it first with --quick"):
+        reference_scores((), "ref", False, wanted, "quick")

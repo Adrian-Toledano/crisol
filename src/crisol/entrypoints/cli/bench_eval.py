@@ -349,37 +349,88 @@ def run_eval(console: Console, options: EvalOptions) -> None:
     think = think_for(options, settings)
     if not confirmed(console, options, len(model_ids), len(items)):
         return
-    max_tokens = QUICK_MAX_TOKENS if options.quick else None
-    mode = "quick" if options.quick else "full"
-    against = against_scores(
-        options,
-        container.registry,
-        path,
-        ReferenceKey(items, think, max_tokens, mode),
+    run = ReferenceKey(
+        items,
+        think,
+        QUICK_MAX_TOKENS if options.quick else None,
+        "quick" if options.quick else "full",
     )
-    runner = EvalRunner(
-        container.provider,
-        container.runtime,
-        think=think,
-        on_item=lambda progress: print_progress(console, progress),
-        max_tokens=max_tokens,
-        against=against,
-        mode=mode,
-        reuse=None if options.fresh else reuse_index(read_eval_results(path)),
-    )
+    runner = build_runner(console, options, container, path, run)
     note_jinja(console, options.suites)
     router = auto_router(container, policy)
     saved = 0
     for position, model_id in enumerate(model_ids, start=1):
         announce(console, model_id, position, len(model_ids))
-        results = run_entry(runner, model_id, items, router)
-        if not options.fresh and model_id != AUTO:
-            line = f"reused {runner.reused} of {len(items)}"
-            console.print(line, markup=False, highlight=False)
+        results = run_one_entry(
+            console, runner, model_id, items, router, options
+        )
         save_and_report(console, container, path, results, totals)
         saved += len(results)
     message = f"{saved} rows appended to {path}"
     console.print(message, markup=False, highlight=False, soft_wrap=True)
+
+
+def build_runner(
+    console: Console,
+    options: EvalOptions,
+    container: Container,
+    path: Path,
+    run: ReferenceKey,
+) -> EvalRunner:
+    """
+    Build the runner of the run, with the reference and the reuse index.
+
+    :param Console console: Where progress goes.
+    :param EvalOptions options: What was asked.
+    :param Container container: Supplies the provider and the runtime.
+    :param Path path: The eval CSV.
+    :param ReferenceKey run: The items, switch, budget and mode.
+    :returns: The runner.
+    :rtype: EvalRunner
+    :raises typer.Exit: With code 1 on a bad `--against`.
+    :raises EvalCsvError: If the CSV header is not a known one.
+    :raises OSError: If the CSV cannot be read.
+    """
+    against = against_scores(options, container.registry, path, run)
+    stored = [] if options.fresh else read_eval_results(path)
+    return EvalRunner(
+        container.provider,
+        container.runtime,
+        think=run.think,
+        on_item=lambda progress: print_progress(console, progress),
+        max_tokens=run.max_tokens,
+        against=against,
+        mode=run.mode,
+        reuse=None if options.fresh else reuse_index(stored),
+    )
+
+
+def run_one_entry(
+    console: Console,
+    runner: EvalRunner,
+    model_id: str,
+    items: Sequence[EvalItem],
+    router: EvalAutoRouter | None,
+    options: EvalOptions,
+) -> list[EvalResult]:
+    """
+    Score one entry and say how many of its items were copied.
+
+    :param Console console: Where output goes.
+    :param EvalRunner runner: The runner.
+    :param str model_id: The runtime id, or `auto`.
+    :param Sequence[EvalItem] items: The items.
+    :param EvalAutoRouter | None router: The router of an `auto` entry.
+    :param EvalOptions options: What was asked.
+    :returns: One result per item visited.
+    :rtype: list[EvalResult]
+    :raises ProviderError: If the model fails.
+    """
+    results = run_entry(runner, model_id, items, router)
+    if not options.fresh and model_id != AUTO:
+        line = f"reused {runner.reused} of {len(results)}"
+        console.print(line, markup=False, highlight=False)
+    return results
 
 
 def check_quick(options: EvalOptions) -> None:
@@ -641,10 +692,9 @@ def load_items(
     settings: Settings,
     suites: Sequence[SuiteChoice],
     limit: int | None,
-    quick: bool = False,
 ) -> tuple[EvalItem, ...]:
     """
-    Read the items of the chosen suites, cut to `limit` each or sampled.
+    Read the items of the chosen suites, cut to `limit` each.
 
     The item files sit beside the bench prompts file, in one folder per
     suite.
@@ -652,15 +702,13 @@ def load_items(
     :param Settings settings: Supplies `bench_prompts`.
     :param Sequence[SuiteChoice] suites: The suites, in run order.
     :param int | None limit: Items per suite, or None for all.
-    :param bool quick: Take the fixed sample of each suite instead.
-    :returns: The items of each suite in file order (the sample, sorted by
-        id, when quick), suite after suite.
+    :returns: The items of each suite in file order, suite after suite.
     :rtype: tuple[EvalItem, ...]
     :raises ConfigError: If an items file is invalid.
     :raises OSError: If an items file cannot be read.
     """
     whole = read_suites(settings, suites)
-    return pick_items(whole, limit, quick)
+    return pick_items(whole, limit, False)
 
 
 def read_suites(
