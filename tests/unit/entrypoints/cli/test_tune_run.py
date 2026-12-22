@@ -441,6 +441,19 @@ def test_record_line_shows_the_status_word() -> None:
     assert failed == "  run 4 failed: server died"
 
 
+def test_record_line_of_a_retried_run_keeps_values_and_note() -> None:
+    """
+    Check that a retried run that worked still lists its values.
+
+    :returns: None; a pass means the line shows the response and then
+        the note in brackets, not the note alone.
+    :rtype: None
+    """
+    record = replace(make_record(5), error="retried once after: down")
+    line = tune_run.record_line(record)
+    assert line == "  run 5 ok: gen_tps 42.5 (retried once after: down)"
+
+
 @pytest.mark.usefixtures("terminal")
 def test_the_worst_corner_check_is_named_before_the_summary() -> None:
     """

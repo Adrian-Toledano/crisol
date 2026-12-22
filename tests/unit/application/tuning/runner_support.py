@@ -118,6 +118,8 @@ class ScriptedProvider:
     :ivar list[ChatChunk] chunks: What the stream yields.
     :ivar list[ChatRequest] requests: Every request received.
     :ivar ProviderError | None error: Raised by `stream_chat` when set.
+    :ivar int | None error_times: How many requests raise `error`; None
+        for every request.
     """
 
     clock: FakeClock
@@ -125,6 +127,7 @@ class ScriptedProvider:
     chunks: list[ChatChunk] = field(default_factory=list)
     requests: list[ChatRequest] = field(default_factory=list)
     error: ProviderError | None = None
+    error_times: int | None = None
 
     def chat(self, request: ChatRequest) -> ChatResult:
         """
@@ -147,7 +150,9 @@ class ScriptedProvider:
         :raises ProviderError: If `error` is set.
         """
         self.requests.append(request)
-        if self.error is not None:
+        if self.error is not None and self.error_times != 0:
+            if self.error_times is not None:
+                self.error_times -= 1
             raise self.error
         return self._stream()
 

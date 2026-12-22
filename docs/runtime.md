@@ -866,8 +866,13 @@ covered by unit tests. The limit of 300 was run live (every run was dirty);
 Known limits: `tune run` and `tune noise` do not call the fit check first.
 `tune run` prints the measured responses and then estimate lines (main
 effects and an effect bar); `tune noise` prints only the measured responses
-and its own mean, sd, cv and smallest visible effect. A failed run is not retried
-automatically (run the block again to resume).
+and its own mean, sd, cv and smallest visible effect. A run that fails because the
+server was unreachable or answered 502, 503 or 504 is tried once more after
+5 s; only the last attempt is recorded, and a success after a retry says
+"retried once after: <reason>" in the `error` column of `runs.csv`. Other
+failures (a refused request, a setting the server never picks up, a dirty
+start) are not retried. A run that fails twice is recorded as failed and the
+block goes on; run the block again to resume.
 
 Known limits of the analysis (from review, recorded so nobody reads more into
 a result than it holds):

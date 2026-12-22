@@ -11,7 +11,7 @@ from crisol.application.tuning.run_one import foreign_baseline, run_one
 from crisol.application.tuning.samples import samples_path
 from crisol.application.tuning.store import read_runs
 from crisol.domain.chat import Role
-from crisol.domain.errors import ProviderUnavailable
+from crisol.domain.errors import InvalidRequest, ProviderUnavailable
 from crisol.domain.model_ids import ModelId
 from crisol.domain.tuning import RunSetting
 from crisol.domain.tuning_runs import (
@@ -296,13 +296,103 @@ def test_a_provider_failure_is_recorded_not_raised(tmp_path: Path) -> None:
         and is in the file.
     :rtype: None
     """
-    rig = make_rig(tmp_path)
+    rig = make_rig(tmp_path, readings=[make_reading(temp=40.0, used=100)])
     rig.provider.error = ProviderUnavailable("server down")
     record = run(rig)
     assert record.status is RunStatus.FAILED
     assert "server down" in record.error
     rows = read_runs(rig.deps.runs_path, rig.deps.experiment)
     assert [r.status for r in rows] == [RunStatus.FAILED]
+
+
+def test_a_transient_failure_is_retried_once_and_recorded_once(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that a server that was briefly down gets a second try.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means the first attempt failed, the second
+        was measured, one OK row is stored with a note that it was
+        retried, and the failed attempt is not a row.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path, readings=[make_reading(temp=40.0, used=100)])
+    rig.provider.error = ProviderUnavailable("server down")
+    rig.provider.error_times = 1
+    record = run(rig)
+    assert record.status is RunStatus.OK
+    assert record.error.startswith("retried once after")
+    assert "server down" in record.error
+    rows = read_runs(rig.deps.runs_path, rig.deps.experiment)
+    assert [r.status for r in rows] == [RunStatus.OK]
+    assert rig.runtime.unloads == 2
+
+
+def test_a_transient_failure_that_repeats_stops_after_one_retry(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that the retry is only one.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means exactly two attempts were made and one
+        FAILED row is stored.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path, readings=[make_reading(temp=40.0, used=100)])
+    rig.provider.error = ProviderUnavailable("server down")
+    record = run(rig)
+    assert record.status is RunStatus.FAILED
+    assert rig.runtime.unloads == 2
+    assert len(rig.provider.requests) == 2
+    rows = read_runs(rig.deps.runs_path, rig.deps.experiment)
+    assert [r.status for r in rows] == [RunStatus.FAILED]
+
+
+def test_a_refused_request_is_not_retried(tmp_path: Path) -> None:
+    """
+    Specify that a failure that will not change is not tried again.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means one attempt and a FAILED row.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path)
+    rig.provider.error = InvalidRequest("too big")
+    record = run(rig)
+    assert record.status is RunStatus.FAILED
+    assert rig.runtime.unloads == 1
+
+
+def test_a_setting_that_never_takes_effect_is_not_retried(
+    tmp_path: Path,
+) -> None:
+    """
+    Specify that a reload timeout is a configuration problem.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means one attempt and a FAILED row.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path, reload_after=10_000)
+    record = run(rig)
+    assert record.status is RunStatus.FAILED
+    assert rig.runtime.unloads == 1
+
+
+def test_a_dirty_start_is_not_retried(tmp_path: Path) -> None:
+    """
+    Specify that a refusal of the safety checks is final.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: None; a pass means one attempt and a DIRTY row.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path, readings=[make_reading(temp=40.0, used=900)])
+    record = run(rig)
+    assert record.status is RunStatus.DIRTY
+    assert rig.runtime.unloads == 1
 
 
 def test_the_run_and_its_readings_are_stored(tmp_path: Path) -> None:
@@ -517,10 +607,10 @@ def test_an_error_without_a_message_records_its_class_name(
         and a failed run has an unknown start that is not dirty.
     :rtype: None
     """
-    rig = make_rig(tmp_path)
+    rig = make_rig(tmp_path, readings=[make_reading(temp=40.0, used=100)])
     rig.provider.error = ProviderUnavailable("")
     record = run(rig)
-    assert record.error == "ProviderUnavailable"
+    assert record.error.startswith("ProviderUnavailable")
     assert record.start == StartState(None, None, None, False)
 
 
