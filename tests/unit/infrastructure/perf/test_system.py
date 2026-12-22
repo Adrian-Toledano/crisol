@@ -137,12 +137,16 @@ def test_read_git_dirty_sees_uncommitted_changes(tmp_path: Path) -> None:
     :rtype: None
     """
     identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
-    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "init", "-q"], check=True, timeout=60
+    )
     (tmp_path / "file.txt").write_text("one")
     assert read_git_dirty(tmp_path) is True
-    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "add", "."], check=True, timeout=60
+    )
     commit = ["git", "-C", str(tmp_path), *identity, "commit", "-qm", "x"]
-    subprocess.run(commit, check=True)
+    subprocess.run(commit, check=True, timeout=60)
     assert read_git_dirty(tmp_path) is False
 
 

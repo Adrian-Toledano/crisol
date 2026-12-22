@@ -137,6 +137,7 @@ def run_linter_in(project_dir: Path) -> LinterOutcome:
         capture_output=True,
         text=True,
         check=False,
+        timeout=60,
     )
     return LinterOutcome(
         contracts_hold=completed.returncode == 0,
