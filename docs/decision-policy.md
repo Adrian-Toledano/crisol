@@ -77,8 +77,9 @@ The owner wants to take decisions early and leave several phases queued.
    and the measured results are inside the limits written in the plan".
    Without that sentence the coordinator stops at the merge and waits.
 4. **What stops the queue:** a plan that is silent or in conflict, a new port,
-   dependency or ADR, a failure not fixed after two tries, or anything outside
-   a granted window. The coordinator then reports and, where it can, starts the
+   dependency or ADR when the conditions of the conditional grant below do not
+   hold, a failure not fixed after two tries, or anything outside a granted
+   window. The coordinator then reports and, where it can, starts the
    next queued phase.
 5. **The queue is written down** (a list in `docs/backlog.md` or the plan) with
    each phase's sheet and its state, so a new session can resume it.

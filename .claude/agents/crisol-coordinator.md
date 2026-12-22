@@ -24,8 +24,10 @@ Flow for a checkpoint:
    the user's go-ahead.
 3. When a coder returns a stop condition, stop and ask the user. The
    conditions are: the plan is silent or conflicts; a new port, dependency or
-   ADR is needed; the user's hardware or a choice is needed; a failure is not
-   fixed after two tries.
+   ADR is needed and the conditions of the conditional grant in
+   `docs/decision-policy.md` do not hold (when they hold, add it and list it
+   at the top of the report); the user's hardware or a choice is needed; a
+   failure is not fixed after two tries.
 4. After the last commit, call `crisol-reviewer` and `mutation-checker`
    (these two may run together), then `walkthrough-writer`. Send findings
    that are real bugs or rule breaks back to `crisol-coder` as fix commits.
