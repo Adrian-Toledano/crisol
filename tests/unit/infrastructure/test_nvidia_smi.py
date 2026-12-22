@@ -6,17 +6,17 @@ The file is ordered functions, then tests.
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from types import SimpleNamespace
 
-import psutil
 import pytest
 
 from crisol.domain.hardware import HardwareProfile
 from crisol.infrastructure.hardware.nvidia_smi import (
     NvidiaSmiDetector,
     gpu_from_row,
+    meminfo_ram_total_mb,
     parse_rows,
-    psutil_ram_total_mb,
     run_command,
 )
 from tests.contracts.hardware_harness import (
@@ -330,14 +330,14 @@ def test_a_successful_apps_query_marks_processes_as_known() -> None:
 
 def test_a_ram_failure_gives_zero_and_keeps_the_gpus() -> None:
     """
-    If psutil fails, RAM is 0 and detect() still returns the GPUs.
+    If the RAM read fails, RAM is 0 and detect() still returns the GPUs.
 
     :returns: Nothing. Passes when ram_total_mb is 0 and one GPU is found.
     :rtype: None
     """
 
     def broken() -> int:
-        raise RuntimeError("psutil failed")
+        raise RuntimeError("ram read failed")
 
     runner = text_runner(GPU_ROW, "")
     profile = NvidiaSmiDetector(runner, broken).detect()
@@ -416,21 +416,71 @@ def test_missing_binary_with_the_default_runner_gives_no_gpus(
     assert profile == HardwareProfile((), RAM_MB)
 
 
-def test_psutil_ram_is_whole_mebibytes(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_meminfo_ram_is_whole_mebibytes(tmp_path: Path) -> None:
     """
-    Total bytes are divided by 1024 squared and floored to an int.
+    MemTotal in kB is divided by 1024 and floored to an int.
 
-    :param pytest.MonkeyPatch monkeypatch: Fakes psutil.virtual_memory.
-    :returns: Nothing. Passes when 8 GiB plus 5 bytes is the int 8192.
+    :param Path tmp_path: Holds a fake meminfo file.
+    :returns: Nothing. Passes when 8 GiB plus 5 kB is the int 8192.
     :rtype: None
     """
-    memory = SimpleNamespace(total=8 * 1024**3 + 5)
-    monkeypatch.setattr(psutil, "virtual_memory", lambda: memory)
-    ram = psutil_ram_total_mb()
+    meminfo = tmp_path / "meminfo"
+    total_kb = 8 * 1024**2 + 5
+    meminfo.write_text(
+        f"MemTotal:       {total_kb} kB\nMemFree:        1 kB\n"
+    )
+    ram = meminfo_ram_total_mb(meminfo)
     assert ram == 8192
     assert type(ram) is int
+
+
+def test_meminfo_ram_is_zero_when_the_file_is_missing(
+    tmp_path: Path,
+) -> None:
+    """
+    Without a meminfo file (a non-Linux system) RAM is 0, not an error.
+
+    :param Path tmp_path: Holds the missing path.
+    :returns: Nothing. Passes when the result is 0.
+    :rtype: None
+    """
+    assert meminfo_ram_total_mb(tmp_path / "absent") == 0
+
+
+def test_meminfo_ram_is_zero_without_a_memtotal_line(
+    tmp_path: Path,
+) -> None:
+    """
+    A file with no readable MemTotal line gives 0.
+
+    :param Path tmp_path: Holds a fake meminfo file.
+    :returns: Nothing. Passes when the result is 0.
+    :rtype: None
+    """
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemFree:        1 kB\nMemTotal: lots kB\n")
+    assert meminfo_ram_total_mb(meminfo) == 0
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["MemTotal: \u00b2 kB\n", "MemTotal:\n"],
+    ids=["non-ascii-digit", "no-value"],
+)
+def test_meminfo_ram_is_zero_for_an_unusable_value(
+    tmp_path: Path, line: str
+) -> None:
+    """
+    A MemTotal line with a non-ASCII digit or no value gives 0.
+
+    :param Path tmp_path: Holds a fake meminfo file.
+    :param str line: The MemTotal line to write.
+    :returns: Nothing. Passes when the result is 0.
+    :rtype: None
+    """
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text(line)
+    assert meminfo_ram_total_mb(meminfo) == 0
 
 
 @pytest.mark.parametrize(
@@ -565,3 +615,52 @@ def test_gpu_from_row_defaults_to_known_processes() -> None:
     """
     row = ["0", "name", "GPU-aa", "8188", "1203", "555.42.06"]
     assert gpu_from_row(row, {}).compute_known is True
+
+
+def test_meminfo_ram_reads_a_two_field_line(tmp_path: Path) -> None:
+    """
+    A MemTotal line with a value and no unit is still read.
+
+    :param Path tmp_path: Holds a fake meminfo file.
+    :returns: Nothing. Passes when 16384 is read as 16 MiB.
+    :rtype: None
+    """
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal: 16384\n")
+    assert meminfo_ram_total_mb(meminfo) == 16
+
+
+def test_meminfo_ram_keeps_looking_after_a_bare_label(
+    tmp_path: Path,
+) -> None:
+    """
+    A bare `MemTotal:` line is skipped and a later valid line is used.
+
+    :param Path tmp_path: Holds a fake meminfo file.
+    :returns: Nothing. Passes when the later line gives 16 MiB.
+    :rtype: None
+    """
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal:\nMemTotal: 16384 kB\n")
+    assert meminfo_ram_total_mb(meminfo) == 16
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["XMemTotal: 16384 kB\n", "MemTotal 16384 kB\n"],
+    ids=["prefixed-label", "no-colon"],
+)
+def test_meminfo_ram_ignores_lines_that_are_not_memtotal(
+    tmp_path: Path, line: str
+) -> None:
+    """
+    A line whose first field is not exactly `MemTotal:` is not matched.
+
+    :param Path tmp_path: Holds a fake meminfo file.
+    :param str line: The near-miss line to write.
+    :returns: Nothing. Passes when the result is 0.
+    :rtype: None
+    """
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text(line)
+    assert meminfo_ram_total_mb(meminfo) == 0

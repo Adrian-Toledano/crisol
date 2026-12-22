@@ -65,15 +65,15 @@ mutate-progress:
 # environments (not project dependencies). Writes nothing under src/: the
 # coverage data goes to a temporary directory. A tool that cannot run (for
 # example no network to fetch it) prints a note and the target still exits 0.
-HINTS_DIR := $(shell mktemp -d 2>/dev/null || echo /tmp)
 review-hints:
 	@echo "== vulture (unused code, 80 percent confidence) =="
 	@uv run --isolated --frozen --with vulture vulture src --min-confidence 80 \
 		|| echo "vulture exited non-zero: hints above, or it could not run (needs network)"
 	@echo; echo "== coverage (fast suite, lines not covered) =="
-	@COVERAGE_FILE=$(HINTS_DIR)/coverage uv run --isolated --frozen --with coverage \
+	@hints=$$(mktemp -d 2>/dev/null || echo /tmp); \
+		COVERAGE_FILE=$$hints/coverage uv run --isolated --frozen --with coverage \
 		coverage run --source=src -m pytest -qq \
-		&& COVERAGE_FILE=$(HINTS_DIR)/coverage uv run --isolated --frozen --with coverage \
+		&& COVERAGE_FILE=$$hints/coverage uv run --isolated --frozen --with coverage \
 		coverage report --skip-covered --show-missing \
 		|| echo "coverage did not run (needs network, or a test failed); skipped"
 	@echo; echo "== repeated lines (10+ copies, 30+ characters) =="
