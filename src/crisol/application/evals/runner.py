@@ -21,7 +21,6 @@ from datetime import datetime
 from crisol.application.evals.auto import Choice, EvalAutoRouter
 from crisol.application.evals.bfcl import ReturnedCall, check_bfcl
 from crisol.application.evals.compare import (
-    STOPPED_MODE,
     EarlyStop,
     check_reference_build,
 )
@@ -36,7 +35,13 @@ from crisol.domain.chat import (
     Role,
     ToolCall,
 )
-from crisol.domain.evals import EvalItem, EvalResult, EvalSuite, one_line
+from crisol.domain.evals import (
+    EvalItem,
+    EvalResult,
+    EvalSuite,
+    RunMode,
+    one_line,
+)
 from crisol.domain.models import PRESET_SEPARATOR
 from crisol.domain.ports import LLMProvider, ModelRuntime
 from crisol.domain.routing import AUTO
@@ -102,7 +107,7 @@ class EvalRunner:
         on_item: Callable[[ItemProgress], None] | None = None,
         max_tokens: int | None = None,
         against: Mapping[str, int] | None = None,
-        mode: str = "full",
+        mode: str = RunMode.FULL,
         reuse: Mapping[ReuseKey, EvalResult] | None = None,
         against_builds: frozenset[str] = frozenset(),
     ) -> None:
@@ -411,7 +416,7 @@ class EvalRunner:
             if stop.decided(suite) and done[suite] < totals[suite]
         }
         return [
-            replace(result, mode=STOPPED_MODE)
+            replace(result, mode=RunMode.QUICK_STOPPED)
             if result.suite in skipped
             else result
             for result in results

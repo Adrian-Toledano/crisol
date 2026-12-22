@@ -5,10 +5,6 @@ from datetime import datetime
 from enum import StrEnum
 
 MAX_DETAIL_CHARS = 200
-# How a run chose its items: the fixed sample, or the whole suite;
-# `quick-stopped` marks a suite that `--against` ended early. A row
-# written before the field existed has an empty mode.
-RUN_MODES = ("quick", "full", "quick-stopped")
 
 
 class EvalSuite(StrEnum):
@@ -22,6 +18,22 @@ class EvalSuite(StrEnum):
 
 
 EVAL_SUITES = tuple(suite.value for suite in EvalSuite)
+
+
+class RunMode(StrEnum):
+    """
+    How a run chose its items, spelled as stored in the `mode` column of
+    `eval.csv`. A row written before the field existed has an empty mode.
+
+    `QUICK_STOPPED` marks a suite that `--against` ended early.
+    """
+
+    QUICK = "quick"
+    FULL = "full"
+    QUICK_STOPPED = "quick-stopped"
+
+
+RUN_MODES = tuple(mode.value for mode in RunMode)
 
 type AnswerValue = (
     str | int | float | bool | tuple[AnswerValue, ...] | AnswerObject | None

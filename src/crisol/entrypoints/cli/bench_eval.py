@@ -54,7 +54,7 @@ from crisol.bootstrap.container import Container, build_container
 from crisol.bootstrap.models import build_route_policy
 from crisol.config.settings import Settings, load_settings
 from crisol.domain.errors import ConfigError, ModelConfigError, ProviderError
-from crisol.domain.evals import EvalItem, EvalResult
+from crisol.domain.evals import EvalItem, EvalResult, RunMode
 from crisol.domain.ports import ModelRegistry
 from crisol.domain.routing import AUTO, RoutePolicy
 from crisol.entrypoints.cli.bench_eval_compare import compare_command
@@ -355,7 +355,7 @@ def run_eval(console: Console, options: EvalOptions) -> None:
         items,
         think,
         QUICK_MAX_TOKENS if options.quick else None,
-        "quick" if options.quick else "full",
+        RunMode.QUICK if options.quick else RunMode.FULL,
     )
     runner = build_runner(console, options, container, path, run)
     note_jinja(console, options.suites)
