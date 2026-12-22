@@ -1148,7 +1148,7 @@ sizes are a guess until 287.
 
 **Decided (owner, 2026-12-22).** Sample sizes 30/30/20. Quick runs write to the same CSV as full runs, but each row records its `mode` (`quick` or `full`) so they can be told apart. Reuse of stored results: see the open question below.
 
-**Open question.** Whether reuse is on by default in full runs too (recommendation: yes, same rule, `--fresh` to turn off).
+**Decided (owner, 2026-12-22).** Reuse of stored results is on in full runs too, with `--fresh` to turn it off. The key includes the preset, so two presets of one model never share results.
 
 
 ## 5. First 10 tests
