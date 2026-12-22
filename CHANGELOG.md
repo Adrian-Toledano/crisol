@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-22
+
+### Changed
+
+- `make mutate` is about 50 percent faster on the two-module benchmark (about
+  60 s to about 28 s, same survivors). The stats run uses 6 pytest-xdist
+  workers (installed only in the throwaway mutmut environment), and
+  `scripts/mutate_run.py` limits mutant generation to the `FILES` you give
+  instead of generating mutants for all of `src/`. With other `FILES` in the
+  same `mutants/` folder the old results stay listed but their mutated code is
+  replaced; delete `mutants/` between sets of files. Measurements in
+  `docs/research/mutation-timing.md`.
+- `scripts/mutate_run.py` refuses a `FILES` entry that does not start with
+  `src/` and end with `.py`, with a clear message, instead of mutating
+  nothing. `make mutate-progress` runs `make mutate` per module, so
+  `mutants/` ends up holding the last module's mutated code only; with more
+  than one module it now prints a note saying so.
+
 ## [1.0.2] - 2026-12-22
 
 ### Added
@@ -1279,7 +1297,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.2...v1.0.0

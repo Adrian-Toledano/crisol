@@ -9,6 +9,10 @@ and the time left. The time left comes from the share of work done so far
 (finished modules plus the part of the current one) and is a guess: a
 module with many mutants makes it jump.
 
+Since 1.0.3 each `make mutate` regenerates `mutants/` with only its own
+module mutated, so after several modules `mutants/` shows the last one's
+code. With more than one module the script ends with a note saying so.
+
 It also appends one line per module to a timing log (CSV), so the next
 run can be planned from real durations.
 
@@ -37,6 +41,10 @@ PERF_DIR_VARIABLE = "CRISOL_PERF_DIR"
 DEFAULT_PERF_DIR = "~/.local/share/crisol/perf"
 LOG_NAME = "mutate_progress.csv"
 MAKE = ("make", "mutate")
+LAST_ONLY_NOTE = (
+    "note: mutants/ now holds the mutated code of the last module only; "
+    "to show a survivor of an earlier module run make mutate FILES=<module>"
+)
 SEPARATORS = "\r\n"
 READ_SIZE = 4096
 MINUTE = 60
@@ -110,7 +118,10 @@ def main(argv: Sequence[str], env: Environment) -> int:
     if not args.files:
         env.say("usage: mutate_progress.py FILES... [--log PATH]")
         return 2
-    return run(args.files, args.log, env)
+    code = run(args.files, args.log, env)
+    if len(args.files) > 1:
+        env.say(LAST_ONLY_NOTE)
+    return code
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
