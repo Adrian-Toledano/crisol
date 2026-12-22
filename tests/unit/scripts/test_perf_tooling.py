@@ -864,16 +864,21 @@ def test_main_tests_target_writes_rows(tmp_path: Path) -> None:
     assert len(read) == 4
 
 
-def test_the_runner_stops_a_slow_command_with_code_124() -> None:
+def test_the_runner_stops_a_slow_command_with_code_124(
+    tmp_path: Path,
+) -> None:
     """
     A real command that outlives its cap is cut and answers 124.
 
+    :param Path tmp_path: A scratch folder for the marker file.
     :returns: Nothing; a pass means code 124 (the code of `timeout(1)`),
-        no output, and the call returned long before the command's 5 s.
+        no output, and the command never reached the step after its
+        `sleep 5`, so it was cut and not waited for (no clock is read).
     :rtype: None
     """
-    started = time.monotonic()
-    result = tooling.subprocess_runner(("sleep", "5"), 0.1)
+    marker = tmp_path / "finished"
+    script = f"sleep 5; touch {marker}"
+    result = tooling.subprocess_runner(("sh", "-c", script), 0.1)
     assert result.returncode == 124
     assert result.stdout == ""
-    assert time.monotonic() - started < 4
+    assert not marker.exists()

@@ -1,26 +1,26 @@
 """HardwareDetector that reads `nvidia-smi` CSV output (plan P3).
 
 GPUs come from `--query-gpu`, compute processes from
-`--query-compute-apps`, RAM from psutil. Nothing here raises: a failure of
-the GPU query means `gpus=()`, a failure to read RAM means 0 MiB. The
-compute-apps query is retried once; if it still fails the GPUs are kept
-with `compute_known=False`. Both nvidia-smi calls share one 2 second
-budget.
+`--query-compute-apps`, RAM from `/proc/meminfo`. Nothing here raises: a
+failure of the GPU query means `gpus=()`, a failure to read RAM means 0
+MiB. The compute-apps query is retried once; if it still fails the GPUs
+are kept with `compute_known=False`. Both nvidia-smi calls share one 2
+second budget.
 """
 
 import csv
 import subprocess
 import time
 from collections.abc import Callable, Sequence
-
-import psutil
+from pathlib import Path
 
 from crisol.domain.hardware import GpuInfo, HardwareProfile
-from crisol.domain.sizes import MIB
 
 Runner = Callable[[Sequence[str], float], str]
 Clock = Callable[[], float]
 
+MEMINFO = Path("/proc/meminfo")
+KIB_PER_MIB = 1024
 CSV_FORMAT = "--format=csv,noheader,nounits"
 GPU_QUERY = (
     "nvidia-smi",
@@ -52,7 +52,7 @@ class NvidiaSmiDetector:
         :param Runner | None runner: Runs a command with a timeout in
             seconds and returns its stdout. Defaults to a subprocess call.
         :param Callable[[], int] | None ram_total_mb: Returns total RAM in
-            MiB. Defaults to psutil.
+            MiB. Defaults to `/proc/meminfo`.
         :param Clock | None clock: Returns seconds from a monotonic clock.
             Defaults to `time.monotonic`.
         :param bool use_gpu: False for the CPU backend: nvidia-smi is never
@@ -61,7 +61,7 @@ class NvidiaSmiDetector:
         :rtype: None
         """
         self._run = runner or run_command
-        self._ram_total_mb = ram_total_mb or psutil_ram_total_mb
+        self._ram_total_mb = ram_total_mb or meminfo_ram_total_mb
         self._clock = clock or time.monotonic
         self._use_gpu = use_gpu
 
@@ -136,7 +136,7 @@ class NvidiaSmiDetector:
         """
         try:
             return self._ram_total_mb()
-        except Exception:  # psutil can fail in many ways; never raise
+        except Exception:  # any failure of the RAM read must not raise
             return 0
 
 
@@ -234,11 +234,34 @@ def run_command(command: Sequence[str], timeout: float) -> str:
     return done.stdout
 
 
-def psutil_ram_total_mb() -> int:
+def meminfo_ram_total_mb(path: Path = MEMINFO) -> int:
     """
-    Read total system RAM.
+    Read total system RAM from the `MemTotal` line of a meminfo file.
 
-    :returns: Total RAM in MiB.
+    :param Path path: The meminfo file. Defaults to `/proc/meminfo`.
+    :returns: Total RAM in MiB, or 0 when the file is missing or has no
+        readable `MemTotal` line (a non-Linux system).
     :rtype: int
     """
-    return psutil.virtual_memory().total // MIB
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return 0
+    for line in lines:
+        fields = line.split()
+        if fields[:1] == ["MemTotal:"] and len(fields) >= 2:
+            return total_mb(fields[1])
+    return 0
+
+
+def total_mb(kib_text: str) -> int:
+    """
+    Convert a kB count from meminfo to whole MiB.
+
+    :param str kib_text: The number, such as `"16384"`.
+    :returns: MiB, floored; 0 when the text is not ASCII digits.
+    :rtype: int
+    """
+    if not (kib_text.isascii() and kib_text.isdigit()):
+        return 0
+    return int(kib_text) // KIB_PER_MIB

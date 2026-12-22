@@ -57,7 +57,10 @@ def test_the_module_imports_without_the_library() -> None:
         "assert 'huggingface_hub' not in sys.modules\n"
     )
     completed = subprocess.run(
-        [sys.executable, "-c", code], capture_output=True, check=False
+        [sys.executable, "-c", code],
+        capture_output=True,
+        check=False,
+        timeout=60,
     )
     assert completed.returncode == 0, completed.stderr
 

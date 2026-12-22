@@ -278,6 +278,7 @@ def test_importing_the_model_cli_does_not_load_the_eval_loader() -> None:
         capture_output=True,
         text=True,
         check=True,
+        timeout=60,
     )
     assert result.stdout.strip() == "[False, False]"
 

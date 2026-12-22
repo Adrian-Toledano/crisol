@@ -95,13 +95,18 @@ def test_unload_of_an_idle_model_is_a_no_op(
     runtime_harness: RuntimeHarness,
 ) -> None:
     """
-    Unloading a known model that is not running does not raise.
+    Unloading a known model that is not running does not raise and
+    leaves the running models as they were.
 
     :param RuntimeHarness runtime_harness: The implementation under test.
-    :returns: Nothing. Passes when the call returns normally.
+    :returns: Nothing. Passes when the call returns normally and running()
+        lists the same models before and after.
     :rtype: None
     """
-    runtime_harness.runtime.unload(runtime_harness.idle_model)
+    runtime = runtime_harness.runtime
+    before = [model.id for model in runtime.running()]
+    runtime.unload(runtime_harness.idle_model)
+    assert [model.id for model in runtime.running()] == before
 
 
 def test_unload_of_an_unknown_model_raises_model_not_found(

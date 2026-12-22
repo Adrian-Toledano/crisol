@@ -161,5 +161,6 @@ def test_importing_the_facade_loads_no_group_module() -> None:
         capture_output=True,
         text=True,
         check=True,
+        timeout=60,
     )
     assert result.stdout.strip() == "0"
