@@ -7,6 +7,7 @@ No test starts mutmut: the `mutants/` folder is built by hand in
 The file is ordered constants, helpers, then tests.
 """
 
+import contextlib
 import importlib.util
 import json
 import os
@@ -712,3 +713,226 @@ def test_files_with_a_leading_dot_slash_match_the_meta_files(
     script.main(argv, environment(out))
     assert out[0].splitlines()[0] == "mutants 1/2 (50%), running"
     assert f"module {MODULE_A}" in out[0].splitlines()
+
+
+def test_the_estimate_needs_exactly_five_done() -> None:
+    """
+    Pin the floor of the estimate.
+
+    :returns: None. A pass means five mutants done give a number and
+        four give None.
+    :rtype: None
+    """
+    assert script.time_left(100.0, done=5, remaining=10) == 200.0
+    assert script.time_left(100.0, done=4, remaining=10) is None
+
+
+@pytest.mark.parametrize(
+    ("seconds", "text"),
+    [(59, "59s"), (60, "1m00s"), (3599, "59m59s"), (3600, "1h00m")],
+)
+def test_a_duration_changes_unit_exactly_at_the_boundary(
+    seconds: float, text: str
+) -> None:
+    """
+    Format the durations on each side of a unit boundary.
+
+    :param float seconds: The duration.
+    :param str text: The expected text.
+    :returns: None. A pass means 60 is a minute and 3600 is an hour.
+    :rtype: None
+    """
+    assert script.format_duration(seconds) == text
+
+
+@pytest.mark.parametrize(("done", "share"), [(1, "33%"), (2, "67%")])
+def test_the_share_is_rounded_not_truncated(
+    tmp_path: Path, done: int, share: str
+) -> None:
+    """
+    Show the share of a run of three mutants.
+
+    :param Path tmp_path: A temporary folder.
+    :param int done: Mutants with a result.
+    :param str share: The expected share.
+    :returns: None. A pass means the share is rounded to the nearest
+        whole percent.
+    :rtype: None
+    """
+    codes = [1] * done + [None] * (3 - done)
+    write_meta(tmp_path, MODULE_A, codes)
+    run = script.read_run(tmp_path, (MODULE_A,))
+    assert f"({share})" in script.progress_line(run)
+
+
+def test_a_start_after_now_gives_zero_elapsed(tmp_path: Path) -> None:
+    """
+    Time a run whose start is ahead of the clock.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the elapsed time is clamped to 0.0.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1] * 10 + [None], modified=400.0)
+    run = script.read_run(tmp_path, (MODULE_A,))
+    timing = script.timing_of(run, started=300.0, now=200.0)
+    assert timing.elapsed == 0.0
+    assert timing.resumed is False
+
+
+@pytest.mark.parametrize("left", [0.5, 1.0])
+def test_a_small_time_left_is_not_nothing_left(left: float) -> None:
+    """
+    Write a time left that is above zero.
+
+    :param float left: Seconds left.
+    :returns: None. A pass means only exactly 0 reads `nothing left`.
+    :rtype: None
+    """
+    timing = script.Timing(elapsed=10.0, left=left)
+    line = script.timing_line(timing)
+    assert "nothing left" not in line
+    assert "left about" in line
+
+
+def test_nothing_left_is_only_for_exactly_zero() -> None:
+    """
+    Write a time left of zero.
+
+    :returns: None. A pass means 0 reads `nothing left`.
+    :rtype: None
+    """
+    timing = script.Timing(elapsed=10.0, left=0.0)
+    assert script.timing_line(timing) == "elapsed 10s, nothing left"
+
+
+def test_the_last_write_is_the_latest_modification(tmp_path: Path) -> None:
+    """
+    Find when a run was last written.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the later of two times is given, and an
+        empty run gives 0.0.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1], modified=300.0)
+    write_meta(tmp_path, MODULE_B, [1], modified=100.0)
+    run = script.read_run(tmp_path, (MODULE_A, MODULE_B))
+    assert run.last_write == 300.0
+    assert script.RunStatus(()).last_write == 0.0
+
+
+def test_the_interval_option_sets_the_wait_between_looks(
+    tmp_path: Path,
+) -> None:
+    """
+    Watch with and without `--interval`.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the sleep gets 3.0 with `--interval 3`
+        and 10.0 without it.
+    :rtype: None
+    """
+    for extra, expected in ((["--interval", "3"], 3.0), ([], 10.0)):
+        write_meta(tmp_path, MODULE_A, [1, None])
+        sleeps: list[float] = []
+
+        def sleep(seconds: float, sleeps: list[float] = sleeps) -> None:
+            sleeps.append(seconds)
+            write_meta(tmp_path, MODULE_A, [1, 1])
+
+        env = script.Environment(
+            clock=lambda: 5.0, say=lambda _text: None, sleep=sleep
+        )
+        argv = ["--folder", str(tmp_path), "--watch", *extra, MODULE_A]
+        assert script.main(argv, env) == 0
+        assert sleeps == [expected]
+
+
+def test_file_parts_have_no_empty_entries() -> None:
+    """
+    Split file arguments with stray commas.
+
+    :returns: None. A pass means empty parts are dropped.
+    :rtype: None
+    """
+    assert script.split_files(["a.py,,b.py"]) == ("a.py", "b.py")
+    assert script.split_files([""]) == ()
+    assert script.split_files([",", "a.py,"]) == ("a.py",)
+
+
+@pytest.mark.parametrize("content", ["[1, 2]", '{"exit_code_by_key": [1]}'])
+def test_a_meta_file_of_the_wrong_shape_has_no_mutants(
+    tmp_path: Path, content: str
+) -> None:
+    """
+    Read a meta file whose JSON has the wrong shape.
+
+    :param Path tmp_path: A temporary folder.
+    :param str content: The file content.
+    :returns: None. A pass means it reads as zero mutants, no crash.
+    :rtype: None
+    """
+    path = tmp_path / "a.meta"
+    path.write_text(content, encoding="utf-8")
+    status = script.read_module(path, MODULE_A)
+    assert status.total == 0
+
+
+class StopWatching(Exception):
+    """
+    Raised by a fake sleep to end a watch that would not stop.
+    """
+
+
+def watch_with_limit(
+    tmp_path: Path, argv_extra: list[str], limit: int, finish_at: int
+) -> int:
+    """
+    Run `main` with a sleep that raises after `limit` calls.
+
+    :param Path tmp_path: A temporary folder with an unfinished run.
+    :param list[str] argv_extra: Extra arguments, such as `--watch`.
+    :param int limit: Sleeps allowed before `StopWatching` is raised.
+    :param int finish_at: The sleep number that finishes the run, 0 for
+        never.
+    :returns: The number of sleeps made.
+    :rtype: int
+    """
+    calls = 0
+
+    def sleep(_seconds: float) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == finish_at:
+            write_meta(tmp_path, MODULE_A, [1, 1])
+        if calls >= limit:
+            raise StopWatching
+
+    env = script.Environment(
+        clock=lambda: 5.0, say=lambda _text: None, sleep=sleep
+    )
+    argv = ["--folder", str(tmp_path), *argv_extra, MODULE_A]
+    with contextlib.suppress(StopWatching):
+        script.main(argv, env)
+    return calls
+
+
+def test_watch_sleeps_only_while_the_run_is_unfinished(
+    tmp_path: Path,
+) -> None:
+    """
+    Check when the watch loop sleeps.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means a finished run never sleeps, a running
+        one sleeps until it finishes, and without `--watch` there is no
+        sleep.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1, 1])
+    assert watch_with_limit(tmp_path, ["--watch"], 5, 0) == 0
+    write_meta(tmp_path, MODULE_A, [1, None])
+    assert watch_with_limit(tmp_path, ["--watch"], 9, 3) == 3
+    write_meta(tmp_path, MODULE_A, [1, None])
+    assert watch_with_limit(tmp_path, [], 5, 0) == 0
