@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.9.6). Phase 12 (the model router, `v0.10.0`) is approved, see its section. Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
+> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.10.0). Phase 12 (the model router) is released as `v0.10.0`; the router eval of `auto` is pending with Phase 14. Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -1003,7 +1003,7 @@ Open points: which computer, its GPU, how it is reached, and who pays the GPU ti
 
 ### Phase 12: the model router → `v0.10.0`
 
-Status: **approved 2026-12-21**; commits 260-267 done, 268-269 pending (owner answers recorded in
+Status: **released as v0.10.0 (2026-12-21); the router eval of `auto` is pending with Phase 14**; commits 260-268 done, 269 pending (owner answers recorded in
 [`docs/research/model-router.md`](research/model-router.md), sections 2 to 6; ADR-0038). Phase 11
 stays a placeholder; the owner wants one minor version per phase until the project is public, so
 this phase is `v0.10.0`. Commit numbers 260-269.
@@ -1028,7 +1028,7 @@ endpoint.
 - **A (commits 261-267):** domain entities, the rule function, sticky mode, the YAML reader,
   `crisol model route` (dry run), `chat --model auto`, `bench eval -m auto`. No GPU.
 - **B (commits 268-269):** the dry-run split and the pass mark (owner and Claude read it
-  together, no GPU), then the GPU eval, which needs the owner's go-ahead and a time cap.
+  together, no GPU), then the GPU eval, which needs the owner's go-ahead and a time cap (moved to Phase 14, see commit 269).
 
 #### Commits
 
@@ -1043,7 +1043,7 @@ endpoint.
 | 266 | `feat(cli): accept --model auto in chat and print the choice` | `src/crisol/entrypoints/cli/chat.py`, `ChatSession`, tests |
 | 267 | `feat(evals): resolve auto per item in crisol bench eval` | `src/crisol/application/evals/`, `src/crisol/entrypoints/cli/bench_eval.py`, tests |
 | 268 | `docs: record the dry-run split and set the router pass mark` | `docs/runtime.md`, `docs/research/model-router.md`, this section |
-| 269 | `docs: record the router eval result and tune the rules` | `docs/runtime.md`, `config/models.yaml`; GPU window |
+| 269 | `docs: record the router eval result and tune the rules` | `docs/runtime.md`, `config/models.yaml`; GPU window Moved (owner, 2026-12-22): not part of the `v0.10.0` release. It runs after Phase 14 is merged, as a quick-sample eval, in the same GPU window as Phase 14's measurement. `v0.10.0` ships the router with the dry-run split and the pass mark (268) and says the router eval is pending. |
 
 Parallel work and merge order (separate files, separate worktrees): 260 runs alone and first.
 261 is the first code commit. Then 262 and 264 are independent (different packages); 263
@@ -1072,11 +1072,12 @@ the research note, section 5.
 
 ---
 
-### Phase 13: the CPU backend → `v0.11.0`
+### Phase 13: the CPU backend → `v0.12.0`
 
 Status: plan (2026-12-22), nothing built. Source: `docs/research/light-models.md`; ADR-0039.
-Version: Phase 12 (the model router) takes `v0.10.0`, so this is `v0.11.0`. Commit numbers
-continue after 269; if the Phase 12 block ends below 269, renumber this block on merge.
+Version: execution order is Phase 12 (`v0.10.0`, done), Phase 14 (`v0.11.0`), then this phase, so
+this is `v0.12.0`. Commit numbers continue after 269; if the Phase 12 block ends below 269,
+renumber this block on merge.
 
 **Goal.** Run a light model on the CPU of a machine without an NVIDIA GPU, as an explicit
 opt-in for someone who knows what it does. The default provider stays the fake provider.
@@ -1117,7 +1118,7 @@ to be needed, stop and ask).
 | 276 | `fix: tune and perf do not crash without a GPU sensor` | `src/crisol/bootstrap/tune.py`, `src/crisol/application/tuning/` (`measure.py`, `run_one.py`, `start_state.py`, `residuals.py`), `src/crisol/application/perf/` (`resource_probes.py`, `stack_probes.py`, `perf_probes.py`) | No `TuneError` on the CPU backend: GPU measures are skipped with a stated reason, GPU-layer factors are not offered. Largest commit; split further if it exceeds one behavior. |
 | 277 | `feat: doctor checks for the CPU backend` | `src/crisol/application/doctor/residency_checks.py`, `server_checks.py` | The GPU residency check has a no-GPU path (SKIP with reason); the CPU image is checked. |
 | 278 | `docs: record the CPU measurement and pick the light model` | `docs/research/light-models.md`, `docs/runtime.md`, `config/models.yaml`, `docs/licenses.md`, `docs/adr/0039-cpu-backend-as-an-opt-in.md` | Needs the owner's go-ahead for the downloads. Runs on the CPU only, no NVIDIA GPU. Records BFCL and IFEval for the candidates, decode and prefill speed, and the chosen light model with its licence; ADR-0039 becomes Accepted. |
-| 279 | `docs: CPU install path, CHANGELOG, release v0.11.0` | `docs/install.md`, `docs/runtime.md`, `README.md`, `CHANGELOG.md`, `pyproject.toml` | Says plainly: the default stays fake; the CPU backend is opt-in. |
+| 279 | `docs: CPU install path, CHANGELOG, release v0.12.0` | `docs/install.md`, `docs/runtime.md`, `README.md`, `CHANGELOG.md`, `pyproject.toml` | Says plainly: the default stays fake; the CPU backend is opt-in. |
 
 **Checkpoints.** A: 270-275 (setting, compose, flags, detector, fit check, status). B: 276-277
 (tune, perf, doctor). C: 278-279 (measurement, docs, release). C needs the owner.
@@ -1135,11 +1136,11 @@ Tune is the largest item (note section 2).
 a "shared memory" field is needed is deferred to the Vulkan phase (ADR-0039).
 
 
-### Phase 14: faster, shorter evals → `v0.12.0`
+### Phase 14: faster, shorter evals → `v0.11.0`
 
-Status: commits 280-286 built, 287-288 pending. ADR-0040 (Proposed). Version: Phase 13 takes
-`v0.11.0`, so this is `v0.12.0`. Commit numbers continue after 279; renumber on merge if
-Phase 13 ends elsewhere.
+Status: commits 280-286 built, 287-288 pending. ADR-0040 (Proposed). Version: Phase 14 runs before
+Phase 13 (order: 12, 14, 13, 15), so this is `v0.11.0` and Phase 13 is `v0.12.0`. Commit numbers
+continue after 279; renumber on merge if Phase 13 ends elsewhere.
 
 **Goal.** Measure a model in a few minutes instead of an hour, and say in the output how much
 certainty the short run gives up. The full run stays available and unchanged.
@@ -1208,7 +1209,7 @@ defaults; making quick the default.
 | 285 | `feat: eval.csv records the item hash and the run mode` | `src/crisol/application/evals/results_csv.py`, `runner.py`, `src/crisol/domain/evals.py` | Appended columns `item_hash` (hash of prompt, tools and the answer budget) and `mode` (`quick` or `full`, so the report and `compare` can tell the two apart; a quick row is still a valid row of the full run); old files migrate through `OLDER_HEADERS`; old rows read as empty. |
 | 286 | `feat: reuse a stored result for an unchanged item` | `src/crisol/application/evals/runner.py`, `bench_eval.py` | Key: model, preset, think, server build, item id, item hash. A hit is copied, not requested; prints "reused N of M"; `--fresh` turns it off. Weights replaced under the same id are not seen: stated in the help text. |
 | 287 | `docs: measure the time saved and the agreement with the full run` | `docs/runtime.md`, `docs/adr/0040-faster-evals.md` | Needs the owner's go-ahead for GPU time. Runs `--quick` and the full suites on `qwen3-1.7b-q8_0` and `qwen3-8b-q4_k_m`; records seconds, the ranges, whether the quick comparison of the two models agrees with the full one, and a rerun with reuse. ADR-0040 becomes Accepted, or the sizes in 280 are changed. |
-| 288 | `docs: faster evals, CHANGELOG, release v0.12.0` | `docs/runtime.md`, `README.md`, `CHANGELOG.md`, `pyproject.toml` | States the cost: a quick score has a wider range and is no-think; do not read it against a thinking-on table. |
+| 288 | `docs: faster evals, CHANGELOG, release v0.11.0` | `docs/runtime.md`, `README.md`, `CHANGELOG.md`, `pyproject.toml` | States the cost: a quick score has a wider range and is no-think; do not read it against a thinking-on table. |
 
 **Checkpoints.** A: 280-283 (sample, `--quick`, budget, margin line). B: 284-286 (early stop,
 hash, reuse). C: 287-288 (measurement, release). C needs the owner.

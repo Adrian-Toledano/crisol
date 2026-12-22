@@ -40,9 +40,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `crisol bench eval --quick` (with a 512-token answer budget) runs a fixed stratified sample of each suite
   (30 IFEval, 30 GSM8K, 20 BFCL items) with thinking off unless `--think`
   is given, and does not ask the long-run question; not with `--limit`.
+
+## [0.10.0] - 2026-12-21
+
+Phase 12, the model router. The router eval of `auto` (quality and speed
+against fixed models) is pending and will be measured with Phase 14.
+
+### Changed
+
+- The README Quickstart is three commands: clone, `./install.sh`,
+  `./quickstart.sh`.
+
+### Added
+
+- `./install.sh` installs or updates Crisol in one step: `git pull --ff-only`
+  in a clean checkout, `uv sync --locked`, and the settings, `~/models` and
+  `deploy/runtime/.env` only when missing. `--dry-run` prints the actions.
+  It never uses sudo.
+- `./quickstart.sh` runs the first chat: it starts the server, runs
+  `crisol doctor` and `crisol chat "hello"`. It asks before the 1.8 GB model
+  download (`--yes` skips the question; `--dry-run` prints the commands) and
+  falls back to the fake provider when there is no GPU or Docker. When the
+  model exists but the llama-swap or Open WebUI image is missing locally, it
+  asks before the first pull (several GB) too.
+
 - `config/models.yaml` may have an optional `routing:` block (default model,
   sticky, rules) for the model router; it is read and validated, and used by
   `chat --model auto` and `bench eval -m auto`. Setting `default_model` to `auto` is now an error.
+  `config/models.yaml` ships a commented-out example block (switched off,
+  so the shipped config has no routing); its dry-run split and the pass mark
+  are in `docs/runtime.md`. The router eval is pending (Phase 14).
 - `crisol model route "<text>"` shows which model the routing rules would
   pick, with no request and no GPU; `--loaded <alias>` shows the sticky
   choice. `crisol model route --eval` counts, per suite and in total, how
@@ -69,6 +96,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `routing:` rule that sets both `prompt_chars_over` and
   `prompt_chars_under` with over not below under can never match; the
   models file now fails with a message naming both values.
+
 
 ## [0.9.6] - 2026-12-21
 

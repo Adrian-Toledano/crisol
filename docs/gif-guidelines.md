@@ -56,9 +56,3 @@
 2. Agree on a still frame (layout, colours) before animating.
 3. Animate, then check size, colour count and loop length.
 4. Watch it at README width before publishing. Still frames don't show pacing.
-
-## Rebuild
-
-Run `source/build.sh`. Output goes to `source/out/`. Each GIF has its own script;
-`lib.py` holds the shared palette and shapes (`chat.py` is standalone, so a
-palette change must be made in both).
