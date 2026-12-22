@@ -8,7 +8,6 @@ be free, asks (or refuses when there is no terminal and no `--yes`, as
 The file is ordered constants, classes, then functions.
 """
 
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,7 +22,7 @@ from crisol.application.tuning.tools import (
     TuneTools,
 )
 from crisol.domain.tuning_runs import RunRecord, RunStatus
-from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.common import exit_with_error, say, stdin_is_tty
 from crisol.entrypoints.cli.tune_estimates import estimate_lines
 
 STOP_TEXT = {
@@ -212,28 +211,6 @@ def summary(result: BlockResult) -> str:
         f"runs left in block {result.block}; run the same command to "
         "resume"
     )
-
-
-def say(console: Console, text: str) -> None:
-    """
-    Print one plain line: no markup, no wrapping.
-
-    :param Console console: Where output goes.
-    :param str text: The line.
-    :returns: Nothing.
-    :rtype: None
-    """
-    console.print(text, markup=False, highlight=False, soft_wrap=True)
-
-
-def stdin_is_tty() -> bool:
-    """
-    Tell whether standard input is a terminal.
-
-    :returns: True when somebody can answer a question.
-    :rtype: bool
-    """
-    return sys.stdin.isatty()
 
 
 def print_record(

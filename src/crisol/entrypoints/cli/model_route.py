@@ -23,7 +23,11 @@ from crisol.config.settings import Settings, load_settings
 from crisol.domain.chat import Message, Role
 from crisol.domain.errors import ConfigError
 from crisol.domain.routing import RoutePolicy
-from crisol.entrypoints.cli.common import SuiteChoice, exit_with_error
+from crisol.entrypoints.cli.common import (
+    SuiteChoice,
+    exit_with_error,
+    require_route_policy,
+)
 from crisol.entrypoints.cli.completion import complete_model
 
 
@@ -85,12 +89,11 @@ def route_command(
     check_form(text, eval_questions, show, tools)
     try:
         settings = load_settings()
-        policy = build_route_policy(settings)
-        if policy is None:
-            exit_with_error(
-                f"no routing: block in {settings.models_file}, "
-                "nothing to route"
-            )
+        policy = require_route_policy(
+            build_route_policy(settings),
+            settings,
+            "no routing: block in {models_file}, nothing to route",
+        )
         check_loaded(settings, loaded)
         print_route(settings, policy, text, (show, tools), loaded)
     except (ConfigError, OSError) as error:

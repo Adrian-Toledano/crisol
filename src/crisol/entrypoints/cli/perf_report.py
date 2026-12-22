@@ -18,9 +18,8 @@ from rich.table import Table
 
 from crisol.application.perf.report import probe_label
 from crisol.domain.perf import PROBE_GROUPS, PerfSummary
-from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.common import exit_with_error, say
 from crisol.entrypoints.cli.perf_run import PerfToolError
-from crisol.entrypoints.cli.tune_run import say
 
 MISSING = "-"
 HEADERS = (

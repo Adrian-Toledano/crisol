@@ -28,7 +28,7 @@ from crisol.config.settings import load_settings
 from crisol.domain.errors import ConfigError
 from crisol.domain.evals import EvalResult, RunMode
 from crisol.entrypoints.cli.bench_report import think_text
-from crisol.entrypoints.cli.common import SuiteChoice, exit_with_error
+from crisol.entrypoints.cli.common import SuiteChoice, exit_with_error, say
 
 MAX_LISTED_IDS = 20
 LABEL_WIDTH = 15
@@ -153,11 +153,11 @@ def print_sides(
     :returns: Nothing.
     :rtype: None
     """
-    print_line(console, f"{suite}, A minus B")
+    say(console, f"{suite}, A minus B")
     for side, (run_id, run) in (("A", first), ("B", second)):
         think = think_text(run.key[2])
         mode = f"mode {run.key[4]}, " if run.key[4] else ""
-        print_line(
+        say(
             console,
             f"{side}: {run_id} (think {think}, {mode}"
             f"{len(run.results)} items, {run.at:%Y-%m-%d})",
@@ -178,7 +178,7 @@ def print_mode_note(console: Console, mode_a: str, mode_b: str) -> None:
     """
     quick_and_full = {RunMode.QUICK, RunMode.FULL}
     if {mode_a, mode_b} == quick_and_full:
-        print_line(
+        say(
             console,
             f"note: A is a {mode_a} run and B a {mode_b} run; only the "
             "items both have are paired, and a quick score is no-think "
@@ -202,8 +202,8 @@ def print_comparison(console: Console, comparison: PairedComparison) -> None:
         ("both fail", comparison.both_fail),
     )
     for label, count in cells:
-        print_line(console, f"{label:<{LABEL_WIDTH}}{count}")
-    print_line(console, summary_line(comparison))
+        say(console, f"{label:<{LABEL_WIDTH}}{count}")
+    say(console, summary_line(comparison))
     print_missing(console, "A", comparison.missing_in_a)
     print_missing(console, "B", comparison.missing_in_b)
 
@@ -223,16 +223,4 @@ def print_missing(console: Console, side: str, ids: Sequence[str]) -> None:
     shown = ", ".join(ids[:MAX_LISTED_IDS])
     left_out = len(ids) - MAX_LISTED_IDS
     suffix = f", and {left_out} more" if left_out > 0 else ""
-    print_line(console, f"not in {side}'s run: {shown}{suffix}")
-
-
-def print_line(console: Console, text: str) -> None:
-    """
-    Print one line without wrapping or markup.
-
-    :param Console console: Where output goes.
-    :param str text: The text.
-    :returns: Nothing.
-    :rtype: None
-    """
-    console.print(text, markup=False, highlight=False, soft_wrap=True)
+    say(console, f"not in {side}'s run: {shown}{suffix}")

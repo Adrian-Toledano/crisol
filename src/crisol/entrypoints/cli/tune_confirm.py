@@ -8,7 +8,6 @@ terminal unless `--yes` was given.
 The file is ordered constants, then functions.
 """
 
-import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -22,7 +21,11 @@ from crisol.application.tuning.tools import (
     TuneTools,
 )
 from crisol.domain.tuning_runs import RunRecord
-from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.common import (
+    ask_user,
+    exit_with_error,
+    stdin_is_tty,
+)
 
 type AskFn = Callable[[str], bool]
 type TerminalFn = Callable[[], bool]
@@ -113,27 +116,6 @@ def notice(estimate: RunEstimate) -> str:
         "every other program that uses it, and do not use the models "
         "meanwhile."
     )
-
-
-def ask_user(question: str) -> bool:
-    """
-    Ask a yes/no question on the terminal; the default is no.
-
-    :param str question: The question, without the `[y/N]` hint.
-    :returns: True when the user answered yes.
-    :rtype: bool
-    """
-    return typer.confirm(question, default=False)
-
-
-def stdin_is_tty() -> bool:
-    """
-    Tell whether standard input is a terminal.
-
-    :returns: True when somebody can answer a question.
-    :rtype: bool
-    """
-    return sys.stdin.isatty()
 
 
 def print_progress(record: RunRecord) -> None:

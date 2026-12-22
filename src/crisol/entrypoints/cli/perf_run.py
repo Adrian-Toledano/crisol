@@ -25,8 +25,8 @@ from crisol.domain.perf import (
     ProbeGroup,
     ProbeStatus,
 )
-from crisol.entrypoints.cli.common import exit_with_error
-from crisol.entrypoints.cli.tune_run import ask_to_go_on, say
+from crisol.entrypoints.cli.common import exit_with_error, say
+from crisol.entrypoints.cli.tune_run import ask_to_go_on
 
 SCRIPT_GROUPS = (ProbeGroup.TOOLING,)
 
