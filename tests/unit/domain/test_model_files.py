@@ -398,6 +398,9 @@ def test_a_model_file_may_be_empty() -> None:
         (["gguf", "text-generation"], None),
         ([], None),
         (["license:"], None),
+        (["license:  "], None),
+        (["LICENSE:Apache-2.0"], "apache-2.0"),
+        (["license:", "license:mit"], "mit"),
         (["license:other", "license:mit"], "other"),
     ],
 )

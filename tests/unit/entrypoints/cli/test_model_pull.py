@@ -783,6 +783,29 @@ def test_a_dry_run_shows_the_licence_and_asks_nothing(
     assert store.files() == ()
 
 
+def test_a_dry_run_of_an_unchecked_licence_warns_and_asks_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    --dry-run with a licence Crisol has not checked shows the warning, asks
+    nothing and downloads nothing.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 0, the licence and the warning
+        are shown, there is no question and the store is empty.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    store.seed_licence(SOURCE, "gemma")
+    code, output = pull_asking("", "--dry-run")
+    assert code == 0
+    assert "gemma" in output
+    assert "responsibility" in output
+    assert "Continue" not in output
+    assert store.files() == ()
+
+
 def test_a_model_that_does_not_fit_is_refused_before_the_licence(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

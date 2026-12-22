@@ -111,6 +111,24 @@ def test_a_hub_error_never_leaks_the_token() -> None:
     assert TOKEN not in str(raised.value)
 
 
+def test_a_gated_repository_licence_is_unavailable_without_the_token() -> None:
+    """
+    A 401 on the model card (a gated repository) is SourceUnavailable and
+    the token is masked.
+
+    :returns: Nothing. Passes when SourceUnavailable is raised and its text
+        has the status line but not the token.
+    :rtype: None
+    """
+    rig = HubStoreRig(token=TOKEN)
+    rig.seed_licence(SOURCE, "gemma")
+    rig.library.failure_text = f"401 Unauthorized, bearer {TOKEN}"
+    with pytest.raises(SourceUnavailable) as raised:
+        rig.store.licence(SOURCE)
+    assert "401 Unauthorized" in str(raised.value)
+    assert TOKEN not in str(raised.value)
+
+
 def test_the_token_is_passed_to_the_library() -> None:
     """
     The configured token reaches both the metadata and the download call.

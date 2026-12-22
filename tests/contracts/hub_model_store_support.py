@@ -193,8 +193,11 @@ class FakeHubLibrary(ModuleType):
         :param str repo: The repository.
         :returns: An entry whose tags carry the licence, when there is one.
         :rtype: SimpleNamespace
+        :raises FakeHubHTTPError: For a forced failure.
         :raises FakeRepositoryNotFound: For an unknown repository.
         """
+        if self.failure_text is not None:
+            raise FakeHubHTTPError(self.failure_text)
         if repo not in self.licences:
             raise FakeRepositoryNotFound(f"{repo} not found")
         licence = self.licences[repo]
