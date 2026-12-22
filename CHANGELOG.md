@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-22
+
+The first release of the project.
+
+Crisol runs language models on your own computer, on top of llama.cpp and
+llama-swap. You chat with them in the terminal, in Open WebUI or in VS Code.
+Crisol measures speed, GPU memory and answer quality, and tunes model presets
+with small experiments.
+
+Phase 15 is the consolidation. It adds no feature: shared helpers in the
+command line, two long modules split, tests and docs checked by tools, the CI
+hardened, the `psutil` dependency removed, `crisol bench eval runs` and
+`remove-run` added, and more than 5,700 fast tests.
+
 ### Added
 
 - `crisol bench eval runs` lists the runs in the eval CSV (id, rows, models,
@@ -19,11 +33,70 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The `huggingface-hub` pin is written once (the `hf` extra); the dev group uses the
   extra instead of repeating it. No change for users.
+- Shared command-line helpers (`say`, `ask_user`, `fail`) live in one module.
+- `bench_eval` and `model` are split into smaller modules, and the model id
+  is split and joined in one place (`domain/model_ids.py`).
+- Tests check that the docs match the code (counts, ADR index, supported
+  commands).
+- CI runs with a read-only token and a timeout, and it cancels superseded runs
+  of a pull request only.
+- The README usage table is grouped by task.
 
 ### Removed
 
 - The `psutil` dependency (ADR-0042). Total RAM is read from `/proc/meminfo`, with the
   same value on Linux and 0 MiB where the file does not exist.
+
+### Implemented phases, in order
+
+1. Phase 0, `v0.1.0`: the skeleton, with the project setup, CI, import rules
+   and the first decision records.
+2. Phase 1, `v0.2.0`: chat, `doctor` and `bench` on a llama-swap runtime.
+3. Phase 3, `v0.3.0`: Open WebUI running on top of llama-swap.
+4. Phase 4, `v0.4.0`: model management: pull, list, add, set, remove and show.
+5. Phase 5, `v0.5.0`: `crisol connect`, which connects the local models to
+   VS Code through Continue and Copilot Chat.
+6. Phase 6, `v0.6.0`: benchmarks, with speed and memory in `bench` and answer
+   quality in `bench eval`.
+7. Phase 7, `v0.7.0`: `crisol tune`, which tunes a model with designed
+   experiments.
+8. Phase 10, `v0.8.0`: `crisol perf`, which times Crisol's own commands, with
+   a stored baseline.
+9. Phase 9, `v0.9.0`: a read-only consolidation review, followed by small
+   cleanups.
+10. Phase 12, `v0.10.0`: the model router, a rule that picks the model for a
+    request.
+11. Phase 14, `v0.11.0`: faster, shorter evals, with a quick sample mode.
+12. Phase 13, `v0.12.0`: the CPU backend, so Crisol runs without a GPU.
+13. Phase 15, `v1.0.0`: the consolidation above.
+
+### Upcoming phases
+
+- Phase 8, remote access: a client-server mode with API keys. Deferred, low
+  priority.
+- Phase 11, long GPU runs: long measurement runs on a separate computer. A
+  placeholder.
+- After 1.0.0, a patch for any README fixes.
+
+### Dropped phases
+
+- Phase 2, the reflection loop: dropped on 2026-12-19 because it offered no
+  benefit for this project (ADR-0034).
+- Phase 5b, tools and MCP: moved out of Crisol on 2026-12-21. It may become a
+  separate project.
+
+### Small changes outside a phase
+
+- 0.3.1: Open WebUI listens on port 3001.
+- 0.3.2: a live smoke test for Open WebUI, and a research report on tuning.
+- 0.4.1: `crisol ui` waits until Open WebUI is up.
+- 0.5.1: the `:agent` preset has the right size, 40960 tokens.
+- 0.6.1: `crisol bench eval` writes to its own results file.
+- 0.7.1: spikes that checked the KV-cache formula and the machine's noise.
+- 0.8.1: faster start-up and a faster test suite.
+- 0.12.1: the licence is shown before a model download, and two new router
+  signals. Also `make live-ttl`, and small fixes to `doctor` and `install.sh`.
+- 0.12.2: the README usage table is grouped by task.
 
 ## [0.12.2] - 2026-12-22
 
@@ -1181,7 +1254,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.2...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.2...v1.0.0
 [0.12.2]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.11.0...v0.12.0
