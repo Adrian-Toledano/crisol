@@ -927,3 +927,42 @@ def test_recover_tools_use_the_compose_file_next_to_the_config() -> None:
     assert tools.compose_file == Path("/srv/crisol/compose.yaml")
     assert tools.run is run_command
     assert tools.file_exists is Path.is_file
+
+
+def test_route_policy_reads_the_block_of_the_models_file(
+    tmp_path: Path,
+) -> None:
+    """
+    `registry: yaml` reads the `routing:` block from `models_file`.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. A pass means the policy has the file's default.
+    :rtype: None
+    """
+    models = tmp_path / "models.yaml"
+    models.write_text(
+        "models:\n  - {alias: z, id: id-z, roles: [chat]}\n"
+        "routing:\n  default: z\n"
+    )
+    policy = bootstrap.build_route_policy(
+        Settings(registry="yaml", models_file=models)
+    )
+    assert policy is not None
+    assert policy.default == "z"
+
+
+def test_route_policy_is_none_without_a_block_or_with_the_fake_registry(
+    tmp_path: Path,
+) -> None:
+    """
+    No `routing:` block, or no models file at all, means no policy.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. A pass means both cases give None.
+    :rtype: None
+    """
+    models = tmp_path / "models.yaml"
+    models.write_text("models:\n  - {alias: z, id: id-z, roles: [chat]}\n")
+    without_block = Settings(registry="yaml", models_file=models)
+    assert bootstrap.build_route_policy(without_block) is None
+    assert bootstrap.build_route_policy(Settings()) is None

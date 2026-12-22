@@ -319,6 +319,85 @@ The folder mount also makes `deploy/runtime/.env` and `compose.yaml` visible
 inside the llama-swap container (read-only, host network), so keep secrets
 out of that folder.
 
+### Chat with `--model auto`
+
+`crisol chat --model auto` picks the model for each turn from the
+`routing:` block of `models.yaml` (see `crisol model route`). Before each
+reply it asks the runtime which model is loaded, applies the rules and
+prints one line, for example `route: qwen3-8b-q4_k_m (default)`, then sends
+the turn to that model. The conversation history is shared by all the
+models. `auto` works only when given with `--model`; `default_model: auto`
+is an error. Without a `routing:` block the command exits with an error.
+If the runtime cannot be asked, no model counts as loaded.
+
+### Routing dry run
+
+`crisol model route "<text>"` applies the `routing:` block of
+`config/models.yaml` (ADR-0038) to one text and prints the model and the
+reason. It sends no request and needs no GPU or server. It assumes no model
+is loaded; `--loaded <alias>` pretends one is, to show the sticky choice.
+
+```bash
+uv run crisol model route "Explain this loop"
+uv run crisol model route "Explain this loop" --loaded qwen3-8b-q4_k_m
+uv run crisol model route --eval            # the 187 bundled questions
+uv run crisol model route --eval --show     # and each question's model
+```
+
+`--eval` reads the three suites under `config/bench/` (IFEval, GSM8K, BFCL)
+and prints, per suite and in total, how many questions go to each model.
+Each question is routed alone, with the same loaded model (none unless
+`--loaded` is given). Without a `routing:` block the command says so on
+one line and exits 1.
+
+#### The example rules and their split
+
+`config/models.yaml` ends with a commented-out `routing:` block (ADR-0038),
+so the shipped config has no routing and `crisol model route` exits 1 until
+someone enables it. Its rules, in order (first match wins):
+
+1. `code_fence: true` -> `qwen3-8b-q4_k_m`, `hard: true`. It is first so a
+   request with code never falls to a sticky length rule and stays on the
+   1.7B; hard makes it override the loaded model.
+2. `prompt_chars_over: 300` -> `qwen3-8b-q4_k_m` (not hard).
+
+The default is `qwen3-1.7b-q8_0` and `sticky` is true. `--eval` routes each
+question alone, so sticky has no effect in it. The split of the 187 bundled
+questions (measured 2026-12-21 with a temporary copy of the file and
+`CRISOL_REGISTRY=yaml`, no GPU), shown as 1.7B/8B:
+
+| Length threshold | IFEval (97) | GSM8K (50) | BFCL (40) | Total (187) |
+|---|---|---|---|---|
+| over 150 | 31/66 | 0/50 | 40/0 | 71/116 |
+| over 300 (the example) | 80/17 | 10/40 | 40/0 | 130/57 |
+| over 600 | 95/2 | 47/3 | 40/0 | 182/5 |
+
+Reading it: with 300, 57 of 187 questions (30%) go to the 8B, mostly GSM8K,
+which is the suite where the 8B is expected to help. A length rule cannot
+single out IFEval: the table shows IFEval's questions spread across the
+same lengths as GSM8K's, so a threshold low enough to catch most of IFEval
+(150) also sends all of GSM8K, and one that spares GSM8K (600) sends almost
+no IFEval. Rules on words (for example
+"at least N words") and a tools rule are in the backlog
+([Router follow-up: more signals](backlog.md)).
+
+#### Pass mark
+
+A rule set is default-worthy only if both hold on the quick sample
+(the quick sample, a flag Phase 14 adds):
+
+- its pass rate is not below the pass rate of always-1.7B, taking the
+  printed margin into account; and
+- it sends no more than half of the items to the 8B.
+
+Otherwise the rules stay an example. The 300 rule above sends 30% in the
+dry run, so it meets the second condition; the first needs the GPU.
+
+Status: `v0.10.0` ships the router with this split and this pass mark. The
+router eval (plan commit 269) is pending: it is measured with Phase 14, in
+its GPU window (owner, 2026-12-22). Until then the rules are an example, not
+a default.
+
 One-time migration: Compose now mounts the `deploy/runtime` directory
 (`./:/app/cfg:ro`) instead of the single file. If llama-swap was started
 before this change, run `crisol ui start` once to recreate the container. It
@@ -648,6 +727,21 @@ thinking on and what `--limit N` and `--no-think` do, and asks `Run it?`
 run"; no request is sent. `--yes` skips the question. When standard input is
 not a terminal and `--yes` is absent, the command stops with exit 1 instead
 of waiting.
+
+**`-m auto`** (the model router, ADR-0038): the models file must have a
+`routing:` block, else the command stops with one line. The rules choose the
+model of each item from its prompt; the loaded model handed to the rules is
+the one that answered the previous item (none for the first), so sticky mode
+behaves as in a real chat. Each item line ends with `-> <model id>`. The
+rows are recorded under the model `auto`, with the same columns as any other
+run, and the id that answered is written at the start of `detail`, for
+example `[qwen3-8b-q4_k_m] all 3 instructions followed` (after `truncated:`
+when the reply was cut). So `bench eval compare auto qwen3-8b-q4_k_m --suite
+gsm8k` works as for two models. `--presets` does not expand `auto`; `--suite`,
+`--limit`, `--think/--no-think` and `--yes` apply as usual. The build is read
+the first time each model is used and the GPU is released at the end. A real
+`auto` run loads both models in turn, so it needs the GPU and the owner's
+go-ahead.
 
 Columns of `eval.csv`: `at`, `model`, `preset`, `think`, `suite`, `item_id`,
 `passed`, `detail`, `completion_tokens`, `server_build` and `run_id`. The

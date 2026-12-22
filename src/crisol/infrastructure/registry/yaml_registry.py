@@ -10,7 +10,8 @@ no `:`), `roles` (a list of `chat`, `code` or `critic`) and, optionally,
 `tool_use`; absent derives it from `--jinja`, `[]` opts out) and `presets`
 (name -> only the `flags`, `context_length` and `ttl` that differ; a preset
 inherits the editor fields). `shared` holds `base`,
-`health_check_timeout` and `ttl` (ADR-0024). An unknown key anywhere is a
+`health_check_timeout` and `ttl` (ADR-0024). An optional `routing` block is
+read by `routing_reader`, not here (ADR-0038). An unknown key anywhere is a
 `ConfigError`, and so is a duplicate alias or runtime id (presets included).
 The order of the list decides each role's default: the first model with the
 role.
@@ -32,6 +33,7 @@ from typing import Any
 from crisol.domain.errors import ConfigError, ModelNotFound, NoModelForRole
 from crisol.domain.model_ids import ModelId, join_id
 from crisol.domain.models import ModelRole, ModelSpec
+from crisol.domain.routing import AUTO
 from crisol.infrastructure.registry.fields import (
     check_keys,
     parse_capabilities,
@@ -45,7 +47,7 @@ from crisol.infrastructure.registry.fields import (
 )
 from crisol.yaml_file import read_yaml_file
 
-TOP_KEYS = frozenset({"models", "shared"})
+TOP_KEYS = frozenset({"models", "shared", "routing"})
 ENTRY_KEYS = frozenset(
     {
         "alias",
@@ -281,6 +283,10 @@ def build_spec(path: Path, position: int, entry: Any) -> ModelSpec:
     runtime_id = entry.get("id")
     if not isinstance(alias, str):
         raise ConfigError(f"{where}: alias must be text")
+    if alias == AUTO:
+        raise ConfigError(
+            f"{where}: alias '{AUTO}' is reserved for the model router"
+        )
     if not isinstance(runtime_id, str):
         raise ConfigError(f"{where}: id must be text")
     check_plain_id(where, runtime_id)

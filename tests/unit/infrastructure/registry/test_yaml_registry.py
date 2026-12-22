@@ -866,3 +866,20 @@ def test_bad_editor_fields_are_config_errors_naming_the_entry(
     assert "models.yaml" in message
     assert "entry 1" in message
     assert problem in message
+
+
+def test_an_alias_named_auto_is_a_config_error(tmp_path: Path) -> None:
+    """
+    `--model auto` means the router, so no model may take that alias.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when ConfigError names file, entry and alias.
+    :rtype: None
+    """
+    text = "models:\n  - {alias: auto, id: id-a, roles: [chat]}\n"
+    with pytest.raises(ConfigError) as raised:
+        load(tmp_path, text)
+    message = str(raised.value)
+    assert "models.yaml" in message
+    assert "entry 1" in message
+    assert "'auto'" in message

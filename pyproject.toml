@@ -1,6 +1,6 @@
 [project]
 name = "crisol-ai"
-version = "0.9.6"
+version = "0.10.0"
 description = "Local LLM platform: chat, tuning, performance measurement and editor integration over llama.cpp."
 readme = "README.md"
 license = "Apache-2.0"
@@ -82,7 +82,7 @@ markers = [
 
 [tool.mutmut]
 source_paths = ["src"]
-also_copy = ["src", "tests", "config", "deploy", "docs", "scripts", "pyproject.toml"]
+also_copy = ["src", "tests", "config", "deploy", "docs", "scripts", "pyproject.toml", "install.sh", "quickstart.sh"]
 pytest_add_cli_args = ["-p", "no:cacheprovider"]
 
 [tool.coverage.run]

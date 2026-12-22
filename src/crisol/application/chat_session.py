@@ -6,6 +6,7 @@ the model through the `LLMProvider` and `ModelRegistry` ports only.
 
 from collections.abc import Generator
 
+from crisol.application.chat_auto import ChatAutoRouter
 from crisol.application.model_names import resolve_runtime_id
 from crisol.domain.chat import (
     ChatChunk,
@@ -15,8 +16,10 @@ from crisol.domain.chat import (
     Message,
     Role,
 )
+from crisol.domain.errors import ConfigError
 from crisol.domain.models import ModelRole
 from crisol.domain.ports import LLMProvider, ModelRegistry
+from crisol.domain.routing import RouteDecision
 
 
 class ChatSession:
@@ -36,6 +39,7 @@ class ChatSession:
         registry: ModelRegistry,
         system_prompt: str | None = None,
         options: GenerationOptions | None = None,
+        router: ChatAutoRouter | None = None,
     ) -> None:
         """
         Build an empty session.
@@ -46,6 +50,8 @@ class ChatSession:
             None for no system message.
         :param GenerationOptions | None options: Sampling options for every
             request. None means the server defaults.
+        :param ChatAutoRouter | None router: Chooses the model of each turn
+            for `route`, or None when the session is not routed.
         :returns: Nothing.
         :rtype: None
         """
@@ -53,6 +59,7 @@ class ChatSession:
         self._registry = registry
         self._system = self._system_messages(system_prompt)
         self._options = options or GenerationOptions()
+        self._router = router
         self._turns: list[Message] = []
 
     @property
@@ -64,6 +71,21 @@ class ChatSession:
         :rtype: tuple[Message, ...]
         """
         return self._system + tuple(self._turns)
+
+    def route(self, text: str) -> RouteDecision:
+        """
+        Choose the model for the next user message from the routing rules.
+
+        The history is shared by all models, so it is not touched.
+
+        :param str text: What the user says next.
+        :returns: The chosen alias and why.
+        :rtype: RouteDecision
+        :raises ConfigError: If the session has no router.
+        """
+        if self._router is None:
+            raise ConfigError("this session has no routing policy")
+        return self._router.choose(self.messages, text)
 
     def send(self, text: str, alias: str | None = None) -> ChatResult:
         """

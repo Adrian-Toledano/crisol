@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.9.6). Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
+> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.10.0). Phase 12 (the model router) is released as `v0.10.0`; the router eval of `auto` is pending with Phase 14. Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -1001,6 +1001,75 @@ and the GPU of that computer match what these plans assume (hardware profile, §
 Open points: which computer, its GPU, how it is reached, and who pays the GPU time.
 
 
+### Phase 12: the model router → `v0.10.0`
+
+Status: **released as v0.10.0 (2026-12-21); the router eval of `auto` is pending with Phase 14**; commits 260-268 done, 269 pending (owner answers recorded in
+[`docs/research/model-router.md`](research/model-router.md), sections 2 to 6; ADR-0038). Phase 11
+stays a placeholder; the owner wants one minor version per phase until the project is public, so
+this phase is `v0.10.0`. Commit numbers 260-269.
+
+Scope: `crisol chat --model auto` picks `qwen3-1.7b-q8_0` or `qwen3-8b-q4_k_m` for each user
+turn from fixed rules, prints the choice and the reason, and sends the request to the chosen id.
+A pure function on the client, no proxy, no new port, no change to `llama-swap.yaml` or the
+endpoint.
+
+#### Planning gate
+
+- **Objective served:** use the small fast model for easy requests and the large model for hard
+  ones without the person choosing each time.
+- **Existing tools considered:** llama-swap (routes by model name only, not verified otherwise);
+  a Crisol proxy (deferred, ADR-0022); a classifier (a model call that can cost a swap). None
+  fits the first version.
+- **ADR-0031:** the rule reads only the request, before any model output exists, and its only
+  effect is the `model` string. See ADR-0038.
+
+#### Checkpoints
+
+- **A (commits 261-267):** domain entities, the rule function, sticky mode, the YAML reader,
+  `crisol model route` (dry run), `chat --model auto`, `bench eval -m auto`. No GPU.
+- **B (commits 268-269):** the dry-run split and the pass mark (owner and Claude read it
+  together, no GPU), then the GPU eval, which needs the owner's go-ahead and a time cap (moved to Phase 14, see commit 269).
+
+#### Commits
+
+| No. | Title | Files it may touch |
+|---|---|---|
+| 260 | `docs: add the model router plan section and ADR-0038` | `docs/plan.md`, `docs/adr/0038-model-router-on-the-client.md` |
+| 261 | `feat(domain): add routing rule and decision entities` | new `src/crisol/domain/routing.py`, its tests |
+| 262 | `feat(application): choose a model from size and code-fence rules` | new `src/crisol/application/model_router.py`, its tests |
+| 263 | `feat(application): keep the loaded model unless a rule is hard` | `src/crisol/application/model_router.py`, its tests |
+| 264 | `feat(infrastructure): read the routing block from the models file` | `src/crisol/infrastructure/registry/` (reader), `config/models.yaml`, tests; rejects `auto` as `default_model` |
+| 265 | `feat(cli): add crisol model route for a dry run` | `src/crisol/entrypoints/cli/model.py` (registers it), new `src/crisol/entrypoints/cli/model_route.py` and `src/crisol/application/model_route.py` (text), `src/crisol/bootstrap/` (`build_route_policy`), tests; one text and the 187 eval questions, no GPU |
+| 266 | `feat(cli): accept --model auto in chat and print the choice` | `src/crisol/entrypoints/cli/chat.py`, `ChatSession`, tests |
+| 267 | `feat(evals): resolve auto per item in crisol bench eval` | `src/crisol/application/evals/`, `src/crisol/entrypoints/cli/bench_eval.py`, tests |
+| 268 | `docs: record the dry-run split and set the router pass mark` | `docs/runtime.md`, `docs/research/model-router.md`, this section |
+| 269 | `docs: record the router eval result and tune the rules` | `docs/runtime.md`, `config/models.yaml`; GPU window Moved (owner, 2026-12-22): not part of the `v0.10.0` release. It runs after Phase 14 is merged, as a quick-sample eval, in the same GPU window as Phase 14's measurement. `v0.10.0` ships the router with the dry-run split and the pass mark (268) and says the router eval is pending. |
+
+Parallel work and merge order (separate files, separate worktrees): 260 runs alone and first.
+261 is the first code commit. Then 262 and 264 are independent (different packages); 263
+follows 262 (same file). 265 and 267 touch different CLI and eval files and can run in parallel
+after 262 and 264. 266 touches `chat.py` and `ChatSession`, so it runs after 263. 268 needs the
+output of 265 and the owner's time, not the GPU. 269 is last and needs the GPU. Merge order:
+260, 261, (262 then 263) with 264, then 265, 266, 267, 268, then 269.
+
+#### Decisions made (owner, 2026-12-21)
+
+1. A client-side function inside Crisol; no proxy, no llama-swap change.
+2. Simple rules (request size, code fence); a tag such as `/big` and a classifier come later,
+   if at all.
+3. Sticky on by default: keep the loaded model unless a rule is marked hard.
+4. The rules live in a `routing:` block of `config/models.yaml`; an unknown alias is an error
+   at load time.
+5. `auto` is never a default: `default_model: auto` is an error, and `auto` works only when
+   someone picks it on purpose.
+6. Editors (Continue, Copilot Chat) are out of scope for this version.
+7. The pass mark is set after the dry run, not now.
+8. The GPU window for the final eval is asked again later, with a time cap.
+
+Risks: size in characters is a rough signal of difficulty; sticky mode can keep a hard request
+on the small model; the three eval suites do not cover code editing or long chat. Details in
+the research note, section 5.
+
 ---
 
 ## 5. First 10 tests
@@ -1135,6 +1204,7 @@ The ADRs that exist are the files in `docs/adr/`; this table is a short index. A
 | 0035 Tuning by designed experiments | Two-level factorial designs with center points and replicates, stdlib only, CLI only, server settings only in V1; the best point maximizes one response within limits and must pass a confirmation and a quality guard before a preset is written. |
 | 0036 Performance measurement | Phase 10: how time is measured, `crisol perf`, `perf.csv` (docs/adr/0036). |
 | 0037 bootstrap as a package | `bootstrap.py` becomes the `bootstrap` package with a lazy facade (docs/adr/0037). |
+| 0038 Model router on the client | Phase 12: a rule function chooses the model, sticky, no proxy (docs/adr/0038). |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model and DOM automation before pixels (separate web-testing project, ADR-0031). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)

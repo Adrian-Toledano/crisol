@@ -37,6 +37,7 @@ if TYPE_CHECKING:
         build_model_catalog as build_model_catalog,
         build_model_store as build_model_store,
         build_remove_tools as build_remove_tools,
+        build_route_policy as build_route_policy,
         build_running_ids as build_running_ids,
         build_safe_writer as build_safe_writer,
     )
@@ -101,6 +102,7 @@ HOME_OF_NAME = {
     "build_model_catalog": "models",
     "build_model_store": "models",
     "build_remove_tools": "models",
+    "build_route_policy": "models",
     "build_running_ids": "models",
     "build_safe_writer": "models",
     "build_recover_tools": "runtime",
