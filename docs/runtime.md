@@ -658,6 +658,7 @@ uv run crisol bench eval -m qwen3-1.7b-q8_0                 # all three suites
 uv run crisol bench eval -m qwen3-1.7b-q8_0 --presets       # base, then presets
 uv run crisol bench eval -m <a> -m <b> --suite gsm8k --limit 30
 uv run crisol bench eval -m qwen3-1.7b-q8_0 --no-think      # much faster
+uv run crisol bench eval -m qwen3-1.7b-q8_0 --quick         # fixed sample, no-think
 uv run crisol bench eval report                             # pass counts, ranges
 uv run crisol bench eval compare <a> <b> --suite ifeval     # paired
 ```
@@ -666,12 +667,24 @@ The settings of a real run are the ones of `bench` (provider, runtime,
 registry, hardware). The results go to `~/.local/share/crisol/eval.csv`
 (setting `eval_csv`, environment `CRISOL_EVAL_CSV`, or `--csv`); the file is
 apart from `bench.csv`. `--limit N` runs the first N items of each suite.
+`--quick` runs a fixed sample of each suite instead (30 IFEval, 30 GSM8K,
+20 BFCL items, stratified, the same on every run; ADR-0040) with thinking off
+unless `--think` is given, and never asks the long-run question. Its range is
+wider and its scores are not comparable with thinking-on ones. Its answer budget is 512 tokens (a longer reply is cut and marked
+`truncated`); full runs keep 1024 (no-think) and 4096. It cannot be
+combined with `--limit`. The IFEval strata are the first instruction id; the
+BFCL strata are the id category (`simple_python`, `multiple`), because the
+function names are almost all different; GSM8K has none.
 `--think/--no-think` is recorded in each row. The server's prompt cache is
 off for every request.
 
 While an entry runs, one line per finished item is printed, for example
 `  ifeval 12/97 ifeval-136 passed` (`failed`, and `(truncated)` when the reply
-was cut at the token limit); the counter is per suite. A run with more than
+was cut at the token limit); the counter is per suite. After each suite's count a margin line says how much certainty the run
+gives, for example `ifeval sample: n=30 of 97, 95 percent range +-9 points,
+2 truncated` ("sample" only when the run has fewer items than the suite;
+the half-width is that of the Wilson range; `truncated` counts replies cut
+at the token budget, which score as failures). A run with more than
 60 items per model (no `--limit`, or a limit that leaves more) first prints
 how many entries and items it will score, says it can take hours with
 thinking on and what `--limit N` and `--no-think` do, and asks `Run it?`

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `crisol bench eval` prints, after each suite, a margin line: the number of
+  items run out of the suite ("sample" when it is not all of it), the 95
+  percent range as plus or minus points, and how many replies were cut.
+- `crisol bench eval --quick` (with a 512-token answer budget) runs a fixed stratified sample of each suite
+  (30 IFEval, 30 GSM8K, 20 BFCL items) with thinking off unless `--think`
+  is given, and does not ask the long-run question; not with `--limit`.
 - `config/models.yaml` may have an optional `routing:` block (default model,
   sticky, rules) for the model router; it is read and validated, and used by
   `chat --model auto` and `bench eval -m auto`. Setting `default_model` to `auto` is now an error.

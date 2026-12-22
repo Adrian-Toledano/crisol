@@ -38,3 +38,13 @@ SUITE_SOURCES = {
     EvalSuite.GSM8K: SuiteSource("gsm8k", "problems.jsonl", load_gsm8k_items),
     EvalSuite.BFCL: SuiteSource("bfcl", "items.jsonl", load_bfcl_items),
 }
+
+# Items of the fixed sample a quick run takes from each suite (ADR-0040).
+QUICK_SIZES = {
+    EvalSuite.IFEVAL: 30,
+    EvalSuite.GSM8K: 30,
+    EvalSuite.BFCL: 20,
+}
+# Answer budget of a quick run: a reply that needs more is cut and scores
+# as a failure, with `truncated` marked in its detail.
+QUICK_MAX_TOKENS = 512

@@ -110,6 +110,7 @@ def make_runner(
     provider: FakeLLMProvider,
     runtime: LoggedRuntime | None = None,
     think: bool | None = None,
+    max_tokens: int | None = None,
 ) -> EvalRunner:
     """
     Build a runner on the fakes and the fixed clock.
@@ -117,11 +118,17 @@ def make_runner(
     :param FakeLLMProvider provider: The provider.
     :param LoggedRuntime | None runtime: The runtime, or a new one.
     :param bool | None think: The thinking switch.
+    :param int | None max_tokens: The answer budget, or None for the
+        default of the thinking switch.
     :returns: The runner.
     :rtype: EvalRunner
     """
     return EvalRunner(
-        provider, runtime or LoggedRuntime(), clock=fixed_clock, think=think
+        provider,
+        runtime or LoggedRuntime(),
+        clock=fixed_clock,
+        think=think,
+        max_tokens=max_tokens,
     )
 
 
@@ -593,3 +600,20 @@ def test_a_think_off_request_asks_for_exactly_1024_tokens() -> None:
     provider = FakeLLMProvider(known_models=["m1"])
     make_runner(provider, think=False).run("m1", (GSM8K,))
     assert item_requests(provider)[0].options.max_tokens == 1024
+
+
+def test_a_max_tokens_option_replaces_the_answer_budget() -> None:
+    """
+    A budget given to the runner is sent on every item, with thinking
+    off or on, and the build probe stays at one token.
+
+    :returns: Nothing. Passes when each item request asks for 512 and the
+        probe for 1.
+    :rtype: None
+    """
+    for think in (False, True, None):
+        provider = FakeLLMProvider(known_models=["m1"])
+        make_runner(provider, think=think, max_tokens=512).run("m1", (GSM8K,))
+        sent = item_requests(provider)
+        assert [r.options.max_tokens for r in sent] == [512]
+        assert provider.requests[0].options.max_tokens == 1

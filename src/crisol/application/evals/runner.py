@@ -88,6 +88,7 @@ class EvalRunner:
         clock: Callable[[], datetime] | None = None,
         think: bool | None = None,
         on_item: Callable[[ItemProgress], None] | None = None,
+        max_tokens: int | None = None,
     ) -> None:
         """
         Build the runner.
@@ -101,6 +102,9 @@ class EvalRunner:
         :param Callable[[ItemProgress], None] | None on_item: Called once
             after each item is scored, so a caller can show progress. None
             means no report.
+        :param int | None max_tokens: The answer budget of every item, in
+            place of the default of the thinking switch. None keeps the
+            default. The build probe is not affected.
         :returns: Nothing.
         :rtype: None
         """
@@ -109,6 +113,7 @@ class EvalRunner:
         self._clock = clock or utc_now
         self._think = think
         self._on_item = on_item
+        self._max_tokens = max_tokens
 
     def run(
         self, model_id: str, items: Sequence[EvalItem]
@@ -343,7 +348,7 @@ class EvalRunner:
         :returns: The request.
         :rtype: ChatRequest
         """
-        budget = (
+        budget = self._max_tokens or (
             NO_THINK_MAX_TOKENS if self._think is False else THINK_MAX_TOKENS
         )
         return ChatRequest(

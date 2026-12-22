@@ -22,6 +22,7 @@ from rich.console import Console
 
 from crisol.application.evals.auto import EvalAutoRouter
 from crisol.application.evals.compare import Rate, pass_rate
+from crisol.application.evals.report import margin_line
 from crisol.application.evals.results_csv import (
     EvalCsvError,
     append_eval_results,
@@ -32,7 +33,13 @@ from crisol.application.evals.runner import (
     EvalRunner,
     ItemProgress,
 )
-from crisol.application.evals.suites import SUITE_SOURCES, SuiteSource
+from crisol.application.evals.sample import sample_items
+from crisol.application.evals.suites import (
+    QUICK_MAX_TOKENS,
+    QUICK_SIZES,
+    SUITE_SOURCES,
+    SuiteSource,
+)
 from crisol.bootstrap.container import Container, build_container
 from crisol.bootstrap.models import build_route_policy
 from crisol.config.settings import Settings, load_settings
@@ -78,6 +85,8 @@ class EvalOptions:
         all.
     :ivar Path | None csv: The CSV to append to, or None for the setting.
     :ivar bool yes: Whether to skip the question before a long run.
+    :ivar bool quick: Whether to run the fixed sample of each suite, with
+        thinking off unless `think` is given (ADR-0040).
     """
 
     models: tuple[str, ...]
@@ -88,6 +97,7 @@ class EvalOptions:
     limit: int | None
     csv: Path | None
     yes: bool = False
+    quick: bool = False
 
 
 eval_app = typer.Typer(help=EVAL_HELP)
@@ -159,6 +169,17 @@ def eval_command(
             help="Append to this CSV instead of the `eval_csv` setting.",
         ),
     ] = None,
+    quick: Annotated[
+        bool,
+        typer.Option(
+            "--quick",
+            help="Run a fixed sample of each suite (30 IFEval, 30 GSM8K, "
+            "20 BFCL) with thinking off unless --think is given, and "
+            "skip the long-run question. The range is wider and the "
+            "scores are not comparable with thinking-on ones. Not with "
+            "--limit.",
+        ),
+    ] = False,
     yes: Annotated[
         bool,
         typer.Option(
@@ -184,6 +205,7 @@ def eval_command(
     :param bool | None think: Thinking switch, or None for the setting.
     :param int | None limit: Items per suite, at least 1, or None for all.
     :param Path | None csv: The CSV path, or None for the setting.
+    :param bool quick: Run the fixed sample of each suite.
     :param bool yes: Skip the question before a long run.
     :returns: Nothing. Prints one block per model and the CSV path; on a
         domain error writes a message to standard error and exits with
@@ -202,6 +224,7 @@ def eval_command(
         limit,
         csv,
         yes,
+        quick,
     )
     try:
         run_eval(Console(), options)
@@ -234,18 +257,18 @@ def run_eval(console: Console, options: EvalOptions) -> None:
     :raises ModelNotFound: If a name with a preset is unknown.
     :raises OSError: If the CSV cannot be read or written.
     """
+    check_quick(options)
     settings = apply_provider(load_settings(), options.provider)
     warn_if_runtime_is_fake(settings)
     path = options.csv or settings.eval_csv
     names = options.models or (settings.default_model,)
     policy = policy_for(settings, names)
     check_header(path)
-    items = load_items(settings, options.suites, options.limit)
+    totals = suite_totals(settings, options.suites)
+    items = load_items(settings, options.suites, options.limit, options.quick)
     container = build_container(settings)
     model_ids = resolve_entries(container.registry, names, options.presets)
-    think = options.think
-    if think is None:
-        think = think_option(settings.think)
+    think = think_for(options, settings)
     if not confirmed(console, options, len(model_ids), len(items)):
         return
     runner = EvalRunner(
@@ -253,6 +276,7 @@ def run_eval(console: Console, options: EvalOptions) -> None:
         container.runtime,
         think=think,
         on_item=lambda progress: print_progress(console, progress),
+        max_tokens=QUICK_MAX_TOKENS if options.quick else None,
     )
     note_jinja(console, options.suites)
     router = auto_router(container, policy)
@@ -260,10 +284,43 @@ def run_eval(console: Console, options: EvalOptions) -> None:
     for position, model_id in enumerate(model_ids, start=1):
         announce(console, model_id, position, len(model_ids))
         results = run_entry(runner, model_id, items, router)
-        save_and_report(console, container, path, results)
+        save_and_report(console, container, path, results, totals)
         saved += len(results)
     message = f"{saved} rows appended to {path}"
     console.print(message, markup=False, highlight=False, soft_wrap=True)
+
+
+def check_quick(options: EvalOptions) -> None:
+    """
+    Refuse `--quick` together with `--limit`, before any work.
+
+    :param EvalOptions options: What was asked.
+    :returns: Nothing.
+    :rtype: None
+    :raises typer.Exit: With code 1 when both were given.
+    """
+    if options.quick and options.limit is not None:
+        exit_with_error(
+            "--quick runs a fixed sample of each suite; do not combine "
+            "it with --limit"
+        )
+
+
+def think_for(options: EvalOptions, settings: Settings) -> bool | None:
+    """
+    Choose the thinking switch: the flag, else off for a quick run, else
+    the setting.
+
+    :param EvalOptions options: What was asked.
+    :param Settings settings: Supplies the `think` setting.
+    :returns: The switch, or None to leave the server default.
+    :rtype: bool | None
+    """
+    if options.think is not None:
+        return options.think
+    if options.quick:
+        return False
+    return think_option(settings.think)
 
 
 def policy_for(settings: Settings, names: Sequence[str]) -> RoutePolicy | None:
@@ -337,7 +394,7 @@ def confirmed(
     Ask before a long run, unless it is short or `--yes` was given.
 
     :param Console console: Where output goes.
-    :param EvalOptions options: What was asked.
+    :param EvalOptions options: What was asked; a quick run never asks.
     :param int entries: Models to score, presets included.
     :param int items: Items each entry will run.
     :returns: True to go on; False when the user declined, after saying
@@ -346,7 +403,7 @@ def confirmed(
     :raises typer.Exit: With code 1 when a question is needed but standard
         input is not a terminal.
     """
-    if options.yes or items <= CONFIRM_ABOVE_ITEMS:
+    if options.yes or options.quick or items <= CONFIRM_ABOVE_ITEMS:
         return True
     if not stdin_is_tty():
         exit_with_error(
@@ -452,9 +509,10 @@ def load_items(
     settings: Settings,
     suites: Sequence[SuiteChoice],
     limit: int | None,
+    quick: bool = False,
 ) -> tuple[EvalItem, ...]:
     """
-    Read the items of the chosen suites, cut to `limit` each.
+    Read the items of the chosen suites, cut to `limit` each or sampled.
 
     The item files sit beside the bench prompts file, in one folder per
     suite.
@@ -462,7 +520,9 @@ def load_items(
     :param Settings settings: Supplies `bench_prompts`.
     :param Sequence[SuiteChoice] suites: The suites, in run order.
     :param int | None limit: Items per suite, or None for all.
-    :returns: The items of each suite in file order, suite after suite.
+    :param bool quick: Take the fixed sample of each suite instead.
+    :returns: The items of each suite in file order (the sample, sorted by
+        id, when quick), suite after suite.
     :rtype: tuple[EvalItem, ...]
     :raises ConfigError: If an items file is invalid.
     :raises OSError: If an items file cannot be read.
@@ -472,8 +532,34 @@ def load_items(
     for suite in suites:
         source = SUITE_SOURCES[suite]
         path = root / source.folder / source.filename
-        items.extend(read_suite(source, path)[:limit])
+        found = read_suite(source, path)
+        if quick:
+            items.extend(sample_items(found, QUICK_SIZES[suite]))
+        else:
+            items.extend(found[:limit])
     return tuple(items)
+
+
+def suite_totals(
+    settings: Settings, suites: Sequence[SuiteChoice]
+) -> dict[str, int]:
+    """
+    Count the items of each whole suite, whatever the run takes of it.
+
+    :param Settings settings: Supplies `bench_prompts`.
+    :param Sequence[SuiteChoice] suites: The suites of the run.
+    :returns: The item count by suite name.
+    :rtype: dict[str, int]
+    :raises ConfigError: If an items file is invalid.
+    :raises OSError: If an items file cannot be read.
+    """
+    root = settings.bench_prompts.parent
+    totals: dict[str, int] = {}
+    for suite in suites:
+        source = SUITE_SOURCES[suite]
+        path = root / source.folder / source.filename
+        totals[suite.value] = len(read_suite(source, path))
+    return totals
 
 
 def read_suite(source: SuiteSource, path: Path) -> tuple[EvalItem, ...]:
@@ -530,14 +616,17 @@ def save_and_report(
     container: Container,
     path: Path,
     results: Sequence[EvalResult],
+    totals: dict[str, int],
 ) -> None:
     """
-    Append the rows of one model, then print its count per suite.
+    Append the rows of one model, then print its count per suite, each
+    followed by its margin line (sample size, range, truncated count).
 
     :param Console console: Where output goes.
     :param Container container: Supplies the atomic file writer.
     :param Path path: The CSV file.
     :param Sequence[EvalResult] results: The model's results.
+    :param dict[str, int] totals: Items of each whole suite, by name.
     :returns: Nothing.
     :rtype: None
     :raises EvalCsvError: If the header is not a known one.
@@ -549,6 +638,8 @@ def save_and_report(
         if scored:
             line = rate_line(suite.value, pass_rate(scored))
             console.print(line, markup=False, highlight=False)
+            note = margin_line(scored, totals[suite.value])
+            console.print(note, markup=False, highlight=False)
 
 
 def rate_line(suite: str, rate: Rate) -> str:
