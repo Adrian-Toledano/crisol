@@ -42,7 +42,7 @@ from crisol.entrypoints.cli import (
     tune_report,
     tune_run,
 )
-from crisol.entrypoints.cli.common import say
+from crisol.entrypoints.cli.common import ask_user, say
 from tests.unit.application.tuning.tool_support import unavailable_tools
 from tests.unit.entrypoints.cli.test_tune_choose import (
     best_choice,
@@ -650,7 +650,7 @@ def test_the_confirm_question_defaults_to_no(
         return True
 
     monkeypatch.setattr(typer, "confirm", capture)
-    assert tune_confirm.ask_user("Go?") is True
+    assert ask_user("Go?") is True
     assert seen == [("Go?", False)]
 
 

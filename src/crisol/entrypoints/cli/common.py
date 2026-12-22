@@ -4,6 +4,7 @@ The file is ordered constants, classes, then functions.
 """
 
 import inspect
+import sys
 from collections.abc import Callable
 from enum import StrEnum
 from typing import TYPE_CHECKING, NoReturn
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING, NoReturn
 import typer
 
 from crisol.config.settings import Settings
+from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.evals import EvalSuite
 
 if TYPE_CHECKING:
@@ -79,6 +81,43 @@ def say(console: "Console", text: str) -> None:
     :rtype: None
     """
     console.print(text, markup=False, highlight=False, soft_wrap=True)
+
+
+def stdin_is_tty() -> bool:
+    """
+    Tell whether standard input is a terminal.
+
+    :returns: True when somebody can answer a question.
+    :rtype: bool
+    """
+    return sys.stdin.isatty()
+
+
+def ask_user(question: str) -> bool:
+    """
+    Ask a yes/no question on the terminal; the default is no.
+
+    :param str question: The question, without the `[y/N]` hint.
+    :returns: True when the user answered yes.
+    :rtype: bool
+    """
+    return typer.confirm(question, default=False)
+
+
+def fail(error: Exception) -> NoReturn:
+    """
+    Print a short message on standard error and exit with code 1.
+
+    :param Exception error: The domain error to report.
+    :returns: Never.
+    :rtype: NoReturn
+    :raises typer.Exit: Always, with code 1.
+    """
+    message = str(error)
+    if isinstance(error, ProviderUnavailable):
+        hint = "Hint: run `crisol doctor` to check the server."
+        message = f"{message}\n{hint}"
+    exit_with_error(message)
 
 
 def summarize_help(app: typer.Typer) -> None:

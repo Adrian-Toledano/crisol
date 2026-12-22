@@ -5,7 +5,6 @@ There is no `restart`: llama-swap reloads its config by itself (ADR-0028).
 The file is ordered constants, then functions.
 """
 
-import sys
 from typing import Annotated
 
 import typer
@@ -22,7 +21,7 @@ from crisol.bootstrap.runtime import (
 )
 from crisol.config.settings import load_settings
 from crisol.domain.errors import ConfigError, ProviderError
-from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.common import exit_with_error, stdin_is_tty
 from crisol.entrypoints.cli.completion import complete_model
 from crisol.entrypoints.cli.help_texts import RECOVER_HELP, RUNTIME_HELP
 
@@ -133,13 +132,3 @@ def agreed(yes: bool) -> bool:
         return True
     typer.echo("nothing was changed")
     return False
-
-
-def stdin_is_tty() -> bool:
-    """
-    Tell whether standard input is a terminal.
-
-    :returns: True when somebody can answer a question.
-    :rtype: bool
-    """
-    return sys.stdin.isatty()

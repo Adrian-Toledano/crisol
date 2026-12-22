@@ -11,7 +11,6 @@ recorded under `auto`.
 The file is ordered constants, classes, then functions.
 """
 
-import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,7 +60,6 @@ from crisol.entrypoints.cli.bench_eval_compare import compare_command
 from crisol.entrypoints.cli.bench_eval_report import report_command
 from crisol.entrypoints.cli.bench_models import (
     announce,
-    fail,
     resolve_model_id,
     resolve_model_ids,
     warn_if_runtime_is_fake,
@@ -71,7 +69,9 @@ from crisol.entrypoints.cli.common import (
     SuiteChoice,
     apply_provider,
     exit_with_error,
+    fail,
     say,
+    stdin_is_tty,
     think_option,
 )
 from crisol.entrypoints.cli.completion import complete_model
@@ -622,16 +622,6 @@ def long_run_notice(entries: int, items: int) -> str:
         "suite; --no-think is much faster but its scores are not "
         "comparable with thinking-on ones."
     )
-
-
-def stdin_is_tty() -> bool:
-    """
-    Tell whether standard input is a terminal.
-
-    :returns: True when somebody can answer a question.
-    :rtype: bool
-    """
-    return sys.stdin.isatty()
 
 
 def print_progress(console: Console, progress: ItemProgress) -> None:

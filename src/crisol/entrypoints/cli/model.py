@@ -77,7 +77,7 @@ from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.domain.ports import ModelStore
 from crisol.domain.sizes import MIB
-from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.common import ask_user, exit_with_error
 from crisol.entrypoints.cli.completion import complete_model
 from crisol.entrypoints.cli.help_texts import MODEL_HELP
 from crisol.entrypoints.cli.model_route import route_command
@@ -758,14 +758,3 @@ def apply_command(
     except (ModelEditError, ValueError, ConfigError, OSError) as error:
         exit_with_error(str(error))
     typer.echo(render_apply_report(report, settings.llama_swap_config))
-
-
-def ask_user(question: str) -> bool:
-    """
-    Ask a yes/no question on the terminal; the default is no.
-
-    :param str question: The question, without the `[y/N]` hint.
-    :returns: True when the user answered yes.
-    :rtype: bool
-    """
-    return typer.confirm(question, default=False)

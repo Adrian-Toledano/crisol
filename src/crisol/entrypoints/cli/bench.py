@@ -33,7 +33,6 @@ from crisol.domain.errors import (
 from crisol.entrypoints.cli.bench_eval import EVAL_HELP, eval_app
 from crisol.entrypoints.cli.bench_models import (
     announce,
-    fail,
     resolve_model_ids,
     warn_if_runtime_is_fake,
 )
@@ -41,6 +40,7 @@ from crisol.entrypoints.cli.bench_report import report_command
 from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
+    fail,
     say,
     think_option,
 )
