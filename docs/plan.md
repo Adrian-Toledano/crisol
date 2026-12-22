@@ -1003,7 +1003,7 @@ Open points: which computer, its GPU, how it is reached, and who pays the GPU ti
 
 ### Phase 12: the model router → `v0.10.0`
 
-Status: **approved 2026-12-21**; commits 260-267 done, 268-269 pending (owner answers recorded in
+Status: **approved 2026-12-21**; commits 260-268 done, 269 pending (owner answers recorded in
 [`docs/research/model-router.md`](research/model-router.md), sections 2 to 6; ADR-0038). Phase 11
 stays a placeholder; the owner wants one minor version per phase until the project is public, so
 this phase is `v0.10.0`. Commit numbers 260-269.

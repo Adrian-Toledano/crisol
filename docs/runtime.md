@@ -350,6 +350,54 @@ Each question is routed alone, with the same loaded model (none unless
 `--loaded` is given). Without a `routing:` block the command says so on
 one line and exits 1.
 
+#### The example rules and their split
+
+`config/models.yaml` ends with a commented-out `routing:` block (ADR-0038),
+so the shipped config has no routing and `crisol model route` exits 1 until
+someone enables it. Its rules, in order (first match wins):
+
+1. `code_fence: true` -> `qwen3-8b-q4_k_m`, `hard: true`. It is first so a
+   request with code never falls to a sticky length rule and stays on the
+   1.7B; hard makes it override the loaded model.
+2. `prompt_chars_over: 300` -> `qwen3-8b-q4_k_m` (not hard).
+
+The default is `qwen3-1.7b-q8_0` and `sticky` is true. `--eval` routes each
+question alone, so sticky has no effect in it. The split of the 187 bundled
+questions (measured 2026-12-21 with a temporary copy of the file and
+`CRISOL_REGISTRY=yaml`, no GPU), shown as 1.7B/8B:
+
+| Length threshold | IFEval (97) | GSM8K (50) | BFCL (40) | Total (187) |
+|---|---|---|---|---|
+| over 150 | 31/66 | 0/50 | 40/0 | 71/116 |
+| over 300 (the example) | 80/17 | 10/40 | 40/0 | 130/57 |
+| over 600 | 95/2 | 47/3 | 40/0 | 182/5 |
+
+Reading it: with 300, 57 of 187 questions (30%) go to the 8B, mostly GSM8K,
+which is the suite where the 8B is expected to help. A length rule cannot
+single out IFEval: the table shows IFEval's questions spread across the
+same lengths as GSM8K's, so a threshold low enough to catch most of IFEval
+(150) also sends all of GSM8K, and one that spares GSM8K (600) sends almost
+no IFEval. Rules on words (for example
+"at least N words") and a tools rule are in the backlog
+([Router follow-up: more signals](backlog.md)).
+
+#### Pass mark
+
+A rule set is default-worthy only if both hold on the quick sample
+(`crisol bench eval -m auto --quick`, Phase 14):
+
+- its pass rate is not below the pass rate of always-1.7B, taking the
+  printed margin into account; and
+- it sends no more than half of the items to the 8B.
+
+Otherwise the rules stay an example. The 300 rule above sends 30% in the
+dry run, so it meets the second condition; the first needs the GPU.
+
+Status: `v0.10.0` ships the router with this split and this pass mark. The
+router eval (plan commit 269) is pending: it is measured with Phase 14, in
+its GPU window (owner, 2026-12-22). Until then the rules are an example, not
+a default.
+
 One-time migration: Compose now mounts the `deploy/runtime` directory
 (`./:/app/cfg:ro`) instead of the single file. If llama-swap was started
 before this change, run `crisol ui start` once to recreate the container. It

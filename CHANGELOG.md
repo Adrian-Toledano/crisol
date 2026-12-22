@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `config/models.yaml` may have an optional `routing:` block (default model,
   sticky, rules) for the model router; it is read and validated, and used by
   `chat --model auto` and `bench eval -m auto`. Setting `default_model` to `auto` is now an error.
+  `config/models.yaml` ships a commented-out example block (switched off,
+  so the shipped config has no routing); its dry-run split and the pass mark
+  are in `docs/runtime.md`. The router eval is pending (Phase 14).
 - `crisol model route "<text>"` shows which model the routing rules would
   pick, with no request and no GPU; `--loaded <alias>` shows the sticky
   choice. `crisol model route --eval` counts, per suite and in total, how
