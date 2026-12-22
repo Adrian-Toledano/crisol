@@ -83,14 +83,6 @@ It is built so any tool that speaks the OpenAI API can use the same endpoint
 - Significant decisions are ADRs in `docs/adr/`; every change goes through a pull
   request and CI.
 
-## Status
-
-v0.9.5 ([changelog](CHANGELOG.md)). Chat, `doctor`, `bench`, the model registry,
-Open WebUI on llama-swap and VS Code integration work. What was checked by hand
-and what is not verified yet: [docs/status.md](docs/status.md). Roadmap:
-[docs/backlog.md](docs/backlog.md) and [docs/plan.md](docs/plan.md). What each
-command does and what Crisol deliberately is not: [docs/scope.md](docs/scope.md).
-
 ## Requirements
 
 - Linux, Python 3.12 and [uv](https://docs.astral.sh/uv/).
@@ -135,6 +127,7 @@ No GPU: `uv run crisol chat "hello" --provider fake` answers with canned text
 | `crisol connect continue\|copilot [--write]` | Prints or writes the VS Code settings for the local models ([docs/editor.md](docs/editor.md)). |
 | `crisol connect env [--model ID] [--presets]` | Prints `export` lines (base URL, key placeholder, default model) and the model ids, for any OpenAI-compatible client ([docs/editor.md](docs/editor.md)). |
 | `crisol runtime status` / `unload <id>\|--all` | Shows the loaded models and the GPU memory; unloads models. |
+| `crisol runtime recover [--yes]` | Frees a GPU that stays held: unloads every model, then recreates the llama-swap container. Asks first. |
 
 Every command has `--help` with its options.
 

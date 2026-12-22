@@ -9,9 +9,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from crisol.domain.errors import ProviderError
+from crisol.domain.hardware import GpuInfo
 from crisol.domain.ports import HardwareDetector, ModelRuntime
 
 KIB_PER_MIB = 1024
+SITTING_MARGIN_MB = 300
 LOADED_HINT = "a model may be loaded: run `crisol runtime unload --all`"
 
 
@@ -28,6 +30,71 @@ class VramStages:
     before_load: int | None
     after_load: int | None
     after_unload: int | None
+
+
+@dataclass(slots=True)
+class SittingBaseline:
+    """
+    The foreign GPU memory read at the start of one perf sitting.
+
+    One holder is shared by every probe of a sitting. The first reading
+    within the limit is kept; later probes may not see more than the
+    margin above it.
+
+    :ivar int | None mb: MiB held by other programs at the first
+        successful reading, or None before it.
+    """
+
+    mb: int | None = None
+
+
+def sitting_limit_mb(
+    ceiling_mb: int,
+    margin_mb: int,
+    baseline: SittingBaseline | None,
+) -> int:
+    """
+    Give the foreign memory a probe may see, never above the ceiling.
+
+    :param int ceiling_mb: The absolute limit in MiB.
+    :param int margin_mb: MiB allowed above the sitting baseline.
+    :param SittingBaseline | None baseline: The holder, or None.
+    :returns: The ceiling, or baseline plus margin when that is lower.
+    :rtype: int
+    """
+    if baseline is None or baseline.mb is None:
+        return ceiling_mb
+    return min(ceiling_mb, baseline.mb + margin_mb)
+
+
+def record_baseline(baseline: SittingBaseline | None, used_mb: int) -> None:
+    """
+    Keep the first reading within the limit as the sitting baseline.
+
+    :param SittingBaseline | None baseline: The holder, or None.
+    :param int used_mb: A reading in MiB that passed the limit.
+    :returns: None. An empty holder now holds the reading; a filled one
+        is left as it is.
+    :rtype: None
+    """
+    if baseline is not None and baseline.mb is None:
+        baseline.mb = used_mb
+
+
+def limit_text(limit_mb: int, baseline: SittingBaseline | None) -> str:
+    """
+    Say the limit, with the reading at the start of the sitting.
+
+    :param int limit_mb: The limit in MiB that applied.
+    :param SittingBaseline | None baseline: The holder, or None.
+    :returns: The text for a refusal note.
+    :rtype: str
+    """
+    if baseline is None or baseline.mb is None:
+        return f"limit {limit_mb} MiB"
+    return (
+        f"{baseline.mb} MiB at the start of this sitting, limit {limit_mb} MiB"
+    )
 
 
 def peak_child_rss_mb(
@@ -105,6 +172,8 @@ def foreign_gpu_blocker(
     settle_seconds: float,
     sleep: Callable[[float], object],
     runtime: ModelRuntime | None = None,
+    baseline: SittingBaseline | None = None,
+    margin_mb: int = SITTING_MARGIN_MB,
 ) -> str | None:
     """
     Say why a GPU probe must not start, or None when the GPU is free.
@@ -122,6 +191,11 @@ def foreign_gpu_blocker(
     :param Callable[[float], object] sleep: Waits that many seconds.
     :param ModelRuntime | None runtime: The engine, asked only which
         models are loaded, or None to skip that question.
+    :param SittingBaseline | None baseline: The sitting's first reading;
+        the limit becomes the lower of `threshold_mb` and the reading
+        plus `margin_mb`. The first reading within the limit is recorded
+        in it. None applies `threshold_mb` alone.
+    :param int margin_mb: MiB allowed above the baseline.
     :returns: The reason to refuse, or None when the GPU is free or no
         GPU answers.
     :rtype: str | None
@@ -131,16 +205,31 @@ def foreign_gpu_blocker(
     if not gpus:
         return None
     gpu = gpus[0]
-    if gpu.vram_used_mb <= threshold_mb:
+    limit = sitting_limit_mb(threshold_mb, margin_mb, baseline)
+    if gpu.vram_used_mb <= limit:
+        record_baseline(baseline, gpu.vram_used_mb)
         return None
-    holders = ", ".join(gpu.compute_processes) or "unknown programs"
+    holders = holder_text(gpu)
     reason = (
-        f"other programs hold {gpu.vram_used_mb} MiB of GPU memory "
-        f"(limit {threshold_mb} MiB): {holders}"
+        f"other programs hold {gpu.vram_used_mb} MiB of GPU memory now "
+        f"({limit_text(limit, baseline)}): {holders}"
     )
     if model_is_loaded(runtime):
         return f"{reason}; {LOADED_HINT}"
     return reason
+
+
+def holder_text(gpu: GpuInfo) -> str:
+    """
+    Name what holds the GPU memory.
+
+    :param GpuInfo gpu: The GPU.
+    :returns: The compute processes, or why they are not listed.
+    :rtype: str
+    """
+    if not gpu.compute_known:
+        return "could not read the process list"
+    return ", ".join(gpu.compute_processes) or "unknown programs"
 
 
 def model_is_loaded(runtime: ModelRuntime | None) -> bool:

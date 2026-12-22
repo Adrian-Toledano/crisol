@@ -149,7 +149,9 @@ class OrphanedGpuProcessCheck:
 
         :returns: PASS when a model is running or the GPU is free. WARN
             listing the processes when nothing runs but the GPU is held.
-            A "skipped" WARN when the server or the GPU is missing.
+            A WARN saying it could not tell when nothing runs and the
+            compute processes are unknown. A "skipped" WARN when the
+            server or the GPU is missing.
         :rtype: CheckResult
         """
         running = read_running(self._runtime)
@@ -158,6 +160,13 @@ class OrphanedGpuProcessCheck:
         gpus = self._hardware.detect().gpus
         if not gpus:
             return CheckResult(Status.WARN, "skipped: no GPU detected", None)
+        if not gpus[0].compute_known and not running:
+            return CheckResult(
+                Status.WARN,
+                "could not tell whether a process holds the GPU: the "
+                "compute-process query failed",
+                orphan_hint(self._config_file),
+            )
         processes = gpus[0].compute_processes
         if processes and not running:
             return CheckResult(
@@ -173,17 +182,19 @@ def orphan_hint(config_file: Path) -> str:
     """
     Tell how to free a GPU held while no model runs.
 
-    The second step recreates the container, which frees a GPU that the
-    unload did not.
+    `crisol runtime recover` does both steps. The manual commands follow:
+    the second recreates the container, which frees a GPU that the unload
+    did not.
 
     :param Path config_file: The llama-swap config file; the Compose file
         sits next to it.
-    :returns: The hint, with both commands.
+    :returns: The hint, with the command and the manual steps.
     :rtype: str
     """
     compose_file = config_file.with_name(COMPOSE_FILE_NAME)
     return (
-        "Run 'crisol runtime unload --all'; if the GPU stays held, "
+        "Run 'crisol runtime recover', or by hand "
+        "'crisol runtime unload --all'; if the GPU stays held, "
         f"run 'docker compose -f {compose_file} up -d --force-recreate "
         "llama-swap'"
     )

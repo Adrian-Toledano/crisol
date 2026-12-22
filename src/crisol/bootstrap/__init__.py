@@ -60,6 +60,7 @@ if TYPE_CHECKING:
         build_runtime as build_runtime,
     )
     from crisol.bootstrap.runtime import (
+        build_recover_tools as build_recover_tools,
         build_runtime_tools as build_runtime_tools,
     )
     from crisol.bootstrap.tune import (
@@ -102,6 +103,7 @@ HOME_OF_NAME = {
     "build_remove_tools": "models",
     "build_running_ids": "models",
     "build_safe_writer": "models",
+    "build_recover_tools": "runtime",
     "build_runtime_tools": "runtime",
     "build_ui_controller": "ui",
     "build_ui_readiness": "ui",

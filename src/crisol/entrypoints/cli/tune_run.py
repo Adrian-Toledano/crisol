@@ -22,8 +22,9 @@ from crisol.application.tuning.tools import (
     TuneError,
     TuneTools,
 )
-from crisol.domain.tuning_runs import RunRecord
+from crisol.domain.tuning_runs import RunRecord, RunStatus
 from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.tune_estimates import estimate_lines
 
 STOP_TEXT = {
     StopReason.INTERRUPTED: (
@@ -109,6 +110,8 @@ def run_block(
     if result.feasibility is not None:
         say(console, feasibility_text(result.feasibility))
     say(console, summary(result))
+    for line in estimate_lines(tools, path):
+        say(console, line)
 
 
 def feasibility_text(record: RunRecord) -> str:
@@ -263,12 +266,13 @@ def record_line(record: RunRecord, expected: tuple[str, ...] = ()) -> str:
     :rtype: str
     """
     head = f"  run {record.planned.order} {record.status.value}"
-    if record.error:
+    if record.status is not RunStatus.OK and record.error:
         return f"{head}: {record.error}"
     measured = dict(record.responses)
     names = [*expected, *(n for n in measured if n not in expected)]
     values = ", ".join(value_text(name, measured) for name in names)
-    return f"{head}: {values}"
+    note = f" ({record.error})" if record.error else ""
+    return f"{head}: {values}{note}"
 
 
 def value_text(name: str, measured: dict[str, float]) -> str:

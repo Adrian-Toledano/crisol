@@ -21,6 +21,7 @@ from crisol.application.perf.perf_probes import (
     run_memory_probe,
     run_probe,
 )
+from crisol.application.perf.resource_probes import SittingBaseline
 from crisol.application.perf.stats import ModuleImport
 from crisol.domain.bench import BenchCase
 from crisol.domain.perf import PerfProbe, PerfSummary
@@ -290,6 +291,30 @@ def test_the_speed_probes_are_refused_with_foreign_gpu_use(
     )
     assert (token.status, speed.status) == ("refused", "refused")
     assert rig.provider.models == []
+
+
+def test_the_speed_probes_stop_when_memory_is_grabbed_mid_sitting(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: A scratch folder.
+    :returns: None. A pass means the first reading (200 MiB) is the
+        baseline, a later reading of 700 MiB (under the 1000 ceiling)
+        refuses both speed rows and the note names 700 and 200.
+    :rtype: None
+    """
+    rig = make_rig(tmp_path, used=(200, 700))
+    baseline = SittingBaseline()
+    guard = replace(rig.parts.guard, baseline=baseline)
+    parts = replace(rig.parts, guard=guard)
+    pending: dict[str, PerfSummary] = {}
+    first = run_probe(parts, pending, spec_of("stack.vram").probe, 1)
+    token = run_probe(parts, pending, spec_of("stack.first_token").probe, 1)
+    assert baseline.mb == 200
+    assert first.status == "ok"
+    assert token.status == "refused"
+    assert "700" in token.note
+    assert "200" in token.note
 
 
 def test_vram_stages_are_in_the_summary(tmp_path: Path) -> None:

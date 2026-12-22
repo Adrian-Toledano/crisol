@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-21
+
+### Changed
+
+- The README no longer has a Status section.
+
+### Added
+
+- `crisol tune` retries a run once when the server was unreachable or
+  answered 502, 503 or 504. Only the last attempt is recorded; a success
+  after a retry is marked "retried once after: ..." in `runs.csv`. Other
+  failures are not retried.
+- `crisol perf` stops a sitting when other programs grab GPU memory after it
+  starts. The first foreign-memory reading within the limit of the sitting
+  is kept; a later GPU probe is refused when other programs hold more than
+  that reading plus 300 MiB (the tuning default), and the 1000 MiB ceiling
+  still applies, so the rule can only get stricter. The refusal says how
+  much memory other programs hold now, the reading at the start and the
+  limit. Tuning is unchanged.
+- `crisol doctor` has a check, "No unlisted models", that warns when a
+  model in the llama-swap config sets `unlisted: true`: llama-swap v280
+  hides it from `/v1/models` but `/running` still lists it.
+- `crisol runtime recover [--yes]` frees a GPU that stays held: it asks,
+  unloads every model and recreates the llama-swap container (the command the
+  orphaned-GPU hint printed). Without a terminal it refuses unless `--yes` is
+  given. The `doctor` orphaned-GPU hint now names it.
+- `crisol tune run` prints, after the block summary, one line per response
+  with the main effects and the effect bar of the runs recorded so far (the
+  numbers of `tune report`), or says why they are not available yet.
+  `tune noise` already prints its estimates (mean, sd, smallest visible
+  effect).
+
+### Fixed
+
+- Hardware detection no longer drops the GPU when `nvidia-smi
+  --query-compute-apps` fails: the query is retried once, and if it still
+  fails the GPU is kept with its compute processes marked unknown
+  (`GpuInfo.compute_known`).
+- `crisol doctor` no longer reports a false "no orphaned GPU process" when
+  the compute processes are unknown: it warns that it could not tell and
+  points to `crisol runtime unload --all` or a container restart.
+
 ## [0.9.5] - 2026-12-21
 
 Documentation and images only: no behavior change.

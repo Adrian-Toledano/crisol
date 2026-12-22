@@ -1,9 +1,11 @@
 """HardwareDetector that reads `nvidia-smi` CSV output (plan P3).
 
 GPUs come from `--query-gpu`, compute processes from
-`--query-compute-apps`, RAM from psutil. Nothing here raises: any failure
-of nvidia-smi means `gpus=()`, and a failure to read RAM means 0 MiB. Both
-nvidia-smi calls share one 2 second budget.
+`--query-compute-apps`, RAM from psutil. Nothing here raises: a failure of
+the GPU query means `gpus=()`, a failure to read RAM means 0 MiB. The
+compute-apps query is retried once; if it still fails the GPUs are kept
+with `compute_known=False`. Both nvidia-smi calls share one 2 second
+budget.
 """
 
 import csv
@@ -83,10 +85,27 @@ class NvidiaSmiDetector:
         deadline = self._clock() + budget_seconds
         try:
             gpu_rows = parse_rows(self._run(GPU_QUERY, self._left(deadline)))
-            app_rows = parse_rows(self._run(APPS_QUERY, self._left(deadline)))
+            app_rows = self._query_apps(deadline)
             return build_gpus(gpu_rows, app_rows)
         except (OSError, subprocess.SubprocessError, ValueError):
             return ()
+
+    def _query_apps(self, deadline: float) -> list[list[str]] | None:
+        """
+        Query the compute processes, retrying once.
+
+        :param float deadline: The clock reading when the budget ends.
+        :returns: The rows, or None when both attempts failed.
+        :rtype: list[list[str]] | None
+        """
+        attempts = 2
+        for _ in range(attempts):
+            try:
+                text = self._run(APPS_QUERY, self._left(deadline))
+                return parse_rows(text)
+            except (OSError, subprocess.SubprocessError):
+                continue
+        return None
 
     def _left(self, deadline: float) -> float:
         """
@@ -128,20 +147,22 @@ def parse_rows(text: str) -> list[list[str]]:
 
 
 def build_gpus(
-    gpu_rows: list[list[str]], app_rows: list[list[str]]
+    gpu_rows: list[list[str]], app_rows: list[list[str]] | None
 ) -> tuple[GpuInfo, ...]:
     """
     Combine GPU rows with the compute processes of each GPU.
 
     :param list[list[str]] gpu_rows: index, name, uuid, total, used, driver.
-    :param list[list[str]] app_rows: gpu uuid, pid, process name.
+    :param list[list[str]] | None app_rows: gpu uuid, pid, process name, or
+        None when the query failed (processes are then unknown).
     :returns: One GpuInfo per GPU row.
     :rtype: tuple[GpuInfo, ...]
     :raises ValueError: If a number is malformed or a row has too few
         fields.
     """
-    processes = group_processes(app_rows)
-    return tuple(gpu_from_row(row, processes) for row in gpu_rows)
+    known = app_rows is not None
+    processes = group_processes(app_rows or [])
+    return tuple(gpu_from_row(row, processes, known) for row in gpu_rows)
 
 
 def group_processes(app_rows: list[list[str]]) -> dict[str, tuple[str, ...]]:
@@ -160,7 +181,7 @@ def group_processes(app_rows: list[list[str]]) -> dict[str, tuple[str, ...]]:
 
 
 def gpu_from_row(
-    row: list[str], processes: dict[str, tuple[str, ...]]
+    row: list[str], processes: dict[str, tuple[str, ...]], known: bool = True
 ) -> GpuInfo:
     """
     Build one GpuInfo from a `--query-gpu` row.
@@ -168,6 +189,7 @@ def gpu_from_row(
     :param list[str] row: index, name, uuid, total, used, driver.
     :param dict[str, tuple[str, ...]] processes: Compute processes by GPU
         uuid.
+    :param bool known: False when the processes could not be read.
     :returns: The GPU.
     :rtype: GpuInfo
     :raises ValueError: If a number is malformed or the row has too few
@@ -181,6 +203,7 @@ def gpu_from_row(
         vram_used_mb=int(used),
         driver=driver or None,
         compute_processes=processes.get(uuid, ()),
+        compute_known=known,
     )
 
 

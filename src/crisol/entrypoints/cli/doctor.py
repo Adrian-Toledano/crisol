@@ -21,7 +21,10 @@ from crisol.application.doctor.check import (
     exit_code,
     run_checks,
 )
-from crisol.application.doctor.config_checks import CmdCommentCheck
+from crisol.application.doctor.config_checks import (
+    CmdCommentCheck,
+    UnlistedModelCheck,
+)
 from crisol.application.doctor.deep_checks import build_deep_checks
 from crisol.application.doctor.editor_checks import (
     EditorAgentContextCheck,
@@ -190,6 +193,7 @@ def build_server_checks(
         OpenWebUiReachableCheck(container.ui_probe),
         ImagePinnedCheck(container.image_tags, config_file.with_name(".env")),
         CmdCommentCheck(config_file),
+        UnlistedModelCheck(config_file),
     ]
 
 

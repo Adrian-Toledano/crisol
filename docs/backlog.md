@@ -28,9 +28,11 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
 - **Automatic flag sweeps / auto-tune.** Done as designed experiments in
   Phase 7 (`crisol tune`, ADR-0035); a search that needs no person (random or
   Bayesian) stays out.
-- **LocalDeploy as a reference.** Hardware-aware model recommendation UX.
-  Phase 4 (v0.4.0) shipped only the fit check of `model pull`; recommending
-  models for the detected GPU is still open.
+- **Model recommendation (LocalDeploy as a reference).** `model pull` already
+  checks that weights plus KV cache fit the GPU before downloading. Still open:
+  the reverse, suggesting which models would fit the detected GPU. Needs a
+  catalog of models with licenses chosen by the owner; low value with one GPU
+  and three models.
 - **AMD/Intel GPU detection.** No such hardware yet.
 - **Pixel-level desktop automation.** DOM automation covers the web-UI-testing
   use case first.
@@ -46,22 +48,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   Still open: `cli.ui_start` has no measured row (the probe refuses without
   the stack), and the timings of `make check`, `make mutate` and the CI jobs
   are not taken.
-- **Recovery for degraded hardware detection.** If
-  `nvidia-smi --query-compute-apps` fails, the whole detection returns
-  `gpus=()` today. Improve it: retry, keep the GPUs and mark compute processes
-  as unknown (not empty) so the orphaned-process check cannot report a false
-  "GPU idle", and add a recovery routine (for example
-  `crisol runtime unload-all` or a container restart hint) when a leak is
-  suspected. Partly done in v0.4.0: `crisol runtime unload --all` exists and
-  the orphaned-process hint names it; the retry and the "unknown" state are
-  still open.
-- **Hidden (unlisted) llama-swap models (verified 2026-12-21).** The
-  setting exists in v280 as `unlisted: true` and is documented in
-  `docs/runtime.md` ("Do not use `unlisted`"). Nothing in the repository sets
-  it. Open: a cheap static guard (a `doctor` or config-lint warning when
-  `llama-swap.yaml` contains `unlisted: true`), or making the adapter treat
-  running models as available. Needs a choice; a live runtime check is weak
-  because it fires only while such a model is loaded.
 - **Live check of `ttl: 0` and "/" in model ids.** Neither was verified
   against a real llama-swap v280.
 - **Cold-start onboarding target (decided 2026-12-14, ADR-0023).** The goal
@@ -113,29 +99,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   existing agent or browser-automation tool (Open WebUI tools, an open-source
   browser agent) already works with Crisol as the model server (UNVERIFIED).
   Reference: `docs/research/phase-5b-tool-loop.md`.
-- **Live test of the endpoint contract (2026-12-21).** The contract is written
-  (`docs/endpoint-contract.md`, v0.9.1); a test against a real llama-swap that checks what
-  it promises (model ids, presets, tool calls, streaming) is still open and needs the GPU.
-- **Tool-selection eval, remaining part.** `crisol bench eval --suite bfcl`
-  scores 40 copied BFCL items (Apache-2.0, `config/bench/bfcl/`). The 1.7B and
-  its `agent` preset are measured (38/40 each, `docs/runtime.md`). Still open:
-  the 8B (next entry), the BFCL rules not yet ported (see `bfcl.py`) and more
-  categories than `simple_python` and `multiple`.
-- **Run the full real eval, 8B part (agent preset done 2026-12-21).** The 1.7B
-  base and its `agent` preset have full thinking-on runs (same scores, see
-  `docs/runtime.md`). Still open: the full thinking-on run of
-  `qwen3-8b-q4_k_m` (estimated about an hour, not measured). With the GPU free
-  and a time cap agreed with the owner: `crisol bench eval -m qwen3-8b-q4_k_m
-  --yes`, then `crisol bench eval report` and fill the table in
-  `docs/runtime.md`.
-- **`bench eval` progress per item (done 2026-12-19).** It prints one line
-  per finished item (`ifeval 12/97 ifeval-136 passed`) and asks before a run
-  of more than 60 items per model (`--yes` skips it).
-- **The log prints the summary of an entry only when the entry ends.** A run
-  that is stopped halfway shows nothing in the terminal, although the rows
-  already written stay in `eval.csv`. The per-item lines now show progress,
-  but the rows of an entry are still saved only when it ends, and the pass
-  count per suite is still printed only then.
 - **Quality evals (cut from Phase 6, 2026-12-19).** lm-evaluation-harness
   (`api` extra, separate environment; optional external cross-check),
   perplexity and KL divergence (they do not rank different models). Pointers:
@@ -147,9 +110,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   Step 2 of Phase 6 fails to copy public items (license or format).
 - **Phase 7 open points (2026-12-20).** Built and tested on fakes; the slow
   live test passed on the real GPU in 16 s (after the reload fix 50c3283).
-  - `tune run` and `tune noise` print only the measured responses, not the
-    estimates.
-  - A failed run is not retried automatically; run the block again to resume.
   - Review notes, known limits of the analysis (see `docs/runtime.md`): the
     pure error ignores the block term (safe direction, can hide effects;
     candidate: include the block in the error estimate); the keep rule
@@ -163,8 +123,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   steepest-ascent designs, a weighted desirability score, more models than
   `qwen3-1.7b-q8_0`, and the power limit by hand (needs root, out of scope).
 
-- Make the foreign-memory limit relative to the reading at the start of the
-  sitting, instead of a fixed number (needs a plan decision).
 
 ## Low priority (user, 2026-12-21)
 

@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.9.5). Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
+> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.9.6). Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -179,7 +179,8 @@ ConfiguredModel(id: str, ttl: timedelta | None, cmd: str | None = None)   # as s
           # ttl is the EFFECTIVE value (engine global default applied); cmd has macros expanded (ADR-0020)
 
 GpuInfo(index: int, name: str, vram_total_mb: int, vram_used_mb: int, driver: str | None,
-        compute_processes: tuple[str, ...])
+        compute_processes: tuple[str, ...], compute_known: bool = True)
+        # compute_known False = the compute-apps query failed (processes unknown)
 HardwareProfile(gpus: tuple[GpuInfo, ...], ram_total_mb: int)  # gpus may be empty; that is not an error
 
 ModelSource(repo: str, file: str, revision: str = "main")
@@ -296,7 +297,8 @@ class ModelRegistry(Protocol):
     # listed spec with the role, else raises NoModelForRole.
 
 class HardwareDetector(Protocol):
-    """Since 0.2. Invariants: never raises on missing tools/drivers. It returns gpus=() instead.
+    """Since 0.2. Invariants: never raises on missing tools/drivers. It returns gpus=() only when the GPU query fails or the tools are missing;
+    if only the compute-apps query fails, the GPUs are kept with compute_known=False.
     Detection is read-only and takes under 2 s."""
     def detect(self) -> HardwareProfile: ...
 
@@ -917,12 +919,15 @@ Merge order: B, H, E, D, F, G, A, Z. They share `docs/runtime.md`, `CHANGELOG.md
 
 #### Left out on purpose (each needs a decision or a live check)
 
-`model apply` for a llama-swap outside Compose (needs a design for finding it); a `doctor`
-check for hidden models (the setting was never verified in the source); hardware detection with an
-"unknown" compute-process state (changes the `GpuInfo` entity, so it needs its own plan);
-the foreign-memory limit relative to the start of a sitting (needs a plan decision); the
-Continue `maxTokens` hand test (needs the user's VS Code); the license and the README rework
-(need the user).
+`model apply` for a llama-swap outside Compose (dropped by the owner, 2026-12-21); the
+Continue `maxTokens` hand test (parked, needs the user's VS Code); the license and the README
+rework (done in v0.9.4 and v0.9.5).
+
+Done after v0.9.5, see CHANGELOG [Unreleased]: the `doctor` check "No unlisted models"
+(the setting `unlisted` was verified in the v280 source); hardware detection with an "unknown"
+compute-process state (`GpuInfo.compute_known`); `crisol runtime recover`; the foreign-memory
+limit relative to the start of a perf sitting (option A: the lower of 1000 MiB and the first
+reading plus 300 MiB); one automatic retry of a failed `tune` run.
 
 ### v0.9.4: license and README rework (approved 2026-12-21)
 
@@ -962,6 +967,7 @@ conflicts. The README must keep every command and fact it has today, somewhere i
 - **v0.9.3** (PRs #56, #57): tests for the mutation survivors of `llamaswap/runtime.py` and `modelstore/http_store.py`.
 - **v0.9.4** (PR #58): see the section above.
 - **v0.9.5** (PRs #61, #62): the animated banner, six feature GIFs and a README for first-time readers; no behavior change.
+- **v0.9.6** (PR #65): the hardware "unknown" compute state, `crisol runtime recover`, the doctor check "No unlisted models", a perf baseline for foreign GPU memory, one retry of a failed `tune` run, `tune run` estimates, a live endpoint-contract test, the 8B full eval results, and the README without its Status section.
 
 ### Phase 11: Long GPU measurement runs on a separate computer → provisional
 
@@ -1004,7 +1010,7 @@ Open points: which computer, its GPU, how it is reached, and who pays the GPU ti
 | 1 | `tests/contracts/test_llm_provider.py`: fake (unit) + llama-swap (`slow`). Stream concat equals chat; exactly one final chunk; errors translated. | Core seam; proves engines are swappable. |
 | 2 | `test_model_runtime.py` contract: fake + llama-swap (respx, plus `slow`). Reachable never raises, running ⊆ available, unload/unload_all idempotent. | Backs `doctor`, `bench`, `loop eval`. |
 | 3 | `test_model_registry.py` contract: in-memory + YAML. Unknown alias raises; role defaults. | Same suite validates P3 adapter for free. |
-| 4 | `test_hardware_detector.py` contract: fake + nvidia-smi with recorded CSV; missing binary gives `gpus=()`. | No GPU in CI. |
+| 4 | `test_hardware_detector.py` contract: fake + nvidia-smi with recorded CSV; missing binary gives `gpus=()`; a failing compute query keeps the GPU with `compute_known=False` (the compute query is retried once first). | No GPU in CI. |
 | 5 | `test_run_store.py` contract: memory + SQLite (`tmp_path`). Round-trip, upsert, ordering. | Schema mistakes are expensive later. |
 | 6 | `test_loop_stage.py` contract over all stages with fake provider: no mutation, exactly one Iteration appended, correct name. | Guards the extension point you'll touch most. |
 | 7 | Architecture: `lint-imports` in CI (domain imports nothing outward or third-party; application has no infra/entrypoints; only `bootstrap` instantiates adapters). | The anti-rot guard. |
@@ -1071,8 +1077,9 @@ The check table (name, what it looks at, status, fix hint) lives in one place: [
 | Model files present | registry + model store | a registered `file` is not in `models_dir` (subfolders are not checked) | WARN | `crisol model pull <id>`, or `crisol model remove <id> --all` |
 | Models folder matches the .env | settings + compose `.env` | `CRISOL_MODELS_DIR` differs from `MODELS_DIR` (WARN "not checked" when the `.env` has none) | WARN | Set both to the same folder, then `crisol ui start` |
 | TTL policy | config reader | any model with no `ttl` or `ttl: 0` | WARN | "Model never unloads; set ttl (ADR-0005)" |
+| No unlisted models | llama-swap config file | any model with `unlisted: true` (v280 hides it from `/v1/models` but `/running` lists it) | WARN | Remove `unlisted`; see `docs/runtime.md` |
 | Multiple running | running models | count > 1 | WARN | "Remove llama-swap groups; concurrent models block GPU idle" |
-| Orphaned GPU process | nvidia-smi compute processes vs running models | GPU process exists while nothing is running | WARN | `crisol runtime unload --all`, then recreate the container if the GPU stays held |
+| Orphaned GPU process | nvidia-smi compute processes vs running models | GPU process exists while nothing is running; also WARN "could not tell whether a process holds the GPU" when the compute query failed and nothing runs | WARN | `crisol runtime recover` (unloads everything, then recreates the container) |
 | VRAM headroom (planned, not implemented) | nvidia-smi while a model runs | free < 800 MB | WARN | Raise `--n-cpu-moe` or lower `--ctx-size` |
 | GPU visible (planned, not implemented; the orphan check says "skipped: no GPU detected") | HardwareDetector | `gpus == ()` | WARN | Driver / nvidia-container-toolkit |
 | Image pinned | compose `.env` | floating tag | WARN | Pin a versioned tag (ADR-0015) |

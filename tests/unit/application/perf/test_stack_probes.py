@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from crisol.application.perf.report import SWAP_MARK, SWAP_SUFFIXES
+from crisol.application.perf.resource_probes import SittingBaseline
 from crisol.application.perf.stack_probes import (
     DEFAULT_RUNS,
     SWAP_PROBES,
@@ -720,8 +721,110 @@ def test_the_defaults_are_the_documented_ones() -> None:
         and 3 runs after 1 warmup.
     :rtype: None
     """
-    assert GpuGuard() == GpuGuard(300, 10.0, 2.0)
+    assert GpuGuard() == GpuGuard(300, 10.0, 2.0, 300, None)
     assert StackRuns(3, 1) == DEFAULT_RUNS
+
+
+def sitting_guard(baseline: SittingBaseline) -> GpuGuard:
+    """
+    Build a guard with the 1000 MiB ceiling, no wait and a baseline.
+
+    :param SittingBaseline baseline: The holder shared by the probes.
+    :returns: The guard.
+    :rtype: GpuGuard
+    """
+    return GpuGuard(max_foreign_mb=1000, settle_s=0.0, baseline=baseline)
+
+
+def test_the_first_reading_becomes_the_sitting_baseline() -> None:
+    """
+    :returns: None. A pass means the first reading within the limit is
+        recorded and a later reading does not replace it.
+    :rtype: None
+    """
+    baseline = SittingBaseline()
+    guard = sitting_guard(baseline)
+    tools, _, _ = build_tools(Clock(), used_mb=(200, 250))
+    probe_load(tools, MODEL, guard=guard, runs=ONE_RUN)
+    probe_load(tools, MODEL, guard=guard, runs=ONE_RUN)
+    assert baseline.mb == 200
+
+
+def test_a_refused_first_reading_is_not_the_baseline() -> None:
+    """
+    :returns: None. A pass means a reading over the limit leaves the
+        baseline empty.
+    :rtype: None
+    """
+    baseline = SittingBaseline()
+    tools, _, _ = build_tools(Clock(), used_mb=(2000,))
+    probe_load(tools, MODEL, guard=sitting_guard(baseline), runs=ONE_RUN)
+    assert baseline.mb is None
+
+
+def test_memory_grabbed_after_the_start_refuses_a_later_probe() -> None:
+    """
+    :returns: None. A pass means 600 MiB, under the 1000 ceiling but 400
+        over a 200 baseline, refuses and the note gives 600, 200 and the
+        500 limit.
+    :rtype: None
+    """
+    baseline = SittingBaseline(200)
+    tools, provider, _ = build_tools(Clock(), used_mb=(600,))
+    summary = probe_load(
+        tools, MODEL, guard=sitting_guard(baseline), runs=ONE_RUN
+    )
+    assert summary.status == "refused"
+    for number in ("600", "200", "500"):
+        assert number in summary.note
+    assert provider.models == []
+
+
+def test_the_baseline_limit_is_inclusive() -> None:
+    """
+    :returns: None. A pass means baseline plus margin (500) still runs.
+    :rtype: None
+    """
+    tools, _, _ = build_tools(Clock(), used_mb=(500,))
+    summary = probe_load(
+        tools,
+        MODEL,
+        guard=sitting_guard(SittingBaseline(200)),
+        runs=ONE_RUN,
+    )
+    assert summary.status == "ok"
+
+
+def test_the_absolute_ceiling_still_applies_to_a_high_baseline() -> None:
+    """
+    :returns: None. A pass means a 900 baseline never lifts the limit
+        above 1000, so 1100 refuses.
+    :rtype: None
+    """
+    tools, _, _ = build_tools(Clock(), used_mb=(1100,))
+    summary = probe_load(
+        tools,
+        MODEL,
+        guard=sitting_guard(SittingBaseline(900)),
+        runs=ONE_RUN,
+    )
+    assert summary.status == "refused"
+
+
+def test_the_limit_is_the_smaller_of_ceiling_and_baseline_plus_margin() -> (
+    None
+):
+    """
+    :returns: None. A pass means 500 with a 200 baseline, 1000 with a high
+        one and the plain ceiling without a reading.
+    :rtype: None
+    """
+    low = sitting_guard(SittingBaseline(200))
+    high = sitting_guard(SittingBaseline(900))
+    assert low.limit_mb() == 500
+    assert high.limit_mb() == 1000
+    assert sitting_guard(SittingBaseline()).limit_mb() == 1000
+    assert GpuGuard().limit_mb() == 300
 
 
 def test_the_tiny_chat_asks_for_eight_tokens_at_temperature_zero() -> None:

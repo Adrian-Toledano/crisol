@@ -12,7 +12,14 @@ The file is ordered constants, classes, then functions.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from crisol.application.perf.resource_probes import vram_used_mb
+from crisol.application.perf.resource_probes import (
+    SITTING_MARGIN_MB,
+    SittingBaseline,
+    limit_text,
+    record_baseline,
+    sitting_limit_mb,
+    vram_used_mb,
+)
 from crisol.application.perf.stats import empty_summary, summarize
 from crisol.application.perf.timer import time_once
 from crisol.domain.bench import BenchResult
@@ -82,11 +89,30 @@ class GpuGuard:
     :ivar float settle_s: How long to wait for that memory to drop, in
         seconds, zero or greater.
     :ivar float poll_s: Seconds between two reads while waiting, above 0.
+    :ivar int margin_mb: MiB other programs may take above the sitting
+        baseline, zero or greater.
+    :ivar SittingBaseline | None baseline: The holder of the first
+        reading of the sitting, shared by its probes; None judges only
+        by `max_foreign_mb`.
     """
 
     max_foreign_mb: int = 300
     settle_s: float = 10.0
     poll_s: float = 2.0
+    margin_mb: int = SITTING_MARGIN_MB
+    baseline: SittingBaseline | None = None
+
+    def limit_mb(self) -> int:
+        """
+        Give the foreign memory a probe may see now.
+
+        :returns: `max_foreign_mb`, or the baseline plus the margin when
+            that is lower.
+        :rtype: int
+        """
+        return sitting_limit_mb(
+            self.max_foreign_mb, self.margin_mb, self.baseline
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -312,11 +338,14 @@ def check_foreign_use(tools: StackTools, guard: GpuGuard) -> int | str | None:
     tools.runtime.unload_all()
     started = tools.clock()
     used = vram_used_mb(tools.hardware)
-    while used is not None and used > guard.max_foreign_mb:
+    limit = guard.limit_mb()
+    while used is not None and used > limit:
         if tools.clock() - started + guard.poll_s > guard.settle_s:
             return refusal_note(used, guard)
         tools.sleep(guard.poll_s)
         used = vram_used_mb(tools.hardware)
+    if used is not None:
+        record_baseline(guard.baseline, used)
     return used
 
 
@@ -330,9 +359,9 @@ def refusal_note(used: int, guard: GpuGuard) -> str:
     :rtype: str
     """
     return (
-        f"other programs hold {used} MiB of GPU memory, over the "
-        f"{guard.max_foreign_mb} MiB limit after waiting "
-        f"{guard.settle_s:g} s"
+        f"other programs hold {used} MiB of GPU memory now "
+        f"({limit_text(guard.limit_mb(), guard.baseline)}) after "
+        f"waiting {guard.settle_s:g} s"
     )
 
 

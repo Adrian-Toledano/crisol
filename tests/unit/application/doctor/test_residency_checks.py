@@ -15,6 +15,7 @@ from crisol.application.doctor.residency_checks import (
     MultipleRunningCheck,
     OrphanedGpuProcessCheck,
     TtlPolicyCheck,
+    orphan_hint,
 )
 from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.hardware import GpuInfo, HardwareProfile
@@ -211,6 +212,53 @@ def test_orphaned_process_warns_when_nothing_runs() -> None:
     assert "deploy/runtime" not in result.fix_hint
 
 
+def unknown_hardware() -> FakeHardware:
+    """
+    Build a detector whose GPU compute processes could not be read.
+
+    :returns: The detector.
+    :rtype: FakeHardware
+    """
+    gpu = GpuInfo(0, "GPU", 8192, 100, None, (), compute_known=False)
+    return FakeHardware(HardwareProfile((gpu,), 1000))
+
+
+def test_orphaned_process_warns_it_cannot_tell_when_unknown() -> None:
+    """
+    With no model running and unknown processes, no idle verdict is given.
+
+    :returns: None. A pass means a WARN that says it could not tell and
+        hints at the unload command and the container restart.
+    :rtype: None
+    """
+    check = OrphanedGpuProcessCheck(
+        runtime_with(0), unknown_hardware(), CONFIG_FILE
+    )
+
+    result = check.run()
+
+    assert result.status is Status.WARN
+    assert "could not tell" in result.message
+    assert "no orphaned" not in result.message
+    assert result.fix_hint is not None
+    assert "crisol runtime unload --all" in result.fix_hint
+    assert "--force-recreate llama-swap" in result.fix_hint
+
+
+def test_orphaned_process_passes_when_unknown_but_a_model_runs() -> None:
+    """
+    A running model explains a held GPU, so unknown processes do not matter.
+
+    :returns: None. A pass means PASS.
+    :rtype: None
+    """
+    check = OrphanedGpuProcessCheck(
+        runtime_with(1), unknown_hardware(), CONFIG_FILE
+    )
+
+    assert check.run().status is Status.PASS
+
+
 def test_orphaned_process_passes_when_a_model_is_running() -> None:
     """
     GPU processes are expected while a model runs, so no warning.
@@ -326,3 +374,85 @@ def test_orphaned_warning_allows_another_instance() -> None:
 
     assert "42:llama-server" in message
     assert "may belong to another llama-swap instance" in message
+
+
+def test_ttl_policy_texts_are_exact() -> None:
+    """
+    The WARN texts the user reads are fixed strings, not model output.
+
+    :returns: None. A pass means the offending ids are joined by ", " and the
+        unreadable-config hint is the exact sentence.
+    :rtype: None
+    """
+    source = FakeModelConfigSource(
+        [ConfiguredModel("x", None), ConfiguredModel("y", None)]
+    )
+    unreadable = FakeModelConfigSource(readable=False)
+
+    never = TtlPolicyCheck(source).run()
+    cannot_read = TtlPolicyCheck(unreadable).run()
+
+    assert never.message == "models never unload: x, y"
+    assert cannot_read.fix_hint == (
+        "Set llama_swap_config in the settings to the file in use"
+    )
+
+
+def test_multiple_running_message_joins_the_ids_with_commas() -> None:
+    """
+    The WARN names the count and the ids separated by ", ".
+
+    :returns: None. A pass means the exact message.
+    :rtype: None
+    """
+    result = MultipleRunningCheck(runtime_with(2)).run()
+
+    assert result.message == "2 models are running: a, b"
+
+
+def test_orphaned_process_texts_are_exact() -> None:
+    """
+    The three outcomes of the orphan check have fixed texts and one hint.
+
+    :returns: None. A pass means exact messages for the PASS, the "could not
+        tell" WARN and the held-GPU WARN, and the same exact hint on both
+        WARNs.
+    :rtype: None
+    """
+    hint = orphan_hint(CONFIG_FILE)
+    held = hardware_with("42:a", "7:b")
+
+    passed = OrphanedGpuProcessCheck(
+        runtime_with(0), hardware_with(), CONFIG_FILE
+    ).run()
+    unknown = OrphanedGpuProcessCheck(
+        runtime_with(0), unknown_hardware(), CONFIG_FILE
+    ).run()
+    orphan = OrphanedGpuProcessCheck(runtime_with(0), held, CONFIG_FILE).run()
+
+    assert passed.message == "no orphaned GPU process"
+    assert unknown.message == (
+        "could not tell whether a process holds the GPU: the "
+        "compute-process query failed"
+    )
+    assert orphan.message == (
+        "GPU held while no model runs: 42:a, 7:b "
+        "(it may belong to another llama-swap instance)"
+    )
+    assert unknown.fix_hint == hint
+    assert orphan.fix_hint == hint
+
+
+def test_orphan_hint_is_the_exact_two_step_command() -> None:
+    """
+    The hint gives the unload command, then the recreate command.
+
+    :returns: None. A pass means the exact sentence with the Compose path.
+    :rtype: None
+    """
+    assert orphan_hint(CONFIG_FILE) == (
+        "Run 'crisol runtime recover', or by hand "
+        "'crisol runtime unload --all'; if the GPU stays held, "
+        "run 'docker compose -f /srv/crisol/compose.yaml up -d "
+        "--force-recreate llama-swap'"
+    )

@@ -154,7 +154,7 @@ prompt), 3432 to 3436 MiB VRAM used; `qwen3-8b-q4_k_m` 49.6 and 47.4 tok/s,
 6444 to 6452 MiB. The VRAM figure is the whole GPU, so it includes about
 500 to 650 MiB used by the desktop; after the ttl or `crisol runtime unload --all` it
 returned to 506 MiB. On that day `doctor` was 7 PASS with the 1.7B as the default (it had 7
-checks then; it has 16 without `--deep`, see "How `doctor` relates").
+checks then; it has 17 without `--deep`, see "How `doctor` relates").
 
 ## Hardware tuning notes (RTX 4060 8 GB, i7-8700)
 
@@ -250,7 +250,8 @@ unlisted model is left out of `GET /v1/models` but still answers requests, and
 Crisol reads `available()` from `/v1/models` and `running()` from `/running`,
 so a loaded unlisted model would be running but not available, which breaks
 the rule that every running model is an available one. Nothing in this
-repository sets it. Do not add it to `deploy/runtime/llama-swap.yaml`.
+repository sets it. Do not add it to `deploy/runtime/llama-swap.yaml`. `crisol doctor` warns
+("No unlisted models") when a model sets it.
 
 ## Model ids and presets
 
@@ -307,6 +308,7 @@ llama-swap, so editing the registry does not unload the running model. Only
 | `crisol model apply [--yes\|-y]` | Generates the config, validates it with `llama-swap -validate` when the container runs, and writes it. |
 | `crisol runtime status` | Loaded models, state, configured idle ttl and GPU memory when `nvidia-smi` can be read. |
 | `crisol runtime unload <id>` / `--all` | Unloads one model or every model. With neither it prints a hint, unloads nothing and exits 1. There is no `restart` (ADR-0028). |
+| `crisol runtime recover [--yes]` | Unloads every model, then recreates the `llama-swap` container. See Troubleshooting. |
 
 Any change to the generated file unloads the running model and cuts
 in-flight requests: llama-swap watches the file and reloads it within about
@@ -383,9 +385,20 @@ The `doctor` editor checks are in the table of "How `doctor` relates", below.
   llama-swap on the same host: both want the same port. Stop the other one
   or change the port in both the Compose file and `CRISOL_BASE_URL`.
 
+### The GPU stays held after unloading
+
+If `doctor` warns "GPU held while no model runs" and `crisol runtime
+unload --all` does not free it, run `crisol runtime recover`. It asks
+first (`--yes` skips the question; with no terminal and no `--yes` it
+refuses), unloads every model and recreates the `llama-swap` container with
+`docker compose -f <compose.yaml> up -d --force-recreate llama-swap`. The
+Compose file is the `compose.yaml` next to `llama_swap_config`. Anything the
+container was doing is lost; Open WebUI is not touched. It exits 1 with a
+short message if docker or the file is missing, or compose fails.
+
 ## How `doctor` relates
 
-`crisol doctor` checks the policy above. This is the one table of its checks (what each looks at, what a bad result is, and the fix); the README, the editor guide and the plan link here. The sixteen checks that run without `--deep`, in the order they run (an orphaned-GPU check that finds no GPU says "skipped: no GPU detected"):
+`crisol doctor` checks the policy above. This is the one table of its checks (what each looks at, what a bad result is, and the fix); the README, the editor guide and the plan link here. The seventeen checks that run without `--deep`, in the order they run (an orphaned-GPU check that finds no GPU says "skipped: no GPU detected"):
 
 | Check | Looks at | Result | Fix |
 |---|---|---|---|
@@ -395,10 +408,11 @@ The `doctor` editor checks are in the table of "How `doctor` relates", below.
 | Models folder matches the .env | `CRISOL_MODELS_DIR` and `MODELS_DIR` in the `.env` | WARN if they differ; "not checked" when it cannot tell | Set both to the same folder, then `crisol ui start` |
 | TTL policy | the llama-swap YAML | WARN if a model has no ttl or `ttl: 0` | Set a `ttl` on the model ([ADR-0005](adr/0005-finite-ttl-one-resident-model.md)); set `llama_swap_config` if the file cannot be read |
 | Multiple models running | running models | WARN if more than one | Remove llama-swap groups or matrix entries |
-| Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs | `crisol runtime unload --all`, then recreate the container if it stays held |
+| Orphaned GPU process | `nvidia-smi` and running models | WARN if the GPU is held while no model runs, or "could not tell whether a process holds the GPU" when the compute query failed and nothing runs | `crisol runtime recover` (or `crisol runtime unload --all`, then recreate the container if it stays held) |
 | Open WebUI reachable | `GET http://127.0.0.1:3001` (2 s) | WARN if it does not answer 2xx (the UI is optional) | `crisol ui start`; on the first start wait a minute or two |
 | Image pinned | `LLAMA_SWAP_TAG` and `OPEN_WEBUI_TAG` in `deploy/runtime/.env` | WARN if a tag is missing, empty or floating (`latest`, `main`, `cuda`, ...) | Pin a versioned tag in `deploy/runtime/.env` ([ADR-0015](adr/0015-runtime-stack-in-pinned-docker-compose.md)); run from the checkout root |
 | No # in cmd blocks | the `models.*.cmd` and `macros.*` text in the llama-swap config | WARN naming each model or macro with a line that starts with `#` (the config cannot be read is also a WARN) | Remove the `#` line in `config/models.yaml`, then `crisol model apply` |
+| No unlisted models | the `models.*.unlisted` keys in the llama-swap config | WARN naming each model with `unlisted: true` (the config cannot be read is also a WARN) | Remove `unlisted: true` in `config/models.yaml`, then `crisol model apply` (see "Do not use `unlisted` in `llama-swap.yaml`") |
 | Editor endpoint answers | `GET /v1/models` | FAIL if it does not answer (a 401 counts as an answer) | `docker compose -f deploy/runtime/compose.yaml up -d` |
 | Editor key consistent | `GET /v1/models` without a key | FAIL on a 401 (a key problem); WARN when nothing answers | Remove `apiKeys` from the llama-swap config (crisol sends no key) |
 | Editor models listed | the generated config and `/v1/models` | FAIL naming each generated id (presets too) that is not listed | `crisol model apply`, then check that llama-swap loaded it |
@@ -705,14 +719,19 @@ Both runs gave the same pass count and the same completion tokens (120,891,
 no quality here. This says nothing about long-context tool use. Each run took
 about 28 minutes.
 
-The full thinking-on run of `qwen3-8b-q4_k_m` was not run: it is estimated at
-about an hour (not measured) and the machine is the owner's personal PC. To
-run it, with the GPU free:
+The 8B (`qwen3-8b-q4_k_m`, thinking on, 2026-12-21, one run each) was run
+suite by suite on the owner's PC, each suite under a time cap:
 
-```bash
-uv run crisol bench eval -m qwen3-8b-q4_k_m --yes
-uv run crisol bench eval report
-```
+| Model | Think | IFEval | GSM8K | BFCL |
+|---|---|---|---|---|
+| `qwen3-8b-q4_k_m` | on | 84/97 (87%, 78-92%) | 47/50 (94%, 84-98%) | 38/40 (95%, 83-99%) |
+
+BFCL took about 5 minutes, GSM8K about 25 and IFEval about 38. On IFEval the
+8B is 18 items ahead of the 1.7B (87% against 68%), and the two 95% ranges
+(78-92% and 58-76%) do not overlap, so this difference is real and not noise.
+On GSM8K the 8B has 3 more items (inside the noise of 50 items) and on BFCL
+the score is the same. The 8B is the better choice when following detailed
+instructions matters; for the other two suites the 1.7B is as good here.
 
 Without `--limit` and without `--no-think` the scores can go in the full table.
 A `--limit 20` or `--no-think` run is a first look only.
@@ -840,9 +859,16 @@ domain default stays 300 for a file that does not set it. The limit is
 covered by unit tests. The limit of 300 was run live (every run was dirty);
 1000 has not been run live. The spike data is in `docs/research/phase-7-spikes.md`.
 
-Known limits: `tune run` and `tune noise` do not call the fit check first,
-they print only the measured responses, and a failed run is not retried
-automatically (run the block again to resume).
+Known limits: `tune run` and `tune noise` do not call the fit check first.
+`tune run` prints the measured responses and then estimate lines (main
+effects and an effect bar); `tune noise` prints only the measured responses
+and its own mean, sd, cv and smallest visible effect. A run that fails because the
+server was unreachable or answered 502, 503 or 504 is tried once more after
+5 s; only the last attempt is recorded, and a success after a retry says
+"retried once after: <reason>" in the `error` column of `runs.csv`. Other
+failures (a refused request, a setting the server never picks up, a dirty
+start) are not retried. A run that fails twice is recorded as failed and the
+block goes on; run the block again to resume.
 
 Known limits of the analysis (from review, recorded so nobody reads more into
 a result than it holds):
@@ -899,6 +925,19 @@ Run them in this order. Every `run` says how long it takes and asks first;
    A test run whose pytest exit code is not 0 marks the suite row and every
    test row `partial` (note `exit code N`); that is why the first baseline's
    `tooling.*` rows are `partial`.
+
+#### Other programs using the GPU during a sitting
+
+A GPU probe refuses to run when other programs hold more than 1000 MiB of GPU
+memory (after unloading every model and waiting up to 10 s for it to drop).
+The first reading within that limit in a sitting (one `crisol perf` run) is
+also kept as the sitting baseline. Every later GPU probe of the sitting
+refuses when other programs hold more than the lower of 1000 MiB and the
+baseline plus 300 MiB (the tuning default `abort_if_foreign_gpu_mb_over`), so
+a program that starts after the sitting does stops it, and the rule can only
+get stricter than the plain limit. The refusal says how much memory other
+programs hold now, the reading at the start of the sitting and the limit.
+`tune` keeps its own check and is unchanged.
 
 ### Profiles
 
