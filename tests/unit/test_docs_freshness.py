@@ -4,6 +4,7 @@ Standard library only, no network, no model. The file is ordered
 constants, then tests.
 """
 
+from tests.unit.docs_adrs import adrs_without_status, missing_adr_references
 from tests.unit.docs_counts import (
     doctor_checks_in_code,
     doctor_checks_in_docs,
@@ -69,3 +70,23 @@ def test_eval_question_counts_match_the_bundled_files() -> None:
     expected = {**actual, "total": sum(actual.values())}
     expected["bundled"] = expected["total"]
     assert eval_items_in_docs() == expected
+
+
+def test_every_adr_has_a_known_status() -> None:
+    """
+    Check that each ADR file has a `- Status:` line with a known word.
+
+    :returns: Nothing; a pass means no ADR lacks a status.
+    :rtype: None
+    """
+    assert adrs_without_status() == []
+
+
+def test_every_adr_the_docs_cite_has_a_file() -> None:
+    """
+    Check that each ADR cited by path or number in the docs exists.
+
+    :returns: Nothing; a pass means no current doc cites a missing ADR.
+    :rtype: None
+    """
+    assert missing_adr_references() == []
