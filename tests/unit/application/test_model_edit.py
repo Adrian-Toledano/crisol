@@ -434,3 +434,22 @@ def test_the_report_points_to_apply_instead_of_a_restart() -> None:
         assert text.splitlines()[1] == APPLY_HINT
         assert "docker" not in text
         assert "NOT validated" not in text
+
+
+def test_a_layout_the_splice_refuses_is_an_error_untouched() -> None:
+    """
+    A `ValueError` from the splice becomes a `ModelEditError` and the
+    files on disk stay as they were.
+
+    :returns: None. A pass means ModelEditError and an untouched disk.
+    :rtype: None
+    """
+    disk = Disk()
+
+    def splice(_text: str, _spec: ModelSpec) -> str:
+        raise ValueError("flow style")
+
+    tools = replace(make_tools(disk), splice=splice)
+    with pytest.raises(ModelEditError, match=r"cannot edit models\.yaml"):
+        run_edit(tools, request(BASE_ID, False, ctx_size=9))
+    assert (disk.events, disk.models, disk.config) == ([], "TEXT", None)
