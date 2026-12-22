@@ -5,7 +5,7 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 
 ## Priority (user, 2026-12-21)
 
-Do this before the other items. It needs a plan agreed with the owner first.
+Do this before the other items. The plan is agreed (`docs/research/model-router.md`); it is being built as Phase 12.
 
 - **PRIORITY: a model router (asked 2026-12-21).** Choose the right model for
   the task automatically (for example a small model for short chat and
@@ -28,11 +28,6 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
 - **Automatic flag sweeps / auto-tune.** Done as designed experiments in
   Phase 7 (`crisol tune`, ADR-0035); a search that needs no person (random or
   Bayesian) stays out.
-- **Model recommendation (LocalDeploy as a reference).** `model pull` already
-  checks that weights plus KV cache fit the GPU before downloading. Still open:
-  the reverse, suggesting which models would fit the detected GPU. Needs a
-  catalog of models with licenses chosen by the owner; low value with one GPU
-  and three models.
 - **AMD/Intel GPU detection.** No such hardware yet.
 - **Pixel-level desktop automation.** DOM automation covers the web-UI-testing
   use case first.
