@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   choice. `crisol model route --eval` counts, per suite and in total, how
   many of the 187 bundled eval questions go to each model (`--show` lists
   them).
+- `crisol bench eval -m auto` lets the routing rules choose the model of
+  each eval item (the loaded model is the one that answered the previous
+  item). Each item line ends with `-> <model>`; rows are recorded under
+  `auto` with the answering model at the start of `detail`, so
+  `bench eval compare` works as before. Needs a `routing:` block.
 
 ## [0.9.6] - 2026-12-21
 

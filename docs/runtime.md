@@ -669,6 +669,21 @@ run"; no request is sent. `--yes` skips the question. When standard input is
 not a terminal and `--yes` is absent, the command stops with exit 1 instead
 of waiting.
 
+**`-m auto`** (the model router, ADR-0038): the models file must have a
+`routing:` block, else the command stops with one line. The rules choose the
+model of each item from its prompt; the loaded model handed to the rules is
+the one that answered the previous item (none for the first), so sticky mode
+behaves as in a real chat. Each item line ends with `-> <model id>`. The
+rows are recorded under the model `auto`, with the same columns as any other
+run, and the id that answered is written at the start of `detail`, for
+example `[qwen3-8b-q4_k_m] all 3 instructions followed` (after `truncated:`
+when the reply was cut). So `bench eval compare auto qwen3-8b-q4_k_m --suite
+gsm8k` works as for two models. `--presets` does not expand `auto`; `--suite`,
+`--limit`, `--think/--no-think` and `--yes` apply as usual. The build is read
+the first time each model is used and the GPU is released at the end. A real
+`auto` run loads both models in turn, so it needs the GPU and the owner's
+go-ahead.
+
 Columns of `eval.csv`: `at`, `model`, `preset`, `think`, `suite`, `item_id`,
 `passed`, `detail`, `completion_tokens`, `server_build` and `run_id`. The
 `run_id` is the same for every row of one `bench eval` entry (one model or

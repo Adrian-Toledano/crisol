@@ -4,7 +4,9 @@ It sends the items of IFEval, GSM8K and BFCL to each chosen model, one
 model after another, prints how many each suite passed with a 95 percent
 range, appends one CSV row per item to its own file (`eval_csv`, apart from
 `bench.csv`) and releases the GPU after each model. `--presets` adds the
-presets of each base model.
+presets of each base model. The model `auto` (Phase 12, ADR-0038) is
+resolved per item by the routing rules of the models file; its rows are
+recorded under `auto`.
 
 The file is ordered constants, classes, then functions.
 """
@@ -18,6 +20,7 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
+from crisol.application.evals.auto import AutoRouter
 from crisol.application.evals.compare import Rate, pass_rate
 from crisol.application.evals.results_csv import (
     EvalCsvError,
@@ -31,14 +34,18 @@ from crisol.application.evals.runner import (
 )
 from crisol.application.evals.suites import SUITE_SOURCES, SuiteSource
 from crisol.bootstrap.container import Container, build_container
+from crisol.bootstrap.models import build_route_policy
 from crisol.config.settings import Settings, load_settings
 from crisol.domain.errors import ConfigError, ModelConfigError, ProviderError
 from crisol.domain.evals import EvalItem, EvalResult
+from crisol.domain.ports import ModelRegistry
+from crisol.domain.routing import AUTO, RoutePolicy
 from crisol.entrypoints.cli.bench_eval_compare import compare_command
 from crisol.entrypoints.cli.bench_eval_report import report_command
 from crisol.entrypoints.cli.bench_models import (
     announce,
     fail,
+    resolve_model_id,
     resolve_model_ids,
     warn_if_runtime_is_fake,
 )
@@ -103,8 +110,9 @@ def eval_command(
             "--model",
             "-m",
             help="Registry alias or llama-swap model id; repeat to score "
-            "several, one after another. Default: the default model of "
-            "the settings.",
+            "several, one after another. `auto` lets the routing rules of "
+            "the models file choose the model of each item. Default: the "
+            "default model of the settings.",
             autocompletion=complete_model,
         ),
     ] = None,
@@ -113,7 +121,7 @@ def eval_command(
         typer.Option(
             "--presets",
             help="Also score every preset of each given base model, as "
-            "`<base>:<preset>`, after the base.",
+            "`<base>:<preset>`, after the base (not for `auto`).",
         ),
     ] = False,
     suite: Annotated[
@@ -229,11 +237,12 @@ def run_eval(console: Console, options: EvalOptions) -> None:
     settings = apply_provider(load_settings(), options.provider)
     warn_if_runtime_is_fake(settings)
     path = options.csv or settings.eval_csv
+    names = options.models or (settings.default_model,)
+    policy = policy_for(settings, names)
     check_header(path)
     items = load_items(settings, options.suites, options.limit)
     container = build_container(settings)
-    names = options.models or (settings.default_model,)
-    model_ids = resolve_model_ids(container.registry, names, options.presets)
+    model_ids = resolve_entries(container.registry, names, options.presets)
     think = options.think
     if think is None:
         think = think_option(settings.think)
@@ -246,14 +255,79 @@ def run_eval(console: Console, options: EvalOptions) -> None:
         on_item=lambda progress: print_progress(console, progress),
     )
     note_jinja(console, options.suites)
+    router = auto_router(container, policy)
     saved = 0
     for position, model_id in enumerate(model_ids, start=1):
         announce(console, model_id, position, len(model_ids))
-        results = run_entry(runner, model_id, items)
+        results = run_entry(runner, model_id, items, router)
         save_and_report(console, container, path, results)
         saved += len(results)
     message = f"{saved} rows appended to {path}"
     console.print(message, markup=False, highlight=False, soft_wrap=True)
+
+
+def policy_for(settings: Settings, names: Sequence[str]) -> RoutePolicy | None:
+    """
+    Read the routing policy when `auto` is among the names.
+
+    :param Settings settings: Supplies the models file.
+    :param Sequence[str] names: The names asked for.
+    :returns: The policy, or None when `auto` was not asked for.
+    :rtype: RoutePolicy | None
+    :raises typer.Exit: With code 1 when `auto` is asked for and the models
+        file has no `routing:` block.
+    :raises ConfigError: If the `routing:` block is invalid.
+    """
+    if AUTO not in names:
+        return None
+    policy = build_route_policy(settings)
+    if policy is None:
+        exit_with_error(
+            f"no routing: block in {settings.models_file}, "
+            "`-m auto` has nothing to route with"
+        )
+    return policy
+
+
+def resolve_entries(
+    registry: ModelRegistry, names: Sequence[str], presets: bool
+) -> tuple[str, ...]:
+    """
+    Turn the names into the entries to score; `auto` stays as it is.
+
+    :param ModelRegistry registry: The model catalog.
+    :param Sequence[str] names: Aliases, ids or `auto`, in order.
+    :param bool presets: Whether to add the presets of each base model;
+        `auto` has none.
+    :returns: The entries without repeats, in first-seen order.
+    :rtype: tuple[str, ...]
+    :raises ModelNotFound: If a name with a preset is unknown.
+    """
+    entries: list[str] = []
+    for name in names:
+        if name == AUTO:
+            entries.append(AUTO)
+        else:
+            entries.extend(resolve_model_ids(registry, (name,), presets))
+    return tuple(dict.fromkeys(entries))
+
+
+def auto_router(
+    container: Container, policy: RoutePolicy | None
+) -> AutoRouter | None:
+    """
+    Build the router of an `auto` entry.
+
+    :param Container container: Supplies the registry.
+    :param RoutePolicy | None policy: The policy, or None without `auto`.
+    :returns: The router, or None when there is no policy.
+    :rtype: AutoRouter | None
+    """
+    if policy is None:
+        return None
+    return AutoRouter(
+        policy, lambda alias: resolve_model_id(container.registry, alias)
+    )
 
 
 def confirmed(
@@ -341,15 +415,17 @@ def progress_line(progress: ItemProgress) -> str:
 
     :param ItemProgress progress: The finished item.
     :returns: Text such as "  ifeval 12/97 ifeval-136 passed", with
-        " (truncated)" added when the reply was cut at the token limit.
+        " (truncated)" added when the reply was cut at the token limit and
+        " -> <model>" when an `auto` run chose the model.
     :rtype: str
     """
     result = progress.result
     verdict = "passed" if result.passed else "failed"
     cut = " (truncated)" if result.detail.startswith(TRUNCATED_PREFIX) else ""
+    served = f" -> {progress.served_by}" if progress.served_by else ""
     return (
         f"  {progress.suite} {progress.position}/{progress.total} "
-        f"{result.item_id} {verdict}{cut}"
+        f"{result.item_id} {verdict}{cut}{served}"
     )
 
 
@@ -418,20 +494,27 @@ def read_suite(source: SuiteSource, path: Path) -> tuple[EvalItem, ...]:
 
 
 def run_entry(
-    runner: EvalRunner, model_id: str, items: Sequence[EvalItem]
+    runner: EvalRunner,
+    model_id: str,
+    items: Sequence[EvalItem],
+    router: AutoRouter | None = None,
 ) -> list[EvalResult]:
     """
     Score one model; on failure say which one stopped the run.
 
     :param EvalRunner runner: The runner.
-    :param str model_id: The runtime id.
+    :param str model_id: The runtime id, or `auto`.
     :param Sequence[EvalItem] items: The items.
+    :param AutoRouter | None router: Chooses the model per item when the
+        entry is `auto`.
     :returns: One result per item.
     :rtype: list[EvalResult]
     :raises ProviderError: If the model fails; it is raised again after a
         line on standard error says which model stopped the run.
     """
     try:
+        if router is not None and model_id == AUTO:
+            return runner.run_auto(items, router)
         return runner.run(model_id, items)
     except ProviderError:
         typer.echo(
