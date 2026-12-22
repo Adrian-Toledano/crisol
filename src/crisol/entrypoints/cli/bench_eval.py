@@ -203,7 +203,8 @@ def eval_command(
         typer.Option(
             "--limit",
             min=1,
-            help="Only the first N items of each suite, for a quick run.",
+            help="Only the first N items of each suite (not a sample; see "
+            "--quick).",
         ),
     ] = None,
     csv: Annotated[
