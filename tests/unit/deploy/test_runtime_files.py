@@ -440,3 +440,59 @@ def test_open_webui_host_and_port_match_the_ui_command() -> None:
     environment = open_webui_service()["environment"]
     assert environment["HOST"] == UI_HOST
     assert environment["PORT"] == str(UI_PORT)
+
+
+def cpu_service() -> dict[str, Any]:
+    """
+    Return the `llama-swap` service of the CPU Compose file.
+
+    :returns: The service mapping.
+    :rtype: dict[str, Any]
+    """
+    service = read_yaml("compose.cpu.yaml")["services"]["llama-swap"]
+    assert isinstance(service, dict)
+    return service
+
+
+def test_cpu_compose_reserves_no_gpu_device() -> None:
+    """
+    The CPU file asks for no NVIDIA device and no other device.
+
+    :returns: Nothing. Passes when the service has no `deploy` and no
+        `devices` key and the file has no nvidia driver line.
+    :rtype: None
+    """
+    service = cpu_service()
+    assert "deploy" not in service
+    assert "devices" not in service
+    text = (RUNTIME_DIR / "compose.cpu.yaml").read_text()
+    assert "driver: nvidia" not in text
+
+
+def test_cpu_compose_pins_a_cpu_tag_from_env() -> None:
+    """
+    The CPU image tag is a variable and `.env.example` pins a versioned CPU
+    tag, never the floating `cpu` tag.
+
+    :returns: Nothing. Passes when the image uses `${LLAMA_SWAP_CPU_TAG}`
+        and the example value looks like `v<release>-cpu-b<build>`.
+    :rtype: None
+    """
+    image = cpu_service()["image"]
+    assert image == "ghcr.io/mostlygeek/llama-swap:${LLAMA_SWAP_CPU_TAG}"
+    tag = read_env_example()["LLAMA_SWAP_CPU_TAG"]
+    assert re.fullmatch(r"v\d+-cpu-b\d+", tag), tag
+
+
+def test_cpu_compose_keeps_the_cuda_service_policy() -> None:
+    """
+    The CPU service is the CUDA service minus the GPU: same network, restart
+    policy, mounts and command.
+
+    :returns: Nothing. Passes when those four keys are equal.
+    :rtype: None
+    """
+    cuda = llama_swap_service()
+    cpu = cpu_service()
+    for key in ("network_mode", "restart", "volumes", "command"):
+        assert cpu[key] == cuda[key], key

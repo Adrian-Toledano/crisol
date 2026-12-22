@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `deploy/runtime/compose.cpu.yaml` starts the llama-swap CPU image
+  (`LLAMA_SWAP_CPU_TAG` in `.env`) with no NVIDIA device, for `backend: cpu`.
 - New `backend` setting (`cuda` by default, or `cpu`) for the llama-swap
   runtime; any other value is a config error. The default is unchanged.
 - `config/models.yaml` may have an optional `routing:` block (default model,
