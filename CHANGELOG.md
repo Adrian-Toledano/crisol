@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README and `docs/install.md` start with the command that installs uv on a
+  clean machine; the README says "Four lines" over its four-line block;
+  `docs/install.md` describes the `install.sh` and `quickstart.sh` flow and
+  records the clean-container test (2026-12-22, no GPU, no Docker) as passed.
+  The real GPU, Docker and download path is still untested.
+
 ### Fixed
 
 - `install.sh` on a re-run lists `uv sync --locked` under Skipped when the
