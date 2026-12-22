@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A model alias named `auto` in the models file is now an error, because
+  `--model auto` means the router.
 - A `routing:` rule that sets both `prompt_chars_over` and
   `prompt_chars_under` with over not below under can never match; the
   models file now fails with a message naming both values.
