@@ -914,3 +914,20 @@ def test_the_cuda_backend_default_model_hint_names_the_cuda_compose(
     cuda = Settings(llama_swap_config=config)
     hint = hint_of(container, cuda, "Default model configured")
     assert hint == "docker compose -f deploy/runtime/compose.yaml up -d"
+
+
+def test_the_cpu_backend_default_model_hint_names_the_cpu_compose(
+    tmp_path: Path,
+) -> None:
+    """
+    On the CPU backend a failed model listing says to start the CPU stack.
+
+    :param Path tmp_path: A folder used for the configured paths.
+    :returns: None; a pass means the hint is the CPU start command.
+    :rtype: None
+    """
+    config = tmp_path / "llama-swap.yaml"
+    container = make_container(ListFailsRuntime())
+    cpu = Settings(llama_swap_config=config, backend="cpu")
+    hint = hint_of(container, cpu, "Default model configured")
+    assert hint == "docker compose -f deploy/runtime/compose.cpu.yaml up -d"

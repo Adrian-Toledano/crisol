@@ -75,6 +75,7 @@ class DefaultModelCheck:
         runtime: ModelRuntime,
         registry: ModelRegistry,
         default_alias: str,
+        start_hint: str = START_HINT,
     ) -> None:
         """
         Build the check.
@@ -82,12 +83,15 @@ class DefaultModelCheck:
         :param ModelRuntime runtime: The engine that lists its models.
         :param ModelRegistry registry: Resolves the alias to a runtime id.
         :param str default_alias: The configured default model alias.
+        :param str start_hint: The command that starts the server, for
+            the compose file of the backend in use.
         :returns: Nothing.
         :rtype: None
         """
         self._runtime = runtime
         self._registry = registry
         self._alias = default_alias
+        self._start_hint = start_hint
 
     def run(self) -> CheckResult:
         """
@@ -133,7 +137,7 @@ class DefaultModelCheck:
             served = self._runtime.available()
         except ProviderError as error:
             message = f"cannot list the server's models: {error}"
-            return CheckResult(Status.FAIL, message, START_HINT)
+            return CheckResult(Status.FAIL, message, self._start_hint)
         if runtime_id in served:
             return CheckResult(Status.PASS, f"'{runtime_id}' is served", None)
         return CheckResult(

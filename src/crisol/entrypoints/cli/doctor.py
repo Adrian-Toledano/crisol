@@ -185,9 +185,12 @@ def build_server_checks(
     runtime = container.runtime
     config_file = settings.llama_swap_config
     cpu = settings.backend == "cpu"
+    start_hint = CPU_START_HINT if cpu else START_HINT
     checks: list[Check] = [
-        ServerReachableCheck(runtime, CPU_START_HINT if cpu else START_HINT),
-        DefaultModelCheck(runtime, container.registry, settings.default_model),
+        ServerReachableCheck(runtime, start_hint),
+        DefaultModelCheck(
+            runtime, container.registry, settings.default_model, start_hint
+        ),
         ModelFilesCheck(container.registry, container.model_files),
         ModelsFolderCheck(
             settings.models_dir, container.compose_env, config_file.parent
