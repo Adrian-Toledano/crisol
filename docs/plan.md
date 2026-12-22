@@ -1074,7 +1074,7 @@ the research note, section 5.
 
 ### Phase 13: the CPU backend → `v0.11.0`
 
-Status: plan (2026-12-22), nothing built. Source: `docs/research/light-models.md`; ADR-0039.
+Status: commits 270-277 built (2026-12-22), 278-279 pending. Source: `docs/research/light-models.md`; ADR-0039.
 Version: Phase 12 (the model router) takes `v0.10.0`, so this is `v0.11.0`. Commit numbers
 continue after 269; if the Phase 12 block ends below 269, renumber this block on merge.
 
@@ -1109,13 +1109,14 @@ to be needed, stop and ask).
 | # | Commit title | Files (verified) | What it does |
 |---|---|---|---|
 | 270 | `feat: backend setting (cuda or cpu)` | `src/crisol/config/settings.py`, `src/crisol/bootstrap/` | New `backend: Literal["cuda","cpu"] = "cuda"`; rejected values fail validation; default unchanged. |
-| 271 | `feat: CPU compose file for the llama-swap image` | `deploy/runtime/compose.yaml` or a new `deploy/runtime/compose.cpu.yaml`, `deploy/runtime/.env.example` | No NVIDIA device block; tag `v280-cpu-b13119` (NOT verified: check with `docker manifest inspect` first; if it does not exist, pick the real tag and record it in ADR-0039). |
-| 272 | `feat: runner flags for the CPU backend` | `src/crisol/application/llama_swap_config.py`, `config/models.yaml`, `deploy/runtime/llama-swap.yaml` | With `cpu`: `--n-gpu-layers 0` and `--threads`, no `--flash-attn on`, no q8 KV cache assumption. CUDA output byte-identical. |
+| 271 | `feat: CPU compose file for the llama-swap image` | `deploy/runtime/compose.yaml` or a new `deploy/runtime/compose.cpu.yaml`, `deploy/runtime/.env.example` | No NVIDIA device block; tag `v280-cpu-b13119` (verified to exist with `docker manifest inspect` on 2026-12-22, as is the floating `cpu` tag). |
+| 272 | `feat: runner flags for the CPU backend` | `src/crisol/application/llama_swap_config.py`, `cpu_flags.py`, `model_edit.py`, `model_apply.py` | With `cpu`: `--n-gpu-layers 0` and `--threads`, no `--flash-attn on`, no q8 KV cache assumption. CUDA output byte-identical. The CPU config comes only from `crisol model apply` with `backend: cpu`; the checked-in `deploy/runtime/llama-swap.yaml` stays the CUDA one. |
 | 273 | `feat: hardware profile with no GPU is a normal result` | `src/crisol/infrastructure/hardware/nvidia_smi.py`, `src/crisol/domain/hardware.py` (docstring only), `src/crisol/bootstrap/ports.py` | With `backend=cpu` the detector returns `gpus=()` and system RAM; contract test `tests/contracts/` over every detector. |
-| 274 | `fix: fit check uses system RAM when there is no GPU` | `src/crisol/application/fit_check.py` | Budget is free system RAM, no CUDA overhead constant; message names RAM. |
+| 274 | `fix: fit check uses system RAM when there is no GPU` | `src/crisol/application/fit_check.py` | Budget is total system RAM (the hardware port has no free-RAM figure), no CUDA overhead constant; message names RAM. |
 | 275 | `fix: runtime status prints a RAM line without a GPU` | `src/crisol/application/runtime_control.py` | RAM line instead of "GPU memory ... nvidia-smi". |
-| 276 | `fix: tune and perf do not crash without a GPU sensor` | `src/crisol/bootstrap/tune.py`, `src/crisol/application/tuning/` (`measure.py`, `run_one.py`, `start_state.py`, `residuals.py`), `src/crisol/application/perf/` (`resource_probes.py`, `stack_probes.py`, `perf_probes.py`) | No `TuneError` on the CPU backend: GPU measures are skipped with a stated reason, GPU-layer factors are not offered. Largest commit; split further if it exceeds one behavior. |
-| 277 | `feat: doctor checks for the CPU backend` | `src/crisol/application/doctor/residency_checks.py`, `server_checks.py` | The GPU residency check has a no-GPU path (SKIP with reason); the CPU image is checked. |
+| 276a | `fix: tune does not crash without a GPU sensor on the CPU backend` | `src/crisol/bootstrap/tune.py`, `src/crisol/application/tuning/cpu_backend.py` | On the CPU backend the sensor reads nothing; an experiment with a GPU flag factor (`--n-gpu-layers`, `--flash-attn`, `--cache-type-*`) or a GPU response as objective or limit is refused with a one-line `TuneError`; GPU responses that are only listed are dropped. |
+| 276b | `fix: perf does not report VRAM without a GPU` | `src/crisol/application/perf/perf_probes.py` | The `stack.vram` row is refused with "no GPU found (CPU backend), VRAM not measured"; the other probes still run. |
+| 277 | `feat: doctor checks for the CPU backend` | `src/crisol/application/doctor/residency_checks.py`, `server_checks.py` | The GPU residency check has a no-GPU path (a PASS marked "skipped"; there is no SKIP status); the CPU tag in `.env` is checked (WARN if missing, floating or without `cpu`); Docker is not asked. |
 | 278 | `docs: record the CPU measurement and pick the light model` | `docs/research/light-models.md`, `docs/runtime.md`, `config/models.yaml`, `docs/licenses.md`, `docs/adr/0039-cpu-backend-as-an-opt-in.md` | Needs the owner's go-ahead for the downloads. Runs on the CPU only, no NVIDIA GPU. Records BFCL and IFEval for the candidates, decode and prefill speed, and the chosen light model with its licence; ADR-0039 becomes Accepted. |
 | 279 | `docs: CPU install path, CHANGELOG, release v0.11.0` | `docs/install.md`, `docs/runtime.md`, `README.md`, `CHANGELOG.md`, `pyproject.toml` | Says plainly: the default stays fake; the CPU backend is opt-in. |
 
@@ -1128,7 +1129,7 @@ detector contract; the doctor and tune tests inject a profile with `gpus=()`. Te
 start the CPU container are marked `@pytest.mark.slow` (they need Docker, not a GPU). Model
 quality is never asserted in unit tests: it is the commit 278 measurement.
 
-**Risks.** The CPU image tag is unverified. The perf baselines do not transfer from the GPU.
+**Risks.** The CPU image tag was verified with `docker manifest inspect`. The perf baselines do not transfer from the GPU.
 Tune is the largest item (note section 2).
 
 **Open questions.** (1) The final commit numbers depend on where Phase 12 ends. (2) Whether

@@ -37,9 +37,8 @@ backend do not change.
   later is one more value of the same setting plus an image.
 - Harder: tune, perf and doctor get a no-GPU path; the perf baselines stay
   NVIDIA numbers and a CPU run needs its own rows.
-- To verify: the pinned CPU image tag `v280-cpu-b13119` is inferred from the
-  llama-swap naming and is NOT verified (check with `docker manifest inspect`
-  in commit 270 before relying on it).
+- Verified (2026-12-22, `docker manifest inspect`): the CPU image tags
+  `v280-cpu-b13119` and the floating `cpu` exist.
 - Open question (stop point): the hardware result for "no GPU" needs no new
   port if `HardwareProfile.gpus == ()` plus `ram_total_mb` is enough. The
   note suggests a "shared memory" field for the iGPU case. That is a change
