@@ -12,7 +12,7 @@ CONNECT_HELP = (
 )
 MODEL_HELP = (
     "List, show, pull, add, set, remove and apply the models of "
-    "config/models.yaml."
+    "config/models.yaml, and route to see which one the rules would pick."
 )
 PERF_HELP = "Time Crisol's own commands, the stack and the memory it uses."
 RUNTIME_HELP = "Show and unload the models llama-swap has loaded."

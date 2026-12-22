@@ -24,6 +24,7 @@ from pydantic_settings import (
 )
 
 from crisol.domain.errors import ConfigError
+from crisol.domain.routing import AUTO
 from crisol.yaml_file import read_yaml_file
 
 
@@ -133,6 +134,21 @@ class Settings(BaseSettings):
         :rtype: Path
         """
         return value.expanduser()
+
+    @field_validator("default_model")
+    @classmethod
+    def reject_auto(cls, value: str) -> str:
+        """
+        Refuse `auto`, the router's request value, as the default model.
+
+        :param str value: The alias as given.
+        :returns: The same alias.
+        :rtype: str
+        :raises ValueError: If it is `auto`.
+        """
+        if value == AUTO:
+            raise ValueError("default_model must be a model, not 'auto'")
+        return value
 
     @classmethod
     def settings_customise_sources(

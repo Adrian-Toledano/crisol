@@ -614,3 +614,20 @@ def test_perf_dir_defaults_under_the_home_directory(
     assert Settings(perf_dir=Path("~/p")).perf_dir == tmp_path / "p"
     monkeypatch.setenv("CRISOL_PERF_DIR", str(tmp_path / "elsewhere"))
     assert Settings().perf_dir == tmp_path / "elsewhere"
+
+
+def test_default_model_auto_is_rejected_with_a_clear_message(
+    tmp_path: Path,
+) -> None:
+    """
+    `auto` is the router's request value, not a model, so it cannot be
+    the default model.
+
+    :param Path tmp_path: A scratch folder for the config file.
+    :returns: Nothing. Passes when loading raises ConfigError that names
+        `default_model` and `auto`.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "default_model: auto\n")
+    with pytest.raises(ConfigError, match=r"default_model.*auto"):
+        load_settings(path)

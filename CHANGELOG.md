@@ -7,6 +7,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-21
+
+Phase 12, the model router. The router eval of `auto` (quality and speed
+against fixed models) is pending and will be measured with Phase 14.
+
+### Changed
+
+- The README Quickstart is three commands: clone, `./install.sh`,
+  `./quickstart.sh`.
+
+### Added
+
+- `./install.sh` installs or updates Crisol in one step: `git pull --ff-only`
+  in a clean checkout, `uv sync --locked`, and the settings, `~/models` and
+  `deploy/runtime/.env` only when missing. `--dry-run` prints the actions.
+  It never uses sudo.
+- `./quickstart.sh` runs the first chat: it starts the server, runs
+  `crisol doctor` and `crisol chat "hello"`. It asks before the 1.8 GB model
+  download (`--yes` skips the question; `--dry-run` prints the commands) and
+  falls back to the fake provider when there is no GPU or Docker. When the
+  model exists but the llama-swap or Open WebUI image is missing locally, it
+  asks before the first pull (several GB) too.
+
+- `config/models.yaml` may have an optional `routing:` block (default model,
+  sticky, rules) for the model router; it is read and validated, and used by
+  `chat --model auto` and `bench eval -m auto`. Setting `default_model` to `auto` is now an error.
+  `config/models.yaml` ships a commented-out example block (switched off,
+  so the shipped config has no routing); its dry-run split and the pass mark
+  are in `docs/runtime.md`. The router eval is pending (Phase 14).
+- `crisol model route "<text>"` shows which model the routing rules would
+  pick, with no request and no GPU; `--loaded <alias>` shows the sticky
+  choice. `crisol model route --eval` counts, per suite and in total, how
+  many of the 187 bundled eval questions go to each model (`--show` lists
+  them).
+- `crisol chat --model auto` chooses the model for each turn from the
+  `routing:` rules, keeping the loaded model when sticky, and prints
+  `route: <model> (<reason>)` before the reply. It needs a `routing:` block.
+- `crisol bench eval -m auto` lets the routing rules choose the model of
+  each eval item (the loaded model is the one that answered the previous
+  item). Each item line ends with `-> <model>`; rows are recorded under
+  `auto` with the answering model at the start of `detail`, so
+  `bench eval compare` works as before. Needs a `routing:` block.
+
+### Fixed
+
+- The model router's `prompt_chars_over` and `prompt_chars_under` rules now
+  measure the whole request (all messages), not only the last user message.
+  The code-fence rule still checks the last user message.
+- `crisol model route --loaded <alias>` now fails with a one-line error
+  naming the known aliases when the alias is not registered.
+- A model alias named `auto` in the models file is now an error, because
+  `--model auto` means the router.
+- A `routing:` rule that sets both `prompt_chars_over` and
+  `prompt_chars_under` with over not below under can never match; the
+  models file now fails with a message naming both values.
+
+
 ## [0.9.6] - 2026-12-21
 
 ### Changed

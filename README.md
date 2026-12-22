@@ -92,21 +92,21 @@ It is built so any tool that speaks the OpenAI API can use the same endpoint
 
 ## Quickstart
 
-The minimal path to a first chat with the real server. The full steps (Docker
-and GPU setup, the download, timings, the 8B model, adding models, the chat UI
-and a no-GPU try) are in [docs/install.md](docs/install.md).
+Three commands: clone, install (or update), run. The scripts never use sudo
+and never overwrite your files; add `--dry-run` to either to see what it would
+do. The full steps (Docker and GPU setup, the download, timings, the 8B model,
+adding models, the chat UI and a no-GPU try) are in
+[docs/install.md](docs/install.md).
 
 ```bash
-git clone https://github.com/Adrian-Toledano/crisol.git && cd crisol && make setup
-mkdir -p ~/.config/crisol
-cp config/crisol.example.yaml ~/.config/crisol/config.yaml
-# then set provider: openai_compat, runtime: llamaswap,
-# hardware: nvidia-smi, registry: yaml in that file
-mkdir -p ~/models   # download the first GGUF, set MODELS_DIR in deploy/runtime/.env
-docker compose -f deploy/runtime/compose.yaml up -d
-uv run crisol doctor
-uv run crisol chat "hello"
+git clone https://github.com/Adrian-Toledano/crisol.git && cd crisol
+./install.sh      # git pull, uv sync, settings, ~/models, deploy/runtime/.env
+./quickstart.sh   # server up, doctor, first chat (asks once before the 1.8 GB model download and the several-GB image pulls)
 ```
+
+Without an NVIDIA GPU and Docker, `install.sh` keeps the fake provider and
+`quickstart.sh` says so and chats with canned text. For Docker and GPU support
+run `make docker-setup ARGS=--yes` yourself.
 
 No GPU: `uv run crisol chat "hello" --provider fake` answers with canned text
 ([try it](docs/install.md#no-gpu-try-it-anyway)). Then
@@ -116,7 +116,7 @@ No GPU: `uv run crisol chat "hello" --provider fake` answers with canned text
 
 | Command | What it does |
 |---|---|
-| `crisol chat [PROMPT]` | Streams a reply; without a prompt it starts a conversation. `--think/--no-think` is the thinking switch. |
+| `crisol chat [PROMPT]` | Streams a reply; without a prompt it starts a conversation. `--think/--no-think` is the thinking switch; `--model auto` routes each turn ([runtime.md](docs/runtime.md)). |
 | `crisol doctor [--deep]` | Checks the setup; exit 1 on a FAIL. `--deep` loads a model ([table](docs/runtime.md#how-doctor-relates)). |
 | `crisol bench` / `bench report` | Times the fixed prompts and appends to `bench.csv`; shows the CSV ([runtime.md](docs/runtime.md)). |
 | `crisol bench eval` / `eval report` / `eval compare` | Scores models on IFEval, GSM8K and BFCL, shows and compares the results ([runtime.md](docs/runtime.md)). |
@@ -124,6 +124,7 @@ No GPU: `uv run crisol chat "hello" --provider fake` answers with canned text
 | `crisol tune plan\|noise\|run\|report\|choose\|confirm\|apply` | Finds server settings with a designed experiment ([runtime.md](docs/runtime.md)). |
 | `crisol ui` / `ui start\|stop\|open` | Starts or stops Open WebUI on llama-swap and opens the browser. |
 | `crisol model list\|show\|add\|set\|pull\|remove\|apply` | Manages the models in `config/models.yaml` and generates `llama-swap.yaml` ([runtime.md](docs/runtime.md)). |
+| `crisol model route "<text>"` / `--eval` | Dry run of the routing rules: which model a text, or each bundled eval question, would go to. Sends nothing ([runtime.md](docs/runtime.md)). |
 | `crisol connect continue\|copilot [--write]` | Prints or writes the VS Code settings for the local models ([docs/editor.md](docs/editor.md)). |
 | `crisol connect env [--model ID] [--presets]` | Prints `export` lines (base URL, key placeholder, default model) and the model ids, for any OpenAI-compatible client ([docs/editor.md](docs/editor.md)). |
 | `crisol runtime status` / `unload <id>\|--all` | Shows the loaded models and the GPU memory; unloads models. |
