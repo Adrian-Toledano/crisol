@@ -723,6 +723,27 @@ def test_the_pull_stops_on_no(
     assert store.files() == ()
 
 
+def test_the_pull_stops_at_the_end_of_input(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    With empty standard input the question gets no answer: the pull stops
+    with the same message as for "n", not with a bare abort.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1, the message says nothing was
+        downloaded and the store is empty.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    store.seed_licence(SOURCE, "mit")
+    result = RUNNER.invoke(app, ["model", "pull", MODEL_ID], input="")
+    assert result.exit_code == 1
+    assert "nothing was downloaded" in result.output
+    assert store.files() == ()
+
+
 def test_yes_skips_the_question(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

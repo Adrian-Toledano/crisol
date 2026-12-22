@@ -469,11 +469,16 @@ def stop_unless_confirmed(yes: bool) -> None:
     :param bool yes: True when the user passed --yes.
     :returns: Nothing.
     :rtype: None
-    :raises PullError: If the answer is no (also at the end of input).
+    :raises PullError: If the answer is no, or there is no answer because
+        the input ended (typer raises Abort, which is caught here).
     """
     if yes:
         return
-    if not typer.confirm("Continue with the download?", default=False):
+    try:
+        agreed = typer.confirm("Continue with the download?", default=False)
+    except typer.Abort:
+        agreed = False
+    if not agreed:
         raise PullError("stopped at the licence: nothing was downloaded")
 
 
