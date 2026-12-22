@@ -624,9 +624,9 @@ def answer_budget(think: bool | None, max_tokens: int | None) -> int:
     :returns: `max_tokens` when given, else the default of the switch.
     :rtype: int
     """
-    return max_tokens or (
-        NO_THINK_MAX_TOKENS if think is False else THINK_MAX_TOKENS
-    )
+    if max_tokens is not None:
+        return max_tokens
+    return NO_THINK_MAX_TOKENS if think is False else THINK_MAX_TOKENS
 
 
 def item_hash(item: EvalItem, budget: int | None) -> str:
