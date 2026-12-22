@@ -84,9 +84,7 @@ are, and how to keep one from holding the GPU forever. Crisol answers them with
 commands you can repeat: it measures speed, load time and VRAM, scores answer
 quality on public question sets, tunes the server flags with designed
 experiments, and connects Open WebUI and VS Code to the local models.
-It is built so any tool that speaks the OpenAI API can use the same endpoint
-([contract](docs/endpoint-contract.md); its live checks pass, and only Continue
-has been tried as an outside tool).
+It is built so any tool that speaks the OpenAI API can use the same endpoint.
 
 **Built with** Python 3.12 and uv, llama.cpp, llama-swap, Open WebUI and Docker
 (typer, pydantic, httpx and pytest inside). Licenses of everything it runs:
@@ -250,7 +248,7 @@ on an i7-8700 (quick samples, wide ranges; short simple answers only). See
 | `crisol connect continue\|copilot [--write]` | Prints or writes the VS Code settings for the local models ([docs/editor.md](docs/editor.md)). |
 | `crisol connect env [--model ID] [--presets]` | Prints `export` lines (base URL, key placeholder, default model) and the model ids, for any OpenAI-compatible client ([docs/editor.md](docs/editor.md)). |
 | `crisol runtime status` / `unload <id>\|--all` | Shows the loaded models and the GPU memory; unloads models. |
-| `crisol runtime recover [--yes]` | Frees a GPU that stays held: unloads every model, then recreates the llama-swap container. Asks first. |
+| `crisol runtime recover [--yes]` | Use it when `crisol doctor` warns that the GPU is held and no model is running. It unloads every model and restarts the llama-swap container, which frees the GPU. Open WebUI is not touched. It asks first; `--yes` skips the question. |
 
 Every command has `--help` with its options.
 
