@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `make mutate-status` and `make mutate-watch` show how far a `make mutate`
+  run has got, from a second terminal: mutants done of total, killed,
+  survived, timed out and suspicious counts, the module being worked on, the
+  elapsed time and an estimate of the time left. `mutate-watch` prints again
+  every 10 seconds until the run ends. They only read the `mutants/` folder
+  (`scripts/mutate_status.py`, standard library only), so they do not change
+  what the run measures; `make mutate` itself is unchanged.
+
 ## [1.0.0] - 2026-12-22
 
 The first release of the project.

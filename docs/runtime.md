@@ -1267,6 +1267,21 @@ Run them in this order. Every `run` says how long it takes and asks first;
    `partial`, not `ok`. `make mutate-progress FILES=...` is `make mutate` with
    a progress line and the time left. Both scripts are standard library only
    and write to the same CSV.
+   To watch a plain `make mutate` run, open a second terminal in the same
+   folder: `make mutate-status FILES=<same files>` prints the state once and
+   `make mutate-watch FILES=<same files>` prints it again every 10 seconds
+   until the run ends (Ctrl-C stops it). They only read the `mutants/` folder
+   (`scripts/mutate_status.py`, standard library only), so the run is not
+   changed and `make mutate` itself still prints nothing while it runs. Give
+   the same `FILES` for an exact total; without it only modules with at least
+   one result are counted. The time left needs five mutants done and is
+   counted from the moment mutmut finished collecting test statistics:
+   ```text
+   mutants 1234/5000 (25%), running
+   killed 1100, survived 120, timed out 2, suspicious 0, other 12
+   module src/crisol/application/runtime_control.py
+   elapsed 12m05s, left about 36m15s
+   ```
    A test run whose pytest exit code is not 0 marks the suite row and every
    test row `partial` (note `exit code N`); that is why the first baseline's
    `tooling.*` rows are `partial`.
