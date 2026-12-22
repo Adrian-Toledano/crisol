@@ -106,9 +106,12 @@ Run `./install.sh` again any time to update; when the environment is already
 in sync it lists `uv sync --locked` under "Skipped".
 
 Tested so far: the two scripts ran in a clean container with no GPU and no
-Docker on 2026-12-22 and passed (the fake provider path). Not tested yet: the
-real path on a clean machine, that is the GPU, Docker-in-Docker and the
-1.8 GB model download.
+Docker on 2026-12-22 and passed (the fake provider path). The real path also
+ran on 2026-12-22 on the maintainer's PC (fresh clone, the 1.8 GB download
+with its sha256 check in about 76 s at 24 MB/s, `compose up`, a chat on the
+GPU, `crisol ui stop` and `start`) and passed. Not tested: a first-time pull
+of the Docker images (they were already local), Docker-in-Docker, and a
+machine without any earlier Crisol state.
 
 Measured times (warm cache, 2026-12-13, fresh clone on the maintainer's
 machine, Docker and the model already present, llama-swap already running):
@@ -161,8 +164,9 @@ The same steps without the scripts. Step times are the plan's estimates.
    docker compose -f deploy/runtime/compose.yaml up -d
    ```
 
-5. Check the setup (1 min). Every line should be PASS; a WARN or FAIL comes
-   with a fix hint (see Troubleshooting in the [README](../README.md#troubleshooting)):
+5. Check the setup (1 min). On a first run expect a few WARN lines: the
+   default 8B model is not downloaded by the quickstart, and Open WebUI may
+   still be starting. A WARN or FAIL comes with a fix hint (see Troubleshooting in the [README](../README.md#troubleshooting)):
 
    ```bash
    uv run crisol doctor
