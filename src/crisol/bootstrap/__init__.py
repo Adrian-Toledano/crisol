@@ -74,6 +74,7 @@ if TYPE_CHECKING:
         build_tune_parts as build_tune_parts,
         build_tune_tools as build_tune_tools,
         find_model as find_model,
+        pick_sensor as pick_sensor,
         read_header as read_header,
         read_prompt as read_prompt,
     )
@@ -124,6 +125,7 @@ HOME_OF_NAME = {
     "build_tune_parts": "tune",
     "build_tune_tools": "tune",
     "find_model": "tune",
+    "pick_sensor": "tune",
     "read_header": "tune",
     "read_prompt": "tune",
     "PERF_BASELINE_DOC": "perf",

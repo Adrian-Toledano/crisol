@@ -14,6 +14,7 @@ from crisol.application.model_edit import (
     find_base,
 )
 from crisol.application.model_remove import RemoveTools
+from crisol.application.tuning.cpu_backend import cpu_tune_blocker
 from crisol.application.tuning.guard_items import load_guard_items
 from crisol.application.tuning.plan_service import ExperimentSource
 from crisol.application.tuning.reload_check import setting_in_force
@@ -109,19 +110,15 @@ def build_run_deps(
     :param Settings settings: The user settings.
     :returns: A function from the experiment and its `runs.csv` path to
         the dependencies. It raises `TuneError` when no GPU sensor
-        answers, the bench case is missing or `models.yaml` is unusable.
+        answers (CUDA backend), the CPU backend cannot run the
+        experiment, the bench case is missing or `models.yaml` is unusable.
     :rtype: Callable[[Experiment, Path], RunDeps]
     """
     scratch = build_scratch_tools(settings)
     reloaded = build_reload_check(settings)
 
     def make(experiment: Experiment, runs_path: Path) -> RunDeps:
-        sensor = build_gpu_sensor(settings)
-        if sensor.read() is None:
-            raise TuneError(
-                "no GPU sensor answered: set `hardware: nvidia-smi` in the "
-                "settings and check that `nvidia-smi` works"
-            )
+        sensor = pick_sensor(settings, experiment)
         spec = find_model(settings, experiment.model)
         header = read_header(settings, spec)
         return RunDeps(
@@ -141,6 +138,32 @@ def build_run_deps(
         )
 
     return make
+
+
+def pick_sensor(settings: Settings, experiment: Experiment) -> GpuSensor:
+    """
+    Choose the sensor of a run, or refuse a run that cannot be measured.
+
+    :param Settings settings: Supplies `backend` and `hardware`.
+    :param Experiment experiment: The experiment about to run.
+    :returns: On the CPU backend a sensor that reads nothing (the GPU
+        responses are left out); else the GPU sensor, which must answer.
+    :rtype: GpuSensor
+    :raises TuneError: If the CPU backend cannot run the experiment, or
+        no GPU sensor answers on the CUDA backend.
+    """
+    if settings.backend == "cpu":
+        reason = cpu_tune_blocker(experiment)
+        if reason is not None:
+            raise TuneError(reason)
+        return FakeGpuSensor(())
+    sensor = build_gpu_sensor(settings)
+    if sensor.read() is None:
+        raise TuneError(
+            "no GPU sensor answered: set `hardware: nvidia-smi` in the "
+            "settings and check that `nvidia-smi` works"
+        )
+    return sensor
 
 
 def build_scratch_tools(settings: Settings) -> RemoveTools:
