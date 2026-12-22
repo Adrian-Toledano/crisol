@@ -82,7 +82,7 @@ image tags and the editor entries, and every WARN or FAIL comes with a fix.
 Uses: the llama-swap API, `nvidia-smi`, Docker Compose files and the Open WebUI
 health check. See [docs/runtime.md](docs/runtime.md#how-doctor-relates).*
 
-## Why Crisol
+## Why use Crisol?
 
 Running a language model on your own GPU raises questions a chat window does not
 answer: which model and settings fit this machine, how fast and how good they
@@ -99,22 +99,67 @@ It is built so any tool that speaks the OpenAI API can use the same endpoint
 
 ## Engineering
 
+### Architecture
+
+```mermaid
+flowchart LR
+    entrypoints["entrypoints (CLI)"]
+    bootstrap["bootstrap (package)"]
+    application["application"]
+    infrastructure["infrastructure"]
+    domain["domain"]
+
+    entrypoints --> application
+    entrypoints --> bootstrap
+    bootstrap --> infrastructure
+    application --> domain
+    infrastructure --> domain
+```
+
+The arrows show who may import whom. `domain` holds the plain data types and
+the ports (the interfaces) and uses only the standard library. `application`
+holds the use cases and depends on `domain` only. `infrastructure` holds the
+adapters that talk to the outside (the HTTP client, Docker, `nvidia-smi`, files)
+and also depends on `domain` only. `entrypoints` is the command line, and the
+`bootstrap` package is the one place that builds the adapters. `application`
+and `infrastructure` never import each other.
+
+**Why this shape.** Projects like this usually rot through coupling: logic
+that imports an HTTP client, a command that talks to Docker directly.
+Discipline alone does not hold over months, so seven import-linter contracts
+fail the build when a forbidden import appears. The payoff is that the use
+cases run in tests without a GPU, a network or Docker, against the fakes in
+`infrastructure/fakes/`, and that swapping an engine means writing one adapter
+and changing `bootstrap`. The cost is some indirection compared with a plain
+script, accepted on purpose. See [architecture](docs/architecture.md) and
+[why enforced](docs/adr/0002-clean-architecture-enforced.md).
+
+### Tests and process
+
 - More than 5,000 fast tests, plus some marked slow that need a GPU or Docker;
   `make check` runs them with ruff, `mypy --strict` and the layer rules.
-- Four layers (domain, application, infrastructure, entrypoints) and a bootstrap
-  package; seven import-linter contracts fail the build on a forbidden import
-  ([architecture](docs/architecture.md),
-  [why enforced](docs/adr/0002-clean-architecture-enforced.md)).
-- Test quality is checked with mutation testing, not only coverage.
+- Test quality is checked with
+  [mutation testing](https://en.wikipedia.org/wiki/Mutation_testing), not only
+  coverage. Coverage says which lines ran, not whether a test would notice a
+  bug there. Mutation testing breaks the code on purpose, one small change at a
+  time, and a test suite that still passes has missed that bug.
 - Significant decisions are ADRs in `docs/adr/`; every change goes through a pull
   request and CI.
 
 ## Requirements
 
-- Linux, Python 3.12 and [uv](https://docs.astral.sh/uv/).
-- For the real server: an NVIDIA GPU and driver, Docker with the
-  nvidia-container-toolkit, and the GGUF files; no GPU is needed for the fake
-  provider. The detail is in [docs/install.md](docs/install.md#requirements).
+- A PC with Linux
+- Python 3.12
+- [uv](https://docs.astral.sh/uv/)
+- For the real server (not needed for the fake provider):
+  - An NVIDIA GPU and its driver
+  - Docker with the compose plugin
+  - The NVIDIA container toolkit
+  - The GGUF model files (the quickstart downloads the 1.8 GB default model)
+  - Disk space for the model and the Docker images (several GB)
+- Optional: no GPU, the opt-in CPU backend (see the Quickstart)
+
+The detail is in [docs/install.md](docs/install.md#requirements).
 
 ## Quickstart
 
