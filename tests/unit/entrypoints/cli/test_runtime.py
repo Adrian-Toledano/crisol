@@ -25,6 +25,11 @@ from tests.unit.bootstrap_support import patch_bootstrap
 RUNNER = CliRunner()
 GPU = GpuInfo(0, "RTX 4060", 8188, 5120, "550.1", ())
 LOADED = RunningModel("alpha", "ready", timedelta(seconds=900))
+NO_TERMINAL = (
+    "error: this would ask before unloading every model and recreating "
+    "the llama-swap container, but there is no terminal; add --yes to "
+    "do it anyway."
+)
 
 
 def use_runtime(
@@ -273,7 +278,8 @@ def test_recover_does_nothing_on_no(
     monkeypatch.setattr(runtime_module, "stdin_is_tty", lambda: True)
     result = RUNNER.invoke(app, ["runtime", "recover"], input="n\n")
     assert result.exit_code == 0, result.output
-    assert "nothing was changed" in result.output
+    assert "nothing was changed" in result.output.splitlines()
+    assert runtime_module.CONFIRM_QUESTION in result.output
     assert len(fake.running()) == 1
     assert runner.calls == []
 
@@ -295,7 +301,7 @@ def test_recover_without_terminal_or_yes_refuses(
     monkeypatch.setattr(runtime_module, "stdin_is_tty", lambda: False)
     result = RUNNER.invoke(app, ["runtime", "recover"])
     assert result.exit_code == 1
-    assert "--yes" in result.output
+    assert NO_TERMINAL in " ".join(result.output.split())
     assert len(fake.running()) == 1
     assert runner.calls == []
 
@@ -315,3 +321,24 @@ def test_recover_failure_exits_one(
     result = RUNNER.invoke(app, ["runtime", "recover", "--yes"])
     assert result.exit_code == 1
     assert "error:" in result.output
+
+
+def test_recover_empty_answer_declines(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Pressing enter on the question is a no.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: None; a pass means exit 0, no docker call and the model
+        still loaded.
+    :rtype: None
+    """
+    fake = FakeRuntime(("alpha",), (LOADED,))
+    runner = RecordingRunner()
+    use_recover(monkeypatch, fake, runner)
+    monkeypatch.setattr(runtime_module, "stdin_is_tty", lambda: True)
+    result = RUNNER.invoke(app, ["runtime", "recover"], input="\n")
+    assert result.exit_code == 0, result.output
+    assert runner.calls == []
+    assert len(fake.running()) == 1
