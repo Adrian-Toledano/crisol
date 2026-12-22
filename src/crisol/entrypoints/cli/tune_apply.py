@@ -13,12 +13,14 @@ from pathlib import Path
 import typer
 
 from crisol.application.tuning.tools import ApplyPreview, TuneError, TuneTools
-from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.common import (
+    ask_user,
+    exit_with_error,
+    stdin_is_tty,
+)
 from crisol.entrypoints.cli.tune_confirm import (
     AskFn,
     TerminalFn,
-    ask_user,
-    stdin_is_tty,
 )
 
 

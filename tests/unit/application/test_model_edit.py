@@ -20,6 +20,7 @@ from crisol.application.model_edit import (
     EditTools,
     ModelEditError,
     Parsed,
+    generate_checked,
     plan_edit,
     render_report,
     run_edit,
@@ -434,3 +435,79 @@ def test_the_report_points_to_apply_instead_of_a_restart() -> None:
         assert text.splitlines()[1] == APPLY_HINT
         assert "docker" not in text
         assert "NOT validated" not in text
+
+
+def test_a_layout_the_splice_refuses_is_an_error_untouched() -> None:
+    """
+    A `ValueError` from the splice becomes a `ModelEditError` and the
+    files on disk stay as they were.
+
+    :returns: None. A pass means ModelEditError and an untouched disk.
+    :rtype: None
+    """
+    disk = Disk()
+
+    def splice(_text: str, _spec: ModelSpec) -> str:
+        raise ValueError("flow style")
+
+    tools = replace(make_tools(disk), splice=splice)
+    with pytest.raises(ModelEditError, match=r"cannot edit models\.yaml"):
+        run_edit(tools, request(BASE_ID, False, ctx_size=9))
+    assert (disk.events, disk.models, disk.config) == ([], "TEXT", None)
+
+
+def test_an_invalid_value_keeps_the_id_and_the_original_error() -> None:
+    """
+    The planner's `ValueError` becomes an edit error with a fixed prefix.
+
+    :returns: None; a pass means the exact message and the original
+        `ValueError` as the cause.
+    :rtype: None
+    """
+    with pytest.raises(ModelEditError) as caught:
+        plan(NEW_ID, True, ctx_size=1, file="a", ttl=0)
+    cause = caught.value.__cause__
+    assert isinstance(cause, ValueError)
+    assert str(cause) == "ttl must be at least 1"
+    assert str(caught.value) == (
+        f"invalid value for '{NEW_ID}': ttl must be at least 1"
+    )
+
+
+def test_a_splice_error_keeps_the_original_message_as_the_cause() -> None:
+    """
+    The splice's `ValueError` is reported after `cannot edit models.yaml`.
+
+    :returns: None; a pass means the exact message and the original
+        `ValueError` as the cause.
+    :rtype: None
+    """
+
+    def splice(_text: str, _spec: ModelSpec) -> str:
+        raise ValueError("flow style")
+
+    tools = replace(make_tools(Disk()), splice=splice)
+    with pytest.raises(ModelEditError) as caught:
+        run_edit(tools, request(BASE_ID, False, ctx_size=9))
+    assert str(caught.value) == "cannot edit models.yaml: flow style"
+    cause = caught.value.__cause__
+    assert isinstance(cause, ValueError)
+    assert str(cause) == "flow style"
+
+
+def test_a_config_that_cannot_be_generated_is_an_edit_error() -> None:
+    """
+    A shared block without a base command fails with a fixed prefix.
+
+    :returns: None; a pass means the exact message and the original
+        `ValueError` as the cause.
+    :rtype: None
+    """
+    with pytest.raises(ModelEditError) as caught:
+        generate_checked((make_base(),), SharedSettings())
+    cause = caught.value.__cause__
+    assert isinstance(cause, ValueError)
+    assert str(caught.value) == (
+        "cannot generate the llama-swap config: "
+        "shared.base is required to generate the config"
+    )

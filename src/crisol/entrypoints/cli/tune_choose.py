@@ -26,7 +26,7 @@ from crisol.domain.tuning_runs import (
     ChoiceOutcome,
     MeasuredPoint,
 )
-from crisol.entrypoints.cli.common import exit_with_error
+from crisol.entrypoints.cli.common import exit_with_error, say
 
 UNAVAILABLE = "unavailable"
 NO_GAIN_TEXT = "no distinguishable gain, keep the current setting"
@@ -50,12 +50,12 @@ def choose_command(tools: TuneTools, path: Path, console: Console) -> None:
         report = tools.choose(path)
     except TuneError as error:
         exit_with_error(str(error))
-    print_line(console, f"Experiment {report.experiment}.")
-    print_line(console, baseline_text(report))
+    say(console, f"Experiment {report.experiment}.")
+    say(console, baseline_text(report))
     print_conclusion(console, report)
     print_pareto(console, report)
-    print_line(console, "")
-    print_line(
+    say(console, "")
+    say(
         console,
         "A short run is a hint, not proof: run `crisol tune confirm` to "
         "check the best point before applying it.",
@@ -118,13 +118,13 @@ def print_conclusion(console: Console, report: ChooseReport) -> None:
     """
     choice = report.choice
     if choice.outcome is ChoiceOutcome.NO_GAIN:
-        print_line(console, f"Result: {NO_GAIN_TEXT}.")
+        say(console, f"Result: {NO_GAIN_TEXT}.")
     elif choice.outcome is ChoiceOutcome.NONE_FEASIBLE:
-        print_line(console, f"Result: {NONE_FEASIBLE_TEXT}.")
+        say(console, f"Result: {NONE_FEASIBLE_TEXT}.")
     elif choice.candidate is not None:
         print_best(console, choice, choice.candidate, report.setting)
     for warning in choice.warnings:
-        print_line(console, f"Warning: {warning}")
+        say(console, f"Warning: {warning}")
 
 
 def print_best(
@@ -144,12 +144,12 @@ def print_best(
     :rtype: None
     """
     tight = " (tight: an interval crosses a limit)" if candidate.tight else ""
-    print_line(console, f"Result: best point predicted{tight}.")
-    print_line(console, gain_text(choice))
+    say(console, f"Result: best point predicted{tight}.")
+    say(console, gain_text(choice))
     if setting is not None:
-        print_line(console, setting_text(setting))
+        say(console, setting_text(setting))
     for prediction in candidate.predictions:
-        print_line(
+        say(
             console,
             f"  {prediction.response}: {prediction.value:.2f} "
             f"({prediction.low:.2f} to {prediction.high:.2f})",
@@ -195,10 +195,10 @@ def print_pareto(console: Console, report: ChooseReport) -> None:
     :returns: Nothing.
     :rtype: None
     """
-    print_line(console, "")
-    print_line(console, "Pareto listing (measured, not modeled)")
+    say(console, "")
+    say(console, "Pareto listing (measured, not modeled)")
     if not report.pareto:
-        print_line(console, "  none: no point has been measured yet")
+        say(console, "  none: no point has been measured yet")
         return
     names = response_names(report)
     table = Table(box=None, pad_edge=False, padding=(0, 1, 0, 2))
@@ -259,15 +259,3 @@ def coded_text(coded: Sequence[float], factors: Sequence[str]) -> str:
         f"{name} {level:+g}"
         for name, level in zip(factors, coded, strict=True)
     )
-
-
-def print_line(console: Console, text: str) -> None:
-    """
-    Print one line without wrapping or markup.
-
-    :param Console console: Where output goes.
-    :param str text: The text.
-    :returns: Nothing.
-    :rtype: None
-    """
-    console.print(text, markup=False, highlight=False, soft_wrap=True)

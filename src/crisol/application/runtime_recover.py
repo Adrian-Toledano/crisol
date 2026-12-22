@@ -7,7 +7,6 @@ a plain command runner, as `UiController` does.
 The file is ordered constants, classes, then functions.
 """
 
-from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,17 +14,15 @@ from crisol.application.runtime_control import (
     RuntimeCommandError,
     unload_all,
 )
+from crisol.application.ui import (
+    DOCKER_MISSING,
+    CommandRunner,
+    FileCheck,
+)
 from crisol.domain.ports import ModelRuntime
 
 RECREATE_ARGS = ("up", "-d", "--force-recreate", "llama-swap")
 RECREATED = "recreated the llama-swap container"
-DOCKER_MISSING = (
-    "docker was not found. Install Docker and the Compose plugin "
-    "(see docs/runtime.md)."
-)
-
-CommandRunner = Callable[[Sequence[str]], int]
-FileCheck = Callable[[Path], bool]
 
 
 @dataclass(frozen=True, slots=True)

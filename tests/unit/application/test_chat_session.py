@@ -20,6 +20,7 @@ from crisol.domain.chat import (
     Role,
 )
 from crisol.domain.errors import (
+    ConfigError,
     ModelNotFound,
     NoModelForRole,
     ProviderUnavailable,
@@ -566,3 +567,15 @@ def test_preset_id_is_sent_whole() -> None:
     session.send("one", alias="talker:long")
 
     assert spy.requests[0].model == "runtime-chat:long"
+
+
+def test_route_without_a_router_is_a_config_error() -> None:
+    """
+    A session built without a router cannot route a message.
+
+    :returns: None. A pass means ConfigError naming the missing policy.
+    :rtype: None
+    """
+    session = make_session(make_spy())
+    with pytest.raises(ConfigError, match="no routing policy"):
+        session.route("hello")

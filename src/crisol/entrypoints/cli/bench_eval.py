@@ -11,7 +11,6 @@ recorded under `auto`.
 The file is ordered constants, classes, then functions.
 """
 
-import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,7 +60,6 @@ from crisol.entrypoints.cli.bench_eval_compare import compare_command
 from crisol.entrypoints.cli.bench_eval_report import report_command
 from crisol.entrypoints.cli.bench_models import (
     announce,
-    fail,
     resolve_model_id,
     resolve_model_ids,
     warn_if_runtime_is_fake,
@@ -71,6 +69,10 @@ from crisol.entrypoints.cli.common import (
     SuiteChoice,
     apply_provider,
     exit_with_error,
+    fail,
+    require_route_policy,
+    say,
+    stdin_is_tty,
     think_option,
 )
 from crisol.entrypoints.cli.completion import complete_model
@@ -369,7 +371,7 @@ def run_eval(console: Console, options: EvalOptions) -> None:
         save_and_report(console, container, path, results, totals)
         saved += len(results)
     message = f"{saved} rows appended to {path}"
-    console.print(message, markup=False, highlight=False, soft_wrap=True)
+    say(console, message)
 
 
 def build_runner(
@@ -512,19 +514,17 @@ def policy_for(settings: Settings, names: Sequence[str]) -> RoutePolicy | None:
     :param Sequence[str] names: The names asked for.
     :returns: The policy, or None when `auto` was not asked for.
     :rtype: RoutePolicy | None
-    :raises typer.Exit: With code 1 when `auto` is asked for and the models
-        file has no `routing:` block.
-    :raises ConfigError: If the `routing:` block is invalid.
+    :raises ConfigError: If `auto` is asked for and the models file has no
+        `routing:` block, or the block is invalid.
     """
     if AUTO not in names:
         return None
-    policy = build_route_policy(settings)
-    if policy is None:
-        exit_with_error(
-            f"no routing: block in {settings.models_file}, "
-            "`-m auto` has nothing to route with"
-        )
-    return policy
+    return require_route_policy(
+        build_route_policy(settings),
+        settings,
+        "no routing: block in {models_file}, "
+        "`-m auto` has nothing to route with",
+    )
 
 
 def resolve_entries(
@@ -623,16 +623,6 @@ def long_run_notice(entries: int, items: int) -> str:
     )
 
 
-def stdin_is_tty() -> bool:
-    """
-    Tell whether standard input is a terminal.
-
-    :returns: True when somebody can answer a question.
-    :rtype: bool
-    """
-    return sys.stdin.isatty()
-
-
 def print_progress(console: Console, progress: ItemProgress) -> None:
     """
     Print the line of one finished item as the entry runs.
@@ -647,7 +637,7 @@ def print_progress(console: Console, progress: ItemProgress) -> None:
     if progress.decision:
         lines.append(f"  {progress.suite}: {progress.decision}")
     for line in lines:
-        console.print(line, markup=False, highlight=False, soft_wrap=True)
+        say(console, line)
 
 
 def progress_line(progress: ItemProgress) -> str:

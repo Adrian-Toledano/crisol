@@ -22,7 +22,9 @@ from crisol.application.model_edit import (
     APPLY_HINT,
     EditTools,
     ModelEditError,
+    find_base,
     splice_checked,
+    value_checked,
 )
 from crisol.domain.errors import ModelStoreError, ProviderError
 from crisol.domain.model_ids import ModelId
@@ -197,10 +199,10 @@ def find_registered(
     :rtype: ModelSpec
     :raises ModelEditError: If there is no such base.
     """
-    for spec in specs:
-        if spec.runtime_id == base_id:
-            return spec
-    raise unknown_model(model_id)
+    spec = find_base(specs, base_id)
+    if spec is None:
+        raise unknown_model(model_id)
+    return spec
 
 
 def unknown_model(model_id: ModelId) -> ModelEditError:
@@ -474,10 +476,10 @@ def delete_checked(tools: RemoveTools, text: str, runtime_id: str) -> str:
     :rtype: str
     :raises ModelEditError: If the file layout cannot be edited.
     """
-    try:
-        return tools.delete_entry(text, runtime_id)
-    except ValueError as error:
-        raise ModelEditError(f"cannot edit models.yaml: {error}") from error
+    return value_checked(
+        lambda: tools.delete_entry(text, runtime_id),
+        "cannot edit models.yaml",
+    )
 
 
 def delete_file(

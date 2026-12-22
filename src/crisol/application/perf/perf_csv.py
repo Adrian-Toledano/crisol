@@ -21,7 +21,7 @@ The file is ordered constants, classes, then functions.
 """
 
 import csv
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -202,7 +202,8 @@ def read_rows(path: Path) -> tuple[PerfRow, ...]:
     :raises OSError: If the file exists and cannot be read.
     """
     return tuple(
-        parse_row(path, number, cells) for number, cells in read_dicts(path)
+        parse_cells(path, number, cells, build_row)
+        for number, cells in read_dicts(path)
     )
 
 
@@ -222,20 +223,27 @@ def read_dicts(path: Path) -> list[tuple[int, dict[str, str]]]:
         return list(enumerate(csv.DictReader(handle), 2))
 
 
-def parse_row(path: Path, number: int, cells: dict[str, str]) -> PerfRow:
+def parse_cells[Row](
+    path: Path,
+    number: int,
+    cells: dict[str, str],
+    build: Callable[[dict[str, str]], Row],
+) -> Row:
     """
-    Turn one CSV line back into a row.
+    Turn one CSV line back into a row, naming the line on failure.
 
     :param Path path: The file, for the error message.
     :param int number: The line number of the row.
     :param dict[str, str] cells: The cells by column name.
+    :param Callable[[dict[str, str]], Row] build: Builds the row from
+        the cells.
     :returns: The row.
-    :rtype: PerfRow
+    :rtype: Row
     :raises PerfCsvError: If a required column is missing or a value is
         invalid.
     """
     try:
-        return build_row(cells)
+        return build(cells)
     except (KeyError, TypeError, ValueError) as error:
         raise PerfCsvError(f"{path}: row {number}: {error}") from error
 

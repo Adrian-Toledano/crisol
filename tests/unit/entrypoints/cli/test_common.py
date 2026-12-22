@@ -3,15 +3,19 @@
 The file is ordered constants, then tests.
 """
 
+from pathlib import Path
+
 import pytest
 import typer
 
 from crisol.config.settings import Settings
+from crisol.domain.errors import ConfigError
 from crisol.entrypoints.cli.common import (
     ProviderChoice,
     apply_provider,
     docstring_summary,
     exit_with_error,
+    require_route_policy,
 )
 
 
@@ -81,3 +85,18 @@ def test_docstring_summary_keeps_only_the_first_paragraph() -> None:
         """
 
     assert docstring_summary(sample) == "First line second line."
+
+
+def test_a_missing_policy_names_the_models_file() -> None:
+    """
+    The `{models_file}` placeholder is replaced by the real path.
+
+    :returns: Nothing. Passes when ConfigError carries the path of the
+        models file and not the literal placeholder.
+    :rtype: None
+    """
+    settings = Settings(models_file=Path("/srv/crisol/models.yaml"))
+    with pytest.raises(ConfigError) as caught:
+        require_route_policy(None, settings, "no rules in {models_file}")
+    assert str(caught.value) == "no rules in /srv/crisol/models.yaml"
+    assert "{models_file}" not in str(caught.value)

@@ -8,17 +8,15 @@ The file is ordered functions only.
 """
 
 from collections.abc import Sequence
-from typing import NoReturn
 
 import typer
 from rich.console import Console
 
 from crisol.application.model_names import resolve_runtime_id
 from crisol.config.settings import Settings
-from crisol.domain.errors import ModelNotFound, ProviderUnavailable
+from crisol.domain.errors import ModelNotFound
 from crisol.domain.models import PRESET_SEPARATOR
 from crisol.domain.ports import ModelRegistry
-from crisol.entrypoints.cli.common import exit_with_error
 
 
 def resolve_model_ids(
@@ -147,19 +145,3 @@ def resolve_model_id(registry: ModelRegistry, name: str) -> str:
         )
         typer.echo(warning, err=True)
         return name
-
-
-def fail(error: Exception) -> NoReturn:
-    """
-    Print a short message on standard error and exit with code 1.
-
-    :param Exception error: The domain error to report.
-    :returns: Never.
-    :rtype: NoReturn
-    :raises typer.Exit: Always, with code 1.
-    """
-    message = str(error)
-    if isinstance(error, ProviderUnavailable):
-        hint = "Hint: run `crisol doctor` to check the server."
-        message = f"{message}\n{hint}"
-    exit_with_error(message)

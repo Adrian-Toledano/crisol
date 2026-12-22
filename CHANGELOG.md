@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-22
+
+### Changed
+
+- README "Usage" is clearer: commands are grouped by task, each with its exact
+  form, a legend for required and optional parts, one example and when to use
+  it. It also fixes the wrong `eval report` and `eval compare` names, which are
+  `bench eval report` and `bench eval compare`. No code change.
+
 ## [0.12.1] - 2026-12-22
 
 ### Added
@@ -1154,7 +1163,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.10.0...v0.11.0

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from rich.console import Console, JustifyMethod
+from rich.console import Console
 from rich.table import Table
 
 from crisol.application.evals.report import (
@@ -29,11 +29,11 @@ from crisol.config.settings import load_settings
 from crisol.domain.errors import ConfigError
 from crisol.entrypoints.cli.bench_report import (
     MISSING,
-    longest_word,
     number,
+    render_table,
     think_text,
 )
-from crisol.entrypoints.cli.common import SuiteChoice, exit_with_error
+from crisol.entrypoints.cli.common import SuiteChoice, exit_with_error, say
 from crisol.entrypoints.cli.completion import complete_model
 
 SMALL_MARK = "*"
@@ -135,7 +135,7 @@ def report_command(
         exit_with_error(str(error))
     console = Console()
     if not results:
-        print_message(
+        say(
             console,
             f"no eval results in {path}. Run `crisol "
             "bench eval` to create some.",
@@ -145,55 +145,24 @@ def report_command(
     suites = tuple(s.value for s in suite or ())
     rows = build_eval_report(results, models, suites, show_all)
     if not rows:
-        print_message(console, f"no eval results match the filters in {path}.")
+        say(console, f"no eval results match the filters in {path}.")
         return
     console.print(make_table(rows, wide))
     print_notes(console, rows)
-
-
-def print_message(console: Console, message: str) -> None:
-    """
-    Print one line without wrapping or markup.
-
-    :param Console console: Where output goes.
-    :param str message: The text.
-    :returns: Nothing.
-    :rtype: None
-    """
-    console.print(message, markup=False, highlight=False, soft_wrap=True)
 
 
 def make_table(rows: Sequence[EvalReportRow], wide: bool = False) -> Table:
     """
     Build the rich table.
 
-    Every column except the model has a fixed width, that of its longest
-    cell or header word, so only the header lines wrap and no cell is cut.
-    The model column takes what is left and its id folds onto the next
-    line when the terminal is too narrow, instead of ending in an
-    ellipsis.
-
     :param Sequence[EvalReportRow] rows: The report rows.
     :param bool wide: Whether to include the `wide` columns.
     :returns: The table.
     :rtype: Table
     """
-    table = Table(box=None, pad_edge=False, padding=(0, 1, 0, 0))
     columns = shown_columns(wide)
     texts = [[column.cell(row) for column in columns] for row in rows]
-    for position, column in enumerate(columns):
-        widest = max(len(line[position]) for line in texts)
-        keep = max(widest, longest_word(column.title))
-        justify: JustifyMethod = "right" if column.numeric else "left"
-        table.add_column(
-            column.title,
-            justify=justify,
-            overflow="fold",
-            width=None if position == 0 else keep,
-        )
-    for line in texts:
-        table.add_row(*line)
-    return table
+    return render_table(columns, texts)
 
 
 def shown_columns(wide: bool) -> tuple[Column, ...]:
@@ -274,4 +243,4 @@ def print_notes(console: Console, rows: Sequence[EvalReportRow]) -> None:
             "one by one and can tell."
         )
     for note in notes:
-        print_message(console, note)
+        say(console, note)
