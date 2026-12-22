@@ -165,13 +165,13 @@ def build_groups(
         probes = container.deep_probes
         editor += build_deep_checks(probes, container.registry)
     return (
-        (SERVER_GROUP, build_server_checks(container, settings)),
+        (SERVER_GROUP, build_server_checks(container, settings, start_hint)),
         (EDITOR_GROUP, editor),
     )
 
 
 def build_server_checks(
-    container: Container, settings: Settings
+    container: Container, settings: Settings, start_hint: str = START_HINT
 ) -> list[Check]:
     """
     Make the server, model, residency, config and Open WebUI checks.
@@ -179,13 +179,13 @@ def build_server_checks(
     :param Container container: The wired ports.
     :param Settings settings: Supplies the default model alias, the
         models folder and the llama-swap config file.
+    :param str start_hint: The command that starts the server, for the
+        backend in use.
     :returns: The checks, in the order they are shown.
     :rtype: list[Check]
     """
     runtime = container.runtime
     config_file = settings.llama_swap_config
-    cpu = settings.backend == "cpu"
-    start_hint = CPU_START_HINT if cpu else START_HINT
     checks: list[Check] = [
         ServerReachableCheck(runtime, start_hint),
         DefaultModelCheck(
@@ -205,7 +205,7 @@ def build_server_checks(
         CmdCommentCheck(config_file),
         UnlistedModelCheck(config_file),
     ]
-    if cpu:
+    if settings.backend == "cpu":
         checks.append(CpuImageCheck(container.image_tags))
     return checks
 
