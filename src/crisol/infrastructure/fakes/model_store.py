@@ -55,6 +55,7 @@ class FakeModelStore:
         self._chunk_bytes = chunk_bytes
         self._remotes: dict[ModelSource, _Remote] = {}
         self._files: dict[str, int] = {}
+        self._licences: dict[str, str | None] = {}
 
     def seed_remote(self, source: ModelSource, content: bytes) -> RemoteFile:
         """
@@ -79,6 +80,17 @@ class FakeModelStore:
         :raises ValueError: If content is empty.
         """
         self._seed(source, content, content + b"\x00")
+
+    def seed_licence(self, source: ModelSource, licence: str | None) -> None:
+        """
+        Make the card of a source's repository carry a licence tag.
+
+        :param ModelSource source: A source of the repository.
+        :param str | None licence: The tag, or None for no licence tag.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self._licences[source.repo] = licence
 
     def files(self) -> tuple[ModelFile, ...]:
         """
@@ -116,6 +128,19 @@ class FakeModelStore:
         """
         require_length(length)
         return self._remote(source).content[:length]
+
+    def licence(self, source: ModelSource) -> str | None:
+        """
+        Read the licence a repository card was seeded with.
+
+        :param ModelSource source: The source whose card is read.
+        :returns: The seeded tag, or None for a card without one.
+        :rtype: str | None
+        :raises SourceUnavailable: If no card was seeded for the repo.
+        """
+        if source.repo not in self._licences:
+            raise SourceUnavailable(f"source unreachable: {source.repo}")
+        return self._licences[source.repo]
 
     def download(self, source: ModelSource) -> Iterator[Progress]:
         """

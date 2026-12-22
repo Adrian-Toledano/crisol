@@ -302,8 +302,9 @@ class ModelConfigSource(Protocol):
 @runtime_checkable
 class ModelStore(Protocol):
     """
-    Model files on disk: inspect, read a head, download, remove. Since: 0.4
-    (`read_head` was added in the same release, by `model pull`).
+    Model files on disk: inspect, read a head, read a licence, download,
+    remove. Since: 0.4 (`read_head` was added in the same release, by
+    `model pull`; `licence` in 0.13, ADR-0041).
 
     Invariants:
 
@@ -324,6 +325,11 @@ class ModelStore(Protocol):
       bytes of the source file. It never downloads the rest, never
       writes to the store and never lists a file. A length below 1 is a
       `ValueError`. It is for reading a GGUF header before a download.
+    - `licence(source)` returns the licence tag of the repository card
+      (lower case, for example `apache-2.0`), or None when the card has no
+      licence tag. It reads only metadata, never downloads and never
+      writes to the store. The tag is what the card claims, not a legal
+      check.
     - An unreachable source raises `SourceUnavailable`. Raw httpx or hub
       errors never escape.
     - A file name is a plain name (`is_plain_file_name`). `remove(name)`
@@ -361,6 +367,19 @@ class ModelStore(Protocol):
         :returns: The first `min(length, size)` bytes of the file.
         :rtype: bytes
         :raises ValueError: If length is less than 1.
+        :raises SourceUnavailable: If the source cannot be reached.
+        :raises ModelStoreError: For any other store failure.
+        """
+        ...
+
+    def licence(self, source: ModelSource) -> str | None:
+        """
+        Read the licence tag of the source's repository card.
+
+        :param ModelSource source: The source whose card is read.
+        :returns: The licence tag in lower case, or None when the card
+            has no licence tag.
+        :rtype: str | None
         :raises SourceUnavailable: If the source cannot be reached.
         :raises ModelStoreError: For any other store failure.
         """

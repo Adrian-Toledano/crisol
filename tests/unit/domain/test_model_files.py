@@ -24,6 +24,7 @@ from crisol.domain.model_files import (
     Progress,
     RemoteFile,
     is_plain_file_name,
+    licence_from_tags,
 )
 
 SHA = "a" * 64
@@ -387,3 +388,28 @@ def test_a_model_file_may_be_empty() -> None:
     assert ModelFile(name="empty.gguf", size_bytes=0).size_bytes == 0
     with pytest.raises(ValueError, match="size_bytes"):
         ModelFile(name="empty.gguf", size_bytes=-1)
+
+
+@pytest.mark.parametrize(
+    ("tags", "expected"),
+    [
+        (["gguf", "license:apache-2.0"], "apache-2.0"),
+        (["License:MIT"], "mit"),
+        (["gguf", "text-generation"], None),
+        ([], None),
+        (["license:"], None),
+        (["license:other", "license:mit"], "other"),
+    ],
+)
+def test_licence_from_tags_reads_the_first_licence_tag(
+    tags: list[str], expected: str | None
+) -> None:
+    """
+    The card's licence is the first `license:` tag, in lower case.
+
+    :param list[str] tags: The repository tags, from the table.
+    :param str | None expected: The licence, or None for no tag.
+    :returns: Nothing. Passes when the result equals the expected one.
+    :rtype: None
+    """
+    assert licence_from_tags(tags) == expected
