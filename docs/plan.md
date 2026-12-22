@@ -1057,6 +1057,100 @@ Tune is the largest item (note section 2).
 a "shared memory" field is needed is deferred to the Vulkan phase (ADR-0039).
 
 
+### Phase 14: faster, shorter evals → `v0.12.0`
+
+Status: plan (2026-12-22), nothing built. ADR-0040 (Proposed). Version: Phase 13 takes
+`v0.11.0`, so this is `v0.12.0`. Commit numbers continue after 279; renumber on merge if
+Phase 13 ends elsewhere.
+
+**Goal.** Measure a model in a few minutes instead of an hour, and say in the output how much
+certainty the short run gives up. The full run stays available and unchanged.
+
+**Why (owner, 2026-12-22).** On the owner's PC the full suites take about 38 min (IFEval,
+8B), about 25 min (GSM8K, 8B) and about 5 min (BFCL, 8B); the 1.7B is much faster. The cost
+is the tokens generated per item (thinking on: about 1250 completion tokens per IFEval item,
+about 1170 per GSM8K item, about 250 per BFCL item, `docs/runtime.md`), times one request at
+a time (`--parallel 1`), times 97 + 50 + 40 items.
+
+**What the code does today (verified).** `EvalRunner` (`src/crisol/application/evals/runner.py`)
+sends one non-streaming request per item at temperature 0, `cache_prompt=False`, budget 1024
+tokens with `--no-think` and 4096 otherwise, and scores by rule. `bench eval` has `--limit N`
+(the first N items of each suite, not a sample), `--no-think`, and a confirmation above 60
+items. `eval.csv` has one row per item (columns in `results_csv.py`). The report prints the
+pass count and a 95 percent Wilson range; `compare` pairs items and runs an exact sign test.
+
+**Options, with what each costs in statistical power** (reference: the 95 percent range; the
+half-width near 50 percent is `1.96 * sqrt(0.25 / n)`: n=20 about 22 points, n=30 about 18,
+n=50 about 14, n=97 about 10).
+
+| Option | Time saved | Cost in power | Verdict |
+|---|---|---|---|
+| Fixed stratified sample per suite (`--quick`) | Proportional to items (30+30+20 of 187 is about 43 percent) | Wider range, stated in the output; strata keep the mix of instruction types and categories | Chosen. |
+| `--limit N` (exists) | Same | Takes the first N items; order may hide a stratum, so it is biased | Replaced by the sample for quick runs; kept as is. |
+| No-think quick mode | Large: about 275 instead of about 1250 tokens per IFEval item (measured 2026-12-19/20) | None in range; but scores are not comparable with thinking-on runs (already stated in `runtime.md`) | Chosen: `--quick` implies `--no-think` unless `--think` is given. |
+| Smaller token budget in quick mode (512) | Some, only for runaway replies | A cut reply scores as fail; `truncated` is already marked in `detail` | Chosen, small: the report shows the truncated count so a limit-driven score is visible. |
+| Early stop against a reference (`--against MODEL`) | Large when the answer is clear | None for the stated verdict: it is a count bound, not a peek at a p-value (below) | Chosen, narrow form. |
+| Reuse of unchanged results | All of a rerun with the same model, build and items | None: the same greedy request gives the same result | Chosen, with a key and `--fresh`. |
+| Shorter prompts | Some | Changes the public items, so scores are no longer those of the benchmark | Rejected. |
+| Parallel requests to one loaded model | Up to about N times | `--parallel N` splits the context and VRAM across slots (`llama-swap.yaml` has `--parallel 1`, tuned on 8 GB); batching can change greedy output slightly; the runner is sync-only (CLAUDE.md) so it needs threads | Not now. Revisit only on a machine with room, after Phase 11. |
+| Early stop by sequential p-value | Large | Peeking inflates the false-positive rate unless a corrected test is built | Rejected (not worth the code). |
+
+**Early stop, the exact rule.** With a fixed sample of `n` items and a reference score `r`
+(the pass count of the reference model on the same items, read from `eval.csv`), after `k`
+passes and `m` items left: if `k + m < r` the candidate cannot reach the reference, stop and
+print "worse than the reference, decided at item i of n"; if `k >= r` it already matches it,
+stop and print "at least as good on this sample". Both statements are about the sample and
+are exact; they say nothing about the whole suite beyond the printed range. Paired items are
+the ones both ran, so the sample must be the same: the sample is fixed (below).
+
+**The fixed sample.** A pure function takes the suite items and a size and returns the same
+items every time (no random generator at run time: strata are sorted by `item_id` and chosen
+by a hash of the id, so the sample never changes unless the items file does). IFEval strata:
+the first instruction id of the item; BFCL: the function name; GSM8K: no stratum, hash order.
+Sizes: IFEval 30, GSM8K 30, BFCL 20 (a first guess; commit 287 checks them against the full
+run). The sample is a subset of the full suite, so quick rows are valid rows of the full run.
+
+**Scope.** `src/crisol/application/evals/` (a sample module, runner early stop, reuse),
+`src/crisol/entrypoints/cli/bench_eval.py` (`--quick`, `--against`, `--fresh`),
+`results_csv.py` (one appended column, using the existing `OLDER_HEADERS` migration),
+`report.py` (the margin line), docs.
+
+**Left out.** Parallel requests; shorter prompts; sequential p-values; a new port (none is
+needed: the sample is a pure function over `EvalItem`, the reuse reads `eval.csv` through the
+existing reader; if one turns out to be needed, stop and ask); changing the full run's
+defaults; making quick the default.
+
+| # | Commit title | Files (verified) | What it does |
+|---|---|---|---|
+| 280 | `feat: fixed stratified sample of each eval suite` | `src/crisol/application/evals/sample.py` (new), `suites.py` | Pure function: same items every call, sorted by id, spread over strata, size capped at the suite size. Tests: stable across calls, no item twice, every stratum present when size allows, size above the total returns all. |
+| 281 | `feat: bench eval --quick runs the sample without thinking` | `src/crisol/entrypoints/cli/bench_eval.py`, `src/crisol/application/evals/runner.py` | `--quick` = the sample of each suite, `--no-think` unless `--think`; skips the long-run confirmation; `--quick` with `--limit` is an error. Fake provider tests. |
+| 282 | `feat: quick runs use a 512-token answer budget` | `src/crisol/application/evals/runner.py` | A `max_tokens` option on the runner; quick passes 512; full runs unchanged. Test on the request the fake provider receives. |
+| 283 | `feat: the report prints the margin of error and the sample size` | `src/crisol/application/evals/report.py`, `bench_eval.py` | A line "n=30 of 97, 95 percent range +-x" and the truncated count; says "sample" when the rows are not the whole suite. |
+| 284 | `feat: bench eval --against stops when the verdict is decided` | `src/crisol/application/evals/runner.py`, `compare.py`, `bench_eval.py` | The exact count rule above; the reference score comes from `eval.csv` rows on the same items; no reference rows is an error that says so. Pure function for the rule, unit tested. |
+| 285 | `feat: eval.csv records the item hash` | `src/crisol/application/evals/results_csv.py`, `runner.py`, `src/crisol/domain/evals.py` | Appended column `item_hash` (hash of prompt, tools and the answer budget); old files migrate through `OLDER_HEADERS`; old rows read as empty. |
+| 286 | `feat: reuse a stored result for an unchanged item` | `src/crisol/application/evals/runner.py`, `bench_eval.py` | Key: model, preset, think, server build, item id, item hash. A hit is copied, not requested; prints "reused N of M"; `--fresh` turns it off. Weights replaced under the same id are not seen: stated in the help text. |
+| 287 | `docs: measure the time saved and the agreement with the full run` | `docs/runtime.md`, `docs/adr/0040-faster-evals.md` | Needs the owner's go-ahead for GPU time. Runs `--quick` and the full suites on `qwen3-1.7b-q8_0` and `qwen3-8b-q4_k_m`; records seconds, the ranges, whether the quick comparison of the two models agrees with the full one, and a rerun with reuse. ADR-0040 becomes Accepted, or the sizes in 280 are changed. |
+| 288 | `docs: faster evals, CHANGELOG, release v0.12.0` | `docs/runtime.md`, `README.md`, `CHANGELOG.md`, `pyproject.toml` | States the cost: a quick score has a wider range and is no-think; do not read it against a thinking-on table. |
+
+**Checkpoints.** A: 280-283 (sample, `--quick`, budget, margin line). B: 284-286 (early stop,
+hash, reuse). C: 287-288 (measurement, release). C needs the owner.
+
+**How to test without a GPU.** All of 280-286 use the fake provider and fake runtime: the
+sample and the stop rule are pure functions; the runner tests count the requests the fake
+provider receives (fewer items sent, no request on a reuse hit); the CSV tests use a temporary
+file with an old header. Model quality is never asserted in unit tests; only commit 287
+touches the GPU.
+
+**Risks.** A 30-item sample cannot separate models closer than about 20 points (the output
+says so). No-think scores can rank models differently from thinking-on scores. A reuse hit
+after the weights were replaced under the same id is wrong (documented, `--fresh`). The sample
+sizes are a guess until 287.
+
+**Open questions.** (1) Sample sizes (30/30/20) or larger. (2) Whether `--quick` should also
+write to a separate CSV (recommendation: no, rows are valid rows). (3) Whether reuse is on by
+default in full runs too (recommendation: yes, same rule, `--fresh` to turn off).
+
+
 ## 5. First 10 tests
 
 | # | Test | Why first |
@@ -1190,6 +1284,7 @@ The ADRs that exist are the files in `docs/adr/`; this table is a short index. A
 | 0036 Performance measurement | Phase 10: how time is measured, `crisol perf`, `perf.csv` (docs/adr/0036). |
 | 0037 bootstrap as a package | `bootstrap.py` becomes the `bootstrap` package with a lazy facade (docs/adr/0037). |
 | 0039 CPU backend as an opt-in | A `backend` setting (`cuda` default, `cpu` opt-in, Vulkan later); the fake provider stays the default and the no-GPU fallback (docs/adr/0039). |
+| 0040 Faster evals | A fixed stratified sample (`--quick`), no-think, early stop against a reference by an exact count rule, reuse of unchanged results; parallel requests and shorter prompts rejected (docs/adr/0040). |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model and DOM automation before pixels (separate web-testing project, ADR-0031). |
 
 ### Definition-of-Done template (`docs/dod.md`, copied into each phase's release PR)
