@@ -40,6 +40,8 @@ wait for an answer, and a change of mind costs one small commit.
 - CPU or GPU time, downloads and anything that changes how his machine behaves;
 - merging a code PR that the standing grant below does not cover, and every release and tag;
 - public wording (README, licence notices) and anything hard to undo;
+- the README review: the owner is the main reviewer (2026-12-22); agents may
+  help edit and check small changes, never take the review over;
 - a failure not fixed after two tries, or a plan that is silent or in conflict.
 
 ## Habits that make it work
