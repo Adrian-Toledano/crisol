@@ -2,61 +2,85 @@
   <img src="docs/img/banner.gif" alt="crisol: a local AI platform" width="1000">
 </p>
 
-A local AI platform on llama.cpp and llama-swap: chat in the terminal or in
-Open WebUI, with a GPU idle policy so no model holds the GPU forever.
+Crisol is a command-line tool for running language models on your own
+computer. It starts and stops a local model server (llama.cpp behind
+llama-swap), lets you chat with the models in the terminal, in Open WebUI or
+in VS Code, and measures them: speed, memory and answer quality.
+
+It is useful because a local model raises questions a chat window does not
+answer: which model and settings fit your GPU, how fast and how good the model
+is, and how to keep it from holding the GPU when nobody uses it. Crisol answers
+each one with a command you can repeat, and it offers one local
+OpenAI-compatible endpoint, so any tool that speaks that API can use your
+models. Use it to pick and tune a model for your machine, to chat with a model
+that runs on it, to point your editor at a local model, or to compare models
+before you rely on one.
 
 ## Features
 
-### Editor
+Each animation shows one capability. The line under it says what the command
+does and which tools it uses to do it.
+
+### Connect your editor
 
 ![crisol connect](docs/img/connect.gif)
 
-`crisol connect` prints or writes the VS Code settings for the local models
-(Copilot Chat and Continue). The code and the chat in the animation are an
-example. See [docs/editor.md](docs/editor.md).
+*`crisol connect` reads the models in `config/models.yaml` and prints or
+writes the VS Code settings for Copilot Chat and Continue, merging into your
+file with a backup. Uses: Python and the VS Code settings files. The code and
+the chat in the animation are an example. See [docs/editor.md](docs/editor.md).*
 
-### Open WebUI
+### Chat in the browser
 
 ![crisol ui](docs/img/ui.gif)
 
-`crisol ui` starts Open WebUI on llama-swap, waits until it answers and opens
-the browser. Every model has a ttl, so none holds the GPU forever
-([docs/install.md](docs/install.md#gpu-idle-policy)).
+*`crisol ui` starts Open WebUI with Docker Compose, pointed at llama-swap,
+waits until it answers and opens the browser. Every model has a ttl, so
+llama-swap unloads it when idle and the GPU is free again. Uses: Docker
+Compose, Open WebUI and llama-swap
+([docs/install.md](docs/install.md#gpu-idle-policy)).*
 
-### Tune
+### Tune the server
 
 ![crisol tune](docs/img/tune.gif)
 
-`crisol tune` runs designed experiments on the server flags: plan, noise check, run,
-report, choose, confirm, apply. See
-[docs/runtime.md](docs/runtime.md#tuning-server-settings-with-crisol-tune).
+*`crisol tune` runs a small designed experiment on the server flags (context
+size, KV cache type, batch sizes): plan, noise check, run, report, choose,
+confirm, apply. Each run applies one setting through llama-swap, times the
+same prompts and reads VRAM, power and heat from `nvidia-smi`. Uses:
+llama-swap, llama-server and `nvidia-smi`. See
+[docs/runtime.md](docs/runtime.md#tuning-server-settings-with-crisol-tune).*
 
-### Bench and eval
+### Measure speed and quality
 
 ![crisol bench and crisol bench eval](docs/img/bench.gif)
 
-`crisol bench` measures speed, load time and VRAM per model, preset and flag
-set, with repeats and a median. `crisol bench eval` scores models on IFEval,
-GSM8K and BFCL and prints pass counts with a 95 percent range. The bars and
-counts in the animation are an example. `--quick` runs a fixed sample in
-about a third of the time, with a wider range and thinking off by default:
-do not read it against a thinking-on table, and it cannot rank close models. See
-[docs/runtime.md](docs/runtime.md#quality-eval-with-crisol-bench-eval).
+*`crisol bench` measures speed, load time and VRAM per model, preset and flag
+set, with repeats and a median. `crisol bench eval` scores models on the public
+question sets IFEval, GSM8K and BFCL and prints pass counts with a 95 percent
+range. Both send requests to the OpenAI-compatible endpoint of llama-swap. The
+bars and counts in the animation are an example. `--quick` runs a fixed sample
+in about a third of the time, with a wider range and thinking off by default:
+do not read it against a thinking-on table, and it cannot rank close models.
+See [docs/runtime.md](docs/runtime.md#quality-eval-with-crisol-bench-eval).*
 
-### Chat
+### Chat in the terminal
 
 ![crisol chat](docs/img/chat.gif)
 
-`crisol chat` streams a reply from any OpenAI-compatible server;
-`--think/--no-think` switches the thinking. Steps: [docs/install.md](docs/install.md#quickstart).
+*`crisol chat` streams a reply from any OpenAI-compatible server;
+`--think/--no-think` switches the thinking, and `--model auto` picks the model
+for each turn by rules you write. Uses: the streaming chat API of llama-swap
+(or any compatible server). Steps: [docs/install.md](docs/install.md#quickstart).*
 
-### Doctor
+### Check the setup
 
 ![crisol doctor](docs/img/doctor.gif)
 
-`crisol doctor` checks the server, the GPU idle policy, Open WebUI, the pinned
-image tags and the editor entries; every WARN or FAIL comes with a fix. See
-[docs/runtime.md](docs/runtime.md#how-doctor-relates).
+*`crisol doctor` checks the server, the GPU idle policy, Open WebUI, the pinned
+image tags and the editor entries, and every WARN or FAIL comes with a fix.
+Uses: the llama-swap API, `nvidia-smi`, Docker Compose files and the Open WebUI
+health check. See [docs/runtime.md](docs/runtime.md#how-doctor-relates).*
 
 ## Why Crisol
 
