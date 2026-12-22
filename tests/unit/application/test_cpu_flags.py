@@ -63,20 +63,22 @@ def test_cpu_line_drops_gpu_flags_and_zeroes_layers() -> None:
     assert cpu_line("--n-cpu-moe 4") == "--n-cpu-moe 4"
 
 
-def test_cuda_output_is_byte_identical_to_the_default() -> None:
+def test_cuda_output_is_byte_identical_to_the_committed_file() -> None:
     """
-    Asking for `cuda` gives the same text as not asking, and it matches the
-    committed runtime file in structure.
+    The CUDA text is the committed runtime file, byte for byte. That file
+    was generated before the CPU backend existed (the text at Phase 12),
+    so it does not depend on the code under test.
 
-    :returns: None; a pass means the texts are equal and the structures match.
+    :returns: None; a pass means the generated text equals the file text
+        and asking for `cuda` equals not asking.
     :rtype: None
     """
     registry = YamlModelRegistry(ROOT / "config" / "models.yaml")
     specs, shared = registry.list(), registry.shared
+    committed = (ROOT / "deploy" / "runtime" / "llama-swap.yaml").read_bytes()
     default = generate_llama_swap_config(specs, shared)
+    assert default.encode("utf-8") == committed
     assert generate_llama_swap_config(specs, shared, "cuda") == default
-    runtime = (ROOT / "deploy" / "runtime" / "llama-swap.yaml").read_text()
-    assert yaml.safe_load(default) == yaml.safe_load(runtime)
 
 
 def test_cpu_config_has_cpu_flags_in_every_command() -> None:
