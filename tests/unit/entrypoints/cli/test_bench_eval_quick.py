@@ -373,3 +373,24 @@ def test_a_run_without_against_scores_every_item(
     store_reference(tmp_path / "out" / "eval.csv", True)
     run_quick("--suite", "gsm8k")
     assert len(item_requests(quick_env)) == QUICK_SIZES[EvalSuite.GSM8K]
+
+
+def test_rows_record_the_mode_and_the_item_hash(tmp_path: Path) -> None:
+    """
+    A quick run writes `quick` and a full run `full`, each row with a
+    non-empty item hash.
+
+    :param Path tmp_path: An empty directory.
+    :returns: None when the modes and hashes are as stated.
+    :rtype: None
+    """
+    path = tmp_path / "out" / "eval.csv"
+    run_quick("--suite", "gsm8k")
+    RUNNER.invoke(
+        app,
+        ["bench", "eval", "-m", "alpha", "--suite", "gsm8k", "--limit", "2"],
+    )
+    with path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [r["mode"] for r in rows] == ["quick"] * 30 + ["full"] * 2
+    assert all(len(r["item_hash"]) == 16 for r in rows)

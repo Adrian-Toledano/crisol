@@ -492,3 +492,30 @@ def test_the_margin_line_counts_the_truncated_replies() -> None:
     cut = [replace(r, detail=f"{TRUNCATED_PREFIX}{r.detail}") for r in run[:2]]
     line = margin_line([*cut, *run[2:]], 10)
     assert line.endswith(", 2 truncated")
+
+
+def test_a_quick_and_a_full_run_are_two_rows_and_say_which_is_which() -> None:
+    """
+    A later quick run does not hide the earlier full run of the same
+    model, preset, think switch and suite.
+
+    :returns: Nothing. Passes when both rows show, in time order, with
+        their modes.
+    :rtype: None
+    """
+    full = [replace(r, mode="full") for r in make_run(n=10, minutes=0)]
+    quick = [replace(r, mode="quick") for r in make_run(n=4, minutes=5)]
+    rows = build_eval_report(full + quick)
+    assert [(r.mode, r.rate.n) for r in rows] == [("full", 10), ("quick", 4)]
+
+
+def test_old_rows_without_a_mode_still_group_as_one_run_kind() -> None:
+    """
+    Rows with an empty mode (old files) keep the earlier behavior: the
+    newest of them wins.
+
+    :returns: Nothing. Passes when one row with an empty mode remains.
+    :rtype: None
+    """
+    rows = build_eval_report(make_run(minutes=0) + make_run(minutes=5))
+    assert [r.mode for r in rows] == [""]

@@ -26,7 +26,7 @@ from crisol.application.evals.results_csv import (
 )
 from crisol.config.settings import load_settings
 from crisol.domain.errors import ConfigError
-from crisol.domain.evals import EvalResult
+from crisol.domain.evals import RUN_MODES, EvalResult
 from crisol.entrypoints.cli.bench_report import think_text
 from crisol.entrypoints.cli.common import SuiteChoice, exit_with_error
 
@@ -156,10 +156,32 @@ def print_sides(
     print_line(console, f"{suite}, A minus B")
     for side, (run_id, run) in (("A", first), ("B", second)):
         think = think_text(run.key[2])
+        mode = f"mode {run.key[4]}, " if run.key[4] else ""
         print_line(
             console,
-            f"{side}: {run_id} (think {think}, {len(run.results)} items, "
-            f"{run.at:%Y-%m-%d})",
+            f"{side}: {run_id} (think {think}, {mode}"
+            f"{len(run.results)} items, {run.at:%Y-%m-%d})",
+        )
+    print_mode_note(console, first[1].key[4], second[1].key[4])
+
+
+def print_mode_note(console: Console, mode_a: str, mode_b: str) -> None:
+    """
+    Warn when one side is a quick run and the other a full one.
+
+    :param Console console: Where output goes.
+    :param str mode_a: The mode of A, possibly empty.
+    :param str mode_b: The mode of B, possibly empty.
+    :returns: Nothing; prints nothing unless one is quick and the other
+        full (the paired items are then the sample only).
+    :rtype: None
+    """
+    if {mode_a, mode_b} == set(RUN_MODES):
+        print_line(
+            console,
+            f"note: A is a {mode_a} run and B a {mode_b} run; only the "
+            "items both have are paired, and a quick score is no-think "
+            "unless asked otherwise",
         )
 
 

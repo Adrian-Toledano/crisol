@@ -718,9 +718,16 @@ the first time each model is used and the GPU is released at the end. A real
 go-ahead.
 
 Columns of `eval.csv`: `at`, `model`, `preset`, `think`, `suite`, `item_id`,
-`passed`, `detail`, `completion_tokens`, `server_build` and `run_id`. The
-`run_id` is the same for every row of one `bench eval` entry (one model or
-preset), so two runs of the same id can be told apart. A reply cut at the
+`passed`, `detail`, `completion_tokens`, `server_build`, `run_id`,
+`item_hash` and `mode`. The `run_id` is the same for every row of one
+`bench eval` entry (one model or preset), so two runs of the same id can be
+told apart. `item_hash` is a short hash of the item's prompt, its tools and
+the answer budget it ran with. `mode` is `quick` (the fixed sample) or `full`;
+a quick row is still a valid row of the full run. An older file without the
+two columns is migrated when it is next appended to, and its rows read with
+both empty. `eval report` shows the mode and keeps a quick and a full run of
+the same model as two rows; `eval compare` names the mode of each side and
+notes when one is quick and the other full. A reply cut at the
 token limit is marked as truncated in `detail`; a truncated reply usually
 fails, so many of them mean the limit, not the model, decided the score.
 

@@ -19,6 +19,7 @@ from crisol.application.evals.runner import (
     THINK_MAX_TOKENS,
     EvalRunner,
     ItemProgress,
+    item_hash,
 )
 from crisol.domain.chat import (
     ChatChunk,
@@ -643,3 +644,55 @@ def test_a_suite_stops_when_its_verdict_against_the_reference_is_set() -> None:
     assert len(item_requests(provider)) == 2
     assert heard[0].decision.startswith("worse than the reference")
     assert heard[1].decision == ""
+
+
+def test_results_carry_the_item_hash_and_the_mode() -> None:
+    """
+    Every result has the hash of its item and budget and the run mode,
+    `full` unless the runner was given another.
+
+    :returns: Nothing. Passes when the fields match `item_hash` and the
+        mode of the runner.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(known_models=[MODEL])
+    plain = make_runner(provider, think=False).run(MODEL, ALL_ITEMS)
+    quick = EvalRunner(
+        provider, LoggedRuntime(), think=False, mode="quick"
+    ).run(MODEL, (GSM8K,))
+    assert {r.mode for r in plain} == {"full"}
+    assert quick[0].mode == "quick"
+    for result, item in zip(plain, ALL_ITEMS, strict=True):
+        assert result.item_hash == item_hash(item, NO_THINK_MAX_TOKENS)
+
+
+def test_the_item_hash_follows_the_prompt_the_tools_and_the_budget() -> None:
+    """
+    The same item and budget hash alike; a change of prompt, tools or
+    budget changes the hash.
+
+    :returns: Nothing. Passes when only equal inputs give equal hashes.
+    :rtype: None
+    """
+    base = item_hash(BFCL, 512)
+    assert item_hash(replace(BFCL), 512) == base
+    assert item_hash(replace(BFCL, prompt="Other?"), 512) != base
+    assert item_hash(replace(BFCL, tools=("{}",)), 512) != base
+    assert item_hash(BFCL, 1024) != base
+    assert item_hash(replace(BFCL, item_id="bf-2"), 512) == base
+
+
+def test_the_hash_uses_the_budget_the_request_was_sent_with() -> None:
+    """
+    A quick runner (512 tokens) and a think runner (4096) record
+    different hashes for the same item.
+
+    :returns: Nothing. Passes when the hashes follow the sent budgets.
+    :rtype: None
+    """
+    provider = FakeLLMProvider(known_models=[MODEL])
+    quick = make_runner(provider, think=False, max_tokens=512)
+    thinking = make_runner(provider, think=True)
+    assert quick.run(MODEL, (GSM8K,))[0].item_hash == item_hash(GSM8K, 512)
+    hashed = thinking.run(MODEL, (GSM8K,))[0].item_hash
+    assert hashed == item_hash(GSM8K, THINK_MAX_TOKENS)

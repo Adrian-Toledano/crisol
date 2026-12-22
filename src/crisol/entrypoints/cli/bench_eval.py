@@ -304,6 +304,7 @@ def run_eval(console: Console, options: EvalOptions) -> None:
         on_item=lambda progress: print_progress(console, progress),
         max_tokens=QUICK_MAX_TOKENS if options.quick else None,
         against=against,
+        mode="quick" if options.quick else "full",
     )
     note_jinja(console, options.suites)
     router = auto_router(container, policy)

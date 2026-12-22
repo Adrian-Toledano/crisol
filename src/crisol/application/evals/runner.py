@@ -11,6 +11,7 @@ provider failure stops the run.
 The file is ordered constants, classes, then functions.
 """
 
+import hashlib
 import json
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -94,6 +95,7 @@ class EvalRunner:
         on_item: Callable[[ItemProgress], None] | None = None,
         max_tokens: int | None = None,
         against: Mapping[str, int] | None = None,
+        mode: str = "full",
     ) -> None:
         """
         Build the runner.
@@ -115,6 +117,7 @@ class EvalRunner:
             soon as its verdict against that score is decided (ADR-0040);
             the items left are not run. None runs every item. Not used by
             `run_auto`.
+        :param str mode: `quick` or `full`, recorded on every result.
         :returns: Nothing.
         :rtype: None
         """
@@ -125,6 +128,7 @@ class EvalRunner:
         self._on_item = on_item
         self._max_tokens = max_tokens
         self._against = against
+        self._mode = mode
 
     def run(
         self, model_id: str, items: Sequence[EvalItem]
@@ -334,7 +338,8 @@ class EvalRunner:
         :rtype: EvalResult
         :raises ProviderError: If the provider fails.
         """
-        reply = self._provider.chat(self._request_for(model_id, item))
+        request = self._request_for(model_id, item)
+        reply = self._provider.chat(request)
         passed, detail = score(item, reply)
         if label is not None:
             detail = f"[{model_id}] {detail}"
@@ -355,6 +360,8 @@ class EvalRunner:
             completion_tokens=usage.completion_tokens if usage else None,
             server_build=build,
             run_id=run_id,
+            item_hash=item_hash(item, request.options.max_tokens),
+            mode=self._mode,
         )
 
     def _request_for(self, model_id: str, item: EvalItem) -> ChatRequest:
@@ -480,3 +487,18 @@ def returned_call(call: ToolCall) -> ReturnedCall:
     if not isinstance(arguments, dict):
         raise ValueError("arguments are not a JSON object")
     return ReturnedCall(call.name, tuple(arguments.items()))
+
+
+def item_hash(item: EvalItem, budget: int | None) -> str:
+    """
+    Hash what decides the answer of an item: its prompt, its tools and the
+    answer budget it is run with.
+
+    :param EvalItem item: The item.
+    :param int | None budget: The `max_tokens` of the request.
+    :returns: The first 16 hex digits of a SHA-256 over those parts.
+    :rtype: str
+    """
+    parts = (item.prompt, *item.tools, f"max_tokens={budget}")
+    text = "\x00".join(parts)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
