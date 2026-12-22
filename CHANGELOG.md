@@ -7,7 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README Quickstart is three commands: clone, `./install.sh`,
+  `./quickstart.sh`.
+
 ### Added
+
+- `./install.sh` installs or updates Crisol in one step: `git pull --ff-only`
+  in a clean checkout, `uv sync --locked`, and the settings, `~/models` and
+  `deploy/runtime/.env` only when missing. `--dry-run` prints the actions.
+  It never uses sudo.
+- `./quickstart.sh` runs the first chat: it starts the server, runs
+  `crisol doctor` and `crisol chat "hello"`. It asks before the 1.8 GB model
+  download (`--yes` skips the question; `--dry-run` prints the commands) and
+  falls back to the fake provider when there is no GPU or Docker. When the
+  model exists but the llama-swap or Open WebUI image is missing locally, it
+  asks before the first pull (several GB) too.
 
 - `config/models.yaml` may have an optional `routing:` block (default model,
   sticky, rules) for the model router; it is read and validated, and used by
@@ -41,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `routing:` rule that sets both `prompt_chars_over` and
   `prompt_chars_under` with over not below under can never match; the
   models file now fails with a message naming both values.
+
 
 ## [0.9.6] - 2026-12-21
 

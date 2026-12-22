@@ -3,6 +3,114 @@
 Ideas that were deferred, each with one line saying why. Nothing here is
 scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 
+## Priority (owner, 2026-12-21)
+
+Decide first, then build. The decision note is `docs/research/light-models.md`.
+
+- **PRIORITY 1: run LLMs on integrated graphics or on the CPU (targeted at
+  light models).** Today Crisol needs an NVIDIA GPU (CUDA image, `nvidia-smi`
+  detection, GPU-based tune and doctor). Goal: a machine without one can run a
+  light model. **Decide CPU only vs integrated graphics only vs both first**
+  (and on which one the light model runs) before implementing. Unmeasured
+  whether the integrated graphics beats the CPU (the backlog checked this
+  machine: Intel UHD Graphics 630, Mesa Vulkan works). Replaces the old items
+  "Small model for PCs without a GPU" and "Lighter models for measurement
+  runs" (smaller models, for example under 1B, also make tuning and timing
+  runs on the owner's PC faster).
+- **PRIORITY 2: pick a light model that runs on CPU or integrated graphics and
+  make it the project's default.** Needs the model and licence choice (Apache-2.0
+  preferred; candidates in the note, Qwen3-1.7B suggested). Until a GPU is
+  detected the provider stays the fake one (owner, 2026-12-21).
+
+## Consolidation phase after Phase 14 (owner idea, 2026-12-22)
+
+Like Phase 9 (the consolidation review, v0.9.0): no new feature, code and
+documentation both. It follows the "test what has never run" pass below and is
+meant to repeat every few phases.
+
+- **Code, the Phase 9 method.** A read-only review of the whole code base
+  writes a findings file the owner reads; only the findings he approves become
+  behavior-preserving refactor commits, each through the usual tests, mutation
+  and docs checks. Phases 10 to 14 added a lot of code fast (perf, router,
+  CPU backend, faster evals): look for duplicated helpers, long functions,
+  unused code and modules that grew past their purpose. No feature, no new port.
+  It ends by re-running `crisol perf` and `crisol perf compare` against the
+  baseline, so the effect is a number, not a belief (needs a GPU window, asked
+  first). The Phase 9 method is in `docs/plan.md`, section "Phase 9".
+- **Documentation freshness, enforced by tests, not by memory.** A fast test
+  (standard library only, no new dependency) that fails when the docs go stale:
+  every `crisol ...` command quoted in a doc exists in `--help`; every file path
+  in a doc exists; the counts the docs state (doctor checks, bundled eval
+  questions) match the code; each ADR in the index exists and has a status.
+- **A full `docs-auditor` pass over all the docs**, not only the ones a phase
+  changed.
+- **Tidy:** group the CHANGELOG entries by phase; fix ADR statuses (Proposed
+  becomes Accepted once built); check the old backlog items against the code;
+  remove dead code and unused fixtures; look at mutation survivors left over.
+- **Then the README review and the quiz** (owner), with the quiz questions in
+  `docs/research/quiz-questions.md`.
+
+## Priority after Phase 13 and Phase 14 (owner, 2026-12-22)
+
+**Test what has never run for real.** Once Phase 13 and Phase 14 are done (and
+the quickstart clean-machine test below), spend a pass on real-machine checks of
+things that are merged but were only tested with fakes or stubs. Each one is
+listed here so it stays on the radar. The README review and the quiz come after
+this pass.
+
+- Three-command quickstart (`install.sh`, `quickstart.sh`) on a clean machine:
+  the real download prompt, `git pull` on a real remote, the image pulls.
+- `crisol runtime recover` against a real stack (never run live).
+- The perf foreign-GPU baseline (limit `min(1000, baseline+300)`): the "300 run
+  live, 1000 not" statement in `docs/runtime.md`.
+- The automatic retry of a failed `tune` run on transient errors.
+- The router in real use: `crisol chat --model auto` in a long conversation,
+  and a short eval of `auto` once Phase 14 exists.
+- The CPU backend end to end on a machine without an NVIDIA GPU (Phase 13).
+- The items already listed under "Not verified on a real server": `model_download:
+  hub`, a gated Hugging Face repo with a token, `model pull --force`, models
+  larger than 1.7B in the download path, a ttl expiring; `ttl: 0` and a "/" in
+  ids; Open WebUI default model and order.
+- README rendering on GitHub and the GIF pacing.
+
+## Router follow-up: more signals (owner, 2026-12-22)
+
+After Phase 14 (so a rule can be tested in minutes), add two rule signals to
+the model router (ADR-0038), both pure functions of the request with no model
+call:
+
+- **A word rule** (`prompt_contains`): route to the bigger model when the
+  message contains listed phrases, for example "at least", "without using",
+  "exactly", "in all lowercase", "format as". Aimed at instruction-heavy
+  prompts, where the 8B beat the 1.7B on IFEval. Risk: the phrases must not be
+  written by reading the eval items; check the rule on items that were not used
+  to choose the phrases.
+- **A tools rule** (`has_tools`): route to a chosen model when the request
+  defines tools. On BFCL the 1.7B and the 8B scored the same, so measure before
+  assuming a gain.
+
+Left out on purpose: an explicit hint such as `@big`. When the owner wants to
+pick the model, he passes `--model` himself.
+
+## Priority (owner, 2026-12-22)
+
+- **HIGH PRIORITY: faster, shorter evals.** The full eval suites take too long
+  on the owner's PC (the 8B IFEval alone took about 38 minutes, GSM8K about 25).
+  Find a way to measure a model in a few minutes: a fixed smaller sample per
+  suite with a stated margin of error, early stopping, fewer or shorter
+  prompts, and a quick mode for routine checks (the full run stays for
+  releases). This also unblocks the router eval (Phase 12, commit 269) and the
+  CPU model measurement (Phase 13).
+- **After Phase 13: licence notice in `crisol model pull`.** Print the licence
+  of the model from its card before downloading and ask to continue; models
+  that are not on the checked list (Apache-2.0 or MIT) get a plain warning that
+  the licence is the user's responsibility. Open a PR for it once Phase 13 is
+  released (owner, 2026-12-22).
+- **HIGH PRIORITY: test the three-command quickstart on a real clean
+  machine** (owner, 2026-12-22). `install.sh` and `quickstart.sh` are merged but
+  tested only in a sandbox with stubbed tools: never run on a clean machine,
+  never with the real download prompt, never with `git pull` on a real remote.
+
 ## Priority (user, 2026-12-21)
 
 Do this before the other items. The plan is agreed (`docs/research/model-router.md`); it is being built as Phase 12.
@@ -127,18 +235,6 @@ Kept, not scheduled. Continue is parked: the owner is not pursuing it.
   registry; `docs/examples/models-moe.yaml` shows the entry. Pick a GGUF
   (needs a model and license choice), add it and tune it with `bench`.
   Deferred again in Phase 6 (2026-12-19).
-- **Lighter models for measurement runs (2026-12-20).** Phases 7 and 10 time
-  and tune with the 1.7B and the 8B on the owner's personal PC. Look for
-  smaller models (for example under 1B) so tuning and timing runs finish
-  faster and leave the PC free. Needs a model and license choice.
-- **Small model for PCs without a GPU (autocomplete, integrated graphics).**
-  A small model that runs on integrated graphics or CPU, so machines without a
-  GPU can use editor autocomplete. Needs a CPU/Vulkan llama-swap image and a
-  model and license choice. Deferred from Phase 6 (2026-12-19): this machine
-  has an Intel UHD Graphics 630 with a working Mesa Vulkan driver (checked with
-  `lspci` and `vulkaninfo`). It would need a Vulkan llama-swap image, device
-  access in the container and a second `HardwareDetector` adapter beside
-  `nvidia_smi.py`. Unmeasured whether it beats the CPU.
 - **Named connectors (2026-12-21).** Cline, Zed, Aider and JetBrains connectors are built
   only for programs the user actually runs; their config formats are unverified. The
   generic `crisol connect env` covers any other client (see Done).
