@@ -22,6 +22,13 @@ copy, modify or ship their code.
 Any model that is not listed above and not in `config/models.yaml` (for
 example a model the user registers with `crisol model add`) is the user's own
 responsibility: read its licence before you download or use it.
+`crisol model pull` helps with this: before the download it prints the licence
+tag of the model card and asks to continue (`--yes` skips the question). The
+two licences checked here, Apache-2.0 and MIT, are printed alone; any other
+licence, or a card with no licence tag or that cannot be reached, is printed
+with a warning that the licence is the user's own responsibility. The tag is
+what the card claims, not a legal check; if the checked list changes, change
+`CHECKED_LICENCES` in `src/crisol/application/model_pull.py` too.
 
 ### Open WebUI: the one condition
 
