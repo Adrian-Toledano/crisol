@@ -33,7 +33,7 @@ from typer.testing import CliRunner
 
 from crisol.application.runtime_control import NOTHING_LOADED
 from crisol.entrypoints.cli.main import app
-from tests.integration.docker_support import docker
+from tests.integration.docker_support import docker, read_env_value
 
 pytestmark = pytest.mark.slow
 
@@ -41,6 +41,16 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 ALIAS = "live-ttl"
 TTL_SECONDS = 5
 SLOW_DOCKER_SECONDS = 120
+# Read at import, before the autouse fixture moves HOME: docker finds its
+# contexts and credentials through these, so every call must keep them.
+REAL_DOCKER_ENVIRONMENT = {
+    "DOCKER_CONFIG": str(Path.home() / ".docker"),
+    **{
+        name: os.environ[name]
+        for name in ("DOCKER_CONFIG", "DOCKER_HOST", "DOCKER_CONTEXT")
+        if name in os.environ
+    },
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,11 +106,16 @@ def live(
     """
     An isolated environment and a running throwaway llama-swap.
 
+    Docker keeps the real shell's config and context, so the image check,
+    the run and the removal all talk to the same daemon.
+
     :param Path tmp_path: Holds every file of the run.
     :param pytest.MonkeyPatch monkeypatch: Sets the isolated variables.
     :returns: The setup; the container is up and answering.
     :rtype: Iterator[LiveSetup]
     """
+    for key, value in REAL_DOCKER_ENVIRONMENT.items():
+        monkeypatch.setenv(key, value)
     setup = build_setup(tmp_path)
     assert setup.port != 8080
     for key, value in setup.environment.items():
@@ -207,12 +222,10 @@ def read_tag(key: str) -> str:
     runtime_dir = REPO_ROOT / "deploy" / "runtime"
     env_files = (runtime_dir / ".env", runtime_dir / ".env.example")
     for env_file in env_files:
-        if not env_file.is_file():
-            continue
-        for line in env_file.read_text().splitlines():
-            name, sep, value = line.partition("=")
-            if sep and name.strip() == key:
-                return value.strip()
+        if env_file.is_file():
+            value = read_env_value(env_file.read_text(), key)
+            if value is not None:
+                return value
     pytest.skip(f"{key} not found in {env_files}")
 
 
