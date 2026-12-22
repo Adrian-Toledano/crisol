@@ -1,7 +1,7 @@
 # ADR-0040: Faster evals
 
 - Status: Accepted (2026-12-21, after the measurement below)
-- Date: 2026-12-22
+- Date: 2026-12-21
 
 ## Context
 

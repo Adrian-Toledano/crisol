@@ -402,7 +402,7 @@ off, the 300-character rule and the hard code-fence rule above, one PC):
 against always-1.7B, paired: IFEval 22 against 23 of 30 (range of the
 difference -9.8 to +3.1), GSM8K 28 against 24 of 30 (+13.3 points, range
 +1.2 to +25.5, sign test p 0.125), BFCL 18 against 18 of 20; none is
-distinguishable from noise, and the printed margins are +-15, +-10 and +-14
+significant by the sign test, and the printed margins are +-15, +-10 and +-14
 points.
 
 Both conditions of the pass mark hold: 68 is not below 65, and 35 percent
@@ -848,8 +848,9 @@ Columns of `eval.csv`: `at`, `model`, `preset`, `think`, `suite`, `item_id`,
 `passed`, `detail`, `completion_tokens`, `server_build`, `run_id`,
 `item_hash` and `mode`. The `run_id` is the same for every row of one
 `bench eval` entry (one model or preset), so two runs of the same id can be
-told apart. `item_hash` is a short hash of the item's prompt, its tools and
-the answer budget it ran with. `mode` is `quick` (the fixed sample) or `full`;
+told apart. `item_hash` is a short hash of the item's prompt, its tools,
+the answer budget and the scoring inputs. `mode` is `quick` (the fixed sample),
+`full`, or `quick-stopped` (a quick run stopped early by `--against`);
 a quick row is still a valid row of the full run. An older file without the
 two columns is migrated when it is next appended to, and its rows read with
 both empty. `eval report` shows the mode and keeps a quick and a full run of
