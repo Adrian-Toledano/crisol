@@ -30,9 +30,8 @@ and stop instead of improvising.
   Create tags only on `main`, after the merge, and only when the user asks.
   Standing rule (user, 2026-12-20): a PR that changes only documentation (no `src/`, `tests/`,
   `config/`, `deploy/`, version or release change) is squash-merged by the coordinator when CI is
-  green, without asking; tell the user afterwards. A PR whose files are all `*.md` skips CI
-  (`paths-ignore` in `.github/workflows/ci.yml`; the code reads no `.md` file), so it has no
-  checks to wait for. Exception: a PR that edits `README.md`, a licence notice or other public
+  green, without asking; tell the user afterwards. CI runs on every PR, docs-only
+  ones too (the `main` ruleset requires the `check` job, so no `paths-ignore`). Exception: a PR that edits `README.md`, a licence notice or other public
   wording is not merged by the coordinator; tier 3 of `docs/decision-policy.md` keeps that with
   the owner.
   Standing rule (user, 2026-12-22): the coordinator also squash-merges a small code PR, and tells
@@ -49,7 +48,7 @@ and stop instead of improvising.
   3. the `make check` output.
 - The user reviews and may ask for changes; apply them as further commits on the same branch.
 - Check that CI is green on GitHub, not just `make check` locally, before saying work is ready or merging.
-  A PR that changes only `*.md` files has no CI run (`paths-ignore`), so there is nothing to wait for.
+  CI runs on every PR, including docs-only ones, because the `main` ruleset requires it.
 - Work in batches (checkpoints). Do several plan commits in a row, each test-first with its own
   commit, and stop only at the checkpoint. The status of finished phases is in `docs/plan.md`, `CHANGELOG.md` and the git tags.
   Phase numbers are the order of ideation, not of execution (plan §4).
