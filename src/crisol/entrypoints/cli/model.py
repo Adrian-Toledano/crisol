@@ -68,7 +68,6 @@ STORE_ERRORS = (*EDIT_ERRORS, ModelStoreError)
 """`EDIT_ERRORS` plus the failures of the model store."""
 
 model_app = typer.Typer(no_args_is_help=True, help=MODEL_HELP)
-model_app.command(name="pull")(pull_command)
 model_app.command(
     name="route",
     help="Show which model the routing rules pick, without sending anything.",
@@ -213,6 +212,9 @@ def show_command(
         exit_with_error(str(error))
     state = file_state(spec, files)
     typer.echo(render_show(spec, catalog.shared, state, results))
+
+
+model_app.command(name="pull")(pull_command)
 
 
 @model_app.command(name="add")

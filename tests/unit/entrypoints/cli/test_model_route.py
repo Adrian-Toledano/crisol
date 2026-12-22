@@ -259,15 +259,19 @@ def test_importing_the_model_cli_does_not_load_the_eval_loader() -> None:
     """
     Import the model CLI in a fresh interpreter and list loaded modules.
 
-    :returns: ``None``; a pass means ``bench_eval`` is not imported, so
-        ``crisol model list`` does not pay for the eval import chain.
+    :returns: ``None``; a pass means ``bench_eval`` and ``eval_items``
+        are not imported, so ``crisol model list`` does not pay for the
+        eval import chain.
     :rtype: None
     """
-    eval_module = "crisol.entrypoints.cli.bench_eval"
+    eval_modules = (
+        "crisol.entrypoints.cli.bench_eval",
+        "crisol.entrypoints.cli.eval_items",
+    )
     code = (
         "import sys\n"
         "import crisol.entrypoints.cli.model\n"
-        f"print({eval_module!r} in sys.modules)\n"
+        f"print([name in sys.modules for name in {eval_modules!r}])\n"
     )
     result = subprocess.run(
         [sys.executable, "-I", "-c", code],
@@ -275,7 +279,7 @@ def test_importing_the_model_cli_does_not_load_the_eval_loader() -> None:
         text=True,
         check=True,
     )
-    assert result.stdout.strip() == "False"
+    assert result.stdout.strip() == "[False, False]"
 
 
 def test_an_unknown_loaded_alias_is_an_error_naming_the_known_ones(
