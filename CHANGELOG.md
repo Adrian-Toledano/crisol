@@ -18,6 +18,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   routes one text as a request with tools; `--eval` and `--show` read the
   tools of each question (the 40 BFCL questions have them).
 
+### Changed
+
+- The README and `docs/install.md` start with the command that installs uv on a
+  clean machine; the README says "Four lines" over its four-line block;
+  `docs/install.md` describes the `install.sh` and `quickstart.sh` flow and
+  records the clean-container test (2026-12-22, no GPU, no Docker) as passed.
+  The real GPU, Docker and download path is still untested.
+
+### Fixed
+
+- `install.sh` on a re-run lists `uv sync --locked` under Skipped when the
+  environment is already in sync, instead of under Done.
+- `crisol --version` prints the same as `crisol version`.
+
+
 ## [0.12.0] - 2026-12-21
 
 Phase 13, the CPU backend (ADR-0039), an opt-in; the default is unchanged.
