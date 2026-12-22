@@ -307,3 +307,25 @@ def test_the_module_guard_passes_the_arguments_after_the_script(
     monkeypatch.setattr(sys, "argv", [str(SCRIPT), *FILES, "--", "run"])
     runpy.run_path(str(SCRIPT), run_name="__main__")
     assert seen == [["mutmut", "run"]]
+
+
+@pytest.mark.parametrize(
+    "bad", ["crisol/a.py", "src/crisol/a.txt", "tests/test_a.py", "src/a"]
+)
+def test_a_file_outside_src_or_not_python_is_refused(bad: str) -> None:
+    """
+    Check every file must start with `src/` and end with `.py`.
+
+    :param str bad: A file that breaks one of the two rules.
+    :returns: None; a pass means a clear exit message naming the file and
+        `load` never called.
+    :rtype: None
+    """
+    calls: list[str] = []
+
+    def load() -> Any:
+        calls.append("load")
+
+    with pytest.raises(SystemExit, match=bad):
+        script.main([FILES[0], bad, "--", "run"], load)
+    assert calls == []

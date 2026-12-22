@@ -1290,21 +1290,6 @@ Run them in this order. Every `run` says how long it takes and asks first;
    A test run whose pytest exit code is not 0 marks the suite row and every
    test row `partial` (note `exit code N`); that is why the first baseline's
    `tooling.*` rows are `partial`.
-   `make mutate` is faster since 1.0.3 (the numbers are in
-   `docs/research/mutation-timing.md`): the stats run, which runs the whole
-   suite once, uses 6 pytest-xdist workers (`pytest_add_cli_args_stats_run`
-   in `pyproject.toml`; pytest-xdist is installed only in the throwaway
-   mutmut environment), and `scripts/mutate_run.py` limits mutant generation
-   to the `FILES` you give, so the other files of `src/` are not mutated. The
-   benchmark of two modules went from about 60 s to about 28 s with the same
-   survivors. Two consequences. `stats_time` in `mutants/mutmut-stats.json`
-   is the CPU time of mutmut's main process, so with xdist the "stats phase"
-   that `make mutate-times` prints is much smaller than the wall time of the
-   phase. And a second run with other `FILES` in the same `mutants/` folder
-   keeps the old results listed but replaces the mutated code of the old
-   files by the original: delete `mutants/` between sets of files. A repeated
-   run with the same `FILES` and nothing changed reuses mutmut's results and
-   takes about 16 s.
    To see where the time of a run went, `make mutate-times [FILES=a.py,b.py]`
    (`scripts/mutate_times.py`, standard library only) reads the same
    `mutants/` folder after or during a run. It prints per module the mutants,
@@ -1332,6 +1317,27 @@ Run them in this order. Every `run` says how long it takes and asks first;
    4. 0.65s crisol.infrastructure.fakes.ui.xǁRecordingRunnerǁ__call____mutmut_4
    5. 0.65s crisol.infrastructure.fakes.ui.xǁRecordingRunnerǁ__call____mutmut_3
    ```
+
+`make mutate` is faster since 1.0.3 (the numbers are in
+`docs/research/mutation-timing.md`): the stats run, which runs the whole
+suite once, uses 6 pytest-xdist workers (`pytest_add_cli_args_stats_run`
+in `pyproject.toml`; pytest-xdist is installed only in the throwaway
+mutmut environment), and `scripts/mutate_run.py` limits mutant generation
+to the `FILES` you give, so the other files of `src/` are not mutated. The
+benchmark of two modules went from about 60 s to about 28 s with the same
+survivors. Two consequences. `stats_time` in `mutants/mutmut-stats.json`
+is the CPU time of mutmut's main process, so with xdist the "stats phase"
+that `make mutate-times` prints is much smaller than the wall time of the
+phase. And a second run with other `FILES` in the same `mutants/` folder
+keeps the old results listed but replaces the mutated code of the old
+files by the original: delete `mutants/` between sets of files. A repeated
+run with the same `FILES` and nothing changed reuses mutmut's results and
+takes about 16 s.
+
+`make mutate-progress` runs `make mutate` once per module, so since
+1.0.3 `mutants/` holds the mutated code of the last module only. The
+script ends with a note saying so (with more than one module); to show a
+survivor of an earlier module run `make mutate FILES=<module>` again.
 
 #### Other programs using the GPU during a sitting
 

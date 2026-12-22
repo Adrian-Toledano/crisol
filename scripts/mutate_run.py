@@ -36,6 +36,8 @@ NOTE = (
     "mutate_run: mutmut has no _config_reader, running unrestricted "
     "(the run will be slower)"
 )
+SOURCE_PREFIX = "src/"
+SOURCE_SUFFIX = ".py"
 Loader = Callable[[], tuple[Any, Callable[[], Any]]]
 
 
@@ -48,9 +50,11 @@ def main(argv: Sequence[str], load: Loader) -> None:
     :returns: None; mutmut's cli ends the process with its own exit code.
     :rtype: None
     :raises ValueError: When argv has no `--`.
+    :raises SystemExit: When a file is not `src/...py`.
     :raises ImportError: When mutmut is not installed.
     """
     files, mutmut_args = split_command(argv)
+    check_files(files)
     configuration, cli = load()
     if not restrict_generation(configuration, files):
         print(NOTE)
@@ -74,6 +78,25 @@ def split_command(
     cut = list(argv).index(SEPARATOR)
     after = cut + 1
     return tuple(argv[:cut]), tuple(argv[after:])
+
+
+def check_files(files: Sequence[str]) -> None:
+    """
+    Refuse a file that mutmut would silently not mutate.
+
+    :param Sequence[str] files: The files given on the command line.
+    :returns: None when every file starts with `src/` and ends with `.py`.
+    :rtype: None
+    :raises SystemExit: Naming the first file that breaks the rule.
+    """
+    for file in files:
+        if not file.startswith(SOURCE_PREFIX) or not file.endswith(
+            SOURCE_SUFFIX
+        ):
+            raise SystemExit(
+                f"mutate_run: {file!r} must start with "
+                f"{SOURCE_PREFIX!r} and end with {SOURCE_SUFFIX!r}"
+            )
 
 
 def restrict_generation(configuration: Any, files: Sequence[str]) -> bool:

@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same `mutants/` folder the old results stay listed but their mutated code is
   replaced; delete `mutants/` between sets of files. Measurements in
   `docs/research/mutation-timing.md`.
+- `scripts/mutate_run.py` refuses a `FILES` entry that does not start with
+  `src/` and end with `.py`, with a clear message, instead of mutating
+  nothing. `make mutate-progress` runs `make mutate` per module, so
+  `mutants/` ends up holding the last module's mutated code only; with more
+  than one module it now prints a note saying so.
 
 ## [1.0.2] - 2026-12-22
 

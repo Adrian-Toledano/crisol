@@ -458,3 +458,35 @@ def test_main_logs_in_the_perf_dir_when_no_log_option_is_given(
     world = Scripted({})
     script.main(["src/a.py"], world.environment())
     assert (tmp_path / "mutate_progress.csv").exists()
+
+
+def test_main_notes_that_mutants_keeps_only_the_last_module(
+    tmp_path: Path,
+) -> None:
+    """
+    Several modules end with a note about where survivors can be shown.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the last line names `make mutate` and
+        `mutants/` for two modules.
+    :rtype: None
+    """
+    world = Scripted({})
+    log = tmp_path / "x.csv"
+    script.main([*FILES, "--log", str(log)], world.environment())
+    assert "make mutate FILES=" in world.said[-1]
+    assert "mutants/" in world.said[-1]
+
+
+def test_main_with_one_module_adds_no_note(tmp_path: Path) -> None:
+    """
+    One module leaves `mutants/` complete, so there is nothing to note.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the last line is the progress summary.
+    :rtype: None
+    """
+    world = Scripted({})
+    log = tmp_path / "x.csv"
+    script.main([FILES[0], "--log", str(log)], world.environment())
+    assert world.said[-1].startswith("modules 1/1")
