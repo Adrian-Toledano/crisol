@@ -283,6 +283,9 @@ def test_a_threads_value_with_a_second_equals_sign_is_a_threads_flag() -> None:
         ("-ngl\t10", ("-ngl", "10")),
         ("-ngl \t 10 ", ("-ngl", "10")),
         ("-ub=64\tx", ("-ub", "64 x")),
+        ("-ub=64 extra", ("-ub", "64 extra")),
+        ("--x=a=b c", ("--x", "a=b c")),
+        ("--x= y", ("--x", "y")),
         ("   ", ("", "")),
     ],
 )
