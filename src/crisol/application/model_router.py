@@ -6,6 +6,7 @@ model, and never calls a model or a runtime.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from crisol.domain.chat import Message, Role
 from crisol.domain.routing import RouteDecision, RoutePolicy, RouteRule
@@ -14,10 +15,26 @@ FENCE = "`" * 3
 DEFAULT_REASON = "default"
 
 
+@dataclass(frozen=True, slots=True)
+class RequestFacts:
+    """
+    What the rules look at in a request.
+
+    :ivar int size: The characters in the whole request.
+    :ivar str prompt: The latest user message.
+    :ivar bool has_tools: Whether the request carries tool schemas.
+    """
+
+    size: int
+    prompt: str
+    has_tools: bool
+
+
 def choose_model(
     policy: RoutePolicy,
     messages: Sequence[Message],
     loaded: str | None,
+    has_tools: bool = False,
 ) -> RouteDecision:
     """
     Choose the model for a request.
@@ -32,13 +49,16 @@ def choose_model(
     :param RoutePolicy policy: The routing policy.
     :param Sequence[Message] messages: The conversation so far.
     :param str | None loaded: The id of the loaded model, if any.
+    :param bool has_tools: Whether the request carries tool schemas.
     :returns: The chosen model and why.
     :rtype: RouteDecision
     """
-    size = request_size(messages)
-    prompt = last_user_text(messages)
+    facts = RequestFacts(
+        request_size(messages), last_user_text(messages), has_tools
+    )
+    prompt = facts.prompt
     for number, rule in enumerate(policy.rules, start=1):
-        if rule_matches(rule, size, prompt):
+        if rule_matches(rule, facts):
             chosen = RouteDecision(rule.use, rule_reason(number, rule, prompt))
             return apply_sticky(policy, chosen, loaded, number, rule.hard)
     default = RouteDecision(policy.default, DEFAULT_REASON)
@@ -109,22 +129,24 @@ def last_user_text(messages: Sequence[Message]) -> str:
     return ""
 
 
-def rule_matches(rule: RouteRule, size: int, prompt: str) -> bool:
+def rule_matches(rule: RouteRule, facts: RequestFacts) -> bool:
     """
     Tell whether every condition of a rule holds for a request.
 
     :param RouteRule rule: The rule.
-    :param int size: The characters in the whole request.
-    :param str prompt: The latest user message (for the code fence).
+    :param RequestFacts facts: The request as the rules see it.
     :returns: True when all the rule's conditions hold.
     :rtype: bool
     """
+    size, prompt = facts.size, facts.prompt
     over, under = rule.prompt_chars_over, rule.prompt_chars_under
     if over is not None and size <= over:
         return False
     if under is not None and size >= under:
         return False
     if rule.code_fence is not None and (FENCE in prompt) != rule.code_fence:
+        return False
+    if rule.has_tools is not None and facts.has_tools != rule.has_tools:
         return False
     return rule.prompt_contains is None or bool(
         matched_phrase(rule.prompt_contains, prompt)
@@ -164,6 +186,8 @@ def rule_reason(number: int, rule: RouteRule, prompt: str) -> str:
         parts.append(f"prompt under {rule.prompt_chars_under} characters")
     if rule.code_fence is not None:
         parts.append("code fence" if rule.code_fence else "no code fence")
+    if rule.has_tools is not None:
+        parts.append("has tools" if rule.has_tools else "no tools")
     if rule.prompt_contains is not None:
         found = matched_phrase(rule.prompt_contains, prompt)
         parts.append(f"prompt contains {found!r}")

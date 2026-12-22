@@ -2,7 +2,7 @@
 (Phase 12, ADR-0038).
 
 Nothing here calls a model or a runtime: each item is routed by its own
-prompt, with the same loaded model every time.
+prompt and its tools, with the same loaded model every time.
 
 The file is ordered constants, classes, then functions.
 """
@@ -60,7 +60,12 @@ def route_items(
     return tuple(
         Routed(
             item,
-            choose_model(policy, (Message(Role.USER, item.prompt),), loaded),
+            choose_model(
+                policy,
+                (Message(Role.USER, item.prompt),),
+                loaded,
+                has_tools=bool(item.tools),
+            ),
         )
         for item in items
     )

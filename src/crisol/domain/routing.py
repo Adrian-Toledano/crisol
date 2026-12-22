@@ -29,6 +29,8 @@ class RouteRule:
         message contains any of these phrases, ignoring case, as a plain
         substring (no word boundary, no pattern). At least one phrase and
         none blank; ``None`` ignores it.
+    :ivar bool | None has_tools: Match when the request carries tools
+        (True) or carries none (False); ``None`` ignores it.
     """
 
     prompt_chars_over: int | None
@@ -37,6 +39,7 @@ class RouteRule:
     use: str
     hard: bool = False
     prompt_contains: tuple[str, ...] | None = None
+    has_tools: bool | None = None
 
     def __post_init__(self) -> None:
         """
@@ -58,6 +61,7 @@ class RouteRule:
             self.prompt_chars_under,
             self.code_fence,
             self.prompt_contains,
+            self.has_tools,
         )
         if all(value is None for value in conditions):
             raise ValueError("a rule must set at least one condition")

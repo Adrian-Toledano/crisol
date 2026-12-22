@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rule matches when the last user message contains any listed phrase,
   ignoring case, as a plain substring. An empty list or a blank phrase is a
   config error. The decision reason names the phrase found.
+- Router signal `has_tools` (true or false): a rule matches when the
+  request carries tools or carries none. `crisol model route --tools`
+  routes one text as a request with tools; `--eval` and `--show` read the
+  tools of each question (the 40 BFCL questions have them).
 
 ## [0.12.0] - 2026-12-21
 

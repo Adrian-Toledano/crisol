@@ -61,6 +61,8 @@ def test_rule_defaults_to_not_hard() -> None:
         {"code_fence": True},
         {"code_fence": False},
         {"prompt_contains": ("exactly",)},
+        {"has_tools": True},
+        {"has_tools": False},
     ],
 )
 def test_rule_accepts_any_single_condition(
@@ -78,6 +80,7 @@ def test_rule_accepts_any_single_condition(
         "prompt_chars_under": None,
         "code_fence": None,
         "prompt_contains": None,
+        "has_tools": None,
     }
     base.update(condition)
     assert make_rule(**base).use == "big"

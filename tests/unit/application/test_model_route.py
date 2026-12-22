@@ -9,7 +9,12 @@ from crisol.application.model_route import (
     render_split,
     route_items,
 )
-from crisol.domain.evals import EvalItem, EvalSuite, ExpectedInstruction
+from crisol.domain.evals import (
+    EvalItem,
+    EvalSuite,
+    ExpectedCall,
+    ExpectedInstruction,
+)
 from crisol.domain.routing import RouteDecision, RoutePolicy, RouteRule
 
 SMALL = "small"
@@ -138,3 +143,22 @@ def test_routed_pairs_an_item_with_its_decision() -> None:
     decision = RouteDecision(SMALL, "default")
     entry = Routed(item, decision)
     assert (entry.item, entry.decision) == (item, decision)
+
+
+def test_route_items_tells_the_router_which_items_have_tools() -> None:
+    """
+    An item with tool schemas is routed as a request with tools.
+
+    :returns: ``None``; a pass means only the item with tools matches a
+        ``has_tools`` rule.
+    :rtype: None
+    """
+    policy = RoutePolicy(
+        SMALL, False, (RouteRule(None, None, None, BIG, has_tools=True),)
+    )
+    plain = make_item("a", EvalSuite.GSM8K, "short")
+    with_tools = EvalItem(
+        "b", "bfcl", "call it", tools=("{}",), calls=(ExpectedCall("f", ()),)
+    )
+    routed = route_items(policy, (plain, with_tools), None)
+    assert [entry.decision.model for entry in routed] == [SMALL, BIG]

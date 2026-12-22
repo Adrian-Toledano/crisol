@@ -466,3 +466,92 @@ def test_a_phrase_rule_can_be_hard_in_sticky_mode() -> None:
     soft = words("exactly")
     assert choose_model(sticky(hard), user("exactly"), "base").model == "big"
     assert choose_model(sticky(soft), user("exactly"), "base").model == "base"
+
+
+def tools_rule(wanted: bool, use: str = "big") -> RouteRule:
+    """
+    Build a rule that matches on whether the request carries tools.
+
+    :param bool wanted: True to match a request with tools, False to match
+        one without.
+    :param str use: The model the rule picks.
+    :returns: The rule.
+    :rtype: RouteRule
+    """
+    return RouteRule(None, None, None, use, has_tools=wanted)
+
+
+def test_has_tools_true_matches_a_request_with_tools() -> None:
+    """
+    A request that carries tools matches ``has_tools: true``.
+
+    :returns: ``None``; a pass means the model and the reason come back.
+    :rtype: None
+    """
+    decision = choose_model(
+        policy(tools_rule(True)), user("hi"), None, has_tools=True
+    )
+    assert (decision.model, decision.reason) == ("big", "rule 1: has tools")
+
+
+def test_has_tools_true_does_not_match_a_request_without_tools() -> None:
+    """
+    A request with no tools falls through a ``has_tools: true`` rule.
+
+    :returns: ``None``; a pass means the default is chosen, also when the
+        argument is left out.
+    :rtype: None
+    """
+    rules = policy(tools_rule(True))
+    assert choose_model(rules, user("hi"), None).model == "base"
+    assert choose_model(rules, user("hi"), None, has_tools=False).model == (
+        "base"
+    )
+
+
+def test_has_tools_false_matches_a_request_without_tools() -> None:
+    """
+    ``has_tools: false`` matches a request with no tools only.
+
+    :returns: ``None``; a pass means it matches without tools, not with.
+    :rtype: None
+    """
+    rules = policy(tools_rule(False, "plain"))
+    without = choose_model(rules, user("hi"), None)
+    assert (without.model, without.reason) == ("plain", "rule 1: no tools")
+    with_tools = choose_model(rules, user("hi"), None, has_tools=True)
+    assert with_tools.model == "base"
+
+
+def test_has_tools_combines_with_phrases_in_one_rule() -> None:
+    """
+    Every condition of a rule must hold, tools and phrases alike.
+
+    :returns: ``None``; a pass means only tools plus a phrase match, and
+        the reason names both.
+    :rtype: None
+    """
+    rule = RouteRule(
+        None, None, None, "big", has_tools=True, prompt_contains=("call",)
+    )
+    rules = policy(rule)
+    assert choose_model(rules, user("call it"), None).model == "base"
+    assert choose_model(rules, user("hi"), None, has_tools=True).model == (
+        "base"
+    )
+    both = choose_model(rules, user("call it"), None, has_tools=True)
+    assert both.reason == "rule 1: has tools and prompt contains 'call'"
+
+
+def test_a_tools_rule_can_be_hard_in_sticky_mode() -> None:
+    """
+    A hard tools rule overrides the loaded model; a soft one does not.
+
+    :returns: ``None``; a pass means hard switches and soft keeps.
+    :rtype: None
+    """
+    hard = RouteRule(None, None, None, "big", True, None, True)
+    soft = tools_rule(True)
+    chosen = choose_model(sticky(hard), user("hi"), "base", has_tools=True)
+    kept = choose_model(sticky(soft), user("hi"), "base", has_tools=True)
+    assert (chosen.model, kept.model) == ("big", "base")

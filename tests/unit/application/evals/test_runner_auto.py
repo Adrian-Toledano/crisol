@@ -326,3 +326,20 @@ def test_a_fresh_runner_has_reused_nothing() -> None:
     assert runner.reused == 0
     runner.run_auto(ITEMS, make_router())
     assert runner.reused == 0
+
+
+def test_choose_tells_the_router_when_the_item_has_tools() -> None:
+    """
+    An item with tool schemas is routed as a request with tools.
+
+    :returns: ``None``; a pass means a ``has_tools`` rule picks `big` for
+        the item with tools and `small` for the one without.
+    :rtype: None
+    """
+    rule = RouteRule(None, None, None, "big", has_tools=True)
+    router = EvalAutoRouter(
+        RoutePolicy("small", False, (rule,)), IDS.__getitem__
+    )
+    with_tools = replace(SHORT, tools=("{}",))
+    assert router.choose(with_tools, None).alias == "big"
+    assert router.choose(SHORT, None).alias == "small"

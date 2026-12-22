@@ -4,9 +4,9 @@
 The block holds `default` (a registered alias), optionally `sticky` (a
 bool) and `rules`, a list of `{when, use, hard}`. `when` takes any of
 `prompt_chars_over`, `prompt_chars_under` (integers), `code_fence` (a
-bool) and `prompt_contains` (a non-empty list of non-blank phrases).
-Every alias must be registered, and none may be `auto`. An
-absent block means no policy.
+bool), `prompt_contains` (a non-empty list of non-blank phrases) and
+`has_tools` (a bool). Every alias must be registered, and none may be
+`auto`. An absent block means no policy.
 
 The file is ordered constants, then functions.
 """
@@ -30,6 +30,7 @@ WHEN_KEYS = frozenset(
         "prompt_chars_under",
         "code_fence",
         "prompt_contains",
+        "has_tools",
     }
 )
 
@@ -132,6 +133,9 @@ def parse_rule(where: str, raw: Any) -> RouteRule:
             use,
             hard=parse_flag(where, "hard", raw.get("hard")),
             prompt_contains=parse_phrases(where, when.get("prompt_contains")),
+            has_tools=parse_optional_flag(
+                where, "has_tools", when.get("has_tools")
+            ),
         )
     except ValueError as error:
         raise ConfigError(f"{where}: {error}") from error
