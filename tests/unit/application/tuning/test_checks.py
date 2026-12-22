@@ -464,6 +464,17 @@ def test_a_tab_separates_a_flag_from_its_value() -> None:
     assert flag_values(setting) == {"-ub": "64"}
 
 
+def test_an_attached_value_keeps_its_tail() -> None:
+    """
+    `-ub=64 extra` reads as the name and the value "64 extra".
+
+    :returns: None; a pass means the tail after the space is kept.
+    :rtype: None
+    """
+    setting = RunSetting(("-ub=64 extra",))
+    assert flag_values(setting) == {"-ub": "64 extra"}
+
+
 def test_the_equals_spelling_is_read_as_name_and_value() -> None:
     """
     `--flag=value` gives the same name and value as `--flag value`.
