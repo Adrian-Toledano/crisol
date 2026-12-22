@@ -34,12 +34,16 @@ class ModelStoreHarness:
         source declare the SHA-256 of other bytes than the ones it serves.
         The declared size is the size of the served bytes.
     :ivar ModelSource unreachable_source: A source that cannot be reached.
+    :ivar Callable[[ModelSource, str | None], None] seed_licence: Makes
+        the card of the source's repository carry this licence tag, or no
+        licence tag for None.
     """
 
     store: ModelStore
     seed_remote: Callable[[ModelSource, bytes], RemoteFile]
     seed_corrupt: Callable[[ModelSource, bytes], None]
     unreachable_source: ModelSource
+    seed_licence: Callable[[ModelSource, str | None], None]
 
 
 def build_fake_harness() -> ModelStoreHarness:
@@ -56,6 +60,7 @@ def build_fake_harness() -> ModelStoreHarness:
         fake.seed_remote,
         fake.seed_corrupt,
         ModelSource("acme/unreachable-GGUF", "missing.gguf"),
+        fake.seed_licence,
     )
 
 
@@ -75,6 +80,7 @@ def build_http_harness() -> ModelStoreHarness:
         rig.seed_good,
         rig.seed_corrupt,
         unreachable,
+        rig.seed_licence,
     )
 
 
@@ -92,6 +98,7 @@ def build_hub_harness() -> ModelStoreHarness:
         rig.seed_good,
         rig.seed_corrupt,
         ModelSource("acme/unreachable-GGUF", "missing.gguf"),
+        rig.seed_licence,
     )
 
 

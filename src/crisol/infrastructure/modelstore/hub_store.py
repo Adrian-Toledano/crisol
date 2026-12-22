@@ -39,6 +39,7 @@ from crisol.domain.model_files import (
     ModelSource,
     Progress,
     RemoteFile,
+    licence_from_tags,
     require_length,
 )
 from crisol.infrastructure.modelstore.http_store import (
@@ -169,6 +170,21 @@ class HubModelStore:
         )
         return head
 
+    def licence(self, source: ModelSource) -> str | None:
+        """
+        Read the licence tag from the library's model info, no download.
+
+        :param ModelSource source: The source whose card is read.
+        :returns: The licence tag in lower case, or None for no tag.
+        :rtype: str | None
+        :raises SourceUnavailable: If the hub or the repository cannot be
+            reached or found.
+        :raises ModelStoreError: If the library is not installed.
+        """
+        hub = self._load()
+        tags = guard(self._token, lambda: model_tags(hub, self._token, source))
+        return licence_from_tags(tags)
+
     def download(self, source: ModelSource) -> Iterator[Progress]:
         """
         Download a source with the library, then verify its SHA-256.
@@ -270,6 +286,23 @@ def path_info(
         source.repo, [source.file], revision=source.revision
     )
     return entries
+
+
+def model_tags(
+    hub: ModuleType, token: str | None, source: ModelSource
+) -> list[str]:
+    """
+    Ask the library for the tags of one repository revision.
+
+    :param ModuleType hub: The `huggingface_hub` module.
+    :param str | None token: The hub token, or None.
+    :param ModelSource source: The source.
+    :returns: The repository tags.
+    :rtype: list[str]
+    """
+    api = hub.HfApi(token=token)
+    info = api.model_info(source.repo, revision=source.revision)
+    return [str(tag) for tag in info.tags or []]
 
 
 def guard(token: str | None, call: Callable[[], Any]) -> Any:

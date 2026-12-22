@@ -241,7 +241,7 @@ edits it and generates the llama-swap config from it (a hand edit of
 
 ```bash
 uv run crisol model add qwen3-8b-q4_k_m --repo Qwen/Qwen3-8B-GGUF --file Qwen3-8B-Q4_K_M.gguf --ctx-size 16384
-uv run crisol model pull qwen3-8b-q4_k_m    # checks the fit, then downloads
+uv run crisol model pull qwen3-8b-q4_k_m    # checks the fit, shows the licence and asks (--yes skips), then downloads
 uv run crisol model apply                    # writes llama-swap.yaml (asks first if a model is running)
 uv run crisol model list                     # files on disk, and whether the config is up to date
 uv run crisol runtime status                 # what llama-swap has loaded

@@ -24,6 +24,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from io import BufferedWriter
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 
@@ -39,6 +40,7 @@ from crisol.domain.model_files import (
     Progress,
     RemoteFile,
     is_plain_file_name,
+    licence_from_tags,
     require_length,
 )
 from crisol.domain.sizes import MIB
@@ -154,6 +156,26 @@ class HttpModelStore:
         except httpx.HTTPError as error:
             raise unavailable(self._link.token, error) from None
 
+    def licence(self, source: ModelSource) -> str | None:
+        """
+        Read the licence tag from the hub's model API, no download.
+
+        :param ModelSource source: The source whose card is read.
+        :returns: The licence tag in lower case, or None for no tag.
+        :rtype: str | None
+        :raises SourceUnavailable: On a connection error or a 4xx/5xx.
+        :raises ModelStoreError: If the reply is not a model description.
+        """
+        url = model_api_url(self._link.base_url, source)
+        try:
+            response = self._link.client.get(
+                url, headers=auth_headers(self._link.token, {})
+            )
+        except httpx.HTTPError as error:
+            raise unavailable(self._link.token, error) from None
+        raise_for_status(response)
+        return licence_from_tags(tags_of(response))
+
     def download(self, source: ModelSource) -> Iterator[Progress]:
         """
         Download a source, resuming a part file, then verify and rename.
@@ -250,6 +272,40 @@ def resolve_url(base_url: str, source: ModelSource) -> str:
     :rtype: str
     """
     return f"{base_url}/{source.repo}/resolve/{source.revision}/{source.file}"
+
+
+def model_api_url(base_url: str, source: ModelSource) -> str:
+    """
+    Build the model API URL of a source's repository and revision.
+
+    :param str base_url: The hub URL without a trailing slash.
+    :param ModelSource source: The source.
+    :returns: The URL; the revision is percent-encoded.
+    :rtype: str
+    """
+    revision = quote(source.revision, safe="")
+    return f"{base_url}/api/models/{source.repo}/revision/{revision}"
+
+
+def tags_of(response: httpx.Response) -> list[str]:
+    """
+    Read the tag list of a model API reply.
+
+    :param httpx.Response response: The reply.
+    :returns: The tags that are strings; empty when there are none.
+    :rtype: list[str]
+    :raises ModelStoreError: If the body is not a JSON object.
+    """
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise ModelStoreError("the hub gave an unreadable model description")
+    tags = body.get("tags", [])
+    if not isinstance(tags, list):
+        return []
+    return [tag for tag in tags if isinstance(tag, str)]
 
 
 def default_client() -> httpx.Client:

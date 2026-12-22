@@ -17,7 +17,10 @@ import httpx
 import respx
 
 from crisol.domain.model_files import ModelSource, RemoteFile
-from crisol.infrastructure.modelstore.http_store import HttpModelStore
+from crisol.infrastructure.modelstore.http_store import (
+    HttpModelStore,
+    model_api_url,
+)
 
 BASE_URL = "https://hub.test"
 CDN_URL = "https://cdn.test"
@@ -117,6 +120,20 @@ class FakeHub:
         other = hashlib.sha256(content + b"x").hexdigest()
         self.seed(source, content, other)
 
+    def seed_licence(self, source: ModelSource, licence: str | None) -> None:
+        """
+        Make the model API of a repository carry a licence tag.
+
+        :param ModelSource source: A source of the repository.
+        :param str | None licence: The tag, or None for no licence tag.
+        :returns: Nothing.
+        :rtype: None
+        """
+        tags = ["gguf"] if licence is None else ["gguf", f"license:{licence}"]
+        self.router.get(model_api_url(BASE_URL, source)).mock(
+            return_value=httpx.Response(200, json={"tags": tags})
+        )
+
     def make_unreachable(self, source: ModelSource) -> None:
         """
         Make every request for a source fail to connect.
@@ -126,6 +143,9 @@ class FakeHub:
         :rtype: None
         """
         self.router.route(url=resolve_url(source)).mock(
+            side_effect=httpx.ConnectError("no route")
+        )
+        self.router.route(url=model_api_url(BASE_URL, source)).mock(
             side_effect=httpx.ConnectError("no route")
         )
 
@@ -200,6 +220,17 @@ class HttpStoreRig:
         :rtype: None
         """
         self.hub.seed_corrupt(source, content)
+
+    def seed_licence(self, source: ModelSource, licence: str | None) -> None:
+        """
+        Seed a repository card licence; keeps the rig alive.
+
+        :param ModelSource source: A source of the repository.
+        :param str | None licence: The tag, or None for no licence tag.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.hub.seed_licence(source, licence)
 
 
 def resolve_url(source: ModelSource) -> str:

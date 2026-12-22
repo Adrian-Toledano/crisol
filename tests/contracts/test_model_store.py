@@ -425,3 +425,61 @@ def test_read_head_raises_source_unavailable_when_unreachable(
     """
     with pytest.raises(SourceUnavailable):
         harness_store.store.read_head(harness_store.unreachable_source, 100)
+
+
+def test_licence_returns_the_tag_of_the_card(
+    harness_store: ModelStoreHarness,
+) -> None:
+    """
+    licence() gives the licence tag the repository card carries.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :returns: Nothing. Passes when the seeded tag comes back.
+    :rtype: None
+    """
+    harness_store.seed_licence(SOURCE_A, "apache-2.0")
+    assert harness_store.store.licence(SOURCE_A) == "apache-2.0"
+
+
+def test_licence_is_none_when_the_card_has_no_licence_tag(
+    harness_store: ModelStoreHarness,
+) -> None:
+    """
+    A reachable card without a licence tag gives None, not an error.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :returns: Nothing. Passes when the result is None.
+    :rtype: None
+    """
+    harness_store.seed_licence(SOURCE_A, None)
+    assert harness_store.store.licence(SOURCE_A) is None
+
+
+def test_licence_downloads_and_lists_nothing(
+    harness_store: ModelStoreHarness,
+) -> None:
+    """
+    Reading the licence never puts a file in the store.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :returns: Nothing. Passes when files() is still empty.
+    :rtype: None
+    """
+    harness_store.seed_remote(SOURCE_A, CONTENT_A)
+    harness_store.seed_licence(SOURCE_A, "mit")
+    harness_store.store.licence(SOURCE_A)
+    assert harness_store.store.files() == ()
+
+
+def test_licence_raises_source_unavailable_when_unreachable(
+    harness_store: ModelStoreHarness,
+) -> None:
+    """
+    licence() reports an unreachable source as SourceUnavailable.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :returns: Nothing. Passes when SourceUnavailable is raised.
+    :rtype: None
+    """
+    with pytest.raises(SourceUnavailable):
+        harness_store.store.licence(harness_store.unreachable_source)

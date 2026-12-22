@@ -72,6 +72,9 @@ class FakeHubLibrary(ModuleType):
         `FakeHubHTTPError` with this text.
     :ivar list[httpx.Request] requests: Every file request the adapter
         sent over HTTP (see `client`), in order.
+    :ivar dict[str, str | None] licences: The licence tag of each repo's
+        card (None for a card without one). A repo not listed raises
+        `FakeRepositoryNotFound` from `model_info`.
     """
 
     def __init__(self) -> None:
@@ -88,6 +91,7 @@ class FakeHubLibrary(ModuleType):
         self.gate: threading.Event | None = None
         self.failure_text: str | None = None
         self.requests: list[httpx.Request] = []
+        self.licences: dict[str, str | None] = {}
         self.HfApi = self._make_api()
 
     def _make_api(self) -> Any:
@@ -130,6 +134,18 @@ class FakeHubLibrary(ModuleType):
                 """
                 return library.describe(repo_id, paths[0], revision)
 
+            def model_info(self, repo_id: str, **_: str) -> SimpleNamespace:
+                """
+                Describe one repository by its tags.
+
+                :param str repo_id: The repository.
+                :param str _: The revision, which the fake ignores.
+                :returns: An entry with the repository tags.
+                :rtype: SimpleNamespace
+                :raises FakeRepositoryNotFound: For an unknown repository.
+                """
+                return library.card(repo_id)
+
         return FakeApi
 
     def hf_hub_url(self, repo_id: str, filename: str, revision: str) -> str:
@@ -169,6 +185,24 @@ class FakeHubLibrary(ModuleType):
             if str(request.url) == self.hf_hub_url(repo, file, revision):
                 return ranged(served.content, request)
         return httpx.Response(404)
+
+    def card(self, repo: str) -> SimpleNamespace:
+        """
+        Answer `model_info` for one repository.
+
+        :param str repo: The repository.
+        :returns: An entry whose tags carry the licence, when there is one.
+        :rtype: SimpleNamespace
+        :raises FakeHubHTTPError: For a forced failure.
+        :raises FakeRepositoryNotFound: For an unknown repository.
+        """
+        if self.failure_text is not None:
+            raise FakeHubHTTPError(self.failure_text)
+        if repo not in self.licences:
+            raise FakeRepositoryNotFound(f"{repo} not found")
+        licence = self.licences[repo]
+        tags = ["gguf"] if licence is None else ["gguf", f"license:{licence}"]
+        return SimpleNamespace(tags=tags)
 
     def describe(
         self, repo: str, file: str, revision: str
@@ -332,6 +366,17 @@ class HubStoreRig:
         :rtype: None
         """
         self.library.seed_corrupt(source, content)
+
+    def seed_licence(self, source: ModelSource, licence: str | None) -> None:
+        """
+        Seed a repository card licence; keeps the rig alive.
+
+        :param ModelSource source: A source of the repository.
+        :param str | None licence: The tag, or None for no licence tag.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.library.licences[source.repo] = licence
 
 
 def ranged(content: bytes, request: httpx.Request) -> httpx.Response:

@@ -137,7 +137,8 @@ Trade-offs against `qwen3-1.7b-q8_0`:
 
 To enable it (nothing applied), use the normal flow (see "Model
 management"): register it, download it (the fit check runs first), and
-generate the llama-swap config.
+generate the llama-swap config. The pull shows the licence of the model
+card and asks to continue; `--yes` skips the question.
 
 ```bash
 uv run crisol model add qwen3-1.7b-q4_k_m --repo unsloth/Qwen3-1.7B-GGUF --file Qwen3-1.7B-Q4_K_M.gguf --ctx-size 16384
@@ -182,7 +183,7 @@ answers in plain text instead of a tool call. Neither Qwen3.5 file is in
 
 ```bash
 uv run crisol model add qwen3.5-0.8b-q4_k_m --repo unsloth/Qwen3.5-0.8B-GGUF --file Qwen3.5-0.8B-Q4_K_M.gguf --ctx-size 8192
-uv run crisol model pull qwen3.5-0.8b-q4_k_m
+uv run crisol model pull qwen3.5-0.8b-q4_k_m --yes   # --yes: no licence question
 uv run crisol model apply
 ```
 
@@ -336,10 +337,27 @@ The flow for a new model:
 
 ```bash
 uv run crisol model add qwen3-8b-q4_k_m --repo Qwen/Qwen3-8B-GGUF --file Qwen3-8B-Q4_K_M.gguf --ctx-size 16384
-uv run crisol model pull qwen3-8b-q4_k_m      # checks the fit, then downloads
+uv run crisol model pull qwen3-8b-q4_k_m      # checks the fit, shows the licence and asks (--yes skips), then downloads
 uv run crisol model apply                      # writes llama-swap.yaml
 uv run crisol chat "hello" --model qwen3-8b-q4_k_m
 ```
+
+#### The licence notice in `pull`
+
+After the fit check and before any byte is saved, `pull` prints the licence
+tag of the model's card on Hugging Face (for example `licence: apache-2.0`)
+and asks `Continue with the download? [y/N]`. Answer `y` to download; any
+other answer, or the end of input, stops with exit code 1 and downloads
+nothing. Pass `--yes` to skip the question (needed in a script or without a
+terminal). `--dry-run` shows the licence and asks nothing. A model that does
+not fit is refused before the licence is shown.
+
+Apache-2.0 and MIT are the licences that were checked
+([licenses.md](licenses.md)); they are printed alone. Any other licence, a
+card without a licence tag, or a card that cannot be reached (`licence
+unknown`) is printed with a warning that reading and following that licence is
+your own responsibility. The tag is what the card claims; Crisol does not read
+the licence text and this is not legal advice.
 
 `add`, `set` and `remove` only edit `models.yaml`; they never touch
 llama-swap, so editing the registry does not unload the running model. Only
@@ -351,7 +369,7 @@ llama-swap, so editing the registry does not unload the running model. Only
 | `crisol model show <id>` | One model's parameters and its numbers from `bench.csv`. |
 | `crisol model add <id> [options]` | Registers a base (`--repo`, `--file`, `--source-file`, `--revision`, `--alias`, `--role`) or a preset on a registered base. `--ctx-size`, `--flag` and `--ttl` apply to both. |
 | `crisol model set <id> [options]` | Changes an existing base or preset; an unknown id is an error, so a typo creates nothing. |
-| `crisol model pull <id> [--force] [--dry-run] [--vram 8GiB]` | Checks that weights plus KV cache fit, then downloads. `--force` downloads anyway; `--dry-run` only checks. |
+| `crisol model pull <id> [--force] [--dry-run] [--vram 8GiB] [--yes]` | Checks that weights plus KV cache fit, shows the licence of the model card and asks to continue, then downloads. `--force` downloads anyway; `--dry-run` only checks and shows the licence; `--yes` skips the question. |
 | `crisol model remove <base> --file\|--presets\|--all` | Deletes the GGUF, the presets, or both and the entry. `<base>:<preset>` removes that preset and takes no flag. `--file` and `--all` refuse while the model is loaded. |
 | `crisol model apply [--yes\|-y]` | Generates the config, validates it with `llama-swap -validate` when the container runs, and writes it. |
 | `crisol runtime status` | Loaded models, state, configured idle ttl and GPU memory when `nvidia-smi` can be read. |

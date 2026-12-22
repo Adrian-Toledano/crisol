@@ -2,6 +2,7 @@
 
 import re
 import string
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 SHA256_LENGTH = 64
@@ -9,6 +10,7 @@ LOWER_HEX = frozenset(string.hexdigits.lower())
 PLAIN_FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 REPO_NAME = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
 REVISION_NAME = re.compile(r"[A-Za-z0-9._/-]+")
+LICENCE_TAG_PREFIX = "license:"
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,6 +189,27 @@ def is_plain_file_name(name: str) -> bool:
     :rtype: bool
     """
     return PLAIN_FILE_NAME.fullmatch(name) is not None
+
+
+def licence_from_tags(tags: Iterable[str]) -> str | None:
+    """
+    Read the licence from the tags of a model card.
+
+    The hub writes the card's `license:` field as a tag such as
+    `license:apache-2.0`.
+
+    :param Iterable[str] tags: The repository tags.
+    :returns: The first licence tag without its prefix, in lower case, or
+        None when no tag names a licence.
+    :rtype: str | None
+    """
+    for tag in tags:
+        lowered = tag.lower()
+        if lowered.startswith(LICENCE_TAG_PREFIX):
+            name = lowered.removeprefix(LICENCE_TAG_PREFIX).strip()
+            if name:
+                return name
+    return None
 
 
 def require_length(length: int) -> None:
