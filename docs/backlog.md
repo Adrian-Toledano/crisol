@@ -22,6 +22,23 @@ Decide first, then build. The decision note is `docs/research/light-models.md`.
   preferred; candidates in the note, Qwen3-1.7B suggested). Until a GPU is
   detected the provider stays the fake one (owner, 2026-12-21).
 
+## Priority (owner, 2026-12-22)
+
+- **HIGH PRIORITY: faster, shorter evals.** The full eval suites take too long
+  on the owner's PC (the 8B IFEval alone took about 38 minutes, GSM8K about 25).
+  Find a way to measure a model in a few minutes: a fixed smaller sample per
+  suite with a stated margin of error, early stopping, fewer or shorter
+  prompts, and a quick mode for routine checks (the full run stays for
+  releases). This also unblocks the router eval (Phase 12, commit 269) and the
+  CPU model measurement (Phase 13).
+- **After Phase 13: licence notice in `crisol model pull`.** Print the licence
+  of the model from its card before downloading and ask to continue; models
+  that are not on the checked list (Apache-2.0 or MIT) get a plain warning that
+  the licence is the user's responsibility. Open a PR for it once Phase 13 is
+  released (owner, 2026-12-22).
+- **After Phase 13: test the three-command quickstart on a real clean
+  machine.** The scripts are tested only in a sandbox with stubbed tools.
+
 ## Priority (user, 2026-12-21)
 
 Do this before the other items. The plan is agreed (`docs/research/model-router.md`); it is being built as Phase 12.
