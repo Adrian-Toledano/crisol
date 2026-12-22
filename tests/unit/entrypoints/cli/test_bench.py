@@ -12,9 +12,11 @@ import os
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 from pathlib import Path
 
 import pytest
+from rich.console import Console
 from typer.testing import CliRunner, Result
 
 from crisol.bootstrap import Container
@@ -31,7 +33,7 @@ from crisol.domain.models import (
     RunningModel,
 )
 from crisol.entrypoints.cli import bench as bench_module
-from crisol.entrypoints.cli.bench import format_result
+from crisol.entrypoints.cli.bench import format_result, report_and_save
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes import (
     FakeHardware,
@@ -1212,3 +1214,66 @@ def test_bench_migrates_an_old_csv_with_the_shared_writer(
     assert [path for path, _ in written] == [bench_files]
     assert written[0][1].startswith("at,model,case,")
     assert len(read_csv(bench_files)) == 3 + 2
+
+
+def test_format_result_writes_each_figure_in_lower_case() -> None:
+    """
+    :returns: Nothing. Passes when an infinite speed, time and prompt rate
+        print as "inf", so the format specs are the lower-case ones.
+    :rtype: None
+    """
+    infinity = float("inf")
+    timings = Timings(infinity, infinity, timedelta(milliseconds=250))
+    result = BenchResult(
+        "m", "c", timings, 1, "abc", fixed_time(), wall_ttft_s=infinity
+    )
+    assert format_result(result) == (
+        "c: inf tok/s generation, inf tok/s prompt, "
+        "0.25 s prompt eval, inf s to first token, 1 MiB VRAM"
+    )
+
+
+def test_a_result_line_has_no_colour_codes_on_a_colour_terminal(
+    tmp_path: Path,
+) -> None:
+    """
+    :param Path tmp_path: An empty directory for the CSV.
+    :returns: Nothing. Passes when the printed line holds no escape code
+        even though the console can colour, so numbers are not highlighted.
+    :rtype: None
+    """
+    buffer = StringIO()
+    console = Console(
+        file=buffer, force_terminal=True, color_system="standard", width=200
+    )
+    settings = Settings(bench_csv=tmp_path / "bench.csv")
+    timings = Timings(100.0, 20.5, timedelta(milliseconds=250))
+    result = BenchResult("m", "short", timings, 4321, "abc", fixed_time())
+
+    def write(path: Path, text: str) -> None:
+        path.write_text(text, encoding="utf-8")
+
+    report_and_save(console, settings, result, write)
+    assert "\x1b" not in buffer.getvalue()
+    assert "short: 20.5 tok/s generation" in buffer.getvalue()
+
+
+def test_the_summary_receives_the_results_that_were_saved(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the list handed to the summary holds
+        one BenchResult per case, not placeholders.
+    :rtype: None
+    """
+    seen: list[list[BenchResult]] = []
+
+    def capture(*args: object) -> None:
+        seen.append(list(args[2]))  # type: ignore[call-overload]
+
+    monkeypatch.setattr(bench_module, "summarize", capture)
+    result = RUNNER.invoke(app, ["bench"])
+    assert result.exit_code == 0
+    assert len(seen) == 1
+    assert [item.case for item in seen[0]] == ["short", "long"]

@@ -7,17 +7,29 @@ The file is ordered constants, functions, then tests.
 """
 
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 from pathlib import Path
 
 import pytest
+from rich.console import Console
 from typer.testing import CliRunner, Result
 
+from crisol.application.evals.compare import Rate
+from crisol.application.evals.report import EvalReportRow
 from crisol.application.evals.results_csv import append_eval_results
 from crisol.bootstrap import Container
 from crisol.config.settings import Settings
 from crisol.domain.evals import EvalResult
 from crisol.domain.hardware import HardwareProfile
 from crisol.entrypoints.cli import bench_eval as eval_module
+from crisol.entrypoints.cli.bench_eval_report import (
+    delta_text,
+    make_table,
+    passed_text,
+    print_notes,
+    range_text,
+    report_command,
+)
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes import (
     FakeHardware,
@@ -452,3 +464,126 @@ def test_the_range_is_written_in_whole_percent(tmp_path: Path) -> None:
     path = tmp_path / "eval.csv"
     write_runs(path, make_run(passes=20, n=40))
     assert "35-65%" in plain(run_report(path))
+
+
+def make_row(
+    n: int = 40,
+    delta: float | None = None,
+    overlaps: bool | None = None,
+) -> EvalReportRow:
+    """
+    Build one report row with a known rate and range.
+
+    :param int n: Items scored.
+    :param float | None delta: Points against the base, or None.
+    :param bool | None overlaps: Whether the ranges overlap, or None.
+    :returns: The row, 30 passed, range 20 to 80 percent.
+    :rtype: EvalReportRow
+    """
+    return EvalReportRow(
+        model="alpha",
+        preset="",
+        think=False,
+        suite="gsm8k",
+        rate=Rate(passes=30, n=n, rate=0.75, low=0.2, high=0.8),
+        mean_tokens=None,
+        server_build="",
+        at=NOW,
+        delta_points=delta,
+        overlaps=overlaps,
+    )
+
+
+def notes_of(*rows: EvalReportRow) -> list[str]:
+    """
+    Print the notes of some rows and read the lines back.
+
+    :param EvalReportRow rows: The report rows.
+    :returns: The printed lines.
+    :rtype: list[str]
+    """
+    buffer = StringIO()
+    print_notes(Console(file=buffer, width=400), rows)
+    return buffer.getvalue().splitlines()
+
+
+def test_report_command_defaults_list_the_latest_run_without_wide_columns(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    :param Path tmp_path: A temporary directory.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param pytest.CaptureFixture[str] capsys: The pytest fixture.
+    :returns: None; a pass means calling the command with its defaults
+        shows only the newest of two runs and no build or date column.
+    :rtype: None
+    """
+    monkeypatch.setenv("COLUMNS", "400")
+    path = tmp_path / "eval.csv"
+    write_runs(
+        path, make_run(passes=7, n=40), make_run(passes=9, n=40, minutes=5)
+    )
+    report_command(csv=path)
+    text = capsys.readouterr().out
+    assert "9/40" in text
+    assert "7/40" not in text
+    assert "build" not in text
+    assert "date" not in text
+
+
+def test_make_table_leaves_out_the_wide_columns_by_default() -> None:
+    """
+    :returns: None; a pass means the default table has no build or date.
+    :rtype: None
+    """
+    titles = [
+        str(column.header) for column in make_table([make_row()]).columns
+    ]
+    assert "build" not in titles
+    assert "date" not in titles
+    assert "passed" in titles
+
+
+def test_the_cells_of_a_plain_row() -> None:
+    """
+    :returns: None; a pass means a row of 30 items out of 40 with no small
+        or overlap marker has bare cells, and the range is in whole percent.
+    :rtype: None
+    """
+    row = make_row(n=40, delta=6.0, overlaps=False)
+    assert passed_text(row) == "30/40"
+    assert range_text(row) == "20-80%"
+    assert delta_text(row) == "+6.0"
+
+
+def test_the_notes_without_markers() -> None:
+    """
+    :returns: None; a pass means rows with no marker give the two fixed
+        notes, word for word.
+    :rtype: None
+    """
+    assert notes_of(make_row()) == [
+        "passed is items passed out of items scored; 95% range is the "
+        "Wilson score range of the pass rate. '-' means unknown or not "
+        "shown.",
+        "vs base pts: pass rate minus the base model's newest run of the "
+        "same suite and think switch, in percentage points. The two runs "
+        "are not paired item by item.",
+    ]
+
+
+def test_the_notes_for_small_and_overlapping_rows() -> None:
+    """
+    :returns: None; a pass means a small row and an overlapping row each
+        add their note, word for word, after the two fixed ones.
+    :rtype: None
+    """
+    lines = notes_of(make_row(n=10), make_row(delta=1.0, overlaps=True))
+    assert lines[2:] == [
+        "* fewer than 30 items: the range is wide, do not rank close results.",
+        "~ the ranges overlap, so the difference may be noise. `crisol "
+        "bench eval compare` compares the same items one by one and can "
+        "tell.",
+    ]
