@@ -38,7 +38,8 @@ class RouteRule:
         Validate the rule.
 
         :raises ValueError: If no condition is set, a threshold is not
-            positive, or ``use`` is blank or ``auto``.
+            positive, the two thresholds cannot both hold, or ``use`` is
+            blank or ``auto``.
         """
         thresholds = (
             ("prompt_chars_over", self.prompt_chars_over),
@@ -54,7 +55,23 @@ class RouteRule:
         )
         if all(value is None for value in conditions):
             raise ValueError("a rule must set at least one condition")
+        self._check_range()
         check_alias("use", self.use)
+
+    def _check_range(self) -> None:
+        """
+        Reject thresholds that leave no prompt length to match.
+
+        :raises ValueError: If both thresholds are set and
+            ``prompt_chars_over`` is not below ``prompt_chars_under``.
+        """
+        over = self.prompt_chars_over
+        under = self.prompt_chars_under
+        if over is not None and under is not None and over >= under:
+            raise ValueError(
+                f"prompt_chars_over ({over}) must be below "
+                f"prompt_chars_under ({under})"
+            )
 
 
 @dataclass(frozen=True, slots=True)

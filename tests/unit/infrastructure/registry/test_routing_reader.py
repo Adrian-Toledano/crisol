@@ -94,6 +94,13 @@ BAD_BLOCKS = {
         "routing:\n  default: small\n  rules:\n    - {use: big}\n",
         "rule 1: a rule must set at least one condition",
     ),
+    "range that can never match": (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {prompt_chars_over: 500, prompt_chars_under: 100},"
+        " use: big}\n",
+        "routing rule 1: prompt_chars_over (500) must be below "
+        "prompt_chars_under (100)",
+    ),
     "default not registered": (
         "routing:\n  default: nope\n",
         "default 'nope' is not a registered model alias",

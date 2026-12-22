@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `auto` with the answering model at the start of `detail`, so
   `bench eval compare` works as before. Needs a `routing:` block.
 
+### Fixed
+
+- A `routing:` rule that sets both `prompt_chars_over` and
+  `prompt_chars_under` with over not below under can never match; the
+  models file now fails with a message naming both values.
+
 ## [0.9.6] - 2026-12-21
 
 ### Changed

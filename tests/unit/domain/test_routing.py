@@ -109,6 +109,33 @@ def test_rule_rejects_a_threshold_that_is_not_positive(
         make_rule(**{field: value})
 
 
+@pytest.mark.parametrize(("over", "under"), [(500, 100), (100, 100)])
+def test_rule_rejects_a_range_that_can_never_match(
+    over: int, under: int
+) -> None:
+    """
+    Check that ``over`` must be below ``under`` when both are set.
+
+    :param int over: The lower bound, not below ``under``.
+    :param int under: The upper bound.
+    :returns: ``None``; a pass means ``ValueError`` names both values.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=rf"\({over}\).*\({under}\)"):
+        make_rule(prompt_chars_over=over, prompt_chars_under=under)
+
+
+def test_rule_accepts_a_range_that_can_match() -> None:
+    """
+    Check that ``over`` below ``under`` is valid.
+
+    :returns: ``None``; a pass means the rule is built.
+    :rtype: None
+    """
+    rule = make_rule(prompt_chars_over=100, prompt_chars_under=500)
+    assert (rule.prompt_chars_over, rule.prompt_chars_under) == (100, 500)
+
+
 @pytest.mark.parametrize("use", ["", "   "])
 def test_rule_rejects_a_blank_alias(use: str) -> None:
     """
