@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `make mutate` is about 50 percent faster on the two-module benchmark (about
+  60 s to about 28 s, same survivors). The stats run uses 6 pytest-xdist
+  workers (installed only in the throwaway mutmut environment), and
+  `scripts/mutate_run.py` limits mutant generation to the `FILES` you give
+  instead of generating mutants for all of `src/`. With other `FILES` in the
+  same `mutants/` folder the old results stay listed but their mutated code is
+  replaced; delete `mutants/` between sets of files. Measurements in
+  `docs/research/mutation-timing.md`.
+
 ## [1.0.2] - 2026-12-22
 
 ### Added
