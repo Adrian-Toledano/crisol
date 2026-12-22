@@ -74,3 +74,27 @@ def test_the_jinja_note_stays_on_one_line_on_a_narrow_console() -> None:
     lines = buffer.getvalue().splitlines()
     assert len(lines) == 1
     assert len(lines[0]) > 40
+
+
+def test_the_jinja_note_names_the_flag_to_start_the_server_with() -> None:
+    """
+    The BFCL note tells the user which flag the server needs.
+
+    :returns: Nothing. Passes when the output names `--jinja`.
+    :rtype: None
+    """
+    console, buffer = make_console(200)
+    note_jinja(console, [SuiteChoice.BFCL])
+    assert "--jinja" in buffer.getvalue()
+
+
+def test_the_jinja_note_is_silent_without_the_bfcl_suite() -> None:
+    """
+    No note is printed when BFCL is not among the suites.
+
+    :returns: Nothing. Passes when the output is empty.
+    :rtype: None
+    """
+    console, buffer = make_console(200)
+    note_jinja(console, [SuiteChoice.IFEVAL, SuiteChoice.GSM8K])
+    assert buffer.getvalue() == ""
