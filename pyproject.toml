@@ -1,6 +1,6 @@
 [project]
 name = "crisol-ai"
-version = "1.0.2"
+version = "1.0.3"
 description = "Local LLM platform: chat, tuning, performance measurement and editor integration over llama.cpp."
 readme = "README.md"
 license = "Apache-2.0"
