@@ -8,7 +8,11 @@ The file is ordered constants, classes, then functions.
 
 from pathlib import Path
 
-from crisol.application.doctor.check import CheckResult, Status
+from crisol.application.doctor.check import (
+    SERVER_SKIPPED,
+    CheckResult,
+    Status,
+)
 from crisol.application.model_edit import COMPOSE_FILE_NAME
 from crisol.domain.errors import ModelConfigError, ProviderError
 from crisol.domain.hardware import Backend
@@ -19,9 +23,6 @@ from crisol.domain.ports import (
     ModelRuntime,
 )
 
-SERVER_SKIPPED = CheckResult(
-    Status.WARN, "skipped: server not reachable", None
-)
 CPU_SKIPPED = CheckResult(
     Status.PASS, "skipped: the CPU backend does not use a GPU", None
 )

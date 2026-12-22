@@ -12,11 +12,11 @@ import pytest
 
 from crisol.application.runtime_control import RuntimeCommandError
 from crisol.application.runtime_recover import (
-    DOCKER_MISSING,
     RecoverTools,
     recover,
     recreate_argv,
 )
+from crisol.application.ui import DOCKER_MISSING
 from crisol.domain.errors import ProviderUnavailable
 from crisol.domain.models import RunningModel
 from crisol.infrastructure.fakes import RecordingRunner

@@ -20,7 +20,12 @@ from crisol.application.agent_context import (
     describe_gap,
     describe_ready,
 )
-from crisol.application.doctor.check import FAKE_SKIPPED, CheckResult, Status
+from crisol.application.doctor.check import (
+    COMPOSE_UP_HINT,
+    FAKE_SKIPPED,
+    CheckResult,
+    Status,
+)
 from crisol.application.editor_entries import EditorSource, editor_entries
 from crisol.domain.editors import EditorEntry
 from crisol.domain.errors import ProviderError, ProviderUnauthorized
@@ -32,7 +37,6 @@ FUNCTION_CALLING = "function_calling"
 NOT_READ = CheckResult(
     Status.WARN, "skipped: the model list was not read", None
 )
-UP_HINT = "docker compose -f deploy/runtime/compose.yaml up -d"
 DOCTOR_APPLY_HINT = (
     "crisol model apply, then check that llama-swap loaded the new "
     "config (docker compose logs llama-swap)"
@@ -64,7 +68,7 @@ class EditorEndpointCheck:
     name = "Editor endpoint answers"
 
     def __init__(
-        self, served: ServedSource | None, start_hint: str = UP_HINT
+        self, served: ServedSource | None, start_hint: str = COMPOSE_UP_HINT
     ) -> None:
         """
         Build the check.

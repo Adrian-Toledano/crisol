@@ -6,11 +6,17 @@ Each check gets only the ports it needs.
 import re
 from collections.abc import Callable, Mapping
 
-from crisol.application.doctor.check import FAKE_SKIPPED, CheckResult, Status
+from crisol.application.doctor.check import (
+    COMPOSE_UP_HINT,
+    FAKE_SKIPPED,
+    SERVER_SKIPPED,
+    CheckResult,
+    Status,
+)
 from crisol.domain.errors import ModelNotFound, ProviderError
 from crisol.domain.ports import ModelRegistry, ModelRuntime
 
-START_HINT = "docker compose -f deploy/runtime/compose.yaml up -d"
+START_HINT = COMPOSE_UP_HINT
 CPU_START_HINT = "docker compose -f deploy/runtime/compose.cpu.yaml up -d"
 CPU_TAG_VARIABLE = "LLAMA_SWAP_CPU_TAG"
 # A pinned CPU tag: llama-swap release, `cpu`, llama.cpp build.
@@ -103,9 +109,7 @@ class DefaultModelCheck:
         :rtype: CheckResult
         """
         if not self._runtime.is_reachable():
-            return CheckResult(
-                Status.WARN, "skipped: server not reachable", None
-            )
+            return SERVER_SKIPPED
         try:
             runtime_id = self._registry.get(self._alias).runtime_id
         except ModelNotFound:

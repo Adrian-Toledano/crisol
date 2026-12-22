@@ -42,6 +42,12 @@ class CheckResult:
 
 # What a check reports when the container wires no real adapter for it.
 FAKE_SKIPPED = CheckResult(Status.WARN, "skipped: fake runtime", None)
+# What a check reports when it needs the server and the server is down.
+SERVER_SKIPPED = CheckResult(
+    Status.WARN, "skipped: server not reachable", None
+)
+# The command that starts the runtime, shown as a fix hint.
+COMPOSE_UP_HINT = "docker compose -f deploy/runtime/compose.yaml up -d"
 
 
 class Check(Protocol):
