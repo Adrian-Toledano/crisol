@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `config/models.yaml` may have an optional `routing:` block (default model,
+  sticky, rules) for the model router; it is read and validated but not used
+  yet. Setting `default_model` to `auto` is now an error.
+
 ## [0.9.6] - 2026-12-21
 
 ### Changed
