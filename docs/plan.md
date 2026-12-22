@@ -1003,7 +1003,7 @@ Open points: which computer, its GPU, how it is reached, and who pays the GPU ti
 
 ### Phase 12: the model router → `v0.10.0`
 
-Status: **approved 2026-12-21** (owner answers recorded in
+Status: **approved 2026-12-21**; commits 260-267 done, 268-269 pending (owner answers recorded in
 [`docs/research/model-router.md`](research/model-router.md), sections 2 to 6; ADR-0038). Phase 11
 stays a placeholder; the owner wants one minor version per phase until the project is public, so
 this phase is `v0.10.0`. Commit numbers 260-269.
@@ -1041,7 +1041,7 @@ endpoint.
 | 264 | `feat(infrastructure): read the routing block from the models file` | `src/crisol/infrastructure/registry/` (reader), `config/models.yaml`, tests; rejects `auto` as `default_model` |
 | 265 | `feat(cli): add crisol model route for a dry run` | `src/crisol/entrypoints/cli/model.py` (registers it), new `src/crisol/entrypoints/cli/model_route.py` and `src/crisol/application/model_route.py` (text), `src/crisol/bootstrap/` (`build_route_policy`), tests; one text and the 187 eval questions, no GPU |
 | 266 | `feat(cli): accept --model auto in chat and print the choice` | `src/crisol/entrypoints/cli/chat.py`, `ChatSession`, tests |
-| 267 | `feat(evals): resolve auto per item in crisol bench eval` | `src/crisol/application/evals/`, `src/crisol/entrypoints/cli/bench.py`, tests |
+| 267 | `feat(evals): resolve auto per item in crisol bench eval` | `src/crisol/application/evals/`, `src/crisol/entrypoints/cli/bench_eval.py`, tests |
 | 268 | `docs: record the dry-run split and set the router pass mark` | `docs/runtime.md`, `docs/research/model-router.md`, this section |
 | 269 | `docs: record the router eval result and tune the rules` | `docs/runtime.md`, `config/models.yaml`; GPU window |
 

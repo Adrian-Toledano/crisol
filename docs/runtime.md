@@ -293,17 +293,6 @@ uv run crisol model apply                      # writes llama-swap.yaml
 uv run crisol chat "hello" --model qwen3-8b-q4_k_m
 ```
 
-### Chat with `--model auto`
-
-`crisol chat --model auto` picks the model for each turn from the
-`routing:` block of `models.yaml` (see `crisol model route`). Before each
-reply it asks the runtime which model is loaded, applies the rules and
-prints one line, for example `route: qwen3-8b-q4_k_m (default)`, then sends
-the turn to that model. The conversation history is shared by all the
-models. `auto` works only when given with `--model`; `default_model: auto`
-is an error. Without a `routing:` block the command exits with an error.
-If the runtime cannot be asked, no model counts as loaded.
-
 `add`, `set` and `remove` only edit `models.yaml`; they never touch
 llama-swap, so editing the registry does not unload the running model. Only
 `apply` writes the generated file.
@@ -320,6 +309,26 @@ llama-swap, so editing the registry does not unload the running model. Only
 | `crisol runtime status` | Loaded models, state, configured idle ttl and GPU memory when `nvidia-smi` can be read. |
 | `crisol runtime unload <id>` / `--all` | Unloads one model or every model. With neither it prints a hint, unloads nothing and exits 1. There is no `restart` (ADR-0028). |
 | `crisol runtime recover [--yes]` | Unloads every model, then recreates the `llama-swap` container. See Troubleshooting. |
+
+Any change to the generated file unloads the running model and cuts
+in-flight requests: llama-swap watches the file and reloads it within about
+2 seconds. So `apply` asks before writing when a model is running (or when
+it cannot ask llama-swap which one is); `--yes` skips the question.
+
+The folder mount also makes `deploy/runtime/.env` and `compose.yaml` visible
+inside the llama-swap container (read-only, host network), so keep secrets
+out of that folder.
+
+### Chat with `--model auto`
+
+`crisol chat --model auto` picks the model for each turn from the
+`routing:` block of `models.yaml` (see `crisol model route`). Before each
+reply it asks the runtime which model is loaded, applies the rules and
+prints one line, for example `route: qwen3-8b-q4_k_m (default)`, then sends
+the turn to that model. The conversation history is shared by all the
+models. `auto` works only when given with `--model`; `default_model: auto`
+is an error. Without a `routing:` block the command exits with an error.
+If the runtime cannot be asked, no model counts as loaded.
 
 ### Routing dry run
 
@@ -340,15 +349,6 @@ and prints, per suite and in total, how many questions go to each model.
 Each question is routed alone, with the same loaded model (none unless
 `--loaded` is given). Without a `routing:` block the command says so on
 one line and exits 1.
-
-Any change to the generated file unloads the running model and cuts
-in-flight requests: llama-swap watches the file and reloads it within about
-2 seconds. So `apply` asks before writing when a model is running (or when
-it cannot ask llama-swap which one is); `--yes` skips the question.
-
-The folder mount also makes `deploy/runtime/.env` and `compose.yaml` visible
-inside the llama-swap container (read-only, host network), so keep secrets
-out of that folder.
 
 One-time migration: Compose now mounts the `deploy/runtime` directory
 (`./:/app/cfg:ro`) instead of the single file. If llama-swap was started
