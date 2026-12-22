@@ -13,6 +13,8 @@ The full steps to run Crisol. The short version is in the
   (see [examples/models-moe.yaml](examples/models-moe.yaml)) also needs enough system RAM for its
   offloaded experts.
 - No GPU needed for the fake provider (see "No GPU? Try it anyway" below).
+- Optional, no NVIDIA GPU: the CPU backend, which needs Docker only (see
+  "CPU backend (opt-in)" below).
 
 ## Install the system software (Docker and GPU support)
 
@@ -246,6 +248,25 @@ read) and "skipped: no GPU detected" for the GPU one:
 uv run crisol chat "hello" --provider fake
 uv run crisol doctor --provider fake
 ```
+
+## CPU backend (opt-in)
+
+The default stays the fake provider, and the CUDA backend when a GPU is
+there. The CPU backend runs a light model on the processor of a machine with
+no NVIDIA GPU. Nothing selects it for you; you turn it on:
+
+1. Set `backend: cpu` in the settings file (or `CRISOL_BACKEND=cpu`).
+2. Keep `LLAMA_SWAP_CPU_TAG` in `deploy/runtime/.env` at a pinned tag
+   (`install.sh` writes `.env` from `.env.example`).
+3. Register the light model, Qwen3.5-0.8B Q4_K_M (0.53 GB), and apply:
+   the commands are in
+   [runtime.md](runtime.md#light-models-on-the-cpu-not-shipped-as-defaults).
+4. Start the server: `docker compose -f deploy/runtime/compose.cpu.yaml up -d`.
+5. `uv run crisol doctor` checks the tag and skips the GPU checks.
+
+On an i7-8700 with 6 threads the 0.8B decodes at about 41 tokens per second.
+It is for short, simple answers and can invent details. Integrated graphics
+(Vulkan) is a later option.
 
 ## GPU idle policy
 

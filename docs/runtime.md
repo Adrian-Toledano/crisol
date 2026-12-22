@@ -148,6 +148,22 @@ sha256sum ~/models/Qwen3-1.7B-Q4_K_M.gguf   # compare with the hash above
 
 ### Light models on the CPU (not shipped as defaults)
 
+The CPU backend runs llama-swap with no GPU. It is opt-in: the default stays
+`backend: cuda` and the fake provider, and nothing switches to the CPU on its
+own. To use it:
+
+1. Set `backend: cpu` in the Crisol settings (or `CRISOL_BACKEND=cpu`).
+2. In `deploy/runtime/.env` keep `LLAMA_SWAP_CPU_TAG` at a pinned tag (the
+   example is `v280-cpu-b13119`; the floating `cpu` tag is refused by
+   `crisol doctor`).
+3. Register a light model (below), then `crisol model apply`, which writes
+   `--n-gpu-layers 0` and an explicit `--threads` into the llama-swap config.
+4. Start the server with
+   `docker compose -f deploy/runtime/compose.cpu.yaml up -d`, instead of
+   `compose.yaml` (both bind 127.0.0.1:8080).
+
+Integrated graphics (Vulkan) is a later option and is not supported now.
+
 Measured on the i7-8700 with `backend: cpu`, 6 threads, context 8192,
 thinking off (2026-12-21; details in `docs/research/light-models.md`,
 section 6). The CPU backend is an opt-in (ADR-0039); the default provider
@@ -162,7 +178,18 @@ stays the fake one.
 The 0.8B is for short, simple answers: it can invent details and often
 answers in plain text instead of a tool call. Neither Qwen3.5 file is in
 `config/models.yaml`; register one with `crisol model add` (the repository is
-`unsloth/Qwen3.5-0.8B-GGUF`, file `Qwen3.5-0.8B-Q4_K_M.gguf`). Anything you
+`unsloth/Qwen3.5-0.8B-GGUF`, file `Qwen3.5-0.8B-Q4_K_M.gguf`), for example:
+
+```bash
+uv run crisol model add qwen3.5-0.8b-q4_k_m --repo unsloth/Qwen3.5-0.8B-GGUF --file Qwen3.5-0.8B-Q4_K_M.gguf --ctx-size 8192
+uv run crisol model pull qwen3.5-0.8b-q4_k_m
+uv run crisol model apply
+```
+
+The quality columns are quick samples (`crisol bench eval --quick
+--no-think`: 20 BFCL and 30 IFEval items, greedy), so their ranges are wide
+and they cannot rank close models. GSM8K was run only for the 0.8B (17 of
+30); it was not run for the 2B and the 1.7B. Anything you
 download is under its own licence and your responsibility
 (`docs/licenses.md`).
 

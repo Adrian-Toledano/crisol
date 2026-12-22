@@ -7,8 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-21
+
+Phase 13, the CPU backend (ADR-0039), an opt-in; the default is unchanged.
+
 ### Added
 
+- The CPU install path is documented in `docs/install.md`, `docs/runtime.md`
+  and the README: the default stays the fake provider, the CPU backend is
+  opt-in, with the light model Qwen3.5-0.8B (about 41 tokens per second on an
+  i7-8700) and the quick-sample numbers with their caveats.
 - With `backend: cpu`, `crisol doctor` checks that `LLAMA_SWAP_CPU_TAG` is a
   pinned CPU tag, prints the `compose.cpu.yaml` start command when the server
   is down, and skips the GPU residency check (the CPU backend uses no GPU).
@@ -1095,7 +1103,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.6...v0.10.0
 [0.9.6]: https://github.com/Adrian-Toledano/crisol/compare/v0.9.5...v0.9.6

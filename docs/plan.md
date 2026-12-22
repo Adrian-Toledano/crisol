@@ -1,7 +1,7 @@
 # Crisol — Architecture & Delivery Plan (v2.2, approved)
 
 > Status: **approved 2026-12-08 (v2.2)**. Hardware profile in §10, development workflow in §11.
-> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.11.0). Phase 12 (the model router, `v0.10.0`) and Phase 14 (faster evals, `v0.11.0`) are released; execution order 12, 14, 13, 15. The router eval of `auto` is measured (commit 269): the pass mark is met but thin, so routing stays an example. Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
+> Progress: the status of each phase is in its section in §4 and in `CHANGELOG.md` and the git tags (current release v0.12.0). Phase 12 (the model router, `v0.10.0`), Phase 14 (faster evals, `v0.11.0`) and Phase 13 (the CPU backend, `v0.12.0`) are released; execution order 12, 14, 13, 15. The router eval of `auto` is measured (commit 269): the pass mark is met but thin, so routing stays an example. Phase 2 (the reflection loop) is dropped (ADR-0034); the server (commits 42-46) stays deferred (ADR-0022). Released phases 4, 5, 6, 7 and 10 are archived under `docs/research/plan-phase-N.md`.
 > Name: **Crisol** (crucible: material refined through repeated heat, like the generate→critique→refine loop). Repo, CLI command and import package are `crisol`. The PyPI name `crisol` is taken by an unrelated compute-dispatcher project, so the distribution name is `crisol-ai` (ADR-0017).
 
 ## Decisions from Q&A (v1 → v2)
@@ -1074,7 +1074,7 @@ the research note, section 5.
 
 ### Phase 13: the CPU backend → `v0.12.0`
 
-Status: commits 270-277 built (2026-12-22), 278-279 pending. Source: `docs/research/light-models.md`; ADR-0039.
+Status: **released as v0.12.0 (2026-12-21)**; commits 270-279 done. Source: `docs/research/light-models.md`; ADR-0039 (Accepted).
 Execution order (owner, 2026-12-22): Phase 12 (`v0.10.0`), then Phase 14 (`v0.11.0`), then this
 phase (`v0.12.0`), then Phase 15, the consolidation (`v0.13.0`). Commit numbers are stable
 slots and do not follow the execution order (as in Phase 9); they continue after 269.
@@ -1372,7 +1372,7 @@ The ADRs that exist are the files in `docs/adr/`; this table is a short index. A
 | 0036 Performance measurement | Phase 10: how time is measured, `crisol perf`, `perf.csv` (docs/adr/0036). |
 | 0037 bootstrap as a package | `bootstrap.py` becomes the `bootstrap` package with a lazy facade (docs/adr/0037). |
 | 0038 Model router on the client | Phase 12: a rule function chooses the model, sticky, no proxy (docs/adr/0038). |
-| 0039 CPU backend as an opt-in | A `backend` setting (`cuda` default, `cpu` opt-in, Vulkan later); the fake provider stays the default and the no-GPU fallback (docs/adr/0039). |
+| 0039 CPU backend as an opt-in (Accepted) | A `backend` setting (`cuda` default, `cpu` opt-in, Vulkan later); the fake provider stays the default and the no-GPU fallback (docs/adr/0039). |
 | 0040 Faster evals (Accepted) | A fixed stratified sample (`--quick`), no-think, early stop against a reference by an exact count rule, reuse of unchanged results; parallel requests and shorter prompts rejected (docs/adr/0040). |
 | Later | Unsloth in an isolated env (P4); screen-automation safety model and DOM automation before pixels (separate web-testing project, ADR-0031). |
 
