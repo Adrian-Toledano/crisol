@@ -1,8 +1,9 @@
 """Load a tuning experiment file into the domain `Experiment`.
 
 The file layout is in the Phase 7 plan ("The experiment file"). The
-module is ordered functions only; the top function comes first and its
-helpers follow in the order it calls them.
+module is ordered constants, the `Section` class, then functions; the
+top function comes first and its helpers follow in the order it calls
+them.
 """
 
 import hashlib
