@@ -87,6 +87,7 @@ def make_sandbox(
     home_name: str = "home",
     pull_ok: bool = True,
     images_present: bool = True,
+    uv_in_sync: bool = False,
 ) -> Sandbox:
     """
     Build a sandbox.
@@ -99,6 +100,7 @@ def make_sandbox(
     :param str home_name: the name of the HOME folder.
     :param bool pull_ok: whether ``git pull`` succeeds in the git stub.
     :param bool images_present: whether ``docker image inspect`` succeeds.
+    :param bool uv_in_sync: whether ``uv sync --check`` reports in sync.
     :returns: the sandbox.
     :rtype: Sandbox
     """
@@ -122,6 +124,7 @@ def make_sandbox(
             git_clean,
             pull_ok,
             images_present,
+            uv_in_sync,
         )
     return Sandbox(root=root, home=home, bin=bin_dir, log=log)
 
@@ -147,6 +150,7 @@ def write_stub(
     git_clean: bool,
     pull_ok: bool = True,
     images_present: bool = True,
+    uv_in_sync: bool = False,
 ) -> None:
     """
     Write one executable stub that logs its call.
@@ -157,6 +161,7 @@ def write_stub(
     :param bool git_clean: whether a ``git status --porcelain`` is empty.
     :param bool pull_ok: whether ``git pull`` succeeds.
     :param bool images_present: whether ``docker image inspect`` succeeds.
+    :param bool uv_in_sync: whether ``uv sync --check`` exits 0.
     :returns: nothing.
     :rtype: None
     """
@@ -164,6 +169,8 @@ def write_stub(
     lines = ["#!/bin/sh", f'echo "{name} $*" >> "$STUB_LOG"']
     if name == "git":
         lines.append(git_body(git_clean, pull_ok))
+    if name == "uv":
+        lines.append(uv_body(uv_in_sync))
     if name == "curl":
         lines.append(CURL_BODY)
     if name == "docker" and works:
@@ -172,6 +179,18 @@ def write_stub(
     path = bin_dir / name
     path.write_text("\n".join(lines) + "\n")
     path.chmod(0o755)
+
+
+def uv_body(in_sync: bool) -> str:
+    """
+    Shell lines that make the uv stub answer ``sync --check``.
+
+    :param bool in_sync: whether the environment counts as in sync.
+    :returns: the shell text.
+    :rtype: str
+    """
+    status = 0 if in_sync else 1
+    return f'case "$*" in\n  *"--check"*) exit {status} ;;\nesac'
 
 
 def docker_body(images_present: bool) -> str:

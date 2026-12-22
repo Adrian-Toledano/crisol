@@ -66,6 +66,19 @@ def test_version_prints_the_package_version() -> None:
     assert result.output == f"crisol {crisol.__version__}\n"
 
 
+def test_root_version_option_matches_the_version_command() -> None:
+    """
+    `crisol --version` prints exactly what `crisol version` prints.
+
+    :returns: Nothing. Passes when the exit code is 0 and the output is
+        "crisol <version>".
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["--version"])
+    assert result.exit_code == 0
+    assert result.output == f"crisol {crisol.__version__}\n"
+
+
 def test_help_lists_the_version_command() -> None:
     """
     `crisol --help` shows the commands that exist.
