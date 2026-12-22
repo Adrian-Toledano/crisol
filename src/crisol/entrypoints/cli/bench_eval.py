@@ -37,6 +37,8 @@ from crisol.application.evals.runner import (
     TRUNCATED_PREFIX,
     EvalRunner,
     ItemProgress,
+    answer_budget,
+    item_hash,
     reuse_index,
 )
 from crisol.application.evals.sample import sample_items
@@ -110,6 +112,36 @@ class EvalOptions:
     quick: bool = False
     against: str = ""
     fresh: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ReferenceKey:
+    """
+    What a stored row must match to be the reference of `--against`.
+
+    :ivar Sequence[EvalItem] items: The items of the run.
+    :ivar bool | None think: The thinking switch of the run.
+    :ivar int | None max_tokens: The answer budget given, or None.
+    :ivar str mode: `quick` or `full`.
+    """
+
+    items: Sequence[EvalItem]
+    think: bool | None
+    max_tokens: int | None
+    mode: str
+
+    def hashes(self) -> dict[tuple[str, str], str]:
+        """
+        Hash each item as the runner will when it records the row.
+
+        :returns: The item hash by (suite, item id).
+        :rtype: dict[tuple[str, str], str]
+        """
+        budget = answer_budget(self.think, self.max_tokens)
+        return {
+            (item.suite, item.item_id): item_hash(item, budget)
+            for item in self.items
+        }
 
 
 eval_app = typer.Typer(help=EVAL_HELP)
@@ -197,13 +229,15 @@ def eval_command(
         typer.Option(
             "--against",
             help="A reference model (alias or id, `<base>:<preset>` for "
-            "a preset) whose stored rows on the same items are the score "
-            "to beat. A suite stops as soon as the run cannot reach it "
-            "('worse than the reference') or already has it ('at least "
-            "as good on this sample'); the verdict is about the items "
-            "run, not the whole suite. Needs rows of that model with the "
-            "same thinking switch, so run it first on the same sample. "
-            "Not with `auto`.",
+            "a preset) whose stored rows on the same items and answer "
+            "budget (same prompts, tools and scoring inputs, same "
+            "--quick or full run, same thinking switch) are the score to "
+            "beat; a run stopped early never counts. A suite stops as "
+            "soon as the run cannot reach it ('worse than the "
+            "reference') or already has it ('at least as good on this "
+            "sample'); the verdict is about the items run, not the whole "
+            "suite. Run the reference first with --quick. Not with "
+            "`auto`.",
             autocompletion=complete_model,
         ),
     ] = "",
@@ -313,15 +347,22 @@ def run_eval(console: Console, options: EvalOptions) -> None:
     think = think_for(options, settings)
     if not confirmed(console, options, len(model_ids), len(items)):
         return
-    against = against_scores(options, container.registry, path, items, think)
+    max_tokens = QUICK_MAX_TOKENS if options.quick else None
+    mode = "quick" if options.quick else "full"
+    against = against_scores(
+        options,
+        container.registry,
+        path,
+        ReferenceKey(items, think, max_tokens, mode),
+    )
     runner = EvalRunner(
         container.provider,
         container.runtime,
         think=think,
         on_item=lambda progress: print_progress(console, progress),
-        max_tokens=QUICK_MAX_TOKENS if options.quick else None,
+        max_tokens=max_tokens,
         against=against,
-        mode="quick" if options.quick else "full",
+        mode=mode,
         reuse=None if options.fresh else reuse_index(read_eval_results(path)),
     )
     note_jinja(console, options.suites)
@@ -359,8 +400,7 @@ def against_scores(
     options: EvalOptions,
     registry: ModelRegistry,
     path: Path,
-    items: Sequence[EvalItem],
-    think: bool | None,
+    run: ReferenceKey,
 ) -> dict[str, int] | None:
     """
     Read the reference score of `--against` from the stored rows.
@@ -368,12 +408,11 @@ def against_scores(
     :param EvalOptions options: What was asked.
     :param ModelRegistry registry: Resolves the reference name.
     :param Path path: The eval CSV.
-    :param Sequence[EvalItem] items: The items of the run.
-    :param bool | None think: The thinking switch of the run.
+    :param ReferenceKey run: What the reference rows must match.
     :returns: The reference passes by suite, or None without `--against`.
     :rtype: dict[str, int] | None
     :raises typer.Exit: With code 1 when `auto` is among the models or the
-        reference has no stored rows on these items.
+        reference has no stored run with the same items and budget.
     :raises EvalCsvError: If the CSV header is not a known one.
     :raises OSError: If the CSV cannot be read.
     """
@@ -384,7 +423,11 @@ def against_scores(
     reference = resolve_model_id(registry, options.against)
     try:
         return reference_scores(
-            read_eval_results(path), reference, think, items
+            read_eval_results(path),
+            reference,
+            run.think,
+            run.hashes(),
+            run.mode,
         )
     except ValueError as error:
         exit_with_error(str(error))

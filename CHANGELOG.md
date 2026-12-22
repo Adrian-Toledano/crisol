@@ -27,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never as the quick score of that model, and it is never used as a
   reference. The margin line says "stopped early at n=12 of 97" and the
   `reused N of M` line counts the items the run was meant to do.
+- `--against` only uses a reference with the same items and answer budget:
+  the stored rows must carry the item hash of this run (same prompt, tools,
+  scoring inputs and budget) and the same run mode, quick or full; otherwise
+  the command exits with a one-line error asking for a reference run with
+  `--quick`. The item hash now also covers what scores the item, so
+  correcting an items file stops the reuse of its old rows; rows written
+  before keep their old hashes and never match.
 - `crisol bench eval` prints, after each suite, a margin line: the number of
   items run out of the suite ("sample" when it is not all of it), the 95
   percent range as plus or minus points, and how many replies were cut.

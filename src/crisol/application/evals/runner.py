@@ -368,9 +368,7 @@ class EvalRunner:
             switch.
         :rtype: int
         """
-        return self._max_tokens or (
-            NO_THINK_MAX_TOKENS if self._think is False else THINK_MAX_TOKENS
-        )
+        return answer_budget(self._think, self._max_tokens)
 
     def _report(self, progress: ItemProgress) -> None:
         """
@@ -574,6 +572,20 @@ def returned_call(call: ToolCall) -> ReturnedCall:
     if not isinstance(arguments, dict):
         raise ValueError("arguments are not a JSON object")
     return ReturnedCall(call.name, tuple(arguments.items()))
+
+
+def answer_budget(think: bool | None, max_tokens: int | None) -> int:
+    """
+    Give the answer budget a run uses for every item.
+
+    :param bool | None think: The thinking switch.
+    :param int | None max_tokens: The budget given, or None.
+    :returns: `max_tokens` when given, else the default of the switch.
+    :rtype: int
+    """
+    return max_tokens or (
+        NO_THINK_MAX_TOKENS if think is False else THINK_MAX_TOKENS
+    )
 
 
 def item_hash(item: EvalItem, budget: int | None) -> str:

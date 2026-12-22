@@ -33,6 +33,17 @@ def make_item(item_id: str) -> EvalItem:
     return EvalItem(item_id, "gsm8k", "How many?", final_number=1)
 
 
+def wanted_for(items: tuple[EvalItem, ...]) -> dict[tuple[str, str], str]:
+    """
+    Name the hash a stored row must carry for each item.
+
+    :param tuple[EvalItem, ...] items: The items of the run.
+    :returns: The hash by suite and item id, `h-<id>`.
+    :rtype: dict[tuple[str, str], str]
+    """
+    return {(item.suite, item.item_id): f"h-{item.item_id}" for item in items}
+
+
 def make_row(item_id: str, passed: bool, **changes: object) -> EvalResult:
     """
     Build a stored result of the reference model.
@@ -51,6 +62,8 @@ def make_row(item_id: str, passed: bool, **changes: object) -> EvalResult:
         "model": "ref",
         "at": NOW,
         "think": False,
+        "item_hash": f"h-{item_id}",
+        "mode": "quick",
     }
     fields.update(changes)
     return EvalResult(**fields)  # type: ignore[arg-type]
@@ -180,7 +193,9 @@ def test_the_reference_score_counts_the_passes_on_these_items() -> None:
         make_row("c", True),
         make_row("z", True),
     )
-    assert reference_scores(rows, "ref", False, items) == {"gsm8k": 3}
+    assert reference_scores(
+        rows, "ref", False, wanted_for(items), "quick"
+    ) == {"gsm8k": 3}
 
 
 def test_the_reference_score_keeps_presets_apart() -> None:
@@ -192,7 +207,9 @@ def test_the_reference_score_keeps_presets_apart() -> None:
     """
     items = (make_item("a"),)
     rows = (make_row("a", True), make_row("a", False, preset="p"))
-    assert reference_scores(rows, "ref:p", False, items) == {"gsm8k": 0}
+    assert reference_scores(
+        rows, "ref:p", False, wanted_for(items), "quick"
+    ) == {"gsm8k": 0}
 
 
 def test_a_reference_missing_an_item_is_an_error_that_says_so() -> None:
@@ -204,9 +221,11 @@ def test_a_reference_missing_an_item_is_an_error_that_says_so() -> None:
     """
     items = (make_item("a"), make_item("b"))
     with pytest.raises(ValueError, match=r"ref.*1 of 2 gsm8k"):
-        reference_scores((make_row("a", True),), "ref", False, items)
-    with pytest.raises(ValueError, match=r"no stored rows"):
-        reference_scores((), "ref", False, items)
+        reference_scores(
+            (make_row("a", True),), "ref", False, wanted_for(items), "quick"
+        )
+    with pytest.raises(ValueError, match="same items and budget"):
+        reference_scores((), "ref", False, wanted_for(items), "quick")
 
 
 def test_a_run_stopped_early_is_never_a_reference_score() -> None:
@@ -225,6 +244,36 @@ def test_a_run_stopped_early_is_never_a_reference_score() -> None:
         stopped,
         make_row("b", True, mode="quick"),
     )
-    assert reference_scores(rows, "ref", False, items) == {"gsm8k": 1}
-    with pytest.raises(ValueError, match="no stored rows"):
-        reference_scores((stopped,), "ref", False, items)
+    assert reference_scores(
+        rows, "ref", False, wanted_for(items), "quick"
+    ) == {"gsm8k": 1}
+    with pytest.raises(ValueError, match="same items and budget"):
+        reference_scores((stopped,), "ref", False, wanted_for(items), "quick")
+
+
+def test_the_reference_must_have_the_same_items_and_the_same_mode() -> None:
+    """
+    A row whose item hash differs (another prompt, budget or scoring
+    input) or whose mode is not the run's does not count.
+
+    :returns: None when only the matching rows are scored and a reference
+        with none is refused.
+    :rtype: None
+    """
+    items = (make_item("a"), make_item("b"))
+    rows = (
+        make_row("a", True),
+        make_row("b", True, item_hash="old"),
+        make_row("b", False, mode="full"),
+        make_row("b", True, mode=""),
+    )
+    wanted = wanted_for(items)
+    with pytest.raises(ValueError, match=r"1 of 2 gsm8k"):
+        reference_scores(rows, "ref", False, wanted, "quick")
+    full = (
+        make_row("a", True, mode="full"),
+        make_row("b", False, mode="full"),
+    )
+    assert reference_scores(full, "ref", False, wanted, "full") == {"gsm8k": 1}
+    with pytest.raises(ValueError, match="same items and budget"):
+        reference_scores(rows[1:], "ref", False, wanted, "quick")
