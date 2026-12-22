@@ -230,3 +230,18 @@ def test_entities_are_frozen_and_slotted(value: object) -> None:
     with pytest.raises(dataclasses.FrozenInstanceError):
         setattr(value, field, None)
     assert not hasattr(value, "__dict__")
+
+
+@pytest.mark.parametrize("field", ["prompt_chars_over", "prompt_chars_under"])
+@pytest.mark.parametrize("value", [0, -3])
+def test_a_threshold_error_names_its_field(field: str, value: int) -> None:
+    """
+    Check that the message names the offending threshold.
+
+    :param str field: The threshold field set to a bad value.
+    :param int value: A value that is not positive.
+    :returns: ``None``; a pass means the message is exact.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=f"^{field} must be positive$"):
+        make_rule(**{field: value})
