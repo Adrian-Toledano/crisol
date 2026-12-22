@@ -26,7 +26,13 @@ from crisol.bootstrap import Container
 from crisol.domain.chat import ChatRequest
 from crisol.domain.evals import EvalResult, EvalSuite
 from crisol.domain.hardware import HardwareProfile
-from crisol.domain.models import ConfiguredModel, ModelRole, ModelSpec
+from crisol.domain.models import (
+    ConfiguredModel,
+    ModelRole,
+    ModelSpec,
+    Preset,
+)
+from crisol.domain.routing import RoutePolicy
 from crisol.entrypoints.cli import bench_eval as eval_module
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes import (
@@ -42,24 +48,29 @@ from tests.unit.entrypoints.cli.cli_support import plain
 RUNNER = CliRunner()
 REPO_ROOT = Path(__file__).resolve().parents[4]
 SHIPPED_PROMPTS = REPO_ROOT / "config" / "bench" / "prompts.yaml"
-IDS = ["id-a"]
+IDS = ["id-a", "id-b", "id-a:long"]
 QUICK_TOTAL = 80
 BUILD = "b1-abc"
 
 
 def make_container(provider: FakeLLMProvider) -> Container:
     """
-    Build a container whose registry knows `alpha`.
+    Build a container whose registry knows `alpha` (preset `long`) and
+    `beta`.
 
     :param FakeLLMProvider provider: The provider to wire in.
     :returns: The container.
     :rtype: Container
     """
-    spec = ModelSpec("alpha", "id-a", frozenset(ModelRole), None)
+    roles = frozenset(ModelRole)
+    alpha = ModelSpec(
+        "alpha", "id-a", roles, None, presets=(Preset("long", (), None),)
+    )
+    beta = ModelSpec("beta", "id-b", roles, None)
     models = [ConfiguredModel("id-a", timedelta(seconds=900), "srv")]
     return Container(
         provider=provider,
-        registry=InMemoryRegistry([spec]),
+        registry=InMemoryRegistry([alpha, beta]),
         runtime=FakeRuntime(IDS),
         hardware=FakeHardware(HardwareProfile((), 0)),
         model_config=FakeModelConfigSource(models),
@@ -85,6 +96,7 @@ def store_reference(
     mode: str = "quick",
     other_hash: str = "",
     build: str = BUILD,
+    model: str = "ref",
 ) -> None:
     """
     Write rows of the model `ref` for the quick sample of GSM8K, with
@@ -96,6 +108,7 @@ def store_reference(
     :param str other_hash: The item hash of every row, or empty for the
         real hash of the item.
     :param str build: The server build of every row, or empty.
+    :param str model: The model id of every row.
     :returns: Nothing.
     :rtype: None
     """
@@ -110,7 +123,7 @@ def store_reference(
             "gsm8k",
             passed,
             "x",
-            "ref",
+            model,
             datetime(2026, 12, 22, tzinfo=UTC),
             think=False,
             item_hash=other_hash or item_hash(item, QUICK_MAX_TOKENS),
@@ -509,3 +522,96 @@ def test_rows_record_the_mode_and_the_item_hash(tmp_path: Path) -> None:
         rows = list(csv.DictReader(handle))
     assert [r["mode"] for r in rows] == ["quick"] * 30 + ["full"] * 2
     assert all(len(r["item_hash"]) == 16 for r in rows)
+
+
+def test_against_gives_each_model_its_own_early_stop(
+    quick_env: FakeLLMProvider, tmp_path: Path
+) -> None:
+    """
+    With two models and `--against`, each model is stopped at its own
+    first item: the early stop and the reuse count are not shared.
+
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: None when each model got one item request and one row.
+    :rtype: None
+    """
+    path = tmp_path / "out" / "eval.csv"
+    store_reference(path, True)
+    before = len(read_ids(path))
+    result = RUNNER.invoke(
+        app,
+        [
+            "bench", "eval", "-m", "alpha", "-m", "beta", "--quick",
+            "--suite", "gsm8k", "--against", "ref",
+        ],
+    )  # fmt: skip
+    assert result.exit_code == 0, plain(result.output)
+    models = [r.model for r in item_requests(quick_env)]
+    assert models == ["id-a", "id-b"]
+    assert len(read_ids(path)) == before + 2
+
+
+def test_against_with_presets_compares_a_preset_with_its_base(
+    quick_env: FakeLLMProvider, tmp_path: Path
+) -> None:
+    """
+    With `--presets`, the reference is the base model and the preset entry
+    is the candidate: the preset is stopped at its first item.
+
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: None when the preset got one item request, saved as a row
+        with its preset name.
+    :rtype: None
+    """
+    path = tmp_path / "out" / "eval.csv"
+    store_reference(path, True, model="id-a")
+    result = RUNNER.invoke(
+        app,
+        [
+            "bench", "eval", "-m", "alpha", "--presets", "--quick",
+            "--suite", "gsm8k", "--against", "alpha",
+        ],
+    )  # fmt: skip
+    assert result.exit_code == 0, plain(result.output)
+    long_requests = [
+        r for r in item_requests(quick_env) if r.model == "id-a:long"
+    ]
+    assert len(long_requests) == 1
+    with path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [r["preset"] for r in rows].count("long") == 1
+
+
+def test_against_refuses_auto_before_any_request(
+    monkeypatch: pytest.MonkeyPatch,
+    quick_env: FakeLLMProvider,
+    tmp_path: Path,
+) -> None:
+    """
+    `--against` together with `-m auto` is refused in one line, before any
+    request, and the CSV keeps its stored rows.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param FakeLLMProvider quick_env: The provider, from the fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: None when exit is 1, the message is shown and nothing was
+        sent or written.
+    :rtype: None
+    """
+    path = tmp_path / "out" / "eval.csv"
+    store_reference(path, True)
+    before = len(read_ids(path))
+    policy = RoutePolicy("alpha", False, ())
+    monkeypatch.setattr(
+        eval_module, "build_route_policy", lambda _settings: policy
+    )
+    result = RUNNER.invoke(
+        app,
+        ["bench", "eval", "-m", "auto", "--quick", "--against", "ref"],
+    )
+    assert result.exit_code == 1
+    assert "--against cannot be used with `-m auto`" in plain(result.output)
+    assert quick_env.requests == []
+    assert len(read_ids(path)) == before
