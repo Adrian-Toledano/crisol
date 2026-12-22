@@ -1,6 +1,6 @@
 # Model router: plan draft (for the owner to review)
 
-Status: DRAFT, 2026-12-21. Nothing here is built. The owner answered the
+Status: implemented in v0.10.0 (commits 260-268); the eval of commit 269 is pending with Phase 14. The owner answered the
 questions on 2026-12-21; they are recorded in section 6. Source of the
 request: the "PRIORITY: a model router" entry in `docs/backlog.md`. This note
 only uses what was read in the repository; guesses are marked GUESS and

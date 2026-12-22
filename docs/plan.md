@@ -1003,7 +1003,7 @@ Open points: which computer, its GPU, how it is reached, and who pays the GPU ti
 
 ### Phase 12: the model router → `v0.10.0`
 
-Status: **released as v0.10.0 (2026-12-22); the router eval of `auto` is pending with Phase 14**; commits 260-268 done, 269 pending (owner answers recorded in
+Status: **released as v0.10.0 (2026-12-21); the router eval of `auto` is pending with Phase 14**; commits 260-268 done, 269 pending (owner answers recorded in
 [`docs/research/model-router.md`](research/model-router.md), sections 2 to 6; ADR-0038). Phase 11
 stays a placeholder; the owner wants one minor version per phase until the project is public, so
 this phase is `v0.10.0`. Commit numbers 260-269.
@@ -1028,7 +1028,7 @@ endpoint.
 - **A (commits 261-267):** domain entities, the rule function, sticky mode, the YAML reader,
   `crisol model route` (dry run), `chat --model auto`, `bench eval -m auto`. No GPU.
 - **B (commits 268-269):** the dry-run split and the pass mark (owner and Claude read it
-  together, no GPU), then the GPU eval, which needs the owner's go-ahead and a time cap.
+  together, no GPU), then the GPU eval, which needs the owner's go-ahead and a time cap (moved to Phase 14, see commit 269).
 
 #### Commits
 
@@ -1043,7 +1043,7 @@ endpoint.
 | 266 | `feat(cli): accept --model auto in chat and print the choice` | `src/crisol/entrypoints/cli/chat.py`, `ChatSession`, tests |
 | 267 | `feat(evals): resolve auto per item in crisol bench eval` | `src/crisol/application/evals/`, `src/crisol/entrypoints/cli/bench_eval.py`, tests |
 | 268 | `docs: record the dry-run split and set the router pass mark` | `docs/runtime.md`, `docs/research/model-router.md`, this section |
-| 269 | `docs: record the router eval result and tune the rules` | `docs/runtime.md`, `config/models.yaml`; GPU window Moved (owner, 2026-12-22): not part of the `v0.10.0` release. It runs after Phase 14 is merged, as a quick-sample eval, in the same GPU window as Phase 14's commit 287. `v0.10.0` ships the router with the dry-run split and the pass mark (268) and says the router eval is pending. |
+| 269 | `docs: record the router eval result and tune the rules` | `docs/runtime.md`, `config/models.yaml`; GPU window Moved (owner, 2026-12-22): not part of the `v0.10.0` release. It runs after Phase 14 is merged, as a quick-sample eval, in the same GPU window as Phase 14's measurement. `v0.10.0` ships the router with the dry-run split and the pass mark (268) and says the router eval is pending. |
 
 Parallel work and merge order (separate files, separate worktrees): 260 runs alone and first.
 261 is the first code commit. Then 262 and 264 are independent (different packages); 263

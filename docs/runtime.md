@@ -384,7 +384,7 @@ no IFEval. Rules on words (for example
 #### Pass mark
 
 A rule set is default-worthy only if both hold on the quick sample
-(`crisol bench eval -m auto --quick`, Phase 14):
+(the quick sample, a flag Phase 14 adds):
 
 - its pass rate is not below the pass rate of always-1.7B, taking the
   printed margin into account; and
