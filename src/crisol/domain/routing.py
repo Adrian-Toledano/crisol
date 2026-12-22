@@ -16,11 +16,11 @@ class RouteRule:
     """
     One rule: when its conditions hold, use a model.
 
-    :ivar int | None prompt_chars_over: Match when the prompt has more
-        characters than this.
-    :ivar int | None prompt_chars_under: Match when the prompt has fewer
-        characters than this.
-    :ivar bool | None code_fence: Match when the last message has (True)
+    :ivar int | None prompt_chars_over: Match when the whole request (all
+        messages) has more characters than this.
+    :ivar int | None prompt_chars_under: Match when the whole request (all
+        messages) has fewer characters than this.
+    :ivar bool | None code_fence: Match when the last user message has (True)
         or lacks (False) a code fence; ``None`` ignores it.
     :ivar str use: Alias of the model to pick.
     :ivar bool hard: Whether the rule overrides the loaded model in

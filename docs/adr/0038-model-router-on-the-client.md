@@ -55,7 +55,10 @@ it is a connector feature, not an agent.
 - Sticky mode favors the loaded model, so a hard request can reach the small
   model without a warning unless a hard rule catches it; the printed choice
   and reason make a surprise visible.
-- Size in characters is a rough signal of difficulty. The thresholds are set
+- Size in characters is a rough signal of difficulty. It is measured over the
+  whole request (every message of the history plus the new text), so a long
+  conversation counts as large; the code-fence rule checks only the latest
+  user message. The thresholds are set
   from the dry run and the eval, not from intuition.
 - The routing block names registered models; an unknown alias is an error at
   load time, so `model remove` cannot leave it silently stale.
