@@ -183,7 +183,7 @@ The same steps without the scripts. Step times are the plan's estimates.
 6. Talk to the model (1 min). The first request waits for the model to load:
 
    ```bash
-   uv run crisol chat "hello"
+   uv run crisol chat "hello" --no-think
    ```
 
 7. Optional: measure it with

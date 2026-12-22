@@ -38,7 +38,7 @@ main() {
   run docker compose -f deploy/runtime/compose.yaml up -d
   wait_for_ui
   run uv run crisol doctor
-  run uv run crisol chat "hello"
+  run uv run crisol chat "hello" --no-think
 }
 
 wait_for_ui() {

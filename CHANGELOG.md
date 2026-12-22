@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `quickstart.sh` runs its first chat with `--no-think`, so the reply is short.
 - The README and `docs/install.md` start with the command that installs uv on a
   clean machine; the README says "Four lines" over its four-line block;
   `docs/install.md` describes the `install.sh` and `quickstart.sh` flow and

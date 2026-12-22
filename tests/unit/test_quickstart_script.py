@@ -211,7 +211,7 @@ def test_quickstart_runs_the_real_path_when_model_exists(
         "docker compose -f deploy/runtime/compose.yaml up -d",
         f"curl -fs {UI_URL}",
         "uv run crisol doctor",
-        "uv run crisol chat hello",
+        "uv run crisol chat hello --no-think",
     ]
 
 
