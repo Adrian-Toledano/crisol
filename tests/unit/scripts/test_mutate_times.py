@@ -215,7 +215,7 @@ def test_time_is_split_by_result_kind(tmp_path: Path) -> None:
     assert report.by_kind == {"killed": 5.0, "survived": 3.0, "timeout": 2.0}
 
 
-def test_the_slowest_five_come_first(tmp_path: Path) -> None:
+def test_mutants_are_listed_slowest_first(tmp_path: Path) -> None:
     """
     Check the top list.
 
@@ -411,3 +411,64 @@ def test_an_interrupted_mutant_is_not_timed(tmp_path: Path) -> None:
     write_meta(tmp_path, MODULE_A, results)
     report = script.read_report(tmp_path, ())
     assert report.total_seconds == 1.0
+
+
+def test_a_named_file_without_a_meta_file_is_reported(
+    tmp_path: Path,
+) -> None:
+    """
+    Check the line for a named file that has no meta file.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the text says `no meta file for:` with
+        the name, and that it is not the "no timed mutants" message.
+    :rtype: None
+    """
+    build_run(tmp_path)
+    report = script.read_report(tmp_path, (MODULE_A, "src/crisol/z.py"))
+    text = script.format_report(report)
+    assert "no meta file for: src/crisol/z.py" in text
+    assert MODULE_A in text
+
+
+def test_only_unknown_named_files_say_no_meta_file(tmp_path: Path) -> None:
+    """
+    Check the text when nothing named has a meta file.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the missing-file line, not the
+        "no timed mutants found yet" message.
+    :rtype: None
+    """
+    report = script.read_report(tmp_path, ("x.py",))
+    assert script.format_report(report) == "no meta file for: x.py"
+
+
+def test_a_bool_is_not_a_duration(tmp_path: Path) -> None:
+    """
+    Check that `true` in a meta file is not read as 1 second.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the mutant with a bool duration is left
+        out.
+    :rtype: None
+    """
+    results: dict[str, tuple[int | None, Any]] = {
+        f"{FUNC_A}__mutmut_1": (1, True),
+        f"{FUNC_A}__mutmut_2": (1, 2.0),
+    }
+    write_meta(tmp_path, MODULE_A, results)
+    assert script.read_report(tmp_path, ()).total_seconds == 2.0
+
+
+def test_a_bool_stats_time_is_unknown(tmp_path: Path) -> None:
+    """
+    Check that a bool `stats_time` is not read as 1 second.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the baseline is unknown.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, {f"{FUNC_A}__mutmut_1": (1, 1.0)})
+    write_stats(tmp_path, True, {FUNC_A: 1})
+    assert script.read_report(tmp_path, ()).baseline is None

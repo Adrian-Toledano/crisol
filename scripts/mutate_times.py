@@ -31,15 +31,7 @@ from mutmut_codes import classify
 MUTANTS_DIR = Path("mutants")
 META_SUFFIX = ".meta"
 STATS_NAME = "mutmut-stats.json"
-KEY_SEPARATOR = "__mutmut_"
 TOP_COUNT = 5
-KIND_NAMES = frozenset({"killed", "survived", "timeout"})
-KIND_LABELS = (
-    ("killed", "killed"),
-    ("survived", "survived"),
-    ("timeout", "timed out"),
-)
-CSV_HEADER = ("date", "module", "mutants", "seconds")
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,7 +58,8 @@ class Mutant:
         :returns: The key without the `__mutmut_N` suffix.
         :rtype: str
         """
-        return self.key.rsplit(KEY_SEPARATOR, 1)[0]
+        separator = "__mutmut_"
+        return self.key.rsplit(separator, 1)[0]
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +115,7 @@ class Report:
         and max of the tests covering each mutated function, or None.
     :ivar dict[str, float] by_kind: Seconds per result kind.
     :ivar tuple[Mutant, ...] slowest: The slowest mutants, slowest first.
+    :ivar tuple[str, ...] missing: Named files with no meta file.
     """
 
     modules: tuple[ModuleTimes, ...]
@@ -130,6 +124,7 @@ class Report:
     tests_per_function: tuple[int, float, int] | None
     by_kind: dict[str, float]
     slowest: tuple[Mutant, ...]
+    missing: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,6 +207,23 @@ def read_report(folder: Path, files: Sequence[str]) -> Report:
         slowest=tuple(
             sorted(mutants, key=seconds_of, reverse=True)[:TOP_COUNT]
         ),
+        missing=missing_files(folder, files),
+    )
+
+
+def missing_files(folder: Path, files: Sequence[str]) -> tuple[str, ...]:
+    """
+    List the named files that have no meta file.
+
+    :param Path folder: The `mutants/` folder.
+    :param Sequence[str] files: The module paths named by the user.
+    :returns: The names with no meta file, in the order given.
+    :rtype: tuple[str, ...]
+    """
+    return tuple(
+        name
+        for name in files
+        if not (folder / f"{name}{META_SUFFIX}").is_file()
     )
 
 
@@ -249,7 +261,7 @@ def read_meta(path: Path, name: str) -> list[Mutant]:
     mutants = []
     for key, seconds in durations.items():
         code = codes.get(key)
-        if isinstance(seconds, int | float) and is_timed(code):
+        if is_number(seconds) and is_timed(code):
             mutants.append(Mutant(key, name, float(seconds), kind_of(code)))
     return mutants
 
@@ -263,6 +275,17 @@ def is_timed(code: int | None) -> bool:
     :rtype: bool
     """
     return kind_of(code) != "pending"
+
+
+def is_number(value: object) -> bool:
+    """
+    Tell whether a JSON value is a number.
+
+    :param object value: The value.
+    :returns: True for an int or a float, not for a bool.
+    :rtype: bool
+    """
+    return isinstance(value, int | float) and not isinstance(value, bool)
 
 
 def read_json(path: Path) -> dict[str, object]:
@@ -303,7 +326,7 @@ def read_stats(folder: Path) -> Stats:
     """
     data = read_json(folder / STATS_NAME)
     seconds = data.get("stats_time")
-    baseline = float(seconds) if isinstance(seconds, int | float) else None
+    baseline = float(seconds) if is_number(seconds) else None
     covering = data.get("tests_by_mangled_function_name")
     if not isinstance(covering, dict):
         return Stats(baseline, None)
@@ -372,9 +395,10 @@ def seconds_by_kind(mutants: Sequence[Mutant]) -> dict[str, float]:
         with no mutant are left out.
     :rtype: dict[str, float]
     """
+    counted = frozenset({"killed", "survived", "timeout"})
     totals: dict[str, float] = {}
     for mutant in mutants:
-        if mutant.kind in KIND_NAMES:
+        if mutant.kind in counted:
             totals[mutant.kind] = totals.get(mutant.kind, 0.0) + mutant.seconds
     return totals
 
@@ -387,8 +411,9 @@ def format_report(report: Report) -> str:
     :returns: Module rows, the run lines and the slowest mutants.
     :rtype: str
     """
+    missing = "no meta file for: " + ", ".join(report.missing)
     if not report.modules:
-        return "no timed mutants found yet"
+        return missing if report.missing else "no timed mutants found yet"
     lines = [module_line(module) for module in report.modules]
     lines.append("")
     lines.extend(run_lines(report))
@@ -396,6 +421,8 @@ def format_report(report: Report) -> str:
     lines.append(f"slowest mutants (top {TOP_COUNT})")
     for rank, mutant in enumerate(report.slowest, start=1):
         lines.append(f"{rank}. {mutant.seconds:.2f}s {mutant.key}")
+    if report.missing:
+        lines.extend(["", missing])
     return "\n".join(lines)
 
 
@@ -451,7 +478,12 @@ def kinds_line(report: Report) -> str:
     :rtype: str
     """
     parts = []
-    for kind, label in KIND_LABELS:
+    labels = (
+        ("killed", "killed"),
+        ("survived", "survived"),
+        ("timeout", "timed out"),
+    )
+    for kind, label in labels:
         seconds = report.by_kind.get(kind, 0.0)
         share = 0
         if report.total_seconds > 0:
@@ -464,18 +496,20 @@ def append_csv(path: Path, today: str, report: Report) -> None:
     """
     Append one row per module to a CSV file.
 
-    :param Path path: The CSV file; created with a header when new.
+    :param Path path: The CSV file; created with a header when new or
+        empty. Its parent folder is created too.
     :param str today: The run date.
     :param Report report: The report.
     :returns: None.
     :rtype: None
     """
     path.parent.mkdir(parents=True, exist_ok=True)
+    header = ("date", "module", "mutants", "seconds")
     is_new = not path.exists() or path.stat().st_size == 0
     with path.open("a", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle)
         if is_new:
-            writer.writerow(CSV_HEADER)
+            writer.writerow(header)
         for module in report.modules:
             writer.writerow(
                 [today, module.name, module.mutants, f"{module.seconds:.3f}"]
