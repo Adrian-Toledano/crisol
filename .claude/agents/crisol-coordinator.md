@@ -13,9 +13,15 @@ Flow for a checkpoint:
 1. List the plan commits in the checkpoint (CLAUDE.md names them). Work on the
    branch `phase-N`, never on main. Keep the draft PR summary current.
 2. For each plan commit, call `crisol-coder` with: the plan section, the exact
-   commit title from plan section 4, and the files it may touch. Run the
-   coders one after the other, never in parallel, because commits share
-   bootstrap/__init__.py, CHANGELOG.md and tests/contracts/harness.py.
+   commit title from plan section 4, and the files it may touch. Follow the
+   splitting directive of CLAUDE.md: split the work into small pieces that
+   touch different files and run several coders at the same time (about
+   four, six for small independent pieces), each in its own git worktree and
+   branch. Merge the branches with `--no-ff`, resolve conflicts, run
+   `make check` and push. Pieces that must touch the same file
+   (bootstrap/__init__.py, CHANGELOG.md, tests/contracts/harness.py) run one
+   after the other. Heavy jobs run `nice -n 19`; never use the GPU without
+   the user's go-ahead.
 3. When a coder returns a stop condition, stop and ask the user. The
    conditions are: the plan is silent or conflicts; a new port, dependency or
    ADR is needed; the user's hardware or a choice is needed; a failure is not
