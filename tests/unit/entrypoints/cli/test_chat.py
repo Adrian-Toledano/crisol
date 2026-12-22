@@ -26,15 +26,23 @@ from crisol.domain.chat import (
     Timings,
     Usage,
 )
-from crisol.domain.errors import ModelNotFound, ProviderUnavailable
+from crisol.domain.errors import (
+    ConfigError,
+    ModelNotFound,
+    ProviderUnavailable,
+)
 from crisol.domain.hardware import HardwareProfile
 from crisol.domain.models import ModelRole, ModelSpec, RunningModel
-from crisol.domain.routing import RoutePolicy, RouteRule
+from crisol.domain.routing import RouteDecision, RoutePolicy, RouteRule
 from crisol.entrypoints.cli import chat as chat_module
 from crisol.entrypoints.cli.chat import (
     ReplyWriter,
     format_footer,
+    open_session,
+    read_line,
+    show_footer,
     show_reply,
+    show_route,
 )
 from crisol.entrypoints.cli.main import app
 from crisol.infrastructure.fakes import (
@@ -1196,3 +1204,220 @@ def test_a_named_model_prints_no_route_line(
     install_policy(monkeypatch, AUTO_POLICY)
     result = RUNNER.invoke(app, ["chat", "-m", "other", "hi"])
     assert "route:" not in result.stdout
+
+
+DIM = "\x1b[2m"
+DIM_ITALIC = "\x1b[2;3m"
+HIGHLIGHT_NUMBER = "\x1b[1;36m"
+RESET = "\x1b[0m"
+
+
+def colour_console() -> tuple[Console, io.StringIO]:
+    """
+    Make a console that writes escape codes, and the buffer it writes to.
+
+    :returns: The console and its buffer.
+    :rtype: tuple[Console, io.StringIO]
+    """
+    out = io.StringIO()
+    console = Console(file=out, force_terminal=True, color_system="standard")
+    return console, out
+
+
+def test_thinking_newlines_are_held_from_the_end_not_the_start() -> None:
+    """
+    Newlines at the start of thinking are printed; those at the end wait.
+
+    :returns: Nothing. Passes when a leading newline is kept and the two
+        trailing ones come out only before more thinking.
+    :rtype: None
+    """
+    written = written_by_reply_writer(
+        ChatChunk("", False, reasoning="\nab\n\n"),
+        ChatChunk("", False, reasoning="c"),
+    )
+    assert written == "\nab\n\nc"
+
+
+def test_thinking_chunks_follow_each_other_on_one_line() -> None:
+    """
+    Thinking chunks are printed with no line end of their own.
+
+    :returns: Nothing. Passes when two chunks give `ab` and the escape
+        codes show dim italic text with no line end inside it.
+    :rtype: None
+    """
+    console, out = colour_console()
+    writer = ReplyWriter(console)
+    writer.write(ChatChunk("", False, reasoning="a"))
+    writer.write(ChatChunk("", False, reasoning="b"))
+    assert out.getvalue() == f"{DIM_ITALIC}a{RESET}{DIM_ITALIC}b{RESET}"
+
+
+def test_reply_text_is_not_highlighted_or_marked_up() -> None:
+    """
+    The reply is printed as given: no number colouring, no line end.
+
+    :returns: Nothing. Passes when digits and brackets come out with no
+        escape code at all.
+    :rtype: None
+    """
+    console, out = colour_console()
+    writer = ReplyWriter(console)
+    writer.write(ChatChunk("a 42 [b]x", False))
+    writer.write(ChatChunk("y", False))
+    assert out.getvalue() == "a 42 [b]xy"
+
+
+def test_reply_after_thinking_is_not_highlighted_and_loses_newlines() -> None:
+    """
+    After thinking, the reply loses only its leading newlines, and is plain.
+
+    :returns: Nothing. Passes when the text after the blank line is plain
+        and `X` stays when it is the first character.
+    :rtype: None
+    """
+    console, out = colour_console()
+    writer = ReplyWriter(console)
+    writer.write(ChatChunk("", False, reasoning="t"))
+    writer.write(ChatChunk("\n\nX 7", False))
+    assert out.getvalue().endswith(f"{RESET}\n\nX 7")
+
+
+def test_read_line_asks_with_a_prompt_mark(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The line is read with the `> ` prompt.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when input is called with `> ` and the line
+        comes back stripped.
+    :rtype: None
+    """
+    asked: list[str] = []
+
+    def fake_input(prompt: str) -> str:
+        asked.append(prompt)
+        return "  hi  "
+
+    monkeypatch.setattr("builtins.input", fake_input)
+    assert read_line() == "hi"
+    assert asked == ["> "]
+
+
+class RouteStub:
+    """
+    A session that routes every turn to one fixed decision.
+
+    :ivar RouteDecision decision: What `route` returns.
+    """
+
+    def __init__(self, model: str, reason: str) -> None:
+        """
+        Build the stub.
+
+        :param str model: The model of the decision.
+        :param str reason: The reason of the decision.
+        :returns: Nothing.
+        :rtype: None
+        """
+        self.decision = RouteDecision(model, reason)
+
+    def route(self, _text: str) -> RouteDecision:
+        """
+        Return the fixed decision.
+
+        :param str _text: Ignored.
+        :returns: The decision.
+        :rtype: RouteDecision
+        """
+        return self.decision
+
+
+def test_route_line_is_dim_and_printed_verbatim() -> None:
+    """
+    The route line is dim, with no number colouring and no markup.
+
+    :returns: Nothing. Passes when the line is dim, digits and brackets are
+        plain, and the model name is returned.
+    :rtype: None
+    """
+    console, out = colour_console()
+    stub = RouteStub("m1", "rule 3 [b]")
+    chosen = show_route(stub, console, "hi")  # type: ignore[arg-type]
+    assert chosen == "m1"
+    assert out.getvalue() == f"{DIM}route: m1 (rule 3 [b]){RESET}\n"
+
+
+def test_footer_is_dim_and_its_numbers_are_not_highlighted() -> None:
+    """
+    The footer is dim and its figures carry no colour of their own.
+
+    :returns: Nothing. Passes when only the dim code wraps the line.
+    :rtype: None
+    """
+    console, out = colour_console()
+    final = ChatChunk("", True, usage=Usage(7, 3))
+    show_footer(console, final)
+    text = "7 prompt + 3 completion tokens"
+    assert out.getvalue() == f"{DIM}{text}{RESET}\n"
+
+
+def test_a_plain_session_has_no_router(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    `open_session` routes only when asked to.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when a session opened without `auto` cannot
+        route and does not read the routing block.
+    :rtype: None
+    """
+    install_provider(monkeypatch, RecordingProvider(reply_with(None)))
+    install_policy(monkeypatch, AUTO_POLICY)
+    session = open_session(None, None)
+    with pytest.raises(ConfigError):
+        session.route("hi")
+
+
+def test_auto_reads_the_routing_block_of_the_loaded_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The routing block is read from the settings the session loaded.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the policy builder got real settings.
+    :rtype: None
+    """
+    install_provider(monkeypatch, RecordingProvider(reply_with(None)))
+    seen: list[object] = []
+
+    def build_policy(settings: object) -> RoutePolicy:
+        seen.append(settings)
+        return AUTO_POLICY
+
+    monkeypatch.setattr(chat_module, "build_route_policy", build_policy)
+    open_session(None, None, auto=True)
+    assert len(seen) == 1
+    assert seen[0] is not None
+
+
+def test_auto_error_names_the_block_and_the_models_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The error for a missing routing block names the models file.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the message is the sentence followed by
+        the path of the models file.
+    :rtype: None
+    """
+    install_provider(monkeypatch, RecordingProvider(reply_with(None)))
+    install_policy(monkeypatch, None)
+    result = RUNNER.invoke(app, ["chat", "-m", "auto", "hi"])
+    sentence = "error: --model auto needs a routing: block in "
+    assert result.stderr.strip() == f"{sentence}config/models.yaml"
