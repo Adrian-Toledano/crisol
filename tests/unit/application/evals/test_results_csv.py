@@ -534,3 +534,26 @@ def test_the_file_is_opened_as_utf8_with_no_newline_translation(
     assert len(calls) == 3
     for kwargs in calls:
         assert kwargs == {"newline": "", "encoding": "utf-8"}
+
+
+def test_the_three_run_mode_spellings_are_stored_as_plain_text(
+    tmp_path: Path,
+) -> None:
+    """
+    The `mode` column holds exactly `quick`, `full` or `quick-stopped`, and
+    a stored row with each spelling loads back with that mode.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the written cells are the three
+        spellings and the read modes equal them.
+    :rtype: None
+    """
+    spellings = ["quick", "full", "quick-stopped"]
+    path = tmp_path / "eval.csv"
+    results = [
+        make_result(f"i{n}", mode=mode) for n, mode in enumerate(spellings)
+    ]
+    append_eval_results(path, results, write_if_changed)
+    written = [row[-1] for row in rows_of(path)[1:]]
+    assert written == spellings
+    assert [r.mode for r in read_eval_results(path)] == spellings
