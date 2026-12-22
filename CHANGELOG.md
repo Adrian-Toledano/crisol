@@ -9,14 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `crisol model pull` prints the licence tag of the model card before the
-  download and asks to continue; `--yes` skips the question and `--dry-run`
-  only shows the licence. Apache-2.0 and MIT, the licences checked in
-  `docs/licenses.md`, are printed alone; any other licence, a card without a
-  licence tag or an unreachable card ("licence unknown") gets a warning that
-  the licence is the user's own responsibility (ADR-0041).
-- The `ModelStore` port has a `licence(source)` method, implemented by the
-  HTTP store, the hub store and the fake (ADR-0041).
+### Changed
+
+- The README and `docs/install.md` start with the command that installs uv on a
+  clean machine; the README says "Four lines" over its four-line block;
+  `docs/install.md` describes the `install.sh` and `quickstart.sh` flow and
+  records the clean-container test (2026-12-22, no GPU, no Docker) as passed.
+  The real GPU, Docker and download path is still untested.
+
+### Fixed
+
+- `install.sh` on a re-run lists `uv sync --locked` under Skipped when the
+  environment is already in sync, instead of under Done.
+- `crisol --version` prints the same as `crisol version`.
+- `crisol bench eval --against` also requires the reference to have run on the
+  same server build as the current run. A different build, or an unknown build
+  on either side, is refused after the build probe and before any item, with a
+  one-line message naming both builds and saying to run the reference again.
+
 
 ## [0.12.0] - 2026-12-21
 

@@ -443,9 +443,45 @@ which is the suite where the 8B is expected to help. A length rule cannot
 single out IFEval: the table shows IFEval's questions spread across the
 same lengths as GSM8K's, so a threshold low enough to catch most of IFEval
 (150) also sends all of GSM8K, and one that spares GSM8K (600) sends almost
-no IFEval. Rules on words (for example
-"at least N words") and a tools rule are in the backlog
-([Router follow-up: more signals](backlog.md)).
+no IFEval. The word and tools signals below are for that case.
+
+#### More signals: `prompt_contains` and `has_tools`
+
+Two more conditions can go in a rule's `when` (ADR-0038, amendment of
+2026-12-22). All conditions of one rule must hold; the first rule that
+matches wins; `hard` and `sticky` work as before.
+
+- `prompt_contains: [phrase, ...]` matches when the latest user message
+  contains any listed phrase, ignoring case, as a plain substring (no word
+  boundary, no pattern). The list must have at least one phrase and none
+  blank; an empty list or a bare text instead of a list is an error when the
+  file is read. The reason names the phrase found.
+- `has_tools: true` matches a request that carries tools; `false` matches one
+  that carries none. Chat sends no tools, so in `crisol chat` only `false`
+  can match; `bench eval -m auto` and `model route --eval` use the tools of
+  each question (the 40 BFCL ones).
+
+```yaml
+rules:
+  - when: {prompt_contains: ["at least", "exactly"]}
+    use: qwen3-8b-q4_k_m
+  - when: {has_tools: true}
+    use: qwen3-8b-q4_k_m
+```
+
+Try a rule without a GPU:
+
+```bash
+uv run crisol model route "Write exactly three lines"
+uv run crisol model route "What is the weather?" --tools
+uv run crisol model route --eval --show     # BFCL questions carry tools
+```
+
+Choose the phrases from your own prompts, not from the bundled eval items,
+and check the rule on items that were not used to choose them. On BFCL the
+1.7B and the 8B scored the same, so measure before assuming a tools rule
+gains anything. An explicit hint such as `@big` is not supported; pass
+`--model` to pick a model.
 
 #### Pass mark
 
@@ -821,7 +857,12 @@ once. `reused N of M` counts the items the run was meant to do.
 whose stored rows are the score to beat. Only rows with the same item hash
 (same prompts, tools, answer budget and scoring inputs), the same mode
 (`quick` or `full`) and the same thinking switch count; a `quick-stopped` row
-never does. A suite stops as soon as the run cannot reach that score ("worse
+never does. The reference must also have run on the same server build as this
+run: after the one-token build probe and before any item, a reference of
+another build, a reference row with no build, or a server that reports no build
+is refused with one line naming both builds, and the advice is to run the
+reference again on this server (an unknown build is never matched, as in
+reuse). A suite stops as soon as the run cannot reach that score ("worse
 than the reference; stopped early at n=12 of 97") or already has it ("at
 least as good on this sample; stopped early at n=12 of 97"); the items left
 are not run, and the rows of that suite are saved with the mode

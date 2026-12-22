@@ -114,6 +114,43 @@ def test_install_pulls_and_syncs_in_a_clean_checkout(tmp_path: Path) -> None:
     assert "uv sync --locked" in calls
 
 
+def test_install_lists_the_sync_as_done_when_out_of_date(
+    tmp_path: Path,
+) -> None:
+    """
+    Check an environment that is not in sync is synced and listed as done.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means the sync ran and is under "Done".
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=True, docker=True, uv_in_sync=False)
+    done = run_script(box, "install.sh")
+    done_part = done.stdout.split("Skipped:")[0]
+    assert "uv sync --locked" in box.calls()
+    assert "  - uv sync --locked" in done_part
+
+
+def test_install_skips_the_sync_when_already_in_sync(
+    tmp_path: Path,
+) -> None:
+    """
+    Check an environment already in sync is not synced and is listed as
+    skipped, not as done.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means no sync call and the line is under
+        "Skipped".
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=True, docker=True, uv_in_sync=True)
+    done = run_script(box, "install.sh")
+    done_part, skipped_part = done.stdout.split("Skipped:")
+    assert "uv sync --locked" not in box.calls()
+    assert "uv sync --locked (already in sync)" in skipped_part
+    assert "uv sync --locked" not in done_part
+
+
 def test_install_continues_when_the_pull_fails(tmp_path: Path) -> None:
     """
     Check a failed git pull warns and the sync and settings still run.
@@ -163,7 +200,8 @@ def test_install_dry_run_changes_nothing(tmp_path: Path) -> None:
     Check --dry-run prints the actions and creates and runs nothing.
 
     :param Path tmp_path: the pytest temporary folder.
-    :returns: None; a pass means no files, no stub calls, dry-run lines.
+    :returns: None; a pass means no files, no uv call except the read-only
+        ``--check``, and dry-run lines.
     :rtype: None
     """
     box = make_sandbox(tmp_path, gpu=True, docker=True)
@@ -173,7 +211,8 @@ def test_install_dry_run_changes_nothing(tmp_path: Path) -> None:
     assert "[dry-run] uv sync --locked" in done.stdout
     assert "Would do" in done.stdout
     assert "Done:" not in done.stdout
-    assert not any(call.startswith("uv ") for call in box.calls())
+    uv_calls = [call for call in box.calls() if call.startswith("uv ")]
+    assert uv_calls == ["uv sync --locked --check"]
 
 
 def test_install_never_calls_sudo_with_gpu_and_docker(

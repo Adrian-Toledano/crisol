@@ -64,3 +64,33 @@ it is a connector feature, not an agent.
   load time, so `model remove` cannot leave it silently stale.
 - Routing for editors would need a proxy; it can reuse the same function and
   would get its own ADR.
+
+## Amendment (2026-12-22): two more signals
+
+A rule's `when` takes two more conditions, both pure functions of the
+request, with no model call. Decision, not a new ADR, because the shape of
+the router does not change: same function, same first-match order, same
+`sticky` and `hard` behavior, no new port.
+
+- `prompt_contains`: a list of phrases. The rule matches when the latest user
+  message contains any of them, compared without case as a plain substring
+  (no word boundary, no pattern; `act` matches `exactly`). Only the latest
+  user message is read, like `code_fence`. An empty list, a blank phrase or a
+  value that is not a list of text is rejected when the file is read, like
+  the other bad rules. The reason names the phrase found, for example
+  `rule 1: prompt contains 'exactly'`.
+- `has_tools`: true or false. The rule matches when the request carries tool
+  schemas (true) or carries none (false). `choose_model` takes a
+  `has_tools` argument, False by default; `crisol chat` sends no tools, and
+  `bench eval -m auto` and `model route --eval` pass the tools of each
+  question. `model route "<text>" --tools` states it for one text.
+
+All conditions of one rule must hold together, as before. Both new fields
+count as a condition, so a rule with only one of them is valid. The only
+unreachable-rule check that exists is the length range (`over` below
+`under`); the new signals add no impossible combination, so no new check.
+
+An explicit hint such as `@big` in the text stays out: when the owner wants a
+model, he passes `--model`. The words must not be picked by reading the eval
+items; a word rule is checked on items that were not used to choose the
+phrases (backlog, "Router follow-up").

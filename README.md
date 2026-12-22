@@ -94,13 +94,15 @@ It is built so any tool that speaks the OpenAI API can use the same endpoint
 
 ## Quickstart
 
-Three commands: clone, install (or update), run. The scripts never use sudo
-and never overwrite your files; add `--dry-run` to either to see what it would
+Four lines: install [uv](https://docs.astral.sh/uv/) (skip it if you have
+it), clone, install (or update), run. The scripts never use sudo and never
+overwrite your files; add `--dry-run` to either to see what it would
 do. The full steps (Docker and GPU setup, the download, timings, the 8B model,
 adding models, the chat UI and a no-GPU try) are in
 [docs/install.md](docs/install.md).
 
 ```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh   # only if uv is missing
 git clone https://github.com/Adrian-Toledano/crisol.git && cd crisol
 ./install.sh      # git pull, uv sync, settings, ~/models, deploy/runtime/.env
 ./quickstart.sh   # server up, doctor, first chat (asks once before the 1.8 GB model download and the several-GB image pulls)

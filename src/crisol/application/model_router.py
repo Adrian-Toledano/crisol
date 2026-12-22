@@ -6,6 +6,7 @@ model, and never calls a model or a runtime.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from crisol.domain.chat import Message, Role
 from crisol.domain.routing import RouteDecision, RoutePolicy, RouteRule
@@ -14,16 +15,33 @@ FENCE = "`" * 3
 DEFAULT_REASON = "default"
 
 
+@dataclass(frozen=True, slots=True)
+class RequestFacts:
+    """
+    What the rules look at in a request.
+
+    :ivar int size: The characters in the whole request.
+    :ivar str prompt: The latest user message.
+    :ivar bool has_tools: Whether the request carries tool schemas.
+    """
+
+    size: int
+    prompt: str
+    has_tools: bool
+
+
 def choose_model(
     policy: RoutePolicy,
     messages: Sequence[Message],
     loaded: str | None,
+    has_tools: bool = False,
 ) -> RouteDecision:
     """
     Choose the model for a request.
 
     The size rules measure the whole request (every message); the
-    code-fence rule looks at the latest user message only. The first rule
+    code-fence and phrase rules look at the latest user message only. The
+    first rule
     whose conditions all hold wins. With no match the
     policy default is used. In sticky mode a known loaded model is kept
     unless the matching rule is hard.
@@ -31,14 +49,17 @@ def choose_model(
     :param RoutePolicy policy: The routing policy.
     :param Sequence[Message] messages: The conversation so far.
     :param str | None loaded: The id of the loaded model, if any.
+    :param bool has_tools: Whether the request carries tool schemas.
     :returns: The chosen model and why.
     :rtype: RouteDecision
     """
-    size = request_size(messages)
-    prompt = last_user_text(messages)
+    facts = RequestFacts(
+        request_size(messages), last_user_text(messages), has_tools
+    )
+    prompt = facts.prompt
     for number, rule in enumerate(policy.rules, start=1):
-        if rule_matches(rule, size, prompt):
-            chosen = RouteDecision(rule.use, rule_reason(number, rule))
+        if rule_matches(rule, facts):
+            chosen = RouteDecision(rule.use, rule_reason(number, rule, prompt))
             return apply_sticky(policy, chosen, loaded, number, rule.hard)
     default = RouteDecision(policy.default, DEFAULT_REASON)
     return apply_sticky(policy, default, loaded, None, False)
@@ -108,32 +129,53 @@ def last_user_text(messages: Sequence[Message]) -> str:
     return ""
 
 
-def rule_matches(rule: RouteRule, size: int, prompt: str) -> bool:
+def rule_matches(rule: RouteRule, facts: RequestFacts) -> bool:
     """
     Tell whether every condition of a rule holds for a request.
 
     :param RouteRule rule: The rule.
-    :param int size: The characters in the whole request.
-    :param str prompt: The latest user message (for the code fence).
+    :param RequestFacts facts: The request as the rules see it.
     :returns: True when all the rule's conditions hold.
     :rtype: bool
     """
+    size, prompt = facts.size, facts.prompt
     over, under = rule.prompt_chars_over, rule.prompt_chars_under
     if over is not None and size <= over:
         return False
     if under is not None and size >= under:
         return False
-    if rule.code_fence is None:
-        return True
-    return (FENCE in prompt) == rule.code_fence
+    if rule.code_fence is not None and (FENCE in prompt) != rule.code_fence:
+        return False
+    if rule.has_tools is not None and facts.has_tools != rule.has_tools:
+        return False
+    return rule.prompt_contains is None or bool(
+        matched_phrase(rule.prompt_contains, prompt)
+    )
 
 
-def rule_reason(number: int, rule: RouteRule) -> str:
+def matched_phrase(phrases: tuple[str, ...], prompt: str) -> str | None:
+    """
+    Find the first listed phrase the prompt contains, ignoring case.
+
+    :param tuple[str, ...] phrases: The phrases, in the rule's order.
+    :param str prompt: The latest user message.
+    :returns: The phrase as written in the rule, or None.
+    :rtype: str | None
+    """
+    text = prompt.casefold()
+    for phrase in phrases:
+        if phrase.casefold() in text:
+            return phrase
+    return None
+
+
+def rule_reason(number: int, rule: RouteRule, prompt: str) -> str:
     """
     Describe a matched rule in plain words.
 
     :param int number: The rule's position, starting at 1.
     :param RouteRule rule: The rule.
+    :param str prompt: The latest user message, to name the phrase found.
     :returns: For example ``rule 2: code fence``.
     :rtype: str
     """
@@ -144,4 +186,9 @@ def rule_reason(number: int, rule: RouteRule) -> str:
         parts.append(f"prompt under {rule.prompt_chars_under} characters")
     if rule.code_fence is not None:
         parts.append("code fence" if rule.code_fence else "no code fence")
+    if rule.has_tools is not None:
+        parts.append("has tools" if rule.has_tools else "no tools")
+    if rule.prompt_contains is not None:
+        found = matched_phrase(rule.prompt_contains, prompt)
+        parts.append(f"prompt contains {found!r}")
     return f"rule {number}: " + " and ".join(parts)

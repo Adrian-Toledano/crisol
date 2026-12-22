@@ -5,7 +5,9 @@ The full steps to run Crisol. The short version is in the
 
 ## Requirements
 
-- Linux, Python 3.12 and [uv](https://docs.astral.sh/uv/).
+- Linux, Python 3.12 and [uv](https://docs.astral.sh/uv/). On a clean
+  machine install uv first (`curl -LsSf https://astral.sh/uv/install.sh | sh`);
+  uv fetches Python 3.12 itself when it is missing.
 - For the real server: an NVIDIA GPU and driver, Docker with the
   nvidia-container-toolkit, and the GGUF files named in
   `deploy/runtime/llama-swap.yaml` (`qwen3-1.7b-q8_0` is Qwen3-1.7B Q8_0, the
@@ -75,13 +77,22 @@ Problems:
 - `could not select device driver "nvidia"`: the toolkit step was not
   applied; run `make docker-setup ARGS=--yes` again.
 
-## Quick path
+## Quickstart
 
-Two scripts do the steps of the Quickstart below, except the system software
-(Docker and the GPU toolkit: `make docker-setup ARGS=--yes`, run by you). Neither
-uses sudo or overwrites a file you have; both take `--dry-run`.
+Step 0, only on a clean machine: install
+[uv](https://docs.astral.sh/uv/) (the official installer; it needs `curl`):
 
 ```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Then clone and run two scripts. They do the steps of the manual path below,
+except the system software (Docker and the GPU toolkit:
+`make docker-setup ARGS=--yes`, run by you). Neither uses sudo or overwrites
+a file you have; both take `--dry-run`.
+
+```bash
+git clone https://github.com/Adrian-Toledano/crisol.git && cd crisol
 ./install.sh      # update the checkout, uv sync --locked, create the settings
                   # (real server if an NVIDIA GPU and Docker compose are found,
                   # fake provider otherwise), ~/models and deploy/runtime/.env
@@ -91,12 +102,15 @@ uses sudo or overwrites a file you have; both take `--dry-run`.
                   # One question covers both; --yes skips it
 ```
 
-Run `./install.sh` again any time to update. Not tested yet on a clean machine.
+Run `./install.sh` again any time to update; when the environment is already
+in sync it lists `uv sync --locked` under "Skipped".
 
-## Quickstart
+Tested so far: the two scripts ran in a clean container with no GPU and no
+Docker on 2026-12-22 and passed (the fake provider path). Not tested yet: the
+real path on a clean machine, that is the GPU, Docker-in-Docker and the
+1.8 GB model download.
 
-Step times are the plan's estimates, except where a measured number is
-given. Measured (warm cache, 2026-12-13, fresh clone on the maintainer's
+Measured times (warm cache, 2026-12-13, fresh clone on the maintainer's
 machine, Docker and the model already present, llama-swap already running):
 `make setup` 0.7 s (uv cache warm), `crisol --help` 1.0 s (0.26 s since v0.8.1, see [perf-baseline.md](perf-baseline.md)), `crisol ui
 --help` 0.4 s, `crisol doctor` 0.6 s, `crisol chat "hello" --no-think` 1.0 s
@@ -109,7 +123,9 @@ maintainer's connection (16.9 Mbit/s, about 2.1 MB/s):
 | `Qwen3-8B-Q4_K_M.gguf` (optional upgrade) | 5.03 GB | 2380.75 s (about 40 min), measured |
 | Docker images (llama-swap, open-webui) | 7.19 GB and 5.75 GB on disk | not timed |
 
-The clean-machine timed run of the whole path is still to do.
+### What the scripts do, by hand
+
+The same steps without the scripts. Step times are the plan's estimates.
 
 1. Install Docker and the nvidia-container-toolkit, if missing (3 min): see
    "Install the system software" above.

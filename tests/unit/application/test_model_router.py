@@ -345,3 +345,213 @@ def test_last_user_text_is_empty_without_a_user_message() -> None:
     :rtype: None
     """
     assert last_user_text((Message(Role.ASSISTANT, "hello"),)) == ""
+
+
+def words(*phrases: str, use: str = "big") -> RouteRule:
+    """
+    Build a rule that matches when the prompt contains a phrase.
+
+    :param str phrases: The phrases, any of which matches.
+    :param str use: The model the rule picks.
+    :returns: The rule.
+    :rtype: RouteRule
+    """
+    return RouteRule(None, None, None, use, prompt_contains=tuple(phrases))
+
+
+def test_prompt_contains_matches_a_phrase_and_names_it() -> None:
+    """
+    A listed phrase in the last user message matches the rule.
+
+    :returns: ``None``; a pass means the model and the matched phrase are
+        in the decision.
+    :rtype: None
+    """
+    rule = words("at least", "exactly")
+    decision = choose_model(policy(rule), user("Use exactly 3 words"), None)
+    assert decision.model == "big"
+    assert decision.reason == "rule 1: prompt contains 'exactly'"
+
+
+def test_prompt_contains_ignores_case() -> None:
+    """
+    The phrase and the prompt are compared without case.
+
+    :returns: ``None``; a pass means an upper-case prompt matches.
+    :rtype: None
+    """
+    decision = choose_model(
+        policy(words("Format As")), user("FORMAT AS x"), None
+    )
+    assert decision.model == "big"
+
+
+def test_prompt_contains_is_a_plain_substring() -> None:
+    """
+    The match is a substring, with no word boundary and no pattern.
+
+    :returns: ``None``; a pass means a phrase inside a word matches and a
+        dot is not a wildcard.
+    :rtype: None
+    """
+    assert (
+        choose_model(policy(words("act")), user("exactly"), None).model
+        == "big"
+    )
+    assert (
+        choose_model(policy(words("a.t")), user("act"), None).model == "base"
+    )
+
+
+def test_prompt_contains_without_a_listed_phrase_does_not_match() -> None:
+    """
+    A prompt with none of the phrases falls through to the default.
+
+    :returns: ``None``; a pass means the default is chosen.
+    :rtype: None
+    """
+    decision = choose_model(policy(words("exactly")), user("hello"), None)
+    assert decision.model == "base"
+
+
+def test_prompt_contains_reads_only_the_last_user_message() -> None:
+    """
+    An earlier user message and an assistant reply do not count.
+
+    :returns: ``None``; a pass means the default is chosen.
+    :rtype: None
+    """
+    messages = (
+        Message(Role.USER, "exactly"),
+        Message(Role.ASSISTANT, "exactly"),
+        Message(Role.USER, "hello"),
+    )
+    assert (
+        choose_model(policy(words("exactly")), messages, None).model == "base"
+    )
+
+
+def test_prompt_contains_needs_every_other_condition() -> None:
+    """
+    The phrase list is one condition; the others must hold too.
+
+    :returns: ``None``; a pass means a phrase with a failing size
+        condition does not match.
+    :rtype: None
+    """
+    rule = RouteRule(100, None, None, "big", prompt_contains=("exactly",))
+    assert choose_model(policy(rule), user("exactly"), None).model == "base"
+
+
+def test_first_matching_rule_wins_with_phrases() -> None:
+    """
+    An earlier rule that matches beats a later phrase rule.
+
+    :returns: ``None``; a pass means rule 1 is chosen.
+    :rtype: None
+    """
+    rules = (RouteRule(None, None, False, "plain"), words("exactly"))
+    decision = choose_model(policy(*rules), user("exactly"), None)
+    assert decision.model == "plain"
+
+
+def test_a_phrase_rule_can_be_hard_in_sticky_mode() -> None:
+    """
+    A hard phrase rule overrides the loaded model; a soft one does not.
+
+    :returns: ``None``; a pass means hard switches and soft keeps.
+    :rtype: None
+    """
+    hard = RouteRule(None, None, None, "big", True, ("exactly",))
+    soft = words("exactly")
+    assert choose_model(sticky(hard), user("exactly"), "base").model == "big"
+    assert choose_model(sticky(soft), user("exactly"), "base").model == "base"
+
+
+def tools_rule(wanted: bool, use: str = "big") -> RouteRule:
+    """
+    Build a rule that matches on whether the request carries tools.
+
+    :param bool wanted: True to match a request with tools, False to match
+        one without.
+    :param str use: The model the rule picks.
+    :returns: The rule.
+    :rtype: RouteRule
+    """
+    return RouteRule(None, None, None, use, has_tools=wanted)
+
+
+def test_has_tools_true_matches_a_request_with_tools() -> None:
+    """
+    A request that carries tools matches ``has_tools: true``.
+
+    :returns: ``None``; a pass means the model and the reason come back.
+    :rtype: None
+    """
+    decision = choose_model(
+        policy(tools_rule(True)), user("hi"), None, has_tools=True
+    )
+    assert (decision.model, decision.reason) == ("big", "rule 1: has tools")
+
+
+def test_has_tools_true_does_not_match_a_request_without_tools() -> None:
+    """
+    A request with no tools falls through a ``has_tools: true`` rule.
+
+    :returns: ``None``; a pass means the default is chosen, also when the
+        argument is left out.
+    :rtype: None
+    """
+    rules = policy(tools_rule(True))
+    assert choose_model(rules, user("hi"), None).model == "base"
+    assert choose_model(rules, user("hi"), None, has_tools=False).model == (
+        "base"
+    )
+
+
+def test_has_tools_false_matches_a_request_without_tools() -> None:
+    """
+    ``has_tools: false`` matches a request with no tools only.
+
+    :returns: ``None``; a pass means it matches without tools, not with.
+    :rtype: None
+    """
+    rules = policy(tools_rule(False, "plain"))
+    without = choose_model(rules, user("hi"), None)
+    assert (without.model, without.reason) == ("plain", "rule 1: no tools")
+    with_tools = choose_model(rules, user("hi"), None, has_tools=True)
+    assert with_tools.model == "base"
+
+
+def test_has_tools_combines_with_phrases_in_one_rule() -> None:
+    """
+    Every condition of a rule must hold, tools and phrases alike.
+
+    :returns: ``None``; a pass means only tools plus a phrase match, and
+        the reason names both.
+    :rtype: None
+    """
+    rule = RouteRule(
+        None, None, None, "big", has_tools=True, prompt_contains=("call",)
+    )
+    rules = policy(rule)
+    assert choose_model(rules, user("call it"), None).model == "base"
+    assert choose_model(rules, user("hi"), None, has_tools=True).model == (
+        "base"
+    )
+    both = choose_model(rules, user("call it"), None, has_tools=True)
+    assert both.reason == "rule 1: has tools and prompt contains 'call'"
+
+
+def test_a_tools_rule_can_be_hard_in_sticky_mode() -> None:
+    """
+    A hard tools rule overrides the loaded model; a soft one does not.
+
+    :returns: ``None``; a pass means hard switches and soft keeps.
+    :rtype: None
+    """
+    hard = RouteRule(None, None, None, "big", True, None, True)
+    soft = tools_rule(True)
+    chosen = choose_model(sticky(hard), user("hi"), "base", has_tools=True)
+    kept = choose_model(sticky(soft), user("hi"), "base", has_tools=True)
+    assert (chosen.model, kept.model) == ("big", "base")

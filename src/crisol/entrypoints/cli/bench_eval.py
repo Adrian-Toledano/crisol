@@ -23,7 +23,9 @@ from rich.console import Console
 from crisol.application.evals.auto import EvalAutoRouter
 from crisol.application.evals.compare import (
     Rate,
+    ReferenceBuildError,
     pass_rate,
+    reference_builds,
     reference_scores,
 )
 from crisol.application.evals.report import margin_line
@@ -232,9 +234,9 @@ def eval_command(
             help="A reference model (alias or id, `<base>:<preset>` for "
             "a preset) whose stored rows on the same items and answer "
             "budget (same prompts, tools and scoring inputs, same "
-            "--quick or full run, same thinking switch) are the score to "
-            "beat; a run stopped early never counts. A suite stops as "
-            "soon as the run cannot reach it ('worse than the "
+            "--quick or full run, same thinking switch, same server build) "
+            "are the score to beat; a run stopped early never counts. A "
+            "suite stops as soon as the run cannot reach it ('worse than the "
             "reference') or already has it ('at least as good on this "
             "sample'); the verdict is about the items run, not the whole "
             "suite. Run the reference first with --quick. Not with "
@@ -392,6 +394,7 @@ def build_runner(
     :raises OSError: If the CSV cannot be read.
     """
     against = against_scores(options, container.registry, path, run)
+    scores, builds = against or (None, frozenset())
     stored = [] if options.fresh else read_eval_results(path)
     return EvalRunner(
         container.provider,
@@ -399,7 +402,8 @@ def build_runner(
         think=run.think,
         on_item=lambda progress: print_progress(console, progress),
         max_tokens=run.max_tokens,
-        against=against,
+        against=scores,
+        against_builds=builds,
         mode=run.mode,
         reuse=None if options.fresh else reuse_index(stored),
     )
@@ -454,16 +458,17 @@ def against_scores(
     registry: ModelRegistry,
     path: Path,
     run: ReferenceKey,
-) -> dict[str, int] | None:
+) -> tuple[dict[str, int], frozenset[str]] | None:
     """
-    Read the reference score of `--against` from the stored rows.
+    Read the reference score and builds of `--against` from the stored rows.
 
     :param EvalOptions options: What was asked.
     :param ModelRegistry registry: Resolves the reference name.
     :param Path path: The eval CSV.
     :param ReferenceKey run: What the reference rows must match.
-    :returns: The reference passes by suite, or None without `--against`.
-    :rtype: dict[str, int] | None
+    :returns: The reference passes by suite and the server builds of its
+        rows, or None without `--against`.
+    :rtype: tuple[dict[str, int], frozenset[str]] | None
     :raises typer.Exit: With code 1 when `auto` is among the models or the
         reference has no stored run with the same items and budget.
     :raises EvalCsvError: If the CSV header is not a known one.
@@ -474,14 +479,10 @@ def against_scores(
     if AUTO in options.models:
         exit_with_error("--against cannot be used with `-m auto`")
     reference = resolve_model_id(registry, options.against)
+    rows = read_eval_results(path)
+    args = (reference, run.think, run.hashes(), run.mode)
     try:
-        return reference_scores(
-            read_eval_results(path),
-            reference,
-            run.think,
-            run.hashes(),
-            run.mode,
-        )
+        return reference_scores(rows, *args), reference_builds(rows, *args)
     except ValueError as error:
         exit_with_error(str(error))
 
@@ -807,11 +808,15 @@ def run_entry(
     :rtype: list[EvalResult]
     :raises ProviderError: If the model fails; it is raised again after a
         line on standard error says which model stopped the run.
+    :raises typer.Exit: With code 1 when `--against` has a reference of
+        another or an unknown server build.
     """
     try:
         if router is not None and model_id == AUTO:
             return runner.run_auto(items, router)
         return runner.run(model_id, items)
+    except ReferenceBuildError as error:
+        exit_with_error(str(error))
     except ProviderError:
         typer.echo(
             f"eval stopped at {model_id}; its rows were not saved, the "
