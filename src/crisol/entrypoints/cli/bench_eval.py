@@ -22,6 +22,7 @@ from rich.console import Console
 
 from crisol.application.evals.auto import EvalAutoRouter
 from crisol.application.evals.compare import Rate, pass_rate
+from crisol.application.evals.report import margin_line
 from crisol.application.evals.results_csv import (
     EvalCsvError,
     append_eval_results,
@@ -263,6 +264,7 @@ def run_eval(console: Console, options: EvalOptions) -> None:
     names = options.models or (settings.default_model,)
     policy = policy_for(settings, names)
     check_header(path)
+    totals = suite_totals(settings, options.suites)
     items = load_items(settings, options.suites, options.limit, options.quick)
     container = build_container(settings)
     model_ids = resolve_entries(container.registry, names, options.presets)
@@ -282,7 +284,7 @@ def run_eval(console: Console, options: EvalOptions) -> None:
     for position, model_id in enumerate(model_ids, start=1):
         announce(console, model_id, position, len(model_ids))
         results = run_entry(runner, model_id, items, router)
-        save_and_report(console, container, path, results)
+        save_and_report(console, container, path, results, totals)
         saved += len(results)
     message = f"{saved} rows appended to {path}"
     console.print(message, markup=False, highlight=False, soft_wrap=True)
@@ -538,6 +540,28 @@ def load_items(
     return tuple(items)
 
 
+def suite_totals(
+    settings: Settings, suites: Sequence[SuiteChoice]
+) -> dict[str, int]:
+    """
+    Count the items of each whole suite, whatever the run takes of it.
+
+    :param Settings settings: Supplies `bench_prompts`.
+    :param Sequence[SuiteChoice] suites: The suites of the run.
+    :returns: The item count by suite name.
+    :rtype: dict[str, int]
+    :raises ConfigError: If an items file is invalid.
+    :raises OSError: If an items file cannot be read.
+    """
+    root = settings.bench_prompts.parent
+    totals: dict[str, int] = {}
+    for suite in suites:
+        source = SUITE_SOURCES[suite]
+        path = root / source.folder / source.filename
+        totals[suite.value] = len(read_suite(source, path))
+    return totals
+
+
 def read_suite(source: SuiteSource, path: Path) -> tuple[EvalItem, ...]:
     """
     Read one items file, turning a bad file into a configuration error.
@@ -592,14 +616,17 @@ def save_and_report(
     container: Container,
     path: Path,
     results: Sequence[EvalResult],
+    totals: dict[str, int],
 ) -> None:
     """
-    Append the rows of one model, then print its count per suite.
+    Append the rows of one model, then print its count per suite, each
+    followed by its margin line (sample size, range, truncated count).
 
     :param Console console: Where output goes.
     :param Container container: Supplies the atomic file writer.
     :param Path path: The CSV file.
     :param Sequence[EvalResult] results: The model's results.
+    :param dict[str, int] totals: Items of each whole suite, by name.
     :returns: Nothing.
     :rtype: None
     :raises EvalCsvError: If the header is not a known one.
@@ -611,6 +638,8 @@ def save_and_report(
         if scored:
             line = rate_line(suite.value, pass_rate(scored))
             console.print(line, markup=False, highlight=False)
+            note = margin_line(scored, totals[suite.value])
+            console.print(note, markup=False, highlight=False)
 
 
 def rate_line(suite: str, rate: Rate) -> str:

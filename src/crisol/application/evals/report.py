@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from crisol.application.evals.compare import Rate, pass_rate
+from crisol.application.evals.runner import TRUNCATED_PREFIX
 from crisol.domain.evals import EvalResult
 from crisol.domain.models import PRESET_SEPARATOR
 
@@ -114,6 +115,29 @@ def build_eval_report(
     rows = [make_row(run, bases) for run in picked]
     wanted = [row for row in rows if keeps(row, models, suites)]
     return tuple(sorted(wanted, key=sort_key))
+
+
+def margin_line(results: Sequence[EvalResult], total: int) -> str:
+    """
+    Say how much certainty a run gives: its size, its range, its cuts.
+
+    :param Sequence[EvalResult] results: The results of one suite in one
+        run, at least one.
+    :param int total: Items the whole suite has.
+    :returns: Text such as `ifeval sample: n=30 of 97, 95 percent range
+        +-9 points, 2 truncated`; "sample" only when the run has fewer
+        items than the suite.
+    :rtype: str
+    """
+    rate = pass_rate(results)
+    half = round((rate.high - rate.low) / 2 * PERCENT)
+    cut = sum(1 for r in results if r.detail.startswith(TRUNCATED_PREFIX))
+    name = results[0].suite
+    label = f"{name} sample" if rate.n < total else name
+    return (
+        f"{label}: n={rate.n} of {total}, 95 percent range +-{half} "
+        f"points, {cut} truncated"
+    )
 
 
 def split_runs(results: Sequence[EvalResult]) -> list[EvalRun]:

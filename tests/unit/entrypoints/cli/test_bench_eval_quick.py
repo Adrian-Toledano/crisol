@@ -231,3 +231,37 @@ def test_a_full_run_keeps_the_usual_budgets(
     RUNNER.invoke(app, [*base, "--think"])
     budgets = [r.options.max_tokens for r in item_requests(quick_env)]
     assert budgets == [1024, 4096]
+
+
+def test_quick_prints_the_margin_line_of_each_suite() -> None:
+    """
+    After each suite's count, `--quick` prints its sample size, the
+    range and the truncated count.
+
+    :returns: None when each suite has a line saying it is a sample.
+    :rtype: None
+    """
+    text = plain(run_quick().stdout)
+    for suite, shown, total in (
+        ("ifeval", 30, 97),
+        ("gsm8k", 30, 50),
+        ("bfcl", 20, 40),
+    ):
+        needle = f"{suite} sample: n={shown} of {total}, 95 percent range +-"
+        assert needle in text, text
+    assert text.count(" truncated") >= 3
+
+
+def test_a_whole_suite_run_does_not_say_sample() -> None:
+    """
+    A run of every item of a suite prints the margin without "sample".
+
+    :returns: None when the line reads `bfcl: n=40 of 40`.
+    :rtype: None
+    """
+    result = RUNNER.invoke(
+        app, ["bench", "eval", "-m", "alpha", "--suite", "bfcl"]
+    )
+    text = plain(result.stdout)
+    assert "bfcl: n=40 of 40, 95 percent range +-" in text, text
+    assert "sample" not in text

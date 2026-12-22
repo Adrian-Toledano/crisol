@@ -17,8 +17,10 @@ from crisol.application.evals.report import (
     eval_ids,
     find_run,
     last_build,
+    margin_line,
     ranges_meet,
 )
+from crisol.application.evals.runner import TRUNCATED_PREFIX
 from crisol.domain.evals import EvalResult
 
 NOW = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
@@ -447,3 +449,46 @@ def test_rows_are_ordered_by_model_preset_suite_then_think() -> None:
         ("alpha", "fast", "gsm8k"),
         ("beta", "", "gsm8k"),
     ]
+
+
+def test_the_margin_line_names_the_sample_size_and_the_range() -> None:
+    """
+    Specify the margin line of a run that is part of its suite.
+
+    :returns: None when it says n of the total, "sample", and the half of
+        the 95 percent range in points.
+    :rtype: None
+    """
+    run = make_run(passes=15, n=30)
+    rate = pass_rate(run)
+    half = round((rate.high - rate.low) / 2 * 100)
+    line = margin_line(run, 97)
+    assert line == (
+        f"gsm8k sample: n=30 of 97, 95 percent range +-{half} points, "
+        "0 truncated"
+    )
+
+
+def test_the_margin_line_does_not_say_sample_for_a_whole_suite() -> None:
+    """
+    Specify that a run with every item of the suite is not a sample.
+
+    :returns: None when the line has no "sample" and says n=30 of 30.
+    :rtype: None
+    """
+    line = margin_line(make_run(n=30), 30)
+    assert "sample" not in line
+    assert line.startswith("gsm8k: n=30 of 30, ")
+
+
+def test_the_margin_line_counts_the_truncated_replies() -> None:
+    """
+    Specify that replies cut by the token limit are counted.
+
+    :returns: None when two cut replies out of ten give "2 truncated".
+    :rtype: None
+    """
+    run = make_run(n=10)
+    cut = [replace(r, detail=f"{TRUNCATED_PREFIX}{r.detail}") for r in run[:2]]
+    line = margin_line([*cut, *run[2:]], 10)
+    assert line.endswith(", 2 truncated")

@@ -680,7 +680,11 @@ off for every request.
 
 While an entry runs, one line per finished item is printed, for example
 `  ifeval 12/97 ifeval-136 passed` (`failed`, and `(truncated)` when the reply
-was cut at the token limit); the counter is per suite. A run with more than
+was cut at the token limit); the counter is per suite. After each suite's count a margin line says how much certainty the run
+gives, for example `ifeval sample: n=30 of 97, 95 percent range +-9 points,
+2 truncated` ("sample" only when the run has fewer items than the suite;
+the half-width is that of the Wilson range; `truncated` counts replies cut
+at the token budget, which score as failures). A run with more than
 60 items per model (no `--limit`, or a limit that leaves more) first prints
 how many entries and items it will score, says it can take hours with
 thinking on and what `--limit N` and `--no-think` do, and asks `Run it?`
