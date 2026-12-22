@@ -37,21 +37,9 @@ KILLED_CODES = frozenset({1, 3})
 SURVIVED_CODES = frozenset({0})
 TIMEOUT_CODES = frozenset({36, 24, -24, 152, 255})
 OTHER_CODES = frozenset({5, 33, 34, 37})
+# Code 2 means mutmut was interrupted on that mutant: it did not finish,
+# so it counts as pending.
 PENDING_CODES = frozenset({None, 2})
-STATS_FILE = "mutmut-stats.json"
-WATCH_SECONDS = 10.0
-MIN_DONE_FOR_ESTIMATE = 5
-MINUTE = 60
-HOUR = 3600
-WATCH_NEEDS_FILES = "error: --watch needs FILES, the modules of the run"
-EMPTY_TEXT = "no mutants found yet"
-COUNT_LABELS = (
-    ("killed", "killed"),
-    ("survived", "survived"),
-    ("timeout", "timed out"),
-    ("suspicious", "suspicious"),
-    ("other", "other"),
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,7 +206,7 @@ def main(argv: Sequence[str], env: Environment) -> int:
     args = parse_args(argv)
     files = split_files(args.files)
     if args.watch and not files:
-        env.say(WATCH_NEEDS_FILES)
+        env.say("error: --watch needs FILES, the modules of the run")
         return 2
     run = show(args.folder, files, env)
     while args.watch and not run.finished:
@@ -239,20 +227,21 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("files", nargs="*", help="modules of the run")
     parser.add_argument("--folder", type=Path, default=MUTANTS_DIR)
     parser.add_argument("--watch", action="store_true")
-    parser.add_argument("--interval", type=float, default=WATCH_SECONDS)
+    parser.add_argument("--interval", type=float, default=10.0)
     return parser.parse_args(argv)
 
 
 def split_files(words: Sequence[str]) -> tuple[str, ...]:
     """
-    Split the file arguments at commas, as `make mutate FILES=` does.
+    Split the file arguments at commas, as `make mutate FILES=` does,
+    and drop a leading `./`.
 
     :param Sequence[str] words: The file arguments.
     :returns: The module paths.
     :rtype: tuple[str, ...]
     """
     parts = [part for word in words for part in word.split(",")]
-    return tuple(part for part in parts if part)
+    return tuple(part.removeprefix("./") for part in parts if part)
 
 
 def show(folder: Path, files: Sequence[str], env: Environment) -> RunStatus:
@@ -270,28 +259,6 @@ def show(folder: Path, files: Sequence[str], env: Environment) -> RunStatus:
     timing = timing_of(run, run_started(folder), env.clock())
     env.say(format_status(run, timing if run.total else None))
     return run
-
-
-def classify(code: int | None) -> str:
-    """
-    Name the kind of a mutant from its exit code, as mutmut does.
-
-    :param int | None code: The exit code, None before the mutant ran.
-    :returns: One of `KINDS`. Codes mutmut does not know are
-        `suspicious`.
-    :rtype: str
-    """
-    groups = (
-        (KILLED_CODES, "killed"),
-        (SURVIVED_CODES, "survived"),
-        (TIMEOUT_CODES, "timeout"),
-        (OTHER_CODES, "other"),
-        (PENDING_CODES, "pending"),
-    )
-    for codes, kind in groups:
-        if code in codes:
-            return kind
-    return "suspicious"
 
 
 def read_run(folder: Path, files: Sequence[str]) -> RunStatus:
@@ -389,75 +356,43 @@ def read_codes(path: Path) -> dict[str, int | None]:
     return codes if isinstance(codes, dict) else {}
 
 
-def format_status(run: RunStatus, timing: Timing | None = None) -> str:
+def classify(code: int | None) -> str:
     """
-    Describe a run in a few lines.
+    Name the kind of a mutant from its exit code, as mutmut does.
 
-    :param RunStatus run: The status of the run.
-    :param Timing | None timing: The elapsed time and the time left, or
-        None to leave them out.
-    :returns: The mutants done of total with the share and the state,
-        the counts, the module being worked on while the run lasts and
-        the timing.
+    :param int | None code: The exit code, None before the mutant ran.
+    :returns: One of `KINDS`. Codes mutmut does not know are
+        `suspicious`.
     :rtype: str
     """
-    if run.total == 0:
-        return EMPTY_TEXT
-    lines = [progress_line(run), counts_line(run)]
-    if run.current is not None:
-        lines.append(f"module {run.current}")
-    if timing is not None:
-        lines.append(timing_line(timing))
-    return "\n".join(lines)
+    groups = (
+        (KILLED_CODES, "killed"),
+        (SURVIVED_CODES, "survived"),
+        (TIMEOUT_CODES, "timeout"),
+        (OTHER_CODES, "other"),
+        (PENDING_CODES, "pending"),
+    )
+    for codes, kind in groups:
+        if code in codes:
+            return kind
+    return "suspicious"
 
 
-def progress_line(run: RunStatus) -> str:
+def run_started(folder: Path) -> float | None:
     """
-    Write the mutants done of total, the share and the state.
+    Find when the mutants began to run.
 
-    :param RunStatus run: The status of the run, with mutants.
-    :returns: A line such as `mutants 7/10 (70%), running`.
-    :rtype: str
+    mutmut writes `mutmut-stats.json` when it has collected the test
+    statistics, just before it runs the first mutant.
+
+    :param Path folder: The `mutants/` folder.
+    :returns: Seconds since the epoch, or None when the file is missing.
+    :rtype: float | None
     """
-    share = round(100 * run.done / run.total)
-    state = "finished" if run.finished else "running"
-    return f"mutants {run.done}/{run.total} ({share}%), {state}"
-
-
-def counts_line(run: RunStatus) -> str:
-    """
-    Write the count of each kind of result.
-
-    :param RunStatus run: The status of the run.
-    :returns: A line such as `killed 3, survived 1, timed out 0, ...`.
-    :rtype: str
-    """
-    counts = run.counts
-    return ", ".join(f"{label} {counts[kind]}" for kind, label in COUNT_LABELS)
-
-
-def timing_line(timing: Timing) -> str:
-    """
-    Write the elapsed time and the time left.
-
-    :param Timing timing: The timing of the run.
-    :returns: A line such as `elapsed 2m05s, left about 1h01m`.
-    :rtype: str
-    """
-    if timing.resumed:
-        if timing.left == 0:
-            return "elapsed unknown, resumed run"
-        return "elapsed unknown, left unknown, resumed run"
-    if timing.elapsed is None and timing.left == 0:
-        return "elapsed unknown"
-    if timing.elapsed is None:
-        return "elapsed unknown, mutmut is collecting test statistics"
-    elapsed = format_duration(timing.elapsed)
-    if timing.left is None:
-        return f"elapsed {elapsed}, left unknown"
-    if timing.left == 0:
-        return f"elapsed {elapsed}, nothing left"
-    return f"elapsed {elapsed}, left about {format_duration(timing.left)}"
+    try:
+        return (folder / "mutmut-stats.json").stat().st_mtime
+    except OSError:
+        return None
 
 
 def timing_of(run: RunStatus, started: float | None, now: float) -> Timing:
@@ -511,26 +446,88 @@ def time_left(elapsed: float, done: int, remaining: int) -> float | None:
         or no time has passed, because the rate would be a guess.
     :rtype: float | None
     """
-    if done < MIN_DONE_FOR_ESTIMATE or elapsed <= 0:
+    min_done = 5
+    if done < min_done or elapsed <= 0:
         return None
     return elapsed / done * remaining
 
 
-def run_started(folder: Path) -> float | None:
+def format_status(run: RunStatus, timing: Timing | None = None) -> str:
     """
-    Find when the mutants began to run.
+    Describe a run in a few lines.
 
-    mutmut writes `mutmut-stats.json` when it has collected the test
-    statistics, just before it runs the first mutant.
-
-    :param Path folder: The `mutants/` folder.
-    :returns: Seconds since the epoch, or None when the file is missing.
-    :rtype: float | None
+    :param RunStatus run: The status of the run.
+    :param Timing | None timing: The elapsed time and the time left, or
+        None to leave them out.
+    :returns: The mutants done of total with the share and the state,
+        the counts, the module being worked on while the run lasts and
+        the timing.
+    :rtype: str
     """
-    try:
-        return (folder / STATS_FILE).stat().st_mtime
-    except OSError:
-        return None
+    if run.total == 0:
+        return "no mutants found yet"
+    lines = [progress_line(run), counts_line(run)]
+    if run.current is not None:
+        lines.append(f"module {run.current}")
+    if timing is not None:
+        lines.append(timing_line(timing))
+    return "\n".join(lines)
+
+
+def progress_line(run: RunStatus) -> str:
+    """
+    Write the mutants done of total, the share and the state.
+
+    :param RunStatus run: The status of the run, with mutants.
+    :returns: A line such as `mutants 7/10 (70%), running`.
+    :rtype: str
+    """
+    share = round(100 * run.done / run.total)
+    state = "finished" if run.finished else "running"
+    return f"mutants {run.done}/{run.total} ({share}%), {state}"
+
+
+def counts_line(run: RunStatus) -> str:
+    """
+    Write the count of each kind of result.
+
+    :param RunStatus run: The status of the run.
+    :returns: A line such as `killed 3, survived 1, timed out 0, ...`.
+    :rtype: str
+    """
+    labels = (
+        ("killed", "killed"),
+        ("survived", "survived"),
+        ("timeout", "timed out"),
+        ("suspicious", "suspicious"),
+        ("other", "other"),
+    )
+    counts = run.counts
+    return ", ".join(f"{label} {counts[kind]}" for kind, label in labels)
+
+
+def timing_line(timing: Timing) -> str:
+    """
+    Write the elapsed time and the time left.
+
+    :param Timing timing: The timing of the run.
+    :returns: A line such as `elapsed 2m05s, left about 1h01m`.
+    :rtype: str
+    """
+    if timing.resumed:
+        if timing.left == 0:
+            return "elapsed unknown, resumed run"
+        return "elapsed unknown, left unknown, resumed run"
+    if timing.elapsed is None and timing.left == 0:
+        return "elapsed unknown"
+    if timing.elapsed is None:
+        return "elapsed unknown, mutmut is collecting test statistics"
+    elapsed = format_duration(timing.elapsed)
+    if timing.left is None:
+        return f"elapsed {elapsed}, left unknown"
+    if timing.left == 0:
+        return f"elapsed {elapsed}, nothing left"
+    return f"elapsed {elapsed}, left about {format_duration(timing.left)}"
 
 
 def format_duration(seconds: float) -> str:
@@ -541,12 +538,13 @@ def format_duration(seconds: float) -> str:
     :returns: `45s`, `2m10s` or `1h01m`.
     :rtype: str
     """
+    minute, hour = 60, 3600
     whole = round(seconds)
-    if whole < MINUTE:
+    if whole < minute:
         return f"{whole}s"
-    if whole < HOUR:
-        return f"{whole // MINUTE}m{whole % MINUTE:02d}s"
-    return f"{whole // HOUR}h{whole % HOUR // MINUTE:02d}m"
+    if whole < hour:
+        return f"{whole // minute}m{whole % minute:02d}s"
+    return f"{whole // hour}h{whole % hour // minute:02d}m"
 
 
 def real_environment() -> Environment:

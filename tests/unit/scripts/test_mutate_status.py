@@ -4,7 +4,7 @@ No test starts mutmut: the `mutants/` folder is built by hand in
 `tmp_path` from fixture meta files. The script is loaded by path because
 `scripts/` is not a package.
 
-The file is ordered constants, functions, then tests.
+The file is ordered constants, helpers, then tests.
 """
 
 import importlib.util
@@ -14,6 +14,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 
@@ -39,6 +40,22 @@ def load_script() -> ModuleType:
 
 
 script = load_script()
+
+
+def environment(
+    out: list[str], clock: Callable[[], float] = lambda: 200.0
+) -> Any:
+    """
+    Build a scripted environment.
+
+    :param list[str] out: Receives every printed line.
+    :param Callable[[], float] clock: Returns the time.
+    :returns: An environment whose sleep does nothing.
+    :rtype: Any
+    """
+    return script.Environment(
+        clock=clock, say=out.append, sleep=lambda _seconds: None
+    )
 
 
 def write_meta(
@@ -439,22 +456,6 @@ def test_a_report_with_timing_has_the_timing_line_last(
     assert lines[-2] == f"module {MODULE_A}"
 
 
-def environment(
-    out: list[str], clock: Callable[[], float] = lambda: 200.0
-) -> object:
-    """
-    Build a scripted environment.
-
-    :param list[str] out: Receives every printed line.
-    :param Callable[[], float] clock: Returns the time.
-    :returns: An environment whose sleep does nothing.
-    :rtype: object
-    """
-    return script.Environment(
-        clock=clock, say=out.append, sleep=lambda _seconds: None
-    )
-
-
 def test_main_prints_the_status_once(tmp_path: Path) -> None:
     """
     Run the script once.
@@ -692,3 +693,22 @@ def test_a_finished_resumed_run_says_resumed(tmp_path: Path) -> None:
     run = script.read_run(tmp_path, (MODULE_A,))
     timing = script.timing_of(run, started=100.0, now=200.0)
     assert script.timing_line(timing) == "elapsed unknown, resumed run"
+
+
+def test_files_with_a_leading_dot_slash_match_the_meta_files(
+    tmp_path: Path,
+) -> None:
+    """
+    Take files as a shell completes them.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means `./src/crisol/a.py` names the same module
+        as `src/crisol/a.py` and is reported without the `./`.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1, None])
+    out: list[str] = []
+    argv = ["--folder", str(tmp_path), f"./{MODULE_A}"]
+    script.main(argv, environment(out))
+    assert out[0].splitlines()[0] == "mutants 1/2 (50%), running"
+    assert f"module {MODULE_A}" in out[0].splitlines()
