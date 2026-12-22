@@ -60,3 +60,19 @@ models:
     file: Qwen3-8B-Q4_K_M.gguf
     roles: [chat]
     context_length: 16384
+
+# Example routing rules for `--model auto`, switched off. Remove the leading
+# "# " to use them; see docs/runtime.md ("Routing dry run") for the split
+# they give and the pass mark they must meet to become the default. The
+# code-fence rule is first and hard, so a code request always goes to the
+# 8B even when the 1.7B is loaded; the length rule is second and sticky.
+#
+# routing:
+#   default: qwen3-1.7b-q8_0
+#   sticky: true
+#   rules:
+#     - when: {code_fence: true}
+#       use: qwen3-8b-q4_k_m
+#       hard: true
+#     - when: {prompt_chars_over: 300}
+#       use: qwen3-8b-q4_k_m
