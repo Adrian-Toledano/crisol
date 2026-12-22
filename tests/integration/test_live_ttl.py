@@ -22,7 +22,6 @@ the fixture, then the helpers in the order they are called.
 import os
 import shutil
 import socket
-import subprocess
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -34,12 +33,14 @@ from typer.testing import CliRunner
 
 from crisol.application.runtime_control import NOTHING_LOADED
 from crisol.entrypoints.cli.main import app
+from tests.integration.docker_support import docker
 
 pytestmark = pytest.mark.slow
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ALIAS = "live-ttl"
 TTL_SECONDS = 5
+SLOW_DOCKER_SECONDS = 120
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,7 +130,7 @@ def build_setup(tmp_path: Path) -> LiveSetup:
     models_file.write_text(models_yaml_text(model))
     swap_config = tmp_path / "cfg" / "llama-swap.yaml"
     swap_config.parent.mkdir()
-    environment = isolated_environment(tmp_path, backend, port, swap_config)
+    environment = isolated_settings(tmp_path, backend, port, swap_config)
     environment["CRISOL_MODELS_FILE"] = str(models_file)
     container_prefix = "crisol-slow-live-ttl"
     name = f"{container_prefix}-{time.time_ns()}"
@@ -188,7 +189,8 @@ def pinned_image(backend: str) -> str:
     repository = "ghcr.io/mostlygeek/llama-swap"
     tag = read_tag(tag_keys[backend])
     image = f"{repository}:{tag}"
-    if docker("image", "inspect", image).returncode != 0:
+    inspect = docker("image", "inspect", image, timeout=SLOW_DOCKER_SECONDS)
+    if inspect.returncode != 0:
         pytest.skip(f"image {image} is not present locally")
     return image
 
@@ -212,23 +214,6 @@ def read_tag(key: str) -> str:
             if sep and name.strip() == key:
                 return value.strip()
     pytest.skip(f"{key} not found in {env_files}")
-
-
-def docker(*args: str) -> subprocess.CompletedProcess[str]:
-    """
-    Run the docker CLI and capture its text output.
-
-    :param str args: The arguments after `docker`.
-    :returns: The finished process.
-    :rtype: subprocess.CompletedProcess[str]
-    """
-    return subprocess.run(
-        ("docker", *args),
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=120,
-    )
 
 
 def free_port() -> int:
@@ -265,7 +250,7 @@ def models_yaml_text(model: Path) -> str:
     return yaml.safe_dump({"shared": shared, "models": [entry]})
 
 
-def isolated_environment(
+def isolated_settings(
     tmp_path: Path, backend: str, port: int, swap_config: Path
 ) -> dict[str, str]:
     """
@@ -344,6 +329,7 @@ def start_container(setup: LiveSetup) -> None:
         "/app/cfg/llama-swap.yaml",
         "--listen",
         "0.0.0.0:8080",
+        timeout=SLOW_DOCKER_SECONDS,
     )
     if result.returncode != 0:
         pytest.skip(f"container did not start: {result.stderr}")

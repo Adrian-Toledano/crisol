@@ -6,11 +6,12 @@ The file is ordered functions only.
 import subprocess
 
 
-def docker(*args: str) -> subprocess.CompletedProcess[str]:
+def docker(*args: str, timeout: int = 60) -> subprocess.CompletedProcess[str]:
     """
     Run the docker CLI and capture its text output.
 
     :param str args: The arguments after `docker`.
+    :param int timeout: Seconds before the call is abandoned.
     :returns: The finished process.
     :rtype: subprocess.CompletedProcess[str]
     """
@@ -19,5 +20,5 @@ def docker(*args: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
-        timeout=60,
+        timeout=timeout,
     )
