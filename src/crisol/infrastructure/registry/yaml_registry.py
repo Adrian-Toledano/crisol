@@ -291,7 +291,9 @@ def build_spec(path: Path, position: int, entry: Any) -> ModelSpec:
         raise ConfigError(f"{where}: id must be text")
     check_plain_id(where, runtime_id)
     roles = parse_roles(where, entry.get("roles"))
-    context_length = parse_context_length(where, entry.get("context_length"))
+    context_length = parse_int(
+        where, "context_length", entry.get("context_length")
+    )
     try:
         return ModelSpec(
             alias,
@@ -355,20 +357,3 @@ def parse_roles(where: str, raw: Any) -> frozenset[ModelRole]:
                 f"{where}: unknown role '{name}' (expected one of {known})"
             )
     return frozenset(ModelRole(name) for name in raw)
-
-
-def parse_context_length(where: str, raw: Any) -> int | None:
-    """
-    Check the optional `context_length` value.
-
-    :param str where: The file and entry, for messages.
-    :param Any raw: The value, or None when absent.
-    :returns: The number, or None.
-    :rtype: int | None
-    :raises ConfigError: If it is present and not an integer.
-    """
-    if raw is None:
-        return None
-    if isinstance(raw, bool) or not isinstance(raw, int):
-        raise ConfigError(f"{where}: context_length must be int")
-    return raw

@@ -27,6 +27,7 @@ from crisol.infrastructure.llamaswap.runtime import (
     server_root,
     with_client,
 )
+from crisol.infrastructure.whole_number import is_count
 
 # `/props` loads the model when it is down, so it may wait for the load.
 PROPS_TIMEOUT = httpx.Timeout(120.0, connect=2.0)
@@ -127,7 +128,7 @@ def context_of(props: Any) -> int | None:
     settings = props.get("default_generation_settings")
     inner = settings.get("n_ctx") if isinstance(settings, dict) else None
     value = inner if inner is not None else props.get("n_ctx")
-    if isinstance(value, bool) or not isinstance(value, int):
+    if not is_count(value):
         return None
     return value
 

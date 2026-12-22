@@ -12,13 +12,14 @@ fails too, the power is None (unknown), never zero.
 
 import re
 import subprocess
-from collections.abc import Callable, Sequence
 from dataclasses import replace
 
 from crisol.domain.tuning_runs import GpuReading
-from crisol.infrastructure.hardware.nvidia_smi import parse_rows, run_command
-
-Runner = Callable[[Sequence[str], float], str]
+from crisol.infrastructure.hardware.nvidia_smi import (
+    Runner,
+    parse_rows,
+    run_command,
+)
 
 SENSOR_QUERY = (
     "nvidia-smi",
