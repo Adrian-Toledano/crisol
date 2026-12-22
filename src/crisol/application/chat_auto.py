@@ -12,10 +12,8 @@ from crisol.domain.errors import ProviderError
 from crisol.domain.ports import ModelRegistry, ModelRuntime
 from crisol.domain.routing import RouteDecision, RoutePolicy
 
-AUTO_MODEL = "auto"
 
-
-class AutoRouter:
+class ChatAutoRouter:
     """
     Choose a model for each user turn.
     """

@@ -14,9 +14,7 @@ from dataclasses import dataclass
 from crisol.application.model_router import choose_model
 from crisol.domain.chat import Message, Role
 from crisol.domain.evals import EvalItem
-from crisol.domain.routing import AUTO, RoutePolicy
-
-AUTO_LABEL = AUTO
+from crisol.domain.routing import RoutePolicy
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +30,7 @@ class Choice:
     runtime_id: str
 
 
-class AutoRouter:
+class EvalAutoRouter:
     """
     Chooses the model of each eval item from a routing policy.
     """

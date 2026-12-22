@@ -17,7 +17,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from crisol.application.evals.auto import AUTO_LABEL, AutoRouter, Choice
+from crisol.application.evals.auto import Choice, EvalAutoRouter
 from crisol.application.evals.bfcl import ReturnedCall, check_bfcl
 from crisol.application.evals.gsm8k import check_gsm8k
 from crisol.application.evals.ifeval_checks import check_ifeval
@@ -33,6 +33,7 @@ from crisol.domain.chat import (
 from crisol.domain.evals import EvalItem, EvalResult, EvalSuite, one_line
 from crisol.domain.models import PRESET_SEPARATOR
 from crisol.domain.ports import LLMProvider, ModelRuntime
+from crisol.domain.routing import AUTO
 
 # Greedy decoding: the same item gives the same answer, so a rerun differs
 # only by the server, not by sampling.
@@ -132,7 +133,7 @@ class EvalRunner:
         return self._released(lambda: self._run_items(model_id, items, run_id))
 
     def run_auto(
-        self, items: Sequence[EvalItem], router: AutoRouter
+        self, items: Sequence[EvalItem], router: EvalAutoRouter
     ) -> list[EvalResult]:
         """
         Score every item on the model the router chooses for it.
@@ -145,7 +146,7 @@ class EvalRunner:
         the end, even when an item fails.
 
         :param Sequence[EvalItem] items: The items, run in order.
-        :param AutoRouter router: Chooses the model of each item.
+        :param EvalAutoRouter router: Chooses the model of each item.
         :returns: One result per item, in order.
         :rtype: list[EvalResult]
         :raises ProviderError: If the provider fails, or if the GPU cannot
@@ -175,13 +176,13 @@ class EvalRunner:
         return results
 
     def _run_routed(
-        self, items: Sequence[EvalItem], router: AutoRouter, run_id: str
+        self, items: Sequence[EvalItem], router: EvalAutoRouter, run_id: str
     ) -> list[EvalResult]:
         """
         Choose, answer and score each item in turn.
 
         :param Sequence[EvalItem] items: The items.
-        :param AutoRouter router: Chooses the model of each item.
+        :param EvalAutoRouter router: Chooses the model of each item.
         :param str run_id: The id put on every result.
         :returns: One result per item.
         :rtype: list[EvalResult]
@@ -197,7 +198,7 @@ class EvalRunner:
             loaded = choice.alias
             build = self._build_of(choice, builds)
             result = self._run_item(
-                choice.runtime_id, item, build, run_id, AUTO_LABEL
+                choice.runtime_id, item, build, run_id, AUTO
             )
             done[item.suite] += 1
             results.append(result)

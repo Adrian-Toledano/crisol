@@ -3,7 +3,7 @@
 Only fakes are used. The file is ordered constants, helpers, then tests.
 """
 
-from crisol.application.chat_auto import AutoRouter
+from crisol.application.chat_auto import ChatAutoRouter
 from crisol.domain.chat import Message, Role
 from crisol.domain.models import ModelRole, ModelSpec, RunningModel
 from crisol.domain.routing import RoutePolicy, RouteRule
@@ -16,17 +16,17 @@ BIG = ModelSpec("big", "id-big", ROLES, None)
 FENCE_RULE = RouteRule(None, None, True, "big")
 
 
-def router(runtime: FakeRuntime, sticky: bool = True) -> AutoRouter:
+def router(runtime: FakeRuntime, sticky: bool = True) -> ChatAutoRouter:
     """
     Build a router over a fence rule and the given runtime.
 
     :param FakeRuntime runtime: Tells which model is loaded.
     :param bool sticky: Whether the policy is sticky.
     :returns: The router.
-    :rtype: AutoRouter
+    :rtype: ChatAutoRouter
     """
     policy = RoutePolicy("small", sticky, (FENCE_RULE,))
-    return AutoRouter(policy, runtime, InMemoryRegistry((SMALL, BIG)))
+    return ChatAutoRouter(policy, runtime, InMemoryRegistry((SMALL, BIG)))
 
 
 def loaded(model_id: str) -> RunningModel:

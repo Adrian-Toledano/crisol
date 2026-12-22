@@ -9,7 +9,7 @@ The file is ordered constants, classes, functions, then tests.
 from dataclasses import replace
 from datetime import UTC, datetime
 
-from crisol.application.evals.auto import AutoRouter
+from crisol.application.evals.auto import EvalAutoRouter
 from crisol.application.evals.runner import (
     TRUNCATED_PREFIX,
     EvalRunner,
@@ -42,16 +42,16 @@ def make_policy(sticky: bool, hard: bool) -> RoutePolicy:
     return RoutePolicy("small", sticky, (rule,))
 
 
-def make_router(sticky: bool = False, hard: bool = False) -> AutoRouter:
+def make_router(sticky: bool = False, hard: bool = False) -> EvalAutoRouter:
     """
     Build a router whose aliases resolve through `IDS`.
 
     :param bool sticky: The sticky switch.
     :param bool hard: Whether the long-prompt rule is hard.
     :returns: The router.
-    :rtype: AutoRouter
+    :rtype: EvalAutoRouter
     """
-    return AutoRouter(make_policy(sticky, hard), IDS.__getitem__)
+    return EvalAutoRouter(make_policy(sticky, hard), IDS.__getitem__)
 
 
 class Unloads(FakeRuntime):
