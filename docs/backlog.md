@@ -37,6 +37,14 @@ meant to repeat every few phases.
 - **Then the README review and the quiz** (owner), with the quiz questions in
   `docs/research/quiz-questions.md`.
 
+## After Phase 15: clearer commands in the README usage table (owner, 2026-12-22)
+
+The owner is not fully convinced by how the commands are presented in the
+README "Usage" table. Improve it so it is clear how to write each command:
+the exact form, which arguments and options are required or optional, one
+short example per command, and when to use it. The owner reviews the new
+table (he is the main reviewer of the README); agents only help edit.
+
 ## Priority after Phase 13 and Phase 14 (owner, 2026-12-22)
 
 **Test what has never run for real (narrowed, owner 2026-12-22).** The wide
