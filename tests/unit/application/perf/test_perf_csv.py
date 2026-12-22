@@ -16,6 +16,7 @@ from crisol.application.perf.perf_csv import (
     PerfCsvError,
     PerfRow,
     build_row,
+    parse_cells,
     read_rows,
 )
 from crisol.application.perf.perf_csv import append_rows as append_with
@@ -577,3 +578,43 @@ def test_empty_version_and_build_cells_read_as_empty_text(
 
     assert row.crisol_version == ""
     assert row.llama_swap_build == ""
+
+
+def test_a_build_that_raises_type_error_names_file_and_row(
+    tmp_path: Path,
+) -> None:
+    """
+    `parse_cells` turns a `TypeError` of the build into a `PerfCsvError`.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the exact message `<path>: row N: ...`
+        and the original `TypeError` as the cause.
+    :rtype: None
+    """
+    path = tmp_path / "perf.csv"
+
+    def build(_cells: dict[str, str]) -> int:
+        raise TypeError("not a number")
+
+    with pytest.raises(PerfCsvError) as caught:
+        parse_cells(path, 7, {}, build)
+    assert str(caught.value) == f"{path}: row 7: not a number"
+    assert isinstance(caught.value.__cause__, TypeError)
+
+
+def test_a_missing_column_keeps_the_key_error_as_the_cause(
+    tmp_path: Path,
+) -> None:
+    """
+    A perf row without a required column reports the file, row and column.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the exact message and a `KeyError` cause.
+    :rtype: None
+    """
+    path = tmp_path / "perf.csv"
+    path.write_text("probe,group\ncli.help,cli\n")
+    with pytest.raises(PerfCsvError) as caught:
+        read_rows(path)
+    assert str(caught.value).startswith(f"{path}: row 2: ")
+    assert isinstance(caught.value.__cause__, KeyError)
