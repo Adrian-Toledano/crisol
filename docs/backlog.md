@@ -130,9 +130,9 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   14.5 minutes); the Docker install and the
   image pulls (llama-swap 7.19 GB, open-webui 5.75 GB on disk) were not
   timed. Still to do: the clean-machine timed run.
-- **Before Phase 15, housekeeping (owner, 2026-12-22): Open WebUI follow-ups.** Check `crisol ui stop` in detail, and measure
-  whether the background-task switches let the ttl expire (`nvidia-smi`
-  after a chat).
+- **Before Phase 15, housekeeping (owner, 2026-12-22): Open WebUI follow-ups.** Measure whether the background-task switches let
+  the ttl expire (`nvidia-smi` after a chat). `crisol ui stop` was checked
+  on 2026-12-22 (see "Full real-path quickstart test" below).
 - **Reflection loop (dropped) and `crisol server` (deferred).** Plan Phase 2
   (commits 28-40) is dropped (ADR-0034, 2026-12-19): it offers no benefit for
   us. The server (42-46) has nothing left to serve (ADR-0022); the idea is
