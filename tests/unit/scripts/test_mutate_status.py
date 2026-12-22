@@ -596,3 +596,26 @@ def test_watch_without_files_is_an_error_with_exit_code_2(
     assert script.main(argv, environment(out)) == 2
     assert len(out) == 1
     assert "FILES" in out[0]
+
+
+def test_watch_ends_on_a_line_that_says_finished(tmp_path: Path) -> None:
+    """
+    Watch a run that ends right after the first look.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None. A pass means the run ends between the first read and
+        the loop check, and the last line printed still says finished.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, [1, None])
+    out: list[str] = []
+    ticks: list[float] = []
+
+    def clock() -> float:
+        ticks.append(1.0)
+        write_meta(tmp_path, MODULE_A, [1, 1])
+        return 5.0
+
+    argv = ["--folder", str(tmp_path), "--watch", MODULE_A]
+    assert script.main(argv, environment(out, clock)) == 0
+    assert out[-1].splitlines()[0] == "mutants 2/2 (100%), finished"

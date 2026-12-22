@@ -216,10 +216,10 @@ def main(argv: Sequence[str], env: Environment) -> int:
     if args.watch and not files:
         env.say(WATCH_NEEDS_FILES)
         return 2
-    show(args.folder, files, env)
-    while args.watch and not read_run(args.folder, files).finished:
+    run = show(args.folder, files, env)
+    while args.watch and not run.finished:
         env.sleep(args.interval)
-        show(args.folder, files, env)
+        run = show(args.folder, files, env)
     return 0
 
 
@@ -251,19 +251,21 @@ def split_files(words: Sequence[str]) -> tuple[str, ...]:
     return tuple(part for part in parts if part)
 
 
-def show(folder: Path, files: Sequence[str], env: Environment) -> None:
+def show(folder: Path, files: Sequence[str], env: Environment) -> RunStatus:
     """
     Print the status of the run once.
 
     :param Path folder: The `mutants/` folder.
     :param Sequence[str] files: The module paths of the run.
     :param Environment env: The injected outside world.
-    :returns: Nothing.
-    :rtype: None
+    :returns: The run that was printed, so the caller decides on what
+        the reader saw and not on a second read.
+    :rtype: RunStatus
     """
     run = read_run(folder, files)
     timing = timing_of(run, run_started(folder), env.clock())
     env.say(format_status(run, timing if run.total else None))
+    return run
 
 
 def classify(code: int | None) -> str:
