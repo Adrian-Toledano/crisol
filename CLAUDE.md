@@ -36,7 +36,9 @@ and stop instead of improvising.
   Standing rule (user, 2026-12-22): the coordinator also squash-merges a small code PR, and tells
   the user afterwards, when CI is green on the exact head commit, a fresh locked checkout passes
   `make check`, the review finds no real bug left, and the change adds no port or dependency and
-  changes no default. Tags, releases and Phase 15 still need the user (`docs/decision-policy.md`).
+  changes no default. Tags and releases still need the user. In Phase 15 the coordinator applies the findings the
+  owner approved and the low-risk behavior-preserving ones; release, tags and structural changes stay
+  with the owner (`docs/decision-policy.md`).
 - Run `make check` before every commit. Do not commit if it fails.
 - Once the code works and `make check` passes, commit it on the work branch, then tell the user so they can review.
   Present, in this order:

@@ -127,8 +127,8 @@ This takes effect when the owner approves this policy and the stop rule in
   review finds no real bug left; and the change is small, adds no port and no
   dependency, and changes no default or behavior a user would notice beyond the
   fix or feature it names. Merged branches are deleted afterwards. Still asked:
-  anything that adds a port or a dependency, anything that changes a default,
-  every tag and release, and Phase 15.
+  anything that adds a port or a dependency beyond the conditional grant,
+  anything that changes a default, and every tag and release.
 - **Machine time:** 75 minutes in total for the router eval and the quick-eval
   timing (Phase 14), the CPU measurement and the CPU baseline run (Phase 13), and
   the real-stack tests. A run starts only when the GPU has no model loaded and
@@ -136,7 +136,8 @@ This takes effect when the owner approves this policy and the stop rule in
   start and end.
 - **`crisol runtime recover`** may be run under the same idle condition
   (Open WebUI is down for about a minute).
-- **Consolidation findings (Phase 15):** the coordinator applies the low-risk
+- **Consolidation findings (Phase 15):** the owner approves findings by name;
+  the coordinator applies the approved ones and, alone, the low-risk
   behavior-preserving ones (renames, unused code, duplicated helpers, tests
-  unchanged) and waits for the owner on anything that moves modules or changes a
-  structure.
+  unchanged). Anything that moves modules or changes a structure, and every
+  release and tag of Phase 15, waits for the owner.
