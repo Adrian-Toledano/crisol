@@ -133,9 +133,24 @@ write_env() {
     SKIPPED+=("${ENV_FILE} (exists, left as it is)")
     return
   fi
-  run cp "${ROOT}/deploy/runtime/.env.example" "${ENV_FILE}"
-  run sed -i "s|^MODELS_DIR=.*|MODELS_DIR=${MODELS_DIR}|" "${ENV_FILE}"
+  if [ "${DRY_RUN}" -eq 1 ]; then
+    echo "[dry-run] write ${ENV_FILE} (MODELS_DIR=${MODELS_DIR})"
+  else
+    write_env_file
+  fi
   DONE+=("created ${ENV_FILE} (MODELS_DIR=${MODELS_DIR})")
+}
+
+write_env_file() {
+  local tmp line
+  tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
+  while IFS= read -r line || [ -n "${line}" ]; do
+    case "${line}" in
+      MODELS_DIR=*) printf 'MODELS_DIR=%s\n' "${MODELS_DIR}" ;;
+      *) printf '%s\n' "${line}" ;;
+    esac
+  done < "${ROOT}/deploy/runtime/.env.example" > "${tmp}"
+  mv "${tmp}" "${ENV_FILE}"
 }
 
 report() {

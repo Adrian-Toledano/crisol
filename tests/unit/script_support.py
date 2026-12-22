@@ -83,6 +83,7 @@ def make_sandbox(
     docker: bool,
     git_clean: bool = True,
     curl_ok: bool = True,
+    home_name: str = "home",
 ) -> Sandbox:
     """
     Build a sandbox.
@@ -92,6 +93,7 @@ def make_sandbox(
     :param bool docker: whether the docker stub works.
     :param bool git_clean: whether the git stub reports a clean tree.
     :param bool curl_ok: whether the curl stub succeeds.
+    :param str home_name: the name of the HOME folder.
     :returns: the sandbox.
     :rtype: Sandbox
     """
@@ -100,7 +102,7 @@ def make_sandbox(
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO_ROOT / name, target)
-    home = tmp_path / "home"
+    home = tmp_path / home_name
     home.mkdir()
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()

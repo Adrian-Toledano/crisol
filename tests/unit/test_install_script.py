@@ -82,6 +82,23 @@ def test_install_creates_models_dir_and_env(tmp_path: Path) -> None:
     assert f"MODELS_DIR={box.home / 'models'}" in env_text.splitlines()
 
 
+def test_install_env_line_survives_special_characters_in_home(
+    tmp_path: Path,
+) -> None:
+    """
+    Check a HOME with sed-special characters is written to .env as is.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means the MODELS_DIR line holds the exact path.
+    :rtype: None
+    """
+    box = make_sandbox(tmp_path, gpu=True, docker=True, home_name="a|b&c\\d e")
+    done = run_script(box, "install.sh")
+    env_text = (box.root / "deploy/runtime/.env").read_text()
+    assert done.returncode == 0, done.stderr
+    assert f"MODELS_DIR={box.home}/models" in env_text.splitlines()
+
+
 def test_install_pulls_and_syncs_in_a_clean_checkout(tmp_path: Path) -> None:
     """
     Check a clean checkout with a remote runs the pull and the locked sync.
