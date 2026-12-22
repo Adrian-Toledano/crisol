@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-22
+
+Phase 12, the model router. The router eval of `auto` (quality and speed
+against fixed models) is pending and will be measured with Phase 14.
+
 ### Changed
 
 - The README Quickstart is three commands: clone, `./install.sh`,
