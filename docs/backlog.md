@@ -3,25 +3,6 @@
 Ideas that were deferred, each with one line saying why. Nothing here is
 scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 
-## Priority (owner, 2026-12-21)
-
-Decide first, then build. The decision note is `docs/research/light-models.md`.
-
-- **PRIORITY 1: run LLMs on integrated graphics or on the CPU (targeted at
-  light models).** Today Crisol needs an NVIDIA GPU (CUDA image, `nvidia-smi`
-  detection, GPU-based tune and doctor). Goal: a machine without one can run a
-  light model. **Decide CPU only vs integrated graphics only vs both first**
-  (and on which one the light model runs) before implementing. Unmeasured
-  whether the integrated graphics beats the CPU (the backlog checked this
-  machine: Intel UHD Graphics 630, Mesa Vulkan works). Replaces the old items
-  "Small model for PCs without a GPU" and "Lighter models for measurement
-  runs" (smaller models, for example under 1B, also make tuning and timing
-  runs on the owner's PC faster).
-- **PRIORITY 2: pick a light model that runs on CPU or integrated graphics and
-  make it the project's default.** Needs the model and licence choice (Apache-2.0
-  preferred; candidates in the note, Qwen3-1.7B suggested). Until a GPU is
-  detected the provider stays the fake one (owner, 2026-12-21).
-
 ## Consolidation phase after Phase 14 (owner idea, 2026-12-22)
 
 Like Phase 9 (the consolidation review, v0.9.0): no new feature, code and
@@ -73,46 +54,8 @@ this pass.
   model (browser part).
 - README rendering on GitHub and the GIF pacing.
 
-## Router follow-up: more signals (owner, 2026-12-22)
-
-Built on branch `feat/router-signals` (both signals, dry run included); the
-measurement of a real rule set on the quick sample is still to do.
-
-After Phase 14 (so a rule can be tested in minutes), add two rule signals to
-the model router (ADR-0038), both pure functions of the request with no model
-call:
-
-- **A word rule** (`prompt_contains`): route to the bigger model when the
-  message contains listed phrases, for example "at least", "without using",
-  "exactly", "in all lowercase", "format as". Aimed at instruction-heavy
-  prompts, where the 8B beat the 1.7B on IFEval. Risk: the phrases must not be
-  written by reading the eval items; check the rule on items that were not used
-  to choose the phrases.
-- **A tools rule** (`has_tools`): route to a chosen model when the request
-  defines tools. On BFCL the 1.7B and the 8B scored the same, so measure before
-  assuming a gain.
-
-Left out on purpose: an explicit hint such as `@big`. When the owner wants to
-pick the model, he passes `--model` himself.
-
 ## Priority (owner, 2026-12-22)
 
-- **HIGH PRIORITY: faster, shorter evals.** The full eval suites take too long
-  on the owner's PC (the 8B IFEval alone took about 38 minutes, GSM8K about 25).
-  Find a way to measure a model in a few minutes: a fixed smaller sample per
-  suite with a stated margin of error, early stopping, fewer or shorter
-  prompts, and a quick mode for routine checks (the full run stays for
-  releases). This also unblocks the router eval (Phase 12, commit 269) and the
-  CPU model measurement (Phase 13).
-- **After Phase 13: licence notice in `crisol model pull`.** Print the licence
-  of the model from its card before downloading and ask to continue; models
-  that are not on the checked list (Apache-2.0 or MIT) get a plain warning that
-  the licence is the user's responsibility. Open a PR for it once Phase 13 is
-  released (owner, 2026-12-22).
-- **HIGH PRIORITY: test the three-command quickstart on a real clean
-  machine** (owner, 2026-12-22). `install.sh` and `quickstart.sh` are merged but
-  tested only in a sandbox with stubbed tools: never run on a clean machine,
-  never with the real download prompt, never with `git pull` on a real remote.
 - **HIGH PRIORITY: full real-path quickstart test, one dedicated window**
   (owner, 2026-12-21). The throwaway-container test (fresh clone, `uv`
   install, `install.sh`, `quickstart.sh --dry-run` and `--yes` with the fake
@@ -139,21 +82,6 @@ pick the model, he passes `--model` himself.
   under "Done" although nothing changed. Not covered: real GPU, Docker, the
   download, `git pull` on a real clone (the repository is private, so an
   anonymous clone gives 404, as expected until it is public).
-
-## Priority (user, 2026-12-21)
-
-Do this before the other items. The plan is agreed (`docs/research/model-router.md`); it is being built as Phase 12.
-
-- **PRIORITY: a model router (asked 2026-12-21).** Choose the right model for
-  the task automatically (for example a small model for short chat and
-  autocomplete, a larger one for code or long answers). Open questions for the
-  plan: where the choice is made (a Crisol layer in front of the endpoint, or
-  llama-swap), what decides it (a rule on request size, the preset, a tag, or a
-  small classifier model), how it stays inside the connector line of ADR-0031
-  (the router picks a model for a request, it never lets model output act on the
-  machine), the VRAM cost of swaps (a swap takes 2.6 s) and how to measure that
-  it picks well (the eval harness). Not to be confused with "llama-server
-  router mode" below, which is about replacing llama-swap.
 
 The README rework and the license were done in v0.9.4 and v0.9.5.
 
@@ -327,12 +255,21 @@ Kept, not scheduled. Continue is parked: the owner is not pursuing it.
 - `crisol ui` waits (up to 30 s) for Open WebUI before opening the browser
   (released in v0.4.1).
 - Open WebUI on llama-swap (v0.3.0) and the doctor checks for it.
-
-## Speed-up candidates from the Phase 10 baseline
-
-Done in v0.8.1: the tune-flow test (10.1 s to 0.46 s, it no longer really sleeps) and the
-start-up lazy import (`cli.help` 0.51 s to 0.26 s, `cli.version` 0.44 s to 0.20 s). The
-remaining start-up (about 0.2 s) is typer, rich and click themselves. Checked 2026-12-21: no test
-really sleeps any more (the slowest takes 1.0 s, the suite 23 s), so a fake clock
-is not needed. Measure with `crisol perf profile tests` and
-compare with `crisol perf compare`.
+- Phase 10 speed-ups (v0.8.1): the tune-flow test went from 10.1 s to 0.46 s
+  (it no longer really sleeps) and the start-up lazy import cut `cli.help`
+  from 0.51 s to 0.26 s and `cli.version` from 0.44 s to 0.20 s. The rest of
+  the start-up (about 0.2 s) is typer, rich and click. No test really sleeps
+  any more (checked 2026-12-21: slowest 1.0 s, suite 23 s). Measure with
+  `crisol perf profile tests` and `crisol perf compare`.
+- Phase 12, model router (v0.10.0): `--model auto`, `crisol model route`.
+- Phase 14, faster evals (v0.11.0): `--quick`, `--against`, reuse of stored
+  results, a stated margin; replaces the old "faster, shorter evals" item.
+- Phase 13, CPU backend and light model (v0.12.0): `backend: cpu`, the
+  0.8B example; replaces the old priority 1 and 2 items (run on the CPU, pick
+  a light model). The light model stays an example, not shipped.
+- Router signals `prompt_contains` and `has_tools` (PR #93). Still to do:
+  measure a real rule set on the quick sample.
+- Licence notice before `crisol model pull` (PR #94, ADR-0041).
+- Quickstart clean-container test (2026-12-22) and its rough edges (PR #89).
+- Live check of `ttl: 0` and "/" in ids, and of the Open WebUI picker
+  (PR #96).

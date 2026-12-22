@@ -93,4 +93,4 @@ unreachable-rule check that exists is the length range (`over` below
 An explicit hint such as `@big` in the text stays out: when the owner wants a
 model, he passes `--model`. The words must not be picked by reading the eval
 items; a word rule is checked on items that were not used to choose the
-phrases (backlog, "Router follow-up").
+phrases (backlog, Done: router signals).
