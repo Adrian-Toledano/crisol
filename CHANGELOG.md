@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `./install.sh` installs or updates Crisol in one step: `git pull --ff-only`
+  in a clean checkout, `uv sync --locked`, and the settings, `~/models` and
+  `deploy/runtime/.env` only when missing. `--dry-run` prints the actions.
+  It never uses sudo.
+
 ## [0.9.6] - 2026-12-21
 
 ### Changed
