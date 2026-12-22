@@ -71,6 +71,25 @@ BAD_BLOCKS = {
         "    - {when: {prompt_chars_over: many}, use: big}\n",
         "prompt_chars_over must be int",
     ),
+    "when not a mapping": (
+        "routing:\n  default: small\n  rules:\n    - {when: [a], use: big}\n",
+        "routing rule 1: when must be a mapping",
+    ),
+    "under not an int": (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {prompt_chars_under: few}, use: big}\n",
+        "routing rule 1: prompt_chars_under must be int",
+    ),
+    "over not positive": (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {prompt_chars_over: -5}, use: big}\n",
+        "routing rule 1: prompt_chars_over must be positive",
+    ),
+    "under not positive": (
+        "routing:\n  default: small\n  rules:\n"
+        "    - {when: {prompt_chars_under: 0}, use: big}\n",
+        "routing rule 1: prompt_chars_under must be positive",
+    ),
     "code_fence not a bool": (
         "routing:\n  default: small\n  rules:\n"
         "    - {when: {code_fence: 1}, use: big}\n",
@@ -213,3 +232,23 @@ def test_a_bad_block_is_a_config_error(
         read_route_policy(path)
     assert str(path) in str(caught.value)
     assert message in str(caught.value)
+
+
+def test_a_bad_model_entry_error_names_the_models_file(
+    tmp_path: Path,
+) -> None:
+    """
+    A mistake in the models list is reported with the file path.
+
+    :param Path tmp_path: A scratch folder.
+    :returns: Nothing. Passes when ConfigError names the file.
+    :rtype: None
+    """
+    path = tmp_path / "models.yaml"
+    path.write_text(
+        "models:\n  - {alias: small, roles: [chat]}\n"
+        "routing:\n  default: small\n"
+    )
+    with pytest.raises(ConfigError) as caught:
+        read_route_policy(path)
+    assert str(path) in str(caught.value)
