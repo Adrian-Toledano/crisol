@@ -549,3 +549,388 @@ def test_a_string_exit_code_is_not_counted(tmp_path: Path) -> None:
     }
     write_meta(tmp_path, MODULE_A, results)
     assert script.read_report(tmp_path, ()).total_seconds == 2.0
+
+
+def write_raw(folder: Path, name: str, data: object) -> None:
+    """
+    Write any JSON value as a meta or stats file.
+
+    :param Path folder: The `mutants/` folder.
+    :param str name: The file name under the folder.
+    :param object data: The JSON value.
+    :returns: None.
+    :rtype: None
+    """
+    path = folder / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def read_text(folder: Path) -> str:
+    """
+    Read the whole run of a folder and format it.
+
+    :param Path folder: The `mutants/` folder.
+    :returns: The report text.
+    :rtype: str
+    """
+    text: str = script.format_report(script.read_report(folder, ()))
+    return text
+
+
+KIND_CASES = [
+    (1, "killed"),
+    (3, "killed"),
+    (0, "survived"),
+    (36, "timeout"),
+    (24, "timeout"),
+    (-24, "timeout"),
+    (152, "timeout"),
+    (255, "timeout"),
+    (7, "suspicious"),
+]
+
+
+@pytest.mark.parametrize(("code", "kind"), KIND_CASES)
+def test_kind_of_names_each_code(code: int, kind: str) -> None:
+    """
+    Check the kind of one exit code.
+
+    :param int code: An exit code.
+    :param str kind: The expected kind.
+    :returns: None; a pass means `kind_of` gives the kind for the code.
+    :rtype: None
+    """
+    assert script.kind_of(code) == kind
+
+
+@pytest.mark.parametrize(("code", "kind"), KIND_CASES)
+def test_a_read_mutant_gets_the_kind_of_its_code(
+    tmp_path: Path, code: int, kind: str
+) -> None:
+    """
+    Check the kind a mutant gets when read from a meta file.
+
+    :param Path tmp_path: A temporary folder.
+    :param int code: An exit code.
+    :param str kind: The expected kind.
+    :returns: None; a pass means the one mutant read has that kind.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, {f"{FUNC_A}__mutmut_1": (code, 1.5)})
+    mutants = script.read_mutants(tmp_path, ())
+    assert [m.kind for m in mutants] == [kind]
+
+
+@pytest.mark.parametrize("code", [2, None])
+def test_a_pending_code_is_skipped_when_reading(
+    tmp_path: Path, code: int | None
+) -> None:
+    """
+    Check that code 2 and None are left out of the mutants read.
+
+    :param Path tmp_path: A temporary folder.
+    :param int | None code: A pending exit code.
+    :returns: None; a pass means only the mutant with code 1 is read.
+    :rtype: None
+    """
+    results: dict[str, tuple[int | None, Any]] = {
+        f"{FUNC_A}__mutmut_1": (1, 1.0),
+        f"{FUNC_A}__mutmut_2": (code, 5.0),
+    }
+    write_meta(tmp_path, MODULE_A, results)
+    mutants = script.read_mutants(tmp_path, ())
+    assert [m.key for m in mutants] == [f"{FUNC_A}__mutmut_1"]
+
+
+def test_a_suspicious_code_adds_no_kind_and_keeps_the_totals(
+    tmp_path: Path,
+) -> None:
+    """
+    Check a run that mixes an unknown code with a normal one.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the total counts both mutants, the kinds
+        hold only `killed` and no other kind appears.
+    :rtype: None
+    """
+    results: dict[str, tuple[int | None, Any]] = {
+        f"{FUNC_A}__mutmut_1": (1, 1.0),
+        f"{FUNC_A}__mutmut_2": (7, 5.0),
+    }
+    write_meta(tmp_path, MODULE_A, results)
+    report = script.read_report(tmp_path, ())
+    assert report.total_seconds == 6.0
+    assert report.by_kind == {"killed": 1.0}
+
+
+def test_a_run_with_no_survivors_or_timeouts_shows_zero_shares(
+    tmp_path: Path,
+) -> None:
+    """
+    Check the time by result line for killed mutants only.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means survived and timed out read `0.0s (0%)`.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, {f"{FUNC_A}__mutmut_1": (1, 4.0)})
+    assert "survived 0.0s (0%), timed out 0.0s (0%)" in read_text(tmp_path)
+
+
+def test_shares_are_rounded_not_cut(tmp_path: Path) -> None:
+    """
+    Check the shares of a total split one third and two thirds.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means 33% and 67%, not 33% and 66%.
+    :rtype: None
+    """
+    results: dict[str, tuple[int | None, Any]] = {
+        f"{FUNC_A}__mutmut_1": (1, 1.0),
+        f"{FUNC_A}__mutmut_2": (36, 2.0),
+    }
+    write_meta(tmp_path, MODULE_A, results)
+    assert (
+        "time by result: killed 1.0s (33%), survived 0.0s (0%), "
+        "timed out 2.0s (67%)"
+    ) in read_text(tmp_path)
+
+
+def test_the_whole_text_without_stats_is_exact(tmp_path: Path) -> None:
+    """
+    Check every line of a small report with no stats file.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the text equals the expected lines,
+        blank separators and ranks from 1 included.
+    :rtype: None
+    """
+    results: dict[str, tuple[int | None, Any]] = {
+        "f__mutmut_1": (1, 1.0),
+        "f__mutmut_2": (0, 3.0),
+        "f__mutmut_3": (36, 2.0),
+    }
+    write_meta(tmp_path, "a.py", results)
+    expected = [
+        "a.py: 3 mutants, 6.0s, 2.000s per mutant, slowest f__mutmut_2 3.00s",
+        "",
+        "mutant seconds 6.0s, stats phase unknown",
+        "tests per mutated function: unknown",
+        "time by result: killed 1.0s (17%), survived 3.0s (50%), "
+        "timed out 2.0s (33%)",
+        "",
+        "slowest mutants (top 5)",
+        "1. 3.00s f__mutmut_2",
+        "2. 2.00s f__mutmut_3",
+        "3. 1.00s f__mutmut_1",
+    ]
+    assert read_text(tmp_path).split("\n") == expected
+
+
+def test_a_missing_file_line_follows_a_blank_line(tmp_path: Path) -> None:
+    """
+    Check the separator before the missing-file line.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means a blank line, then the missing line, at
+        the end of the text.
+    :rtype: None
+    """
+    write_meta(tmp_path, "a.py", {"f__mutmut_1": (1, 1.0)})
+    report = script.read_report(tmp_path, ("a.py", "z.py"))
+    lines = script.format_report(report).split("\n")
+    assert lines[-2:] == ["", "no meta file for: z.py"]
+    assert lines[-3] == "1. 1.00s f__mutmut_1"
+
+
+def test_a_median_between_two_counts_prints_with_a_fraction(
+    tmp_path: Path,
+) -> None:
+    """
+    Check four functions whose median is 4.5.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the text says `median 4.5`.
+    :rtype: None
+    """
+    counts = {"f1": 1, "f2": 2, "f3": 7, "f4": 8}
+    results: dict[str, tuple[int | None, Any]] = {
+        f"{name}__mutmut_1": (1, 1.0) for name in counts
+    }
+    write_meta(tmp_path, "a.py", results)
+    write_stats(tmp_path, 1.0, counts)
+    text = read_text(tmp_path)
+    assert "tests per mutated function: min 1, median 4.5, max 8" in text
+
+
+def test_an_uneven_set_of_test_counts_has_a_median_not_a_mean(
+    tmp_path: Path,
+) -> None:
+    """
+    Check counts of 1, 1 and 10 per function.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means min 1, median 1 and max 10.
+    :rtype: None
+    """
+    counts = {"f1": 1, "f2": 1, "f3": 10}
+    results: dict[str, tuple[int | None, Any]] = {
+        f"{name}__mutmut_1": (1, 1.0) for name in counts
+    }
+    write_meta(tmp_path, "a.py", results)
+    write_stats(tmp_path, 1.0, counts)
+    report = script.read_report(tmp_path, ())
+    assert report.tests_per_function == (1, 1.0, 10)
+
+
+def test_an_empty_run_with_a_stats_file_has_no_test_summary(
+    tmp_path: Path,
+) -> None:
+    """
+    Check the test counts when no mutant ran.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means `tests_per_function` is None.
+    :rtype: None
+    """
+    write_stats(tmp_path, 1.0, {FUNC_A: 3})
+    assert script.read_report(tmp_path, ()).tests_per_function is None
+
+
+def test_a_zero_baseline_is_printed_as_zero(tmp_path: Path) -> None:
+    """
+    Check a `stats_time` of 0.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means `stats phase 0.0s`, not unknown.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, {f"{FUNC_A}__mutmut_1": (1, 1.0)})
+    write_stats(tmp_path, 0, {FUNC_A: 1})
+    assert "stats phase 0.0s" in read_text(tmp_path)
+
+
+META_CASES = [
+    {"durations_by_key": {"f__mutmut_1": 1.0}},
+    {"exit_code_by_key": {"f__mutmut_1": 1}},
+    {
+        "exit_code_by_key": {"f__mutmut_1": None},
+        "durations_by_key": {"f__mutmut_1": 1.0},
+    },
+    {
+        "exit_code_by_key": {"f__mutmut_1": 1},
+        "durations_by_key": {"f__mutmut_1": "1.0"},
+    },
+    ["f__mutmut_1"],
+]
+
+
+@pytest.mark.parametrize("data", META_CASES)
+def test_a_malformed_meta_file_gives_no_mutants(
+    tmp_path: Path, data: object
+) -> None:
+    """
+    Check meta files with a missing, null or wrong typed part.
+
+    :param Path tmp_path: A temporary folder.
+    :param object data: The content of the meta file.
+    :returns: None; a pass means no mutants and no crash.
+    :rtype: None
+    """
+    write_raw(tmp_path, "a.py.meta", data)
+    assert script.read_mutants(tmp_path, ()) == []
+    assert read_text(tmp_path) == "no timed mutants found yet"
+
+
+def test_a_stats_file_that_is_a_list_is_unknown(tmp_path: Path) -> None:
+    """
+    Check a stats file whose JSON is a list.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means no baseline and no test counts.
+    :rtype: None
+    """
+    write_meta(tmp_path, MODULE_A, {f"{FUNC_A}__mutmut_1": (1, 1.0)})
+    write_raw(tmp_path, "mutmut-stats.json", [1, 2])
+    report = script.read_report(tmp_path, ())
+    assert report.baseline is None
+    assert report.tests_per_function is None
+
+
+def test_an_existing_csv_with_content_gets_no_second_header(
+    tmp_path: Path,
+) -> None:
+    """
+    Check that a file with rows is appended to without a header.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the old line stays first and the header
+        appears once, never again.
+    :rtype: None
+    """
+    build_run(tmp_path)
+    target = tmp_path / "times.csv"
+    target.write_text("old,line\n", encoding="utf-8")
+    script.append_csv(target, "2026-01-02", script.read_report(tmp_path, ()))
+    lines = target.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "old,line"
+    assert "date,module,mutants,seconds" not in lines
+    assert len(lines) == 3
+
+
+def test_split_files_drops_empty_parts() -> None:
+    """
+    Check empty words and empty parts of the FILES argument.
+
+    :returns: None; a pass means only the two names remain.
+    :rtype: None
+    """
+    assert script.split_files(["a.py,,b.py", ""]) == ("a.py", "b.py")
+
+
+def test_positional_files_and_folder_report_only_the_named_module(
+    tmp_path: Path,
+) -> None:
+    """
+    Check `main` with a file name and `--folder`.
+
+    :param Path tmp_path: A temporary folder.
+    :returns: None; a pass means the text holds module B and not A.
+    :rtype: None
+    """
+    build_run(tmp_path)
+    out: list[str] = []
+    env = script.Environment(say=out.append, today=lambda: "2026-01-02")
+    assert script.main([MODULE_B, "--folder", str(tmp_path)], env) == 0
+    assert MODULE_B in out[0]
+    assert MODULE_A not in out[0]
+
+
+def test_the_default_folder_is_mutants() -> None:
+    """
+    Check the default of `--folder`.
+
+    :returns: None; a pass means it is `Path("mutants")`.
+    :rtype: None
+    """
+    assert script.parse_args([]).folder == Path("mutants")
+
+
+def test_a_run_without_folder_reads_mutants_of_the_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Check `main` with no `--folder` in a folder that has `mutants/`.
+
+    :param Path tmp_path: A temporary folder.
+    :param pytest.MonkeyPatch monkeypatch: Changes the working folder.
+    :returns: None; a pass means the module of that folder is reported.
+    :rtype: None
+    """
+    build_run(tmp_path / "mutants")
+    monkeypatch.chdir(tmp_path)
+    out: list[str] = []
+    env = script.Environment(say=out.append, today=lambda: "2026-01-02")
+    assert script.main([], env) == 0
+    assert MODULE_A in out[0]
