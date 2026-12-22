@@ -159,7 +159,8 @@ def build_groups(
     :returns: The server group, then the editor group.
     :rtype: Groups
     """
-    editor = build_editor_checks(container)
+    start_hint = CPU_START_HINT if settings.backend == "cpu" else START_HINT
+    editor = build_editor_checks(container, start_hint)
     if deep:
         probes = container.deep_probes
         editor += build_deep_checks(probes, container.registry)
@@ -206,11 +207,14 @@ def build_server_checks(
     return checks
 
 
-def build_editor_checks(container: Container) -> list[Check]:
+def build_editor_checks(
+    container: Container, start_hint: str = START_HINT
+) -> list[Check]:
     """
     Make the editor checks over the engine's `/v1/models` entries.
 
     :param Container container: The wired ports.
+    :param str start_hint: The command that starts the server.
     :returns: The six checks, in the order they are shown.
     :rtype: list[Check]
     """
@@ -219,7 +223,7 @@ def build_editor_checks(container: Container) -> list[Check]:
         container.registry, SharedSettings()
     )
     return [
-        EditorEndpointCheck(served),
+        EditorEndpointCheck(served, start_hint),
         EditorKeyCheck(served),
         EditorModelsListedCheck(served, source),
         EditorToolCallingCheck(served, source),

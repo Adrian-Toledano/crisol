@@ -178,6 +178,22 @@ def all_checks(container: Container, settings: Settings) -> list[Check]:
     return [check for _, members in groups for check in members]
 
 
+def hint_of(container: Container, settings: Settings, name: str) -> str:
+    """
+    Run the checks and give the fix hint of one.
+
+    :param Container container: The wired ports.
+    :param Settings settings: The settings.
+    :param str name: The check name.
+    :returns: Its fix hint.
+    :rtype: str
+    """
+    results = {c.name: c.run() for c in all_checks(container, settings)}
+    hint = results[name].fix_hint
+    assert hint is not None
+    return hint
+
+
 def _boom() -> list[RunningModel]:
     """
     Raise an unexpected error.
@@ -838,3 +854,28 @@ def test_the_cpu_backend_adds_the_image_check_and_the_cpu_hint(
     cuda = Settings(llama_swap_config=config)
     names = [c.name for c in all_checks(container, cuda)]
     assert "CPU image pinned" not in names
+
+
+def test_the_cpu_backend_points_the_editor_hint_at_the_cpu_compose(
+    tmp_path: Path,
+) -> None:
+    """
+    When the editor endpoint is down, its hint starts the stack the
+    backend runs: the CPU compose file on `backend: cpu`, else the CUDA one.
+
+    :param Path tmp_path: A folder used for the configured paths.
+    :returns: None; a pass means the hint names `compose.cpu.yaml` on the
+        CPU backend and `compose.yaml` only on CUDA.
+    :rtype: None
+    """
+    config = tmp_path / "llama-swap.yaml"
+    base = make_container(FakeRuntime(reachable=False))
+    container = replace(base, served_models=FakeServedModels(reachable=False))
+    name = "Editor endpoint answers"
+    cpu = Settings(llama_swap_config=config, backend="cpu")
+    cuda = Settings(llama_swap_config=config)
+    cpu_hint = hint_of(container, cpu, name)
+    cuda_hint = hint_of(container, cuda, name)
+    assert "compose.cpu.yaml" in cpu_hint
+    assert "compose.cpu.yaml" not in cuda_hint
+    assert "compose.yaml" in cuda_hint
