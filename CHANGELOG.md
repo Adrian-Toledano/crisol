@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `crisol chat --model auto` chooses the model for each turn from the
   `routing:` rules, keeping the loaded model when sticky, and prints
   `route: <model> (<reason>)` before the reply. It needs a `routing:` block.
+- `crisol bench eval -m auto` lets the routing rules choose the model of
+  each eval item (the loaded model is the one that answered the previous
+  item). Each item line ends with `-> <model>`; rows are recorded under
+  `auto` with the answering model at the start of `detail`, so
+  `bench eval compare` works as before. Needs a `routing:` block.
 
 ## [0.9.6] - 2026-12-21
 

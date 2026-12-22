@@ -17,6 +17,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from crisol.application.evals.auto import AUTO_LABEL, AutoRouter, Choice
 from crisol.application.evals.bfcl import ReturnedCall, check_bfcl
 from crisol.application.evals.gsm8k import check_gsm8k
 from crisol.application.evals.ifeval_checks import check_ifeval
@@ -63,12 +64,15 @@ class ItemProgress:
         included, starting at 1.
     :ivar int total: Items of that suite in this run.
     :ivar EvalResult result: The scored result of the item.
+    :ivar str served_by: The runtime id that answered, set only by an
+        `auto` run; empty otherwise.
     """
 
     suite: str
     position: int
     total: int
     result: EvalResult
+    served_by: str = ""
 
 
 class EvalRunner:
@@ -125,13 +129,102 @@ class EvalRunner:
             be released after a good run.
         """
         run_id = self._clock().isoformat()
+        return self._released(lambda: self._run_items(model_id, items, run_id))
+
+    def run_auto(
+        self, items: Sequence[EvalItem], router: AutoRouter
+    ) -> list[EvalResult]:
+        """
+        Score every item on the model the router chooses for it.
+
+        The rows are recorded under the model `auto`; the runtime id that
+        answered goes at the start of each detail, after any truncation
+        marker. The loaded model handed to the router is the alias that
+        served the previous item, none for the first. The server build is
+        read the first time each model is used. The GPU is released once at
+        the end, even when an item fails.
+
+        :param Sequence[EvalItem] items: The items, run in order.
+        :param AutoRouter router: Chooses the model of each item.
+        :returns: One result per item, in order.
+        :rtype: list[EvalResult]
+        :raises ProviderError: If the provider fails, or if the GPU cannot
+            be released after a good run.
+        """
+        run_id = self._clock().isoformat()
+        return self._released(lambda: self._run_routed(items, router, run_id))
+
+    def _released(
+        self, work: Callable[[], list[EvalResult]]
+    ) -> list[EvalResult]:
+        """
+        Do the work, then release the GPU, even when it fails.
+
+        :param Callable[[], list[EvalResult]] work: The run.
+        :returns: What the work returned.
+        :rtype: list[EvalResult]
+        :raises ProviderError: If the provider fails, or if the GPU cannot
+            be released after a good run.
+        """
         try:
-            results = self._run_items(model_id, items, run_id)
+            results = work()
         except BaseException as error:
             release_after(self._runtime, error)
             raise
         self._runtime.unload_all()
         return results
+
+    def _run_routed(
+        self, items: Sequence[EvalItem], router: AutoRouter, run_id: str
+    ) -> list[EvalResult]:
+        """
+        Choose, answer and score each item in turn.
+
+        :param Sequence[EvalItem] items: The items.
+        :param AutoRouter router: Chooses the model of each item.
+        :param str run_id: The id put on every result.
+        :returns: One result per item.
+        :rtype: list[EvalResult]
+        :raises ProviderError: If the provider fails.
+        """
+        totals = Counter(item.suite for item in items)
+        done: Counter[str] = Counter()
+        builds: dict[str, str] = {}
+        loaded: str | None = None
+        results: list[EvalResult] = []
+        for item in items:
+            choice = router.choose(item, loaded)
+            loaded = choice.alias
+            build = self._build_of(choice, builds)
+            result = self._run_item(
+                choice.runtime_id, item, build, run_id, AUTO_LABEL
+            )
+            done[item.suite] += 1
+            results.append(result)
+            progress = ItemProgress(
+                item.suite,
+                done[item.suite],
+                totals[item.suite],
+                result,
+                choice.runtime_id,
+            )
+            self._report(progress)
+        return results
+
+    def _build_of(self, choice: Choice, builds: dict[str, str]) -> str:
+        """
+        Read the build of a model the first time it is used.
+
+        :param Choice choice: The chosen model.
+        :param dict[str, str] builds: Builds read so far, by runtime id;
+            updated here.
+        :returns: The server build, or empty when not reported.
+        :rtype: str
+        :raises ProviderError: If the provider fails.
+        """
+        if choice.runtime_id not in builds:
+            builds[choice.runtime_id] = self._read_build(choice.runtime_id)
+        return builds[choice.runtime_id]
 
     def _run_items(
         self, model_id: str, items: Sequence[EvalItem], run_id: str
@@ -196,7 +289,12 @@ class EvalRunner:
         return build
 
     def _run_item(
-        self, model_id: str, item: EvalItem, build: str, run_id: str
+        self,
+        model_id: str,
+        item: EvalItem,
+        build: str,
+        run_id: str,
+        label: str | None = None,
     ) -> EvalResult:
         """
         Ask the model one item and score its answer.
@@ -205,15 +303,21 @@ class EvalRunner:
         :param EvalItem item: The item.
         :param str build: The server build, or empty.
         :param str run_id: The id of the run.
+        :param str | None label: The model name to record instead of the
+            one answering (`auto`), or None to record the one answering.
         :returns: The result.
         :rtype: EvalResult
         :raises ProviderError: If the provider fails.
         """
         reply = self._provider.chat(self._request_for(model_id, item))
         passed, detail = score(item, reply)
+        if label is not None:
+            detail = f"[{model_id}] {detail}"
         detail = mark_truncated(reply, detail)
         usage = reply.usage
         base, _, preset = model_id.partition(PRESET_SEPARATOR)
+        if label is not None:
+            base, preset = label, ""
         return EvalResult(
             item_id=item.item_id,
             suite=item.suite,
