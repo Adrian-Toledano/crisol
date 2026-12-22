@@ -17,7 +17,7 @@ The commands and the use case behind each.
 
 ```mermaid
 flowchart LR
-    cli["entrypoints/cli/model.py<br/>list show pull add set remove apply"]
+    cli["entrypoints/cli/model.py, model_pull.py<br/>list show pull add set remove apply"]
     pull["application/model_pull.py<br/>plan_pull, read_remote_header"]
     edit["application/model_edit.py<br/>run_edit"]
     rem["application/model_remove.py<br/>run_remove"]
@@ -91,7 +91,7 @@ function in `application`, print the result and turn errors into exit code
    and [model_catalog.py](../../src/crisol/application/model_catalog.py).
 7. Pull: [application/model_pull.py](../../src/crisol/application/model_pull.py)
    (`plan_pull`, `pullable_source`, `read_remote_header`, `refusal`), then
-   `pull_command`, `run_pull`, `skips_check` in `cli/model.py`.
+   `pull_command`, `run_pull`, `skips_check` in `cli/model_pull.py` (it was in `cli/model.py` at this checkpoint).
    [gguf/reader.py](../../src/crisol/infrastructure/gguf/reader.py) for where
    `TruncatedGguf` is raised.
 8. Add/set: [application/model_edit.py](../../src/crisol/application/model_edit.py)

@@ -1246,7 +1246,7 @@ whole code base, then only the findings the owner approved become behavior-prese
 refactor commits (the Phase 9 method). The findings and the owner's decision are in
 [docs/research/phase-15-findings/README.md](research/phase-15-findings/README.md).
 Batch 1 (PR #105) is merged. Batch 2 (shared helpers in the CLI, application and perf
-CSV, plus the missing tests) is merged (PR #108). The splits of `bench_eval.py` and `model.py` are still pending.
+CSV, plus the missing tests) is merged (PR #108). The splits of `bench_eval.py` and `model.py` are in PR #112.
 The `v0.13.0` release needs the owner.
 
 ### Roadmap after Phase 15 (owner, 2026-12-22)
