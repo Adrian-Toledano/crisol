@@ -11,6 +11,8 @@ from crisol.application.doctor.check import Status
 from crisol.application.doctor.config_checks import (
     CmdCommentCheck,
     UnlistedModelCheck,
+    find_unlisted_models,
+    model_blocks,
 )
 
 CLEAN = """\
@@ -252,3 +254,26 @@ def test_unlisted_warns_when_the_file_cannot_be_read(tmp_path: Path) -> None:
     result = UnlistedModelCheck(tmp_path / "none.yaml").run()
     assert result.status is Status.WARN
     assert "none.yaml" in result.message
+
+
+def test_a_models_value_that_is_no_mapping_has_no_cmd_blocks() -> None:
+    """
+    A `models` list or scalar yields no block to scan.
+
+    :returns: None. A pass means no blocks for either shape.
+    :rtype: None
+    """
+    assert model_blocks({"models": ["a", "b"]}) == []
+    assert model_blocks({"models": 5}) == []
+
+
+def test_unlisted_ignores_a_document_or_models_that_is_no_mapping() -> None:
+    """
+    A list document, a list `models` or a scalar `models` lists nothing.
+
+    :returns: None. A pass means an empty list for each shape.
+    :rtype: None
+    """
+    assert find_unlisted_models(["models"]) == []
+    assert find_unlisted_models({"models": ["a"]}) == []
+    assert find_unlisted_models({"models": 5}) == []
