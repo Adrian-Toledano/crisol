@@ -121,11 +121,11 @@ def test_constructor_validates_like_parse() -> None:
     :returns: Nothing. Passes when bad parts raise ValueError.
     :rtype: None
     """
-    with pytest.raises(ValueError, match="preset"):
+    with pytest.raises(ValueError, match=r"^preset must"):
         ModelId("code-moe", "a:b")
-    with pytest.raises(ValueError, match="preset"):
+    with pytest.raises(ValueError, match=r"^preset must"):
         ModelId("code-moe", "")
-    with pytest.raises(ValueError, match="base"):
+    with pytest.raises(ValueError, match=r"^base must"):
         ModelId("", None)
 
 
