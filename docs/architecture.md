@@ -75,6 +75,7 @@ the build; it is not left to discipline.
 | `crisol bench report` (read-only table beside the base model, noisy `*` marker) | `src/crisol/entrypoints/cli/bench_report.py` |
 | `crisol bench eval` (`--model`, `--presets`, `--suite`, `--limit`, `--think/--no-think`, `--csv`) | `src/crisol/entrypoints/cli/bench_eval.py`, `src/crisol/entrypoints/cli/eval_items.py`, `src/crisol/entrypoints/cli/eval_progress.py` |
 | `crisol bench eval report` and `crisol bench eval compare` | `src/crisol/entrypoints/cli/bench_eval_report.py`, `src/crisol/entrypoints/cli/bench_eval_compare.py` |
+| `crisol bench eval runs` and `crisol bench eval remove-run` | `src/crisol/entrypoints/cli/bench_eval_runs.py`, `src/crisol/application/evals/remove_run.py` |
 | Model-id helpers shared by `bench` and `bench eval` (moved out of `bench.py`) | `src/crisol/entrypoints/cli/bench_models.py` |
 | `crisol ui start\|stop\|open` (bare `crisol ui` = start, wait, open) | `src/crisol/entrypoints/cli/ui.py` |
 | `crisol model list\|show\|pull\|add\|set\|remove\|apply` | `src/crisol/entrypoints/cli/model.py`, `src/crisol/entrypoints/cli/model_pull.py` (pull) |
