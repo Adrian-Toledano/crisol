@@ -2,19 +2,17 @@
   <img src="docs/img/banner.gif" alt="crisol: a local AI platform" width="1000">
 </p>
 
-Crisol is a command-line tool for running language models on your own
-computer. It starts and stops a local model server (llama.cpp behind
-llama-swap), lets you chat with the models in the terminal, in Open WebUI or
-in VS Code, and measures them: speed, memory and answer quality.
+Crisol runs language models on your own computer. It builds on llama.cpp and
+llama-swap. You chat with the models in the terminal, in Open WebUI or in
+VS Code. Crisol also measures them: speed, memory and answer quality.
 
-It is useful because a local model raises questions a chat window does not
-answer: which model and settings fit your GPU, how fast and how good the model
-is, and how to keep it from holding the GPU when nobody uses it. Crisol answers
-each one with a command you can repeat, and it offers one local
-OpenAI-compatible endpoint, so any tool that speaks that API can use your
-models. Use it to pick and tune a model for your machine, to chat with a model
-that runs on it, to point your editor at a local model, or to compare models
-before you rely on one.
+A chat window does not tell you which model fits your GPU. It does not tell you
+how fast or how good the model is. It does not free the GPU when you stop.
+Crisol does all three, with commands you can repeat.
+
+Use it to pick and tune a model for your machine. Use it to compare models
+before you trust one. It also gives your editor, and any tool that speaks the
+OpenAI API, one local endpoint.
 
 ## Features
 
