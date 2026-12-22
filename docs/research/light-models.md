@@ -91,27 +91,104 @@ batch plus a risk spike.
 
 ## 3. Candidate light models
 
-Sizes are Q4_K_M files (4-bit with mixed precision; a good default size/quality
-trade). RAM is file size plus KV cache (the memory of the conversation so far)
-plus overhead, a rule of thumb of file size x 1.3 to 1.5 at a few thousand
-tokens of context. All speeds are **estimates**, not measurements on the
-owner's machine.
+Refreshed 2026-12-21 from the Hugging Face API (model files, licence tags) and
+the model cards (benchmarks). Terms used below:
 
-| Model | Params | Q4_K_M size | RAM about | Licence | Notes |
+- **GGUF / Q4_K_M**: the model file format llama.cpp reads, and a 4-bit
+  version with mixed precision that is the usual size/quality trade. Sizes are
+  the real Q4_K_M file sizes from the Hugging Face API. RAM needed is about
+  file size x 1.3 to 1.5 at a few thousand tokens of context (the KV cache is
+  the memory of the conversation so far).
+- **Tool calling**: the model answers with a structured request such as
+  "call `web_search` with this query" instead of plain text, and the program
+  runs it. In llama.cpp this works through `llama-server --jinja`, which
+  uses the **chat template** (the text recipe, stored inside the GGUF, that
+  turns messages and tool definitions into the prompt). llama.cpp's own docs
+  say any model gets at least a "Generic" handler, so tool calling is possible
+  for all; a model trained on a known format works better.
+  Source: https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md
+- **BFCL v4** (Berkeley Function-Calling Leaderboard): a test of choosing and
+  filling in the right tool call; higher is better. **TAU2-Bench**: a test of
+  multi-step tool use in simulated customer-service tasks. **IFEval**: a test
+  of following formatting instructions. **MMLU-Pro**: general knowledge
+  questions. Every number below is **reported by the model's maker on its own
+  card, with their own settings**; the same model scores differently on
+  different cards (for example Qwen3.5-4B BFCL v4 is 50.3 on Qwen's card and
+  55.12 on Liquid's card), so compare only within one card.
+- "Chat template has tools" means I checked that the GGUF's embedded template
+  text mentions tools (Hugging Face API); it does **not** prove the calls
+  parse correctly in llama-server. Nothing here was run on the owner's machine.
+
+| Model | Params | Q4_K_M | Licence (HF tag) | Tool calling in llama.cpp | Reported benchmarks (maker card) |
 |---|---|---|---|---|---|
-| Qwen3-0.6B | 0.6B | 0.4 to 0.5 GB | 1 GB | Apache-2.0 | Weak at following instructions and tools; fine for autocomplete-level or routing. |
-| Qwen3-1.7B | 1.7B | 1.1 to 1.2 GB | 2 GB | Apache-2.0 | Already in Crisol (`Qwen3 1.7B`). Good first default: no new download for the owner. |
-| Qwen3-4B | 4B | 2.5 GB | 3.5 GB | Apache-2.0 | Clearly smarter; slow on CPU (about half the 1.7B speed). |
-| Llama 3.2 1B / 3B | 1.2B / 3.2B | about 0.8 / 2.0 GB | 1.5 / 3 GB | Llama 3.2 Community Licence (not Apache; use limits and naming terms) | Not verified in this pass. |
-| Gemma 3 1B / 4B | 1B / 4B | about 0.8 / 2.5 GB | 1.5 / 3.5 GB | Gemma Terms of Use (not Apache) | Not verified in this pass. |
-| Phi-4-mini | 3.8B | about 2.5 GB | 3.5 GB | MIT | Not verified in this pass. |
-| SmolLM2 1.7B | 1.7B | about 1.1 GB | 2 GB | Apache-2.0 | Not verified in this pass. |
+| Qwen3.5-0.8B (Feb 2026) | 0.8B | 0.53 GB | Apache-2.0 | Template has tools; trained for tools; could not verify a llama-server run | BFCL v4 25.3, TAU2 11.6 (Qwen card) |
+| Qwen3.5-2B | 2B | 1.28 GB | Apache-2.0 | Same as above | BFCL v4 43.6, TAU2 48.8; MMLU-Pro 55.3 or 66.5 and IFEval 61.2 or 78.6 (card lists two modes; which is which not checked) |
+| Qwen3.5-4B | 4B | 2.74 GB | Apache-2.0 | Same as above | BFCL v4 50.3 (Qwen card), 55.12 (Liquid card) |
+| Qwen3-0.6B / 1.7B / 4B (2025) | 0.6 / 1.7 / 4B | 0.40 / 1.11 / 2.50 GB | Apache-2.0 | Qwen2.5/Hermes-style tool format, in llama.cpp's native list | No BFCL on their cards; 1.7B BFCL 4 is "--" in Qwen3.5's table. Older generation. |
+| LFM3-1.7B (Oct 2026) | 1.7B | 1.10 GB | LFM Open License v1.0 (not Apache/MIT; free only below a USD 10M annual revenue threshold) | Template has tools; card says use a GGUF with the current template, "LFM3-compatible llama.cpp builds" | BFCL v4 71.39, IFEval 96.66 (Liquid card, highest in its own table) |
+| LFM2.5-1.2B-Instruct | 1.2B | 0.73 GB | Same LFM licence | Template has tools (LFM2); not checked | BFCL v4 for 2.6B: 55.89; 1.2B not checked |
+| MiniCPM5-2B (Sep 2026) | 2B | 1.56 GB | Apache-2.0 | Card documents llama.cpp with `--jinja` but says SGLang is the recommended backend for tool calls (own XML format); could not verify llama-server parsing | BFCL v4 62.65 (Liquid card) / see MiniCPM card (own table, 66.6 is its best column, mapping not checked) |
+| MiniCPM5-1B | 1B | 0.69 GB | Apache-2.0 | Same caveat | Could not verify |
+| Granite 4.2 3B (Aug 2026) | 3B | 2.24 GB | Apache-2.0 | Tagged tool-calling; llama.cpp docs use Granite 4.1 as an example with `--jinja`; template has tools | BFCL v4 52.41, MMLU-Pro 67.84 (IBM card) |
+| Granite 4.0 H-Micro | 3B | 1.94 GB | Apache-2.0 | Same family | Could not verify |
+| SmolLM3-3B (Jul 2025) | 3B | 1.92 GB | Apache-2.0 | Card documents tool calling (XML or Python style) | BFCL 92.3 (card, no thinking); this score is far above every other card in this table and is likely a different or easier setup, treat as not comparable |
+| Gemma 4 E2B (Apr 2026) | 2.3B effective / 5.1B total | 3.11 GB | Apache-2.0 (changed from the earlier Gemma terms) | Card: native function calling | MMLU-Pro 60.0, TAU2 24.5 (Google card) |
+| Gemma 4 E4B | 4.5B effective | 4.98 GB | Apache-2.0 | Same | MMLU-Pro 69.4, TAU2 42.2; BFCL v4 48.25 (Liquid card) |
+| Gemma 3 1B / 4B (2025) | 1 / 4B | 0.81 / 2.49 GB | Gemma Terms of Use (not Apache) | Generic handler only | Could not verify |
+| Llama 3.2 1B / 3B (2024) | 1.2 / 3.2B | 0.81 / 2.02 GB | Llama 3.2 Community Licence (use limits, naming terms) | Native handler in llama.cpp | Could not verify here; old |
+| Phi-4-mini-instruct (2025) | 3.8B | 2.49 GB | MIT | Generic handler (llama.cpp docs list a Phi-4 example) | Could not verify |
+| Ministral 3 3B (Dec 2025) | 3B | 2.15 GB | Apache-2.0 | Could not verify | Could not verify |
 
-Verified this pass (web search): Qwen3 sizes and Apache-2.0. Rows marked "Not
-verified" come from my general knowledge; check the model card before
-choosing. Sources for Qwen3 sizes and speeds:
-https://github.com/QwenLM/Qwen3, https://huggingface.co/ggufvault/Qwen3-0.6B-GGUF,
-https://www.zxo.com/gguf/qwen/qwen3-4b-gguf/, https://tecadmin.net/models/qwen/.
+"Effective parameters" (Gemma 4 E2B/E4B) means the part of the model used per
+token; the file still holds all weights, which is why E2B is 3.11 GB. "Params"
+means billions of weights; more weights mean smarter but slower and larger.
+
+Sources: Hugging Face API for sizes, licences and chat templates
+(https://huggingface.co/api/models/<repo>?blobs=true) on unsloth/Qwen3.5-*-GGUF,
+unsloth/Qwen3-*-GGUF, ggml-org/SmolLM3-3B-GGUF, LiquidAI/LFM3-1.7B-GGUF,
+ibm-granite/granite-4.2-3b-GGUF, openbmb/MiniCPM5-*-GGUF,
+unsloth/gemma-4-E*-it-GGUF and others; benchmark tables from the model cards
+https://huggingface.co/Qwen/Qwen3.5-2B, https://huggingface.co/Qwen/Qwen3.5-4B,
+https://huggingface.co/LiquidAI/LFM3-1.7B,
+https://huggingface.co/ibm-granite/granite-4.2-3b,
+https://huggingface.co/google/gemma-4-E2B-it,
+https://huggingface.co/openbmb/MiniCPM5-2B,
+https://huggingface.co/HuggingFaceTB/SmolLM3-3B. A web search roundup
+(https://www.turingpost.com/p/slmslist) was used only to find candidate names.
+Not found: a Qwen3.6 model below 27B (the Qwen3.6 GGUFs seen are 27B and
+35B-A3B), and no SmolLM4 or Phi-5 small models.
+
+### Ranking for the owner's machine (i7-8700, AVX2, 62 GiB RAM, CPU only)
+
+The owner's machine has plenty of RAM, so file size matters mostly for speed:
+decode speed on a CPU falls roughly in proportion to file size, because every
+token reads the whole model from RAM.
+
+**(a) Lightest usable: Qwen3.5-0.8B (0.53 GB, Apache-2.0).** It is the
+smallest model with a current-generation tool-calling training and a verified
+Apache licence. Honest limit: its own card gives BFCL v4 25.3 and TAU2 11.6,
+so it will often pick the wrong tool or fumble arguments; use it for simple
+single-tool questions, rewriting and routing, not for multi-step work.
+Runner-up: MiniCPM5-1B (0.69 GB, Apache-2.0), but its tool numbers and
+llama.cpp tool parsing are unverified. LFM2.5/LFM3 are small and strong on
+paper but carry the revenue-capped licence, so they cannot be the shipped
+default if "Apache/MIT only" is the rule.
+
+**(b) Best quality under 2.5 GB, Apache/MIT only: Qwen3.5-2B (1.28 GB)**,
+with **Granite 4.2 3B (2.24 GB)** and **MiniCPM5-2B (1.56 GB)** as
+alternatives. Reasons: Qwen3.5-2B has the clearest numbers on its own card
+(BFCL v4 43.6, TAU2 48.8), a template that handles tools, a recent
+generation and a size about as small as the 1.7B Crisol already uses. Granite
+4.2 3B is built explicitly for tool calling and reasoning and shows BFCL v4
+52.41, but it is about 1.75x the file size, so about 1.75x slower to decode on
+a CPU. MiniCPM5-2B claims the best 2B-class scores (BFCL v4 62.65 on Liquid's
+card) but its card steers tool calls to SGLang, so its llama-server behaviour
+is the least certain. If the licence rule is relaxed, LFM3-1.7B (1.10 GB) has
+the best published tool-calling number in this table (71.39) at a smaller size.
+
+None of these picks has been run in Crisol. The pick must be confirmed with a
+short tool-calling test through llama-server on the owner's CPU (one tool, ten
+questions) before it becomes the default; the eval harness is the place for it.
 
 Speed (tokens per second, "decode" = writing the answer; "prefill" = reading
 the prompt):
@@ -154,10 +231,13 @@ unmeasured whether the iGPU beats the CPU. If the measurement shows a
 clear prefill win on the owner's chip for the autocomplete use, add Vulkan as
 an opt-in.
 
-Suggested default light model: **Qwen3-1.7B Q4_K_M** (Apache-2.0, already in
-Crisol, about 1.2 GB, about 15 to 30 tok/s estimated on CPU), with Qwen3-0.6B
-as the "super light" option for older machines. Switch to Qwen3-4B only for
-machines with a fast CPU. This is a recommendation; the owner picks the model.
+Suggested default light model (updated 2026-12-21): **Qwen3.5-2B Q4_K_M**
+(Apache-2.0, 1.28 GB, about the same size as the Qwen3-1.7B already in
+Crisol, a newer generation with published tool-calling scores), with
+**Qwen3.5-0.8B** as the "super light" option and **Granite 4.2 3B** or
+Qwen3.5-4B for machines with a faster CPU. Qwen3-1.7B stays the zero-download
+fallback. This is a recommendation; the owner picks the model, and it needs
+the tool-calling test above first.
 
 ## 5. Questions the owner must answer
 
@@ -165,7 +245,7 @@ Decisions:
 
 1. CPU only, iGPU only, or both? (Recommendation: CPU first, Vulkan later.)
 2. On which one does the light model run by default?
-3. Which model is the default: Qwen3-1.7B (recommended), 0.6B or 4B? Are
+3. Which model is the default: Qwen3.5-2B (recommended), Qwen3.5-0.8B, Granite 4.2 3B or the existing Qwen3-1.7B? Are
    non-Apache licences (Llama, Gemma) acceptable, or Apache/MIT only?
 4. Should Crisol also run on machines **without Docker GPU access** (CPU
    image) as the standard install, replacing "falls back to fake provider"?
