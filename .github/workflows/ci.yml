@@ -14,7 +14,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The security checks run first; `check` starts only when they pass.
+  security:
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+
   check:
+    needs: security
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

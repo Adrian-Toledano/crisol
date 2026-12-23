@@ -1,0 +1,39 @@
+name: Audit
+
+# pip-audit over the locked dependencies. It is a separate workflow so that
+# a new advisory never blocks the CI check of an unrelated change: it runs
+# in parallel with the security and CI chain and reports on its own. Docs-only
+# changes are included, there is no paths filter.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "43 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run; main runs always finish.
+concurrency:
+  group: audit-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # pip-audit exits nonzero on a known vulnerability and when the
+      # advisory database cannot be reached.
+      - name: pip-audit (locked dependencies)
+        run: |
+          uv export --frozen --all-groups --no-hashes --no-emit-project \
+            > "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit==2.10.1 --no-deps --disable-pip \
+            -r "$RUNNER_TEMP/requirements.txt"
