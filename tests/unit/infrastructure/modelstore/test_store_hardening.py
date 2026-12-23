@@ -11,6 +11,8 @@ The file is ordered constants, classes, functions, then tests.
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -23,6 +25,7 @@ from crisol.infrastructure.modelstore.hub_store import HubModelStore
 from crisol.infrastructure.modelstore.modelscope_store import (
     ModelScopeModelStore,
 )
+from crisol.infrastructure.modelstore.part_files import open_https_stream
 from tests.contracts.http_model_store_support import (
     BASE_URL,
     CDN_URL,
@@ -370,3 +373,139 @@ def test_modelscope_accepts_https_and_loopback_base_urls(url: str) -> None:
     :rtype: None
     """
     ModelScopeModelStore(Path("unused"), base_url=url)
+
+
+def recording_client(
+    seen: list[httpx.Request],
+) -> httpx.Client:
+    """
+    Build a client that records requests and answers 200.
+
+    :param list[httpx.Request] seen: Gets every request, in order.
+    :returns: The client.
+    :rtype: httpx.Client
+    """
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, content=CONTENT)
+
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def test_http_store_refuses_a_remote_http_first_url() -> None:
+    """
+    A remote http base URL sends nothing, so the token never leaves.
+
+    :returns: Nothing. Passes when SourceUnavailable names https and no
+        request was sent.
+    :rtype: None
+    """
+    seen: list[httpx.Request] = []
+    store = HttpModelStore(
+        Path("unused"),
+        base_url="http://example.com",
+        token=TOKEN,
+        client=recording_client(seen),
+    )
+    with pytest.raises(SourceUnavailable, match="https"):
+        store.read_head(SOURCE, 16)
+    assert seen == []
+
+
+def test_hub_store_refuses_a_remote_http_first_url() -> None:
+    """
+    A hub library URL on remote http is refused before any request.
+
+    :returns: Nothing. Passes when SourceUnavailable names https and no
+        request was sent.
+    :rtype: None
+    """
+    seen: list[httpx.Request] = []
+    library = SimpleNamespace(hf_hub_url=lambda **_: "http://example.com/f")
+    store = HubModelStore(
+        Path("unused"),
+        token=TOKEN,
+        hub_loader=lambda: cast(ModuleType, library),
+        client=recording_client(seen),
+    )
+    with pytest.raises(SourceUnavailable, match="https"):
+        store.read_head(SOURCE, 16)
+    assert seen == []
+
+
+def test_open_https_stream_refuses_a_remote_http_first_url() -> None:
+    """
+    The shared opener, used by the ModelScope store, checks the first URL.
+
+    :returns: Nothing. Passes when SourceUnavailable names https and no
+        request was sent.
+    :rtype: None
+    """
+    seen: list[httpx.Request] = []
+    client = recording_client(seen)
+    opened = open_https_stream(client, "http://example.com/f", {})
+    with pytest.raises(SourceUnavailable, match="https"), opened:
+        pass
+    assert seen == []
+
+
+def test_open_https_stream_allows_a_loopback_http_first_url() -> None:
+    """
+    A first URL on http to this machine is still served.
+
+    :returns: Nothing. Passes when the reply is 200 and one request went.
+    :rtype: None
+    """
+    seen: list[httpx.Request] = []
+    client = recording_client(seen)
+    with open_https_stream(client, "http://127.0.0.1:9/f", {}) as response:
+        assert response.status_code == 200
+    assert len(seen) == 1
+
+
+def hub_rig_with_endpoint(endpoint: str | None) -> HubStoreRig:
+    """
+    Build a hub rig whose library cached `endpoint` at import time.
+
+    :param str | None endpoint: The library's `constants.ENDPOINT`, or
+        None for a library that has no such constant.
+    :returns: A rig with a token and one good file seeded.
+    :rtype: HubStoreRig
+    """
+    rig = HubStoreRig(token=TOKEN)
+    rig.seed_good(SOURCE, CONTENT)
+    if endpoint is not None:
+        library: Any = rig.library
+        library.constants = SimpleNamespace(ENDPOINT=endpoint)
+    return rig
+
+
+CACHED_ENDPOINTS = (
+    (None, TOKEN),
+    ("https://huggingface.co", TOKEN),
+    ("https://hub.huggingface.co", TOKEN),
+    ("https://hf-mirror.test", None),
+    ("http://huggingface.co", None),
+)
+
+
+@pytest.mark.parametrize(("endpoint", "expected"), CACHED_ENDPOINTS)
+def test_hub_store_sends_the_token_only_to_the_cached_hf_endpoint(
+    endpoint: str | None, expected: str | None
+) -> None:
+    """
+    The library keeps the endpoint it read at import; the token follows it.
+
+    :param str | None endpoint: What the library cached.
+    :param str | None expected: The token the library calls must get.
+    :returns: Nothing. Passes when inspect, licence and download hand the
+        library the expected token.
+    :rtype: None
+    """
+    rig = hub_rig_with_endpoint(endpoint)
+    rig.library.licences[SOURCE.repo] = "mit"
+    rig.store.inspect(SOURCE)
+    rig.store.licence(SOURCE)
+    list(rig.store.download(SOURCE))
+    assert set(rig.library.tokens) == {expected}

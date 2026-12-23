@@ -35,6 +35,7 @@ from crisol.domain.errors import (
     ModelStoreError,
     SourceUnavailable,
 )
+from crisol.domain.hub_url import is_hugging_face_url
 from crisol.domain.model_files import (
     ModelFile,
     ModelSource,
@@ -62,6 +63,7 @@ from crisol.infrastructure.modelstore.part_files import (
 )
 
 DEFAULT_POLL_SECONDS = 0.5
+DEFAULT_ENDPOINT = "https://huggingface.co"
 INSTALL_HINT = "pip install 'crisol-ai[hf]'"
 INCOMPLETE_FOLDER = Path(".cache") / "huggingface" / "download"
 INCOMPLETE_SUFFIX = ".incomplete"
@@ -149,9 +151,8 @@ class HubModelStore:
             file has no LFS SHA-256.
         """
         hub = self._load()
-        entries = guard(
-            self._token, lambda: path_info(hub, self._token, source)
-        )
+        token = library_token(hub, self._token)
+        entries = guard(token, lambda: path_info(hub, token, source))
         return parse_remote_file(source, entries)
 
     def read_head(self, source: ModelSource, length: int) -> bytes:
@@ -168,10 +169,10 @@ class HubModelStore:
         """
         require_length(length)
         hub = self._load()
-        url: str = guard(self._token, lambda: file_url(hub, source))
+        token = library_token(hub, self._token)
+        url: str = guard(token, lambda: file_url(hub, source))
         head: bytes = guard(
-            self._token,
-            lambda: get_head(self._client, self._token, url, length),
+            token, lambda: get_head(self._client, token, url, length)
         )
         return head
 
@@ -187,7 +188,8 @@ class HubModelStore:
         :raises ModelStoreError: If the library is not installed.
         """
         hub = self._load()
-        tags = guard(self._token, lambda: model_tags(hub, self._token, source))
+        token = library_token(hub, self._token)
+        tags = guard(token, lambda: model_tags(hub, token, source))
         return licence_from_tags(tags)
 
     def download(self, source: ModelSource) -> Iterator[Progress]:
@@ -214,9 +216,9 @@ class HubModelStore:
             verify(final, remote)
             yield done_progress(remote)
             return
-        setup = HubSetup(
-            self._load(), self.directory, self._token, self._poll_seconds
-        )
+        hub = self._load()
+        token = library_token(hub, self._token)
+        setup = HubSetup(hub, self.directory, token, self._poll_seconds)
         yield from fetch(setup, remote)
         verify_part(final, remote)
         yield done_progress(remote)
@@ -274,6 +276,25 @@ def parse_remote_file(source: ModelSource, entries: list[Any]) -> RemoteFile:
             "LFS data for it (not an LFS file?)"
         )
     return RemoteFile(source, int(entry.size), str(lfs.sha256).lower())
+
+
+def library_token(hub: ModuleType, token: str | None) -> str | None:
+    """
+    Keep the token only if the library will send it to Hugging Face.
+
+    The library reads `HF_ENDPOINT` once, when it is first imported, so the
+    endpoint it really uses is its own `constants.ENDPOINT`, whatever the
+    environment says now. A library without that constant is the default.
+
+    :param ModuleType hub: The `huggingface_hub` module.
+    :param str | None token: The hub token, or None.
+    :returns: The token, or None when the library's endpoint is not https
+        on huggingface.co or a subdomain.
+    :rtype: str | None
+    """
+    constants = getattr(hub, "constants", None)
+    endpoint = getattr(constants, "ENDPOINT", DEFAULT_ENDPOINT)
+    return token if is_hugging_face_url(str(endpoint)) else None
 
 
 def path_info(

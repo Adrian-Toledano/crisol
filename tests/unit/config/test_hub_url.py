@@ -3,6 +3,8 @@
 The file is ordered constants, then tests.
 """
 
+import re
+
 import pytest
 
 from crisol.config.hub_url import is_hugging_face_url, require_https
@@ -16,6 +18,9 @@ HOST_CASES = [
     ("https://evil.com/huggingface.co", False),
     ("https://huggingface.co.evil.com", False),
     ("https://nothuggingface.co", False),
+    ("http://huggingface.co", False),
+    ("huggingface.co", False),
+    ("//huggingface.co", False),
 ]
 REFUSED_HTTP = [
     "http://0.0.0.0",
@@ -82,3 +87,42 @@ def test_a_port_that_is_not_a_number_is_refused(url: str) -> None:
     """
     with pytest.raises(ValueError, match="port"):
         require_https(url)
+
+
+def test_the_refusal_of_clear_text_says_why_in_full() -> None:
+    """
+    The message names the URL, the risk and the one exception.
+
+    :returns: None; a pass means the whole text is as written.
+    :rtype: None
+    """
+    expected = (
+        "'http://example.com' is not https; a token and a download must "
+        "not travel in clear text (http is allowed only for localhost)"
+    )
+    with pytest.raises(ValueError, match=f"^{re.escape(expected)}$"):
+        require_https("http://example.com")
+
+
+def test_a_bad_port_is_named_with_its_url() -> None:
+    """
+    The invalid-port message carries the URL as written.
+
+    :returns: None; a pass means the whole text is as written.
+    :rtype: None
+    """
+    expected = "'https://hf.test:99999' has an invalid port"
+    with pytest.raises(ValueError, match=f"^{re.escape(expected)}$"):
+        require_https("https://hf.test:99999")
+
+
+def test_a_url_without_a_host_is_named_in_full() -> None:
+    """
+    The no-host message carries the URL and the form to use.
+
+    :returns: None; a pass means the whole text is as written.
+    :rtype: None
+    """
+    expected = "'https://' has no host; use https://<host>"
+    with pytest.raises(ValueError, match=f"^{re.escape(expected)}$"):
+        require_https("https://")

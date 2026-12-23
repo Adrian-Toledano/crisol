@@ -115,7 +115,8 @@ def _hub_library_token(secret: str | None) -> str | None:
 
     :param str | None secret: The token, or None.
     :returns: The token, or None when `HF_ENDPOINT` is set to a host that
-        is not huggingface.co or one of its subdomains.
+        is not https on huggingface.co or one of its subdomains. The
+        store checks the library's own cached endpoint again.
     :rtype: str | None
     """
     endpoint = os.environ.get("HF_ENDPOINT")

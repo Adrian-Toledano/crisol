@@ -23,7 +23,7 @@ from crisol.domain.errors import (
     ModelStoreError,
     SourceUnavailable,
 )
-from crisol.domain.hub_url import require_https
+from crisol.domain.hub_url import is_loopback_url, require_https
 from crisol.domain.model_files import (
     ModelFile,
     Progress,
@@ -36,8 +36,6 @@ from crisol.domain.sizes import MIB
 DEFAULT_CHUNK_BYTES = MIB
 MODEL_SUFFIX = ".gguf"
 PART_SUFFIX = ".part"
-MAX_REDIRECTS = 10
-CREDENTIAL_HEADER = "authorization"
 
 
 def list_model_files(directory: Path) -> tuple[ModelFile, ...]:
@@ -336,9 +334,12 @@ def open_https_stream(
     :param dict[str, str] headers: The request headers.
     :returns: A context manager yielding the final reply.
     :rtype: Iterator[httpx.Response]
-    :raises SourceUnavailable: If a hop is not https or there are more
-        than `MAX_REDIRECTS` of them.
+    :raises SourceUnavailable: If the first URL or a hop is not https or
+        there are more than 10 of them.
     """
+    require_https_first(url)
+    local_ok = is_loopback_url(url)
+    max_redirects = 10
     redirects = 0
     while True:
         with client.stream(
@@ -347,20 +348,41 @@ def open_https_stream(
             if not response.is_redirect:
                 yield response
                 return
-            if redirects == MAX_REDIRECTS:
+            if redirects == max_redirects:
                 raise SourceUnavailable("the server redirected too many times")
-            target = next_hop(response)
+            target = next_hop(response, local_ok)
             headers = headers_for_hop(headers, response.url, target)
         url = str(target)
         redirects += 1
 
 
-def next_hop(response: httpx.Response) -> httpx.URL:
+def require_https_first(url: str) -> None:
+    """
+    Refuse a first URL that is not https, before anything is sent.
+
+    :param str url: The first URL.
+    :returns: Nothing.
+    :rtype: None
+    :raises SourceUnavailable: If the URL is not https (http to this
+        machine is allowed).
+    """
+    try:
+        require_https(url)
+    except ValueError as error:
+        raise SourceUnavailable(str(error)) from None
+
+
+def next_hop(response: httpx.Response, local_ok: bool) -> httpx.URL:
     """
     Read where a redirect points and require https.
 
+    Plain http to this machine is a valid hop only when the first URL was
+    on this machine too, so a remote server cannot aim the client at a
+    local service.
+
     :param httpx.Response response: A redirect reply; httpx only calls a
         reply a redirect when it has a `Location`.
+    :param bool local_ok: True when the first URL was on this machine.
     :returns: The absolute URL of the next hop.
     :rtype: httpx.URL
     :raises SourceUnavailable: If the hop is not https (http to this
@@ -370,11 +392,23 @@ def next_hop(response: httpx.Response) -> httpx.URL:
         target = response.url.join(response.headers["location"])
         require_https(str(target))
     except (httpx.InvalidURL, ValueError):
-        raise SourceUnavailable(
-            "the server redirected to a URL that is not https; only https "
-            "hops are followed"
-        ) from None
+        raise refused_hop() from None
+    if target.scheme != "https" and not local_ok:
+        raise refused_hop()
     return target
+
+
+def refused_hop() -> SourceUnavailable:
+    """
+    Build the error for a hop that is not allowed.
+
+    :returns: The error, naming the https rule.
+    :rtype: SourceUnavailable
+    """
+    return SourceUnavailable(
+        "the server redirected to a URL that is not https; only https "
+        "hops are followed"
+    )
 
 
 def headers_for_hop(
@@ -390,6 +424,7 @@ def headers_for_hop(
         `Authorization`.
     :rtype: dict[str, str]
     """
+    credential_header = "authorization"
     here = (source.scheme, source.host, source.port)
     there = (target.scheme, target.host, target.port)
     if here == there:
@@ -397,5 +432,5 @@ def headers_for_hop(
     return {
         name: value
         for name, value in headers.items()
-        if name.lower() != CREDENTIAL_HEADER
+        if name.lower() != credential_header
     }

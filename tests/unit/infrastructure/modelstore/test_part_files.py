@@ -12,6 +12,7 @@ import pytest
 from crisol.domain.errors import ModelFileNotFound, SourceUnavailable
 from crisol.domain.model_files import ModelSource
 from crisol.infrastructure.modelstore.part_files import (
+    open_https_stream,
     remove_model_file,
     require_range_start,
 )
@@ -109,3 +110,68 @@ def test_the_range_unit_is_not_case_sensitive(declared: str) -> None:
     :rtype: None
     """
     require_range_start(reply_with_range(declared), 10)
+
+
+LOOPBACK_HTTP_URLS = (
+    "http://127.0.0.1:9/f",
+    "http://localhost:9/f",
+    "http://[::1]:9/f",
+)
+
+
+def redirecting_client(
+    first: str, location: str, seen: list[httpx.Request]
+) -> httpx.Client:
+    """
+    Build a client whose `first` URL redirects to `location`.
+
+    :param str first: The first URL, which answers 302.
+    :param str location: Where the 302 points; it answers 200.
+    :param list[httpx.Request] seen: Gets every request, in order.
+    :returns: The client.
+    :rtype: httpx.Client
+    """
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if str(request.url) == first:
+            return httpx.Response(302, headers={"location": location})
+        return httpx.Response(200, content=b"ok")
+
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+@pytest.mark.parametrize("target", LOOPBACK_HTTP_URLS)
+def test_a_remote_url_cannot_redirect_to_loopback_http(target: str) -> None:
+    """
+    A remote https first URL may not bounce the download to this machine.
+
+    :param str target: A loopback http URL.
+    :returns: None; a pass means SourceUnavailable is raised and only the
+        first request was sent.
+    :rtype: None
+    """
+    first = "https://example.com/f"
+    seen: list[httpx.Request] = []
+    client = redirecting_client(first, target, seen)
+    opened = open_https_stream(client, first, {})
+    with pytest.raises(SourceUnavailable, match="https"), opened:
+        pass
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize("target", LOOPBACK_HTTP_URLS)
+def test_a_loopback_url_may_redirect_to_loopback_http(target: str) -> None:
+    """
+    A loopback first URL may hop to loopback http, as a local test server.
+
+    :param str target: A loopback http URL.
+    :returns: None; a pass means the final reply is 200.
+    :rtype: None
+    """
+    first = "http://127.0.0.1:8/f"
+    seen: list[httpx.Request] = []
+    client = redirecting_client(first, target, seen)
+    with open_https_stream(client, first, {}) as response:
+        assert response.status_code == 200
+    assert len(seen) == 2
