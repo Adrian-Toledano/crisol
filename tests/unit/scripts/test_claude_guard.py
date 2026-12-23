@@ -598,6 +598,70 @@ def test_the_settings_run_the_guard_before_every_bash_call() -> None:
     assert hook["onFailure"] == "block"
 
 
+def run_settings_command(
+    project: Path, payload: str
+) -> subprocess.CompletedProcess[str]:
+    """
+    Run the hook command of the settings with ``sh``, as Claude Code does.
+
+    :param Path project: the value of ``CLAUDE_PROJECT_DIR``.
+    :param str payload: the text given on stdin.
+    :returns: the finished process.
+    :rtype: subprocess.CompletedProcess[str]
+    """
+    (entry,) = settings()["hooks"]["PreToolUse"]
+    return subprocess.run(
+        ["sh", "-c", entry["hooks"][0]["command"]],
+        input=payload,
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(project)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+
+def test_a_checkout_without_the_guard_does_not_block(repos: Path) -> None:
+    """
+    An older checkout must not refuse the command that leaves it.
+
+    :param Path repos: the two repositories, without the script.
+    :returns: a pass means exit status 0 and no output.
+    :rtype: None
+    """
+    payload = {"tool_input": {"command": "git switch topic"}}
+
+    done = run_settings_command(repos / "main", json.dumps(payload))
+
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize(
+    ("folder", "status"),
+    [("main", 2), ("work", 0)],
+)
+def test_the_settings_command_passes_stdin_and_status_on(
+    repos: Path, folder: str, status: int
+) -> None:
+    """
+    With the script present the command answers as the script does.
+
+    :param Path repos: the two repositories.
+    :param str folder: the working directory of the command.
+    :param int status: the expected exit status.
+    :returns: a pass means the payload was read and the status kept.
+    :rtype: None
+    """
+    payload = {
+        "tool_input": {"command": "git commit -m t"},
+        "cwd": str(repos / folder),
+    }
+
+    done = run_settings_command(ROOT, json.dumps(payload))
+
+    assert done.returncode == status
+
+
 def test_the_hook_outlasts_the_time_given_to_make_check() -> None:
     """
     The script gives up, and refuses, before Claude Code cancels the hook.
