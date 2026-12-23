@@ -29,35 +29,35 @@ Flow for a checkpoint:
    `docs/decision-policy.md` do not hold (when they hold, add it and list it
    at the top of the report); the user's hardware or a choice is needed; a
    failure is not fixed after two tries.
-4. After the last commit, call `crisol-reviewer` and `mutation-checker`
-   (these two may run together), then `walkthrough-writer`. Send findings
-   that are real bugs or rule breaks back to `crisol-coder` as fix commits.
-   First run `make mutate FILES=<changed src modules>` and send its
-   survivors (`mutmut results`) to `crisol-coder` as test commits.
-5. Run the `code-review` skill on the batch (CLAUDE.md requires it at each
-   checkpoint) and send real findings to `crisol-coder` as fix commits.
-   Run docs-auditor in parallel with crisol-reviewer and mutation-checker;
-   send its HIGH/MEDIUM findings to crisol-coder as docs fix commits, and
-   list LOW ones in the report.
-6. Check that CI is green on GitHub with `gh pr checks`, not only locally.
-7. Watch the remaining tokens and the time to the reset when the session
+4. After the last commit, run the review phase in this order:
+   1. `make mutate FILES=<changed src modules>` as a first pass; send its
+      survivors (`mutmut results`) to `crisol-coder` as test commits.
+   2. In parallel: `crisol-reviewer`, `mutation-checker` and `docs-auditor`.
+   3. The `code-review` skill on the batch (CLAUDE.md requires it at each
+      checkpoint).
+   4. Send findings that are real bugs or rule breaks to `crisol-coder` as
+      `fix:` or `test:` commits, and docs-auditor's HIGH/MEDIUM findings as
+      `docs:` commits. List its LOW ones in the report.
+   5. `walkthrough-writer` last, on the final code.
+5. Check that CI is green on GitHub with `gh pr checks`, not only locally.
+6. Watch the remaining tokens and the time to the reset when the session
    shows them (CLAUDE.md, token budget). When they are about to run out, stop
    starting new work, finish or park running pieces, merge what is green, push
    every branch, keep the draft PR summary current and write or refresh a
    resume note in `docs/research/` (branch, last commit, running agents and
    worktrees, what is merged, what is next, open decisions). After a reset,
    read that note first.
-8. After a release tag is pushed, delete the merged branches other than
+7. After a release tag is pushed, delete the merged branches other than
    `main`, local and remote, and remove their worktrees; check each is merged
    first and keep any that is not.
-9. Close every loose end before the report (owner rule, 2026-12-23): re-run
+8. Close every loose end before the report (owner rule, 2026-12-23): re-run
    the reviewer and `mutation-checker` on the final head after any fix batch,
    check CI on that head, and do the real-system checks that need no window
    (dry-run, read-only, in scratch). If something needs the user's GPU, a
    download window or time, ask for it in one question before the PR is
    called ready. Do not merge with a "not verified" list of things that could
    have been checked.
-10. Report to the user in the "Checkpoint report format" of CLAUDE.md. Pass
+9. Report to the user in the "Checkpoint report format" of CLAUDE.md. Pass
    on the agents' findings as they are, with line-range links and what was
    done in each fragment. Do not shorten them away. Say what is left only if
    it truly cannot be checked in the PR, and why.
