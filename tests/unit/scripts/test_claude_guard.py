@@ -690,6 +690,59 @@ def test_a_stray_parenthesis_word_is_refused_with_a_reason(
     assert "cannot tell" in reason
 
 
+@pytest.mark.parametrize(
+    ("command", "allowed"),
+    [
+        ("git push -- origin main", False),
+        ("git push -- origin work", True),
+        (
+            "git switch main && git checkout other f.py && git commit -m x",
+            False,
+        ),
+        ("git switch main && git checkout -- other && git commit -m x", False),
+        (
+            "git switch main && git switch --force-create=main"
+            " && git commit -m x",
+            False,
+        ),
+        (
+            "git switch main && git switch --orphan fresh && git commit -m x",
+            True,
+        ),
+        (
+            "git switch main && git checkout --orphan fresh"
+            " && git commit -m x",
+            True,
+        ),
+        (
+            "git switch main && git switch --force-create fresh"
+            " && git commit -m x",
+            True,
+        ),
+        ("((x=1)); cat <<E\ngit push origin main\nE", True),
+        ("echo `(cat <<E\ngit push origin main\nE\n)`", True),
+    ],
+)
+def test_rare_forms_are_judged_as_git_and_the_shell_read_them(
+    repos: Path, command: str, allowed: bool
+) -> None:
+    """
+    ``--``, path checkouts, new branches and heredocs are told apart.
+
+    :param Path repos: the two repositories.
+    :param str command: the shell command, run from the work branch.
+    :param bool allowed: whether the guard must let it through.
+    :returns: a pass means the guard answers as expected.
+    :rtype: None
+    """
+    script = load_script()
+    add_branch(repos / "work", "other")
+
+    reason = script.refusal(command, repos / "work")
+
+    assert (reason is None) is allowed, reason
+
+
 def run_hook(payload: str) -> subprocess.CompletedProcess[str]:
     """
     Run the script as Claude Code does, with the JSON on stdin.
