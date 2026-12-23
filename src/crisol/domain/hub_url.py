@@ -56,14 +56,18 @@ def require_valid_port(url: str, parts: SplitResult) -> None:
 
 def is_hugging_face_url(url: str) -> bool:
     """
-    Tell whether a URL points at huggingface.co or one of its subdomains.
+    Tell whether a URL is https on huggingface.co or one of its subdomains.
 
     :param str url: The hub URL.
-    :returns: True when the Hugging Face token may be sent there.
+    :returns: True when the Hugging Face token may be sent there; a URL
+        with another scheme, or none, is never one.
     :rtype: bool
     """
-    host = urlsplit(url).hostname or ""
-    return host == HUGGING_FACE_HOST or host.endswith(f".{HUGGING_FACE_HOST}")
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    subdomain = f".{HUGGING_FACE_HOST}"
+    on_hub = host == HUGGING_FACE_HOST or host.endswith(subdomain)
+    return parts.scheme == "https" and on_hub
 
 
 def is_loopback_url(url: str) -> bool:

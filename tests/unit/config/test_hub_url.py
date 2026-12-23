@@ -16,6 +16,9 @@ HOST_CASES = [
     ("https://evil.com/huggingface.co", False),
     ("https://huggingface.co.evil.com", False),
     ("https://nothuggingface.co", False),
+    ("http://huggingface.co", False),
+    ("huggingface.co", False),
+    ("//huggingface.co", False),
 ]
 REFUSED_HTTP = [
     "http://0.0.0.0",

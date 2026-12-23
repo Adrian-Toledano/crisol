@@ -1110,6 +1110,8 @@ def test_the_hub_downloader_gets_no_token_for_a_foreign_hf_endpoint(
         "https://hf-mirror.test": None,
         "https://huggingface.co.evil.test": None,
         "http://localhost:9000": None,
+        "http://huggingface.co": None,
+        "huggingface.co": None,
     }
     for endpoint, expected in endpoints.items():
         if endpoint is None:
