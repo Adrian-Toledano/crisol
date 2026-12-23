@@ -93,6 +93,9 @@ The first two items, as first written:
 
 ## Priority (owner, 2026-12-22)
 
+- **Gated and custom-licence models from a second provider (owner, 2026-12-23: not now).**
+  The second-provider work covers open models only. Gated models need an account and the
+  platform's terms read first (`docs/research/second-gguf-provider.md`, question 7).
 - **Another provider of GGUF files (high priority, owner, 2026-12-23).** Today the
   downloads come only from Hugging Face (`infrastructure/modelstore/hub_store.py`
   and `http_store.py`). Add a second provider, preferably a service hosted and
