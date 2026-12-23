@@ -272,6 +272,12 @@ def add_branch(repo: Path, branch: str) -> None:
         "git switch main; git switch other && git commit -m x",
         "git checkout main && git checkout other && git push",
         "git switch main && git switch -C other && git push origin HEAD",
+        "git switch main && git pull && git checkout -qb y"
+        " && git push -u origin HEAD",
+        "git switch main && git pull && git switch -qc y"
+        " && git push -u origin HEAD",
+        "git switch main && git pull && git switch -cy"
+        " && git push -u origin HEAD",
     ],
 )
 def test_a_switch_away_from_main_clears_it(repos: Path, command: str) -> None:
@@ -301,6 +307,11 @@ def test_a_switch_away_from_main_clears_it(repos: Path, command: str) -> None:
         "git switch main && git checkout -B main origin/main && git push",
         "git checkout -B main origin/main && git commit -m x",
         "git switch main && git checkout -q README && git commit -m x",
+        "git switch main && git checkout -qB main origin/main && git push",
+        "git switch main && git switch -Cmain && git commit -m x",
+        "git switch main && git checkout -p other && git commit -m x",
+        "git switch main && git checkout -qp other && git commit -m x",
+        "git switch main && git checkout --patch other && git commit -m x",
     ],
 )
 def test_a_switch_that_may_stay_on_main_is_refused(
