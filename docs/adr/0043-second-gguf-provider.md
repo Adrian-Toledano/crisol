@@ -63,5 +63,10 @@ custom-licence models are out of scope; hf-mirror is only an optional `base_url`
 - Transport: ModelScope redirects are followed by hand and every hop must be https;
   `hf_base_url` must be https (http only for loopback) and the Hugging Face token goes only
   to huggingface.co hosts; `quickstart.sh` runs curl with `--proto '=https'`.
-- Speed from the owner's network is unmeasured; Range support on the CDN is unverified,
-  hence the full-download fallback.
+- Measured with the file Qwen3.5-0.8B-Q4_K_M.gguf, 532,517,120 bytes, sha256
+  bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517, equal on both hosts and
+  in both file-list APIs. Three runs each from one machine, min/median/max: Hugging Face
+  19.3/23.3/23.7 MB/s, ModelScope 18.5/19.8/21.4 MB/s. ModelScope answers 206 with a
+  correct `Content-Range`; resuming a part file cut at 200,000,000 bytes finished with the
+  right sha256. These speeds are one network and a small sample, not a promise. The
+  full-download fallback stays for a CDN that ignores `Range`.

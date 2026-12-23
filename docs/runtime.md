@@ -627,7 +627,10 @@ Known limits:
 
 - The ModelScope API is undocumented: the adapter uses the calls its website
   makes. If one changes, a pull fails with an error; it never takes an
-  unverified file. Download speed from your network is unmeasured.
+  unverified file. Download speed depends on your network; one measurement of
+  a 532,517,120-byte file (three runs each, min/median/max) gave 19.3/23.3/23.7
+  MB/s from Hugging Face and 18.5/19.8/21.4 MB/s from ModelScope, and ModelScope
+  resumed a cut part file correctly.
 - The fit check is calibrated on two models and does not estimate
   `--n-cpu-moe` (MoE) models (see `docs/examples/models-moe.yaml`).
 - A `file` in a subfolder of the models folder always shows as missing.

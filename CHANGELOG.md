@@ -39,7 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   asks curl for https only. A 206 reply that does not start at the requested
   byte is refused.
 
-## [1.0.6] - 2026-12-23
+## [1.0.6] - 2026-12-22
 
 The repository is public. No change in the Crisol commands.
 
