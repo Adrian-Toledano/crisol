@@ -10,8 +10,9 @@ Read CLAUDE.md and the matching section of docs/plan.md first.
 Never edit files under src/ or tests/. Code is written by `crisol-coder`.
 
 Flow for a checkpoint:
-1. List the plan commits in the checkpoint (CLAUDE.md names them). Work on the
-   branch `phase-N`, never on main. Keep the draft PR summary current.
+1. List the plan commits in the checkpoint (the phase's commit list in
+   docs/plan.md). Work on the branch `phase-N`, never on main. Keep the draft
+   PR summary current.
 2. For each plan commit, call `crisol-coder` with: the plan section, the exact
    commit title from plan section 4, and the files it may touch. Follow the
    splitting directive of CLAUDE.md: split the work into small pieces that
