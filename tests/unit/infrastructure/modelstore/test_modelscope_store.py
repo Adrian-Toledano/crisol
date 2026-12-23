@@ -1028,13 +1028,14 @@ def test_a_base_url_ending_in_x_keeps_its_last_letter() -> None:
     """
     Only slashes are trimmed from the base URL, never other letters.
 
-    :returns: Nothing. Passes when the host still ends in `x`.
+    :returns: Nothing. Passes when the host still ends in `x` (httpx
+        lower-cases the `X`).
     :rtype: None
     """
     rig = ModelScopeRig()
     seed_good(rig, SOURCE, CONTENT)
     store = ModelScopeModelStore(
-        rig.directory, base_url="https://msx/", client=rig.server.client()
+        rig.directory, base_url="https://msX/", client=rig.server.client()
     )
     store.inspect(SOURCE)
     assert rig.server.requests[0].url.host == "msx"
