@@ -16,6 +16,7 @@ from crisol.domain.model_files import ModelSource
 from crisol.infrastructure.modelstore.modelscope_store import (
     ModelScopeModelStore,
 )
+from crisol.infrastructure.modelstore.part_files import headers_for_hop
 from tests.contracts.modelscope_store_support import (
     ModelScopeRig,
     seed_good,
@@ -132,3 +133,65 @@ def test_a_restart_after_a_416_leaves_no_stale_tail() -> None:
     with pytest.raises(SourceUnavailable):
         list(rig.store.download(SOURCE))
     assert part.read_bytes() == CONTENT[:300]
+
+
+def test_a_hop_to_plain_http_says_why_in_full() -> None:
+    """
+    The refusal names the rule, so the user knows what to change.
+
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"location": "http://ms.test/x"})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    store = ModelScopeModelStore(Path("unused"), BASE_URL, client=client)
+    with pytest.raises(SourceUnavailable) as raised:
+        store.read_head(SOURCE, 16)
+    assert str(raised.value) == (
+        "the server redirected to a URL that is not https; only https "
+        "hops are followed"
+    )
+
+
+@pytest.mark.parametrize(
+    ("target", "kept"),
+    [
+        ("https://hub.test/other", True),
+        ("https://hub.test:443/other", True),
+        ("https://cdn.test/file", False),
+        ("https://hub.test:8443/file", False),
+        ("http://hub.test/file", False),
+    ],
+)
+def test_the_credential_stays_only_on_the_same_origin(
+    target: str, kept: bool
+) -> None:
+    """
+    `Authorization` is dropped when a hop changes host, port or scheme.
+
+    :param str target: Where the redirect points.
+    :param bool kept: Whether the credential may stay.
+    :returns: None; a pass means the header is kept or dropped as said and
+        the other headers always stay.
+    :rtype: None
+    """
+    headers = {"Authorization": "Bearer t", "Range": "bytes=1-"}
+    result = headers_for_hop(
+        headers, httpx.URL("https://hub.test/a"), httpx.URL(target)
+    )
+    assert ("Authorization" in result) is kept
+    assert result["Range"] == "bytes=1-"
+
+
+def test_a_chunk_size_below_one_says_so() -> None:
+    """
+    The refusal of a chunk size below one has its exact message.
+
+    :returns: None; a pass means ValueError with the full text.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match=r"^chunk_bytes must be at least 1$"):
+        ModelScopeModelStore(Path("unused"), chunk_bytes=0)
