@@ -75,7 +75,8 @@ def test_a_3xx_without_a_location_is_a_source_error(
 
     :param Read read: The entry point under test.
     :param int status: The 3xx status.
-    :returns: None; a pass means SourceUnavailable, not a KeyError.
+    :returns: None; a pass means SourceUnavailable with the exact
+        message, not a KeyError.
     :rtype: None
     """
 
@@ -83,8 +84,12 @@ def test_a_3xx_without_a_location_is_a_source_error(
         return httpx.Response(status)
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    with pytest.raises(SourceUnavailable, match=str(status)):
+    message = (
+        f"the server answered HTTP {status} without a Location to follow"
+    )
+    with pytest.raises(SourceUnavailable) as raised:
         read(client)
+    assert str(raised.value) == message
 
 
 @pytest.mark.parametrize("read", READERS)
