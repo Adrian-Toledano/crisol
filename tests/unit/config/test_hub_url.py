@@ -11,7 +11,7 @@ from crisol.config.hub_url import is_hugging_face_url, require_https
 
 HOST_CASES = [
     ("https://huggingface.co:443/x", True),
-    ("https://user:pw@huggingface.co", True),
+    ("https://user:pw@huggingface.co", True),  # pragma: allowlist secret
     ("https://huggingface.co@evil.com", False),
     ("https://HUGGINGFACE.CO", True),
     ("https://hub.huggingface.co", True),
