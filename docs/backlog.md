@@ -5,6 +5,12 @@ scheduled. Move an item into a phase in `docs/plan.md` when it is picked up.
 
 ## Consolidation phase after Phase 14 (owner idea, 2026-12-22)
 
+**Status (2026-12-23):** Phase 15 built the docs-freshness tests
+(`tests/unit/test_docs_freshness.py`) and ran `docs-auditor` at every checkpoint.
+Still open: group the CHANGELOG by phase, the `crisol perf compare` against the
+baseline on the `stack` group (needs a GPU window), and the owner's README review
+and quiz. The text below is the original idea.
+
 Like Phase 9 (the consolidation review, v0.9.0): no new feature, code and
 documentation both. It follows the "test what has never run" pass below and is
 meant to repeat every few phases.
@@ -178,8 +184,8 @@ The README rework and the license were done in v0.9.4 and v0.9.5.
   `docs/research/phase-6-benchmarks.md`.
 - **`llama-bench` as a manual cross-check.** Run by hand to compare with
   `crisol bench`; never in tests, because it bypasses llama-swap and presets.
-- **An authored tool or format test set.** Only if the user decides it, after
-  Step 2 of Phase 6 fails to copy public items (license or format).
+- **An authored tool or format test set: dropped (owner, 2026-12-23).** It was only
+  a fallback if Step 2 of Phase 6 could not copy public items; it could.
 - **Phase 7 open points (2026-12-20).** Built and tested on fakes; the slow
   live test passed on the real GPU in 16 s (after the reload fix 50c3283).
   - Review notes, known limits of the analysis (see `docs/runtime.md`): the
@@ -231,7 +237,6 @@ Kept, not scheduled. Continue is parked: the owner is not pursuing it.
 
 - **Quality evals:** lm-evaluation-harness, perplexity and KL divergence (see
   "Quality evals" above).
-- **An authored tool or format test set** (see above).
 - **Windows/macOS deploy files, AMD/Intel GPU detection, multi-GPU support and
   remote / client-server access** (see "Other items"). The `crisol server`
   command belongs to the last one.
