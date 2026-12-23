@@ -493,6 +493,36 @@ def test_a_commit_the_guard_cannot_judge_is_refused(
     assert script.refusal(command, repos / "work")
 
 
+@pytest.mark.parametrize(
+    ("folder", "command"),
+    [
+        ("work", "echo $((1<<2))\ngit push origin main"),
+        ("work", 'echo "$((1<<n))"\ngit push origin main'),
+        ("main", "(( x = 1<<n ))\ngit commit -m x"),
+        ("main", "for ((i = 1<<k; i; i--)); do :; done\ngit commit -m x"),
+        ("main", "echo $(( $(git commit -m t) << 1 ))"),
+    ],
+)
+def test_a_shift_in_arithmetic_is_not_a_heredoc(
+    repos: Path, folder: str, command: str
+) -> None:
+    """
+    The lines after an arithmetic ``<<`` are still judged.
+
+    :param Path repos: the two repositories.
+    :param str folder: the working directory of the command.
+    :param str command: the shell command.
+    :returns: a pass means the refusal names main.
+    :rtype: None
+    """
+    script = load_script()
+
+    reason = script.refusal(command, repos / folder)
+
+    assert reason is not None
+    assert "main" in reason
+
+
 def run_hook(payload: str) -> subprocess.CompletedProcess[str]:
     """
     Run the script as Claude Code does, with the JSON on stdin.

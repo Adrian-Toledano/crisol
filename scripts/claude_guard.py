@@ -60,6 +60,8 @@ class Lexer:
     :ivar str | None word: the current word, ``None`` between words.
     :ivar bool skip: whether the next word is a redirection target.
     :ivar list[str] heredocs: delimiters whose bodies are still to skip.
+    :ivar int arithmetic: how many open ``((`` surround the position;
+        inside, ``<<`` is a shift.
     """
 
     text: str
@@ -69,6 +71,7 @@ class Lexer:
     word: str | None = None
     skip: bool = False
     heredocs: list[str] = field(default_factory=list)
+    arithmetic: int = 0
 
     def read(self, closer: str = "") -> None:
         """
@@ -224,7 +227,10 @@ class Lexer:
         """
         self.end_command()
         self.commands.append(["("])
+        doubled = closer == ")" and self.text.startswith("(", self.pos)
+        self.arithmetic += doubled
         self.read(closer)
+        self.arithmetic -= doubled
         self.commands.append([")"])
 
     def redirect(self, char: str) -> None:
@@ -238,7 +244,8 @@ class Lexer:
         if self.word is not None and self.word.isdigit():
             self.word = None
         self.end_word()
-        if char == "<" and self.text.startswith("<", self.pos):
+        shift = self.arithmetic > 0
+        if char == "<" and self.text.startswith("<", self.pos) and not shift:
             found = HEREDOC.match(self.text, self.pos + 1)
             if found:
                 self.heredocs.append(found[2])
