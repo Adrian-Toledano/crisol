@@ -43,6 +43,12 @@ jobs:
             if [ -z "$other" ]; then full=false; fi
           fi
           echo "full=$full" >> "$GITHUB_OUTPUT"
+      # Removed or newly skipped tests need a `Test-change:` commit trailer.
+      # Standard library only, so it runs before (and without) uv.
+      - if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: make test-changes ARGS="--base $BASE"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.scope.outputs.full == 'true'
         with:
