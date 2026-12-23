@@ -11,7 +11,7 @@ CONNECT_HELP = (
     "Print the settings that connect other programs to the local models."
 )
 MODEL_HELP = (
-    "List, show, pull, add, set, remove and apply the models of "
+    "List, show, pull, pin, add, set, remove and apply the models of "
     "config/models.yaml, and route to see which one the rules would pick."
 )
 PERF_HELP = "Time Crisol's own commands, the stack and the memory it uses."

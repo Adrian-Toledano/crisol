@@ -114,11 +114,11 @@ def bench_row(model: str, gen_tps: float) -> BenchResult:
 
 def test_model_help_lists_the_commands() -> None:
     """
-    `crisol model --help` lists exactly add, apply, list, pull, remove, set
-    and show.
+    `crisol model --help` lists exactly add, apply, list, pin, pull, remove,
+    route, set and show.
 
     :returns: Nothing. Passes when exit code is 0, the registered commands
-        are exactly those seven and each is a line of the help table.
+        are exactly those nine and each is a line of the help table.
     :rtype: None
     """
     result = RUNNER.invoke(app, ["model", "--help"])
@@ -128,6 +128,7 @@ def test_model_help_lists_the_commands() -> None:
         "add",
         "apply",
         "list",
+        "pin",
         "pull",
         "remove",
         "route",
@@ -137,7 +138,16 @@ def test_model_help_lists_the_commands() -> None:
     lines = [
         line.strip("│ ").split()[:1] for line in result.output.splitlines()
     ]
-    for name in ("add", "apply", "list", "pull", "remove", "set", "show"):
+    for name in (
+        "add",
+        "apply",
+        "list",
+        "pin",
+        "pull",
+        "remove",
+        "set",
+        "show",
+    ):
         assert [name] in lines
 
 
@@ -146,7 +156,7 @@ def test_model_help_keeps_the_command_order() -> None:
     `crisol model --help` lists the commands in the order they are shown.
 
     :returns: Nothing. A pass means the registered order is route, list,
-        show, pull, add, set, remove, apply.
+        show, pull, pin, add, set, remove, apply.
     :rtype: None
     """
     group = typer.main.get_group(model_module.model_app)
@@ -155,6 +165,7 @@ def test_model_help_keeps_the_command_order() -> None:
         "list",
         "show",
         "pull",
+        "pin",
         "add",
         "set",
         "remove",

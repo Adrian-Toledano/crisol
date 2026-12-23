@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   differ. A pinned `sha256` makes every store refuse a server that declares
   another digest, before any byte is fetched. `hf_base_url` points the HTTP
   downloader at a Hugging Face compatible mirror such as hf-mirror.
+- `crisol model add|set --sha256` pins the digest of a source, and
+  `crisol model pin <id>` asks the provider for it and writes it into
+  `config/models.yaml`. A new repository or file on a pinned source needs a
+  new `--sha256`.
 
 ## [1.0.6] - 2026-12-23
 

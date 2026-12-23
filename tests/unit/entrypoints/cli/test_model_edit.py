@@ -299,3 +299,41 @@ def test_add_passes_every_source_option_to_the_entry(
     assert "remote.gguf" in text
     assert "v9" in text
     assert f"in {project.models}\n" in result.output
+
+
+def test_add_and_set_pin_a_sha256_in_the_source(project: Project) -> None:
+    """
+    `--sha256` is written under `source` and survives a later `set`.
+
+    :param Project project: The temporary files.
+    :returns: None; a pass means the digest is in models.yaml after `add`
+        and still there after a `--revision` change.
+    :rtype: None
+    """
+    pin = "ab" * 32
+    args = ["model", "add", "qwen3-14b-q4_k_m", "--file", "q.gguf"]
+    args += ["--ctx-size", "4096", "--repo", "org/repo", "--sha256", pin]
+    assert RUNNER.invoke(app, args).exit_code == 0
+    assert pin in project.models.read_text()
+    changed = RUNNER.invoke(
+        app, ["model", "set", "qwen3-14b-q4_k_m", "--revision", "v2"]
+    )
+    assert changed.exit_code == 0, changed.output
+    assert pin in project.models.read_text()
+
+
+def test_a_bad_sha256_changes_nothing(project: Project) -> None:
+    """
+    A digest that is not 64 hex characters is refused before any write.
+
+    :param Project project: The temporary files.
+    :returns: None; a pass means exit 1, the message names sha256 and the
+        files are as they were.
+    :rtype: None
+    """
+    before = project.snapshot()
+    args = ["model", "set", BASE_ID, "--repo", "org/repo", "--sha256", "xyz"]
+    result = RUNNER.invoke(app, args)
+    assert result.exit_code == 1
+    assert "sha256" in result.output
+    assert project.snapshot() == before

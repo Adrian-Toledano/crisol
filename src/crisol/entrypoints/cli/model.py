@@ -59,6 +59,7 @@ from crisol.domain.models import ModelRole
 from crisol.entrypoints.cli.common import ask_user, exit_with_error
 from crisol.entrypoints.cli.completion import complete_model
 from crisol.entrypoints.cli.help_texts import MODEL_HELP
+from crisol.entrypoints.cli.model_pin import pin_command
 from crisol.entrypoints.cli.model_pull import pull_command
 from crisol.entrypoints.cli.model_route import route_command
 
@@ -102,6 +103,16 @@ SourceFileOption = Annotated[
 RevisionOption = Annotated[
     str | None,
     typer.Option("--revision", help="Source branch, tag or commit."),
+]
+Sha256Option = Annotated[
+    str | None,
+    typer.Option(
+        "--sha256",
+        help="Pin the source file's SHA-256 (64 lowercase hex characters): "
+        "a download is refused unless the server declares it. A new "
+        "--repo or --source-file on a pinned source needs a new one. "
+        "`crisol model pin` writes it for you.",
+    ),
 ]
 CtxSizeOption = Annotated[
     int | None,
@@ -215,6 +226,7 @@ def show_command(
 
 
 model_app.command(name="pull")(pull_command)
+model_app.command(name="pin")(pin_command)
 
 
 @model_app.command(name="add")
@@ -235,6 +247,7 @@ def add_command(
     flag: FlagOption = None,
     role: RoleOption = None,
     ttl: TtlOption = None,
+    sha256: Sha256Option = None,
 ) -> None:
     """
     Register a new base model or preset in models.yaml (not the config).
@@ -249,6 +262,7 @@ def add_command(
     :param list[str] | None flag: Raw llama-server flags.
     :param list[ModelRole] | None role: The roles.
     :param int | None ttl: Idle seconds before unloading.
+    :param str | None sha256: The digest to pin for the source.
     :returns: Nothing. Prints what changed and says to run `crisol model
         apply`; on a problem writes a message to standard error, changes
         nothing on disk and exits with code 1.
@@ -261,6 +275,7 @@ def add_command(
         (alias, file, repo, source_file, revision, ctx_size, ttl),
         flag,
         role,
+        sha256,
     )
     edit_models(model, options, create=True)
 
@@ -284,6 +299,7 @@ def set_command(
     flag: FlagOption = None,
     role: RoleOption = None,
     ttl: TtlOption = None,
+    sha256: Sha256Option = None,
 ) -> None:
     """
     Change an existing base model or preset in models.yaml (not the
@@ -299,6 +315,7 @@ def set_command(
     :param list[str] | None flag: Raw llama-server flags.
     :param list[ModelRole] | None role: The roles.
     :param int | None ttl: Idle seconds before unloading.
+    :param str | None sha256: The digest to pin for the source.
     :returns: Nothing. Prints what changed and says to run `crisol model
         apply`; on a problem writes a message to standard error, changes
         nothing on disk and exits with code 1.
@@ -311,6 +328,7 @@ def set_command(
         (alias, file, repo, source_file, revision, ctx_size, ttl),
         flag,
         role,
+        sha256,
     )
     edit_models(model, options, create=False)
 
@@ -327,6 +345,7 @@ def build_options(
     ],
     flag: list[str] | None,
     role: list[ModelRole] | None,
+    sha256: str | None = None,
 ) -> EditOptions:
     """
     Turn the command-line values of `add` and `set` into options.
@@ -335,6 +354,7 @@ def build_options(
         context size and ttl, in that order; None when not given.
     :param list[str] | None flag: The raw flags, or None.
     :param list[ModelRole] | None role: The roles, or None.
+    :param str | None sha256: The digest to pin, or None.
     :returns: The options.
     :rtype: EditOptions
     """
@@ -349,6 +369,7 @@ def build_options(
         tuple(flag or ()),
         tuple(role or ()),
         ttl,
+        sha256,
     )
 
 

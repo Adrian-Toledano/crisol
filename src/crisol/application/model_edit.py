@@ -35,6 +35,7 @@ BASE_ONLY_OPTIONS = (
     "source_file",
     "revision",
     "roles",
+    "sha256",
 )
 
 
@@ -60,6 +61,8 @@ class EditOptions:
     :ivar tuple[ModelRole, ...] roles: Roles; when given, they replace the
         current ones (base only).
     :ivar int | None ttl: Idle seconds before unloading.
+    :ivar str | None sha256: The digest to pin for the source (64 lowercase
+        hex characters).
     """
 
     alias: str | None = None
@@ -71,6 +74,7 @@ class EditOptions:
     flags: tuple[str, ...] = ()
     roles: tuple[ModelRole, ...] = ()
     ttl: int | None = None
+    sha256: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -340,7 +344,12 @@ def merged_source(
     current: ModelSource | None, file: str | None, options: EditOptions
 ) -> ModelSource | None:
     """
-    Combine the current source with `--repo`, `--source-file`, `--revision`.
+    Combine the current source with `--repo`, `--source-file`, `--revision`
+    and `--sha256`.
+
+    A new revision keeps the pin and the mirrors. A new repository or file
+    drops the mirrors, and is refused when the source is pinned and no new
+    `--sha256` is given: a pin belongs to one file.
 
     :param ModelSource | None current: The current source, if any.
     :param str | None file: The model's file, the default source file.
@@ -349,21 +358,47 @@ def merged_source(
         new source; the file defaults to the current one, then to `file`.
     :rtype: ModelSource | None
     :raises ModelEditError: If a source option is given and there is no
-        repository.
+        repository, or a pinned source changes file without a new pin.
     :raises ValueError: If the source is invalid.
     """
-    given = (options.repo, options.source_file, options.revision)
+    given = (
+        options.repo,
+        options.source_file,
+        options.revision,
+        options.sha256,
+    )
     if all(value is None for value in given):
         return current
     repo = options.repo or (current.repo if current else None)
     if repo is None:
-        raise ModelEditError(
-            "--source-file and --revision need a source repository: "
-            "pass --repo"
-        )
+        raise ModelEditError(missing_repo_message(options))
     source_file = options.source_file or (current.file if current else file)
     revision = options.revision or (current.revision if current else "main")
-    return ModelSource(repo, source_file or "", revision)
+    source_file = source_file or ""
+    if current is None:
+        return ModelSource(repo, source_file, revision, options.sha256)
+    moved = (repo, source_file) != (current.repo, current.file)
+    if moved and current.sha256 and options.sha256 is None:
+        raise ModelEditError(
+            "the source is pinned and this changes its repository or file: "
+            "pass --sha256 with the digest of the new file"
+        )
+    pin = options.sha256 or (None if moved else current.sha256)
+    mirrors = () if moved else current.mirrors
+    return ModelSource(repo, source_file, revision, pin, mirrors)
+
+
+def missing_repo_message(options: EditOptions) -> str:
+    """
+    Say which option needs a repository and how to give one.
+
+    :param EditOptions options: The options.
+    :returns: The message; `--sha256` alone has its own wording.
+    :rtype: str
+    """
+    if options.source_file is None and options.revision is None:
+        return "--sha256 needs a source repository: pass --repo"
+    return "--source-file and --revision need a source repository: pass --repo"
 
 
 def plan_preset(
