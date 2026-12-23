@@ -57,7 +57,6 @@ from crisol.infrastructure.modelstore.part_files import (
 
 DEFAULT_BASE_URL = "https://huggingface.co"
 PARTIAL_CONTENT = 206
-RANGE_REFUSED = 416
 FIRST_ERROR_STATUS = 400
 
 
@@ -477,10 +476,11 @@ def stream_part(
     :raises SourceUnavailable: If the connection fails or ends early.
     :raises ModelStoreError: On a disk failure or too many bytes.
     """
+    range_refused = 416
     headers = {"Range": f"bytes={offset}-"} if offset else {}
     try:
         with open_stream(link, remote.source, headers) as response:
-            refused = offset > 0 and response.status_code == RANGE_REFUSED
+            refused = offset > 0 and response.status_code == range_refused
             if not refused:
                 yield from receive(link, remote, part, offset, response)
     except httpx.HTTPError as error:
