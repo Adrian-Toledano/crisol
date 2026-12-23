@@ -1,0 +1,12 @@
+title = "Crisol gitleaks config"
+
+[extend]
+useDefault = true
+
+# .secrets.baseline is the detect-secrets baseline. It holds the SHA-1 hashes
+# of nine audited false positives (placeholder API keys, an etag, test
+# literals; see docs/security.md). gitleaks reads each hash as a generic API
+# key. The path is the only allowlist entry; every other file is scanned.
+[[allowlists]]
+description = "detect-secrets baseline: hashes of audited false positives"
+paths = ['''(^|/)\.secrets\.baseline$''']

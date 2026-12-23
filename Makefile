@@ -1,4 +1,4 @@
-.PHONY: live-ttl check lint format typecheck imports test mutate mutate-progress mutate-status mutate-watch mutate-times review-hints setup docker-setup perf-tooling design-metrics
+.PHONY: live-ttl check lint format typecheck imports test mutate mutate-progress mutate-status mutate-watch mutate-times review-hints setup docker-setup perf-tooling design-metrics secrets secrets-gitleaks secrets-detect
 
 # Single quality gate shared by local runs and CI (plan §11).
 check: lint typecheck imports test
@@ -134,3 +134,28 @@ setup:
 # Dry run by default; ARGS=--yes installs, ARGS="--upgrade --yes" updates.
 docker-setup:
 	deploy/runtime/install-prereqs.sh $(or $(ARGS),--dry-run)
+
+# Secret scan, same scanners and pins as .github/workflows/security.yml
+# (docs/security.md). gitleaks runs from its official image, pinned by
+# digest, with no network and a read-only mount: over the full history
+# (the git directory), then over the working tree. detect-secrets runs over
+# the tracked files against .secrets.baseline. Needs docker and uvx.
+GITLEAKS = ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+GITLEAKS_RUN = docker run --rm --network none \
+	-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory \
+	-e GIT_CONFIG_VALUE_0=/repo \
+	-v "$$PWD/.gitleaks.toml:/gitleaks.toml:ro"
+GIT_DIR_ABS = $$(git rev-parse --path-format=absolute --git-common-dir)
+DETECT_SECRETS = uvx --from detect-secrets==1.5.0 detect-secrets-hook
+
+secrets: secrets-gitleaks secrets-detect
+
+secrets-gitleaks:
+	$(GITLEAKS_RUN) -v "$(GIT_DIR_ABS):/repo:ro" $(GITLEAKS) \
+		git /repo -c /gitleaks.toml --redact --exit-code 1
+	$(GITLEAKS_RUN) -v "$$PWD:/repo:ro" $(GITLEAKS) \
+		dir /repo -c /gitleaks.toml --redact --exit-code 1
+
+secrets-detect:
+	git ls-files -z | grep -zv '^uv\.lock$$' | \
+		xargs -0 $(DETECT_SECRETS) --baseline .secrets.baseline
