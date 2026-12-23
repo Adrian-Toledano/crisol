@@ -5,8 +5,11 @@ PreToolUse hook of Claude Code for Bash commands (`.claude/settings.json`).
 It reads the hook JSON on stdin and exits 2, with the reason on stderr, to
 refuse a command that commits on ``main``, pushes to ``main`` or forces a
 push. It covers the forms the deny rules cannot match (``git -C``, ``git -c``,
-a bare ``git push``). It is a guard against mistakes, not a security
-boundary: git aliases, scripts and other programs that run git are not seen.
+a bare ``git push``). Before any other ``git commit`` it runs ``make check`` in
+the repository, when its Makefile has that target, and refuses the commit when
+the check fails, takes too long or cannot run. It is a guard against mistakes,
+not a security boundary: git aliases, scripts and other programs that run git
+are not seen.
 
 Standard library only. The command is split by a small lexer of its own, as
 ``shlex`` does not know heredocs or command substitutions.
@@ -17,6 +20,7 @@ The file is ordered constants, classes, functions.
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -30,6 +34,9 @@ HEREDOC = re.compile(r"-?[ \t]*\\?(['\"]?)([^\s;&|<>()'\"\\]+)\1")
 REDIRECTION = re.compile(r"[<>&|]+")
 ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=")
 SHELLS = ("bash", "sh", "zsh")
+CHECK_COMMAND = ("nice", "-n", "19", "make", "check")
+# Below the hook timeout in .claude/settings.json, so the refusal is ours.
+CHECK_TIMEOUT_S: float = 840
 
 
 class Unreadable(Exception):
@@ -150,8 +157,9 @@ class Lexer:
         :returns: nothing.
         :rtype: None
         """
-        end = self.pos + 1
-        char = self.text[self.pos : end]
+        start = self.pos
+        end = start + 1
+        char = self.text[start:end]
         self.pos = end
         if char != "\n":
             self.add(char)
@@ -167,7 +175,8 @@ class Lexer:
         end = self.text.find("'", self.pos)
         if end < 0:
             raise Unreadable("missing '")
-        self.add(self.text[self.pos : end])
+        start = self.pos
+        self.add(self.text[start:end])
         self.pos = end + 1
 
     def double_quoted(self) -> None:
@@ -250,7 +259,8 @@ class Lexer:
         while self.heredocs and self.pos < len(self.text):
             end = self.text.find("\n", self.pos)
             end = len(self.text) if end < 0 else end
-            line = self.text[self.pos : end]
+            start = self.pos
+            line = self.text[start:end]
             self.pos = end + 1
             if line.lstrip("\t") == self.heredocs[0]:
                 self.heredocs.pop(0)
@@ -349,11 +359,13 @@ class Judge:
     :ivar Path | None cwd: the current folder, ``None`` when unknown.
     :ivar list[Path | None] outer: the folders around open subshells.
     :ivar bool on_main: whether an earlier command switched to main.
+    :ivar list[Git] commits: the commits that may go ahead.
     """
 
     cwd: Path | None
     outer: list[Path | None] = field(default_factory=list)
     on_main: bool = False
+    commits: list[Git] = field(default_factory=list)
 
     def script(self, text: str) -> str | None:
         """
@@ -430,6 +442,7 @@ class Judge:
                 "commit on main is not allowed; create a work branch first, "
                 "in a command of its own (CLAUDE.md, Workflow)"
             )
+        self.commits.append(git)
         return None
 
 
@@ -467,7 +480,8 @@ def refusal(command: str, cwd: Path) -> str | None:
     if "git" not in command:
         return None
     try:
-        return Judge(cwd).script(command)
+        judge = Judge(cwd)
+        return judge.script(command) or check_refusal(judge.commits)
     except Unreadable as error:
         if not mentions_commit_or_push(command):
             return None
@@ -486,6 +500,93 @@ def mentions_commit_or_push(text: str) -> bool:
     :rtype: bool
     """
     return "git" in text and ("commit" in text or "push" in text)
+
+
+def check_refusal(commits: list[Git]) -> str | None:
+    """
+    Run ``make check`` in each repository about to get a commit.
+
+    :param list[Git] commits: the commit invocations.
+    :returns: the reason to refuse, or ``None``.
+    :rtype: str | None
+    :raises Unreadable: when a repository cannot be told.
+    """
+    tops = (git.ask("rev-parse", "--show-toplevel") for git in commits)
+    for top in dict.fromkeys(tops):
+        if has_check(Path(top)):
+            failure = run_check(Path(top))
+            if failure:
+                return f"commit refused in {top}: {failure}"
+    return None
+
+
+def has_check(top: Path) -> bool:
+    """
+    Say whether a repository has a ``make check``.
+
+    :param Path top: the top folder of the repository.
+    :returns: whether its Makefile defines the target.
+    :rtype: bool
+    """
+    makefile = top / "Makefile"
+    if not makefile.is_file():
+        return False
+    target = re.compile(r"^check\s*:(?!=)", re.MULTILINE)
+    return target.search(makefile.read_text(errors="replace")) is not None
+
+
+def run_check(top: Path) -> str | None:
+    """
+    Run the check without the variables of the session.
+
+    :param Path top: the top folder of the repository.
+    :returns: what went wrong, or ``None`` when it passed.
+    :rtype: str | None
+    """
+    session = (
+        "VIRTUAL_ENV", "CRISOL_PROVIDER", "CRISOL_RUNTIME",
+        "CRISOL_REGISTRY", "CRISOL_HARDWARE",
+    )  # fmt: skip
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in session
+    }  # fmt: skip
+    try:
+        check = subprocess.Popen(
+            CHECK_COMMAND,
+            cwd=top,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+            start_new_session=True,
+        )
+    except OSError as error:
+        return f"make check could not run: {error}"
+    return check_outcome(check)
+
+
+def check_outcome(check: subprocess.Popen[str]) -> str | None:
+    """
+    Wait for the check and describe a failure.
+
+    :param subprocess.Popen[str] check: the running check, its own group.
+    :returns: what went wrong, or ``None`` when it passed.
+    :rtype: str | None
+    """
+    try:
+        output = check.communicate(timeout=CHECK_TIMEOUT_S)[0]
+    except subprocess.TimeoutExpired:
+        os.killpg(check.pid, signal.SIGKILL)
+        check.communicate()
+        return f"make check took longer than {CHECK_TIMEOUT_S} s"
+    if check.returncode == 0:
+        return None
+    tail = "\n".join(output.splitlines()[-40:])
+    return f"make check failed (exit {check.returncode}):\n{tail}"
 
 
 def strip_prefix(words: list[str]) -> tuple[list[str], list[str]]:
@@ -591,7 +692,7 @@ def inline_script(words: list[str]) -> str:
     for index, word in enumerate(words[1:], start=1):
         if re.fullmatch(r"-[a-z]*c", word):
             following = index + 1
-            return " ".join(words[following : following + 1])
+            return "".join(words[following:][:1])
     return ""
 
 

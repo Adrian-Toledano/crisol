@@ -90,6 +90,18 @@ def make_repo(path: Path, branch: str) -> Path:
     return path
 
 
+def write_check(repo: Path, recipe: str) -> None:
+    """
+    Give a repository a Makefile with a ``check`` target.
+
+    :param Path repo: the repository.
+    :param str recipe: the one shell line of the target.
+    :returns: nothing.
+    :rtype: None
+    """
+    (repo / "Makefile").write_text(f"check:\n\t{recipe}\n")
+
+
 def settings() -> Any:
     """
     Parse the project settings.
@@ -480,3 +492,178 @@ def test_the_settings_run_the_guard_before_every_bash_call() -> None:
     assert entry["matcher"] == "Bash"
     assert "scripts/claude_guard.py" in hook["command"]
     assert hook["onFailure"] == "block"
+
+
+def test_the_hook_outlasts_the_time_given_to_make_check() -> None:
+    """
+    The script gives up, and refuses, before Claude Code cancels the hook.
+
+    :returns: a pass means the hook timeout is the longer one.
+    :rtype: None
+    """
+    script = load_script()
+    (entry,) = settings()["hooks"]["PreToolUse"]
+
+    assert entry["hooks"][0]["timeout"] > script.CHECK_TIMEOUT_S
+
+
+@pytest.mark.parametrize(
+    "command", ["git commit -m t", "cd . && git commit -m t"]
+)
+def test_a_commit_with_a_failing_check_is_refused(
+    repos: Path, command: str
+) -> None:
+    """
+    The refusal carries the end of the output of ``make check``.
+
+    :param Path repos: the two repositories.
+    :param str command: the shell command.
+    :returns: a pass means the reason quotes the failure.
+    :rtype: None
+    """
+    script = load_script()
+    write_check(repos / "work", "@echo boom-detail; exit 1")
+
+    reason = script.refusal(command, repos / "work")
+
+    assert reason is not None
+    assert "make check" in reason
+    assert "boom-detail" in reason
+
+
+def test_a_commit_with_a_passing_check_is_allowed_once_checked(
+    repos: Path,
+) -> None:
+    """
+    The check runs before the commit, once per repository, from its top.
+
+    :param Path repos: the two repositories.
+    :returns: a pass means the recipe ran exactly once at the top.
+    :rtype: None
+    """
+    script = load_script()
+    write_check(repos / "work", "@echo ran >> runs")
+    (repos / "work" / "sub").mkdir()
+
+    reason = script.refusal(
+        "git commit -m a && git commit -m b", repos / "work" / "sub"
+    )
+
+    assert reason is None
+    assert (repos / "work" / "runs").read_text() == "ran\n"
+
+
+@pytest.mark.parametrize("command", ["git status", "git push origin topic"])
+def test_only_a_commit_runs_the_check(repos: Path, command: str) -> None:
+    """
+    Other git commands do not pay for the check.
+
+    :param Path repos: the two repositories.
+    :param str command: the shell command.
+    :returns: a pass means a failing check is never reached.
+    :rtype: None
+    """
+    script = load_script()
+    write_check(repos / "work", "@exit 1")
+
+    assert script.refusal(command, repos / "work") is None
+
+
+def test_a_refused_commit_on_main_does_not_run_the_check(
+    repos: Path,
+) -> None:
+    """
+    There is no point in checking a commit that is refused anyway.
+
+    :param Path repos: the two repositories.
+    :returns: a pass means the recipe never ran.
+    :rtype: None
+    """
+    script = load_script()
+    write_check(repos / "main", "@echo ran >> runs")
+
+    assert script.refusal("git commit -m t", repos / "main") is not None
+    assert not (repos / "main" / "runs").exists()
+
+
+def test_a_makefile_without_check_does_not_block(repos: Path) -> None:
+    """
+    Only a project with a ``check`` target is gated.
+
+    :param Path repos: the two repositories.
+    :returns: a pass means the commit is allowed.
+    :rtype: None
+    """
+    script = load_script()
+    (repos / "work" / "Makefile").write_text("lint:\n\t@exit 1\n")
+
+    assert script.refusal("git commit -m t", repos / "work") is None
+
+
+def test_the_check_runs_without_the_session_environment(
+    repos: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Variables of the session would change what the tests see.
+
+    :param Path repos: the two repositories.
+    :param pytest.MonkeyPatch monkeypatch: the environment patcher.
+    :returns: a pass means none of the variables reaches the recipe.
+    :rtype: None
+    """
+    script = load_script()
+    names = (
+        "VIRTUAL_ENV",
+        "CRISOL_PROVIDER",
+        "CRISOL_RUNTIME",
+        "CRISOL_REGISTRY",
+        "CRISOL_HARDWARE",
+    )
+    for name in names:
+        monkeypatch.setenv(name, "set")
+    values = "".join(f"$${name}" for name in names)
+    write_check(repos / "work", f'@test -z "{values}"')
+
+    assert script.refusal("git commit -m t", repos / "work") is None
+
+
+def test_a_check_that_takes_too_long_is_refused(
+    repos: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A timeout refuses the commit and stops the whole process group.
+
+    :param Path repos: the two repositories.
+    :param pytest.MonkeyPatch monkeypatch: the attribute patcher.
+    :returns: a pass means the reason speaks of the time limit.
+    :rtype: None
+    """
+    script = load_script()
+    monkeypatch.setattr(script, "CHECK_TIMEOUT_S", 0.3)
+    write_check(repos / "work", "@sleep 30")
+
+    reason = script.refusal("git commit -m t", repos / "work")
+
+    assert reason is not None
+    assert "longer than" in reason
+
+
+def test_a_check_that_cannot_run_is_refused(
+    repos: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    No ``make`` on the machine does not mean a green check.
+
+    :param Path repos: the two repositories.
+    :param pytest.MonkeyPatch monkeypatch: the attribute patcher.
+    :returns: a pass means the reason says the check could not run.
+    :rtype: None
+    """
+    script = load_script()
+    write_check(repos / "work", "@exit 0")
+    monkeypatch.setattr(script, "CHECK_COMMAND", ("no-such-make", "check"))
+
+    reason = script.refusal("git commit -m t", repos / "work")
+
+    assert reason is not None
+    assert "could not run" in reason
