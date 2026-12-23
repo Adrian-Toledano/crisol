@@ -614,13 +614,14 @@ A second provider (ModelScope, ADR-0043):
   `HF_TOKEN` is sent only to `huggingface.co` and its subdomains, never to
   another `hf_base_url` host. A port that is not a number is a configuration
   error too. With `model_download: hub` the library reads the `HF_ENDPOINT`
-  environment variable itself, which `hf_base_url` does not cover: when
-  `HF_ENDPOINT` is set to a host that is not `huggingface.co` or a subdomain,
-  Crisol passes the library no token.
+  environment variable itself, once when it is imported, which `hf_base_url`
+  does not cover. Crisol checks the endpoint the library actually uses: when
+  it is not https on `huggingface.co` or a subdomain, no token is used.
 - The `http`, `hub` (ranged read) and ModelScope downloads follow redirects by
-  hand, only https (plus http to this machine), at most 10 hops: a hop to
-  plain http is refused with an error, and the token is not sent to a host
-  other than the hub's. `quickstart.sh` asks curl for https only too.
+  hand, only https, at most 10 hops: a hop to plain http is refused with an
+  error, except when the first URL was itself on this machine (a remote URL
+  that redirects to this machine is refused). The token is not sent to
+  another origin than the first. `quickstart.sh` asks curl for https only too.
 - A 416 for the part file's offset makes the `http` and ModelScope downloads
   delete the part file and start again from zero, once. The done progress line
   appears only after the digest is checked.

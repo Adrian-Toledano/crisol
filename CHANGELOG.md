@@ -31,8 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The `http` downloader and the `hub` downloader's ranged read follow
   redirects by hand and refuse any hop that is not https (http to this machine
-  is still allowed), like the ModelScope one; a redirect leaving the hub's
-  host does not carry the Hugging Face token. A redirect chain is cut at 10
+  is still allowed), like the ModelScope one; a redirect to another origin does not carry the Hugging Face token. A redirect chain is cut at 10
   hops.
 - `model_download: hub` sends the Hugging Face token only when the endpoint
   the library actually uses (`HF_ENDPOINT`, which `huggingface_hub` reads once
