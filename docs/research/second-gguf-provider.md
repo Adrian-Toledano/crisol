@@ -115,11 +115,10 @@ by `curl` from the Hugging Face URL and checks a sha256 **written in the script*
     (checked on the file list).
   - File: `GET https://modelscope.cn/models/{owner}/{name}/resolve/{revision}/{file}`.
     A HEAD answers 200 with `X-Linked-Etag` = the sha256 but **no size header I
-    could see**; a ranged GET answers **302** to a signed CDN URL
-    (`cdn-lfs-cn-1.modelscope.cn/...?auth_key=...`) and the ranged read of 16
-    bytes through `curl -r` worked after that redirect type is followed
-    (I read only the redirect itself, not the bytes). Both a branch and a commit
-    sha work in the path.
+    could see**. A GET (also with `Range`) answers **302** to a signed CDN URL
+    (`cdn-lfs-cn-1.modelscope.cn/...?auth_key=...`). I did not follow it, so
+    whether the CDN honours `Range` (needed for resume) is **not verified**.
+    A commit sha in place of the branch gave HTTP 200 on a HEAD.
   - Differences from Hugging Face the adapter must handle: default branch is
     `master` (not `main`); the sha256 header is `X-Linked-Etag` without quotes
     (Hugging Face quotes it); no `x-linked-size` on HEAD, so the size comes from
