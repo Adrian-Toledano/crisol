@@ -1,4 +1,5 @@
-"""Fail a branch that removes or skips tests without giving a reason.
+"""
+Fail a branch that removes or skips tests without giving a reason.
 
 Standard library only: run it with `python3`, no virtual environment. It
 compares `tests/**/*.py` at the merge-base of `--base` and `--head` with
@@ -135,7 +136,8 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     :returns: The `base` and `head` references.
     :rtype: argparse.Namespace
     """
-    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    summary = __doc__.strip().split("\n", 1)[0]
+    parser = argparse.ArgumentParser(description=summary)
     parser.add_argument("--base", default="origin/main")
     parser.add_argument("--head", default="HEAD")
     return parser.parse_args(argv)

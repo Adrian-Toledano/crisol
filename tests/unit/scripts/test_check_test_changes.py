@@ -668,3 +668,19 @@ def test_deleted_contract_test_fails(tmp_path: Path) -> None:
     done = repo.check("--base", "main")
 
     assert done.returncode == 1, done.stdout + done.stderr
+
+
+def test_help_shows_the_summary_line(tmp_path: Path) -> None:
+    """
+    `--help` describes the script with the first line of its docstring.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the exit is 0 and the line is shown.
+    :rtype: None
+    """
+    repo = make_repo(tmp_path, {TEST_A: ONE})
+
+    done = repo.check("--help")
+
+    assert done.returncode == 0
+    assert "Fail a branch that removes or skips" in done.stdout
