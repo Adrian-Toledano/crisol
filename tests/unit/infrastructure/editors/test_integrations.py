@@ -20,7 +20,7 @@ from crisol.infrastructure.editors.continue_editor import (
 )
 from crisol.infrastructure.editors.copilot_editor import CopilotIntegration
 
-HOME = Path("/home/u")
+HOME = Path("/home/example")
 BASE_URL = "http://127.0.0.1:8080"
 ENTRY = EditorEntry("Alpha", "alpha-q4", (EditorRole.CHAT,), (), 4096)
 BLANKS = ["", "  \n\t\n"]

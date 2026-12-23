@@ -14,3 +14,9 @@ build/
 .claude/settings.local.json
 .claude/worktrees/
 mutants/
+.vscode/
+.env.*
+!.env.example
+!deploy/runtime/.env.example
+*.local
+scratch/

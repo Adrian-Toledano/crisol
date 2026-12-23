@@ -3,11 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "**.md"
   pull_request:
-    paths-ignore:
-      - "**.md"
 
 permissions:
   contents: read
@@ -22,10 +18,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # A pull request that changes only *.md files (the code reads no .md
+      # file) skips the slow steps, so the required check still reports,
+      # in seconds. Pushes to main always run everything.
+      - id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          full=true
+          if [ "$EVENT" = pull_request ]; then
+            other=$(git diff --name-only "$BASE" HEAD | grep -v '\.md$' || true)
+            if [ -z "$other" ]; then full=false; fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        if: steps.scope.outputs.full == 'true'
         with:
           enable-cache: true
-      - run: uv python install 3.12
-      - run: uv sync --locked
-      - run: make check
+      - if: steps.scope.outputs.full == 'true'
+        run: uv python install 3.12
+      - if: steps.scope.outputs.full == 'true'
+        run: uv sync --locked
+      - if: steps.scope.outputs.full == 'true'
+        run: make check
