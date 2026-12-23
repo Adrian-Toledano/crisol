@@ -157,7 +157,7 @@ ensure_model() {
 download_model() {
   local path="$1" part="$1.part"
   run mkdir -p "$(dirname "${path}")"
-  if ! run curl -fL -C - -o "${part}" "${MODEL_URL}"; then
+  if ! run curl -fL --proto '=https' --proto-redir '=https' -C - -o "${part}" "${MODEL_URL}"; then
     echo "The download failed; run again to resume: ${part}" >&2
     exit 1
   fi

@@ -719,3 +719,57 @@ def test_an_unknown_provider_is_rejected_and_valid_ones_are_listed(
     assert "model_provider" in message
     assert "huggingface" in message
     assert "modelscope" in message
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://hf-mirror.test",
+        "ftp://hf-mirror.test",
+        "hf-mirror.test",
+        "https://",
+    ],
+)
+def test_a_base_url_that_is_not_https_is_a_config_error(
+    tmp_path: Path, url: str
+) -> None:
+    """
+    `hf_base_url` must be https, so a token and a download never travel clear.
+
+    :param Path tmp_path: An empty directory.
+    :param str url: A URL that is not https, or has no host.
+    :returns: Nothing. Passes when loading raises ConfigError naming the
+        setting and https.
+    :rtype: None
+    """
+    path = write_config(tmp_path, f"hf_base_url: {url}\n")
+    with pytest.raises(ConfigError) as raised:
+        load_settings(path)
+    message = str(raised.value)
+    assert "hf_base_url" in message
+    assert "https" in message
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:8000",
+        "http://127.0.0.1:8000/",
+        "http://[::1]:8000",
+        "https://hf-mirror.test",
+        "https://huggingface.co",
+    ],
+)
+def test_https_and_loopback_http_base_urls_are_accepted(
+    tmp_path: Path, url: str
+) -> None:
+    """
+    An https URL, or http to the same machine, is a valid `hf_base_url`.
+
+    :param Path tmp_path: An empty directory.
+    :param str url: A valid URL.
+    :returns: Nothing. Passes when the value is kept as written.
+    :rtype: None
+    """
+    path = write_config(tmp_path, f"hf_base_url: {url}\n")
+    assert load_settings(path).hf_base_url == url

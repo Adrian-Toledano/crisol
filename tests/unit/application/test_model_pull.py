@@ -33,6 +33,7 @@ from crisol.application.model_pull import (
     render_licence_notice,
     render_licences,
     render_plan,
+    unpinned_warning,
 )
 from crisol.domain.errors import (
     ChecksumMismatch,
@@ -909,3 +910,51 @@ def test_an_unchecked_licence_at_a_mirror_gets_the_usual_warning() -> None:
     text = render_licences(MODELSCOPE, "gemma", "gemma")
     assert "responsibility" in text
     assert "differ" not in text
+
+
+PIN = "a" * 64
+
+
+@pytest.mark.parametrize(
+    ("source", "provider", "expected"),
+    [
+        (SOURCE, MODELSCOPE, True),
+        (SOURCE, HUGGING_FACE, False),
+        (replace(SOURCE, sha256=PIN), MODELSCOPE, False),
+        (
+            replace(SOURCE, mirrors=(Mirror(MODELSCOPE, "o/r", "master"),)),
+            MODELSCOPE,
+            False,
+        ),
+    ],
+)
+def test_the_unpinned_warning_is_for_a_guessed_mirror_without_a_pin(
+    source: ModelSource, provider: str, expected: bool
+) -> None:
+    """
+    Only a non-default provider with no mirror entry and no pin warns.
+
+    :param ModelSource source: The model's Hugging Face source.
+    :param str provider: The provider of the pull.
+    :param bool expected: Whether a warning is wanted.
+    :returns: None; a pass means the warning is present exactly when
+        expected, and then says what to run.
+    :rtype: None
+    """
+    warning = unpinned_warning(provider, make_spec(source=source))
+    assert (warning is not None) is expected
+    if warning is not None:
+        assert "unpinned" in warning
+        assert "guessed from the repo name" in warning
+        assert "crisol model pin m" in warning
+        assert "model card" in warning
+
+
+def test_a_model_without_a_source_has_no_unpinned_warning() -> None:
+    """
+    There is nothing to warn about without a source.
+
+    :returns: None; a pass means the answer is None.
+    :rtype: None
+    """
+    assert unpinned_warning(MODELSCOPE, make_spec(source=None)) is None

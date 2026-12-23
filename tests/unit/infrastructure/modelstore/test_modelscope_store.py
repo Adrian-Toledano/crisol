@@ -17,6 +17,10 @@ from crisol.domain.errors import (
     SourceUnavailable,
 )
 from crisol.domain.model_files import ModelSource
+from crisol.infrastructure.modelstore.modelscope_store import (
+    ModelScopeModelStore,
+    resolve_url,
+)
 from tests.contracts.modelscope_store_support import (
     CDN_HOST,
     FILES_PATH,
@@ -414,6 +418,135 @@ def test_a_refused_pin_deletes_the_part_file_and_fetches_nothing() -> None:
     assert raised.value.expected == "0" * 64
     assert not part_of(rig).exists()
     assert cdn_gets(rig) == []
+
+
+def test_a_206_that_starts_elsewhere_is_not_appended() -> None:
+    """
+    A 206 whose `Content-Range` does not start at the part size is refused.
+
+    :returns: Nothing. Passes when SourceUnavailable is raised and the
+        part file still holds only the bytes it had.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    seed_good(rig, SOURCE, CONTENT)
+    rig.server.range_shift = 7
+    part_of(rig).write_bytes(CONTENT[:100])
+    with pytest.raises(SourceUnavailable):
+        list(rig.store.download(SOURCE))
+    assert part_of(rig).read_bytes() == CONTENT[:100]
+
+
+def test_a_206_without_a_content_range_is_not_appended() -> None:
+    """
+    A 206 that does not say which bytes it carries is refused.
+
+    :returns: Nothing. Passes when SourceUnavailable is raised and the
+        part file is unchanged.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    seed_good(rig, SOURCE, CONTENT)
+    part_of(rig).write_bytes(CONTENT[:100])
+
+    def strip(request: httpx.Request) -> httpx.Response:
+        response = rig.server.handle(request)
+        if response.status_code == 206:
+            del response.headers["content-range"]
+        return response
+
+    store = ModelScopeModelStore(
+        rig.directory,
+        client=httpx.Client(transport=httpx.MockTransport(strip)),
+    )
+    with pytest.raises(SourceUnavailable):
+        list(store.download(SOURCE))
+    assert part_of(rig).read_bytes() == CONTENT[:100]
+
+
+def test_a_redirect_to_http_is_refused() -> None:
+    """
+    A hop to a plain http URL is never followed.
+
+    :returns: Nothing. Passes when SourceUnavailable names https and the
+        CDN, which only the http URL points to, was not asked.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    seed_good(rig, SOURCE, CONTENT)
+    resolve = RESOLVE_PATH.format(
+        repo=SOURCE.repo, revision="master", file=SOURCE.file
+    )
+    rig.server.answer_with(
+        resolve,
+        httpx.Response(
+            302, headers={"location": f"http://{CDN_HOST}/{SOURCE.file}"}
+        ),
+    )
+    with pytest.raises(SourceUnavailable) as raised:
+        list(rig.store.download(SOURCE))
+    assert "https" in str(raised.value)
+    assert cdn_gets(rig) == []
+
+
+def test_a_later_redirect_hop_to_http_is_refused() -> None:
+    """
+    Every hop is checked, not only the first.
+
+    :returns: Nothing. Passes when an https hop that leads to an http hop
+        raises SourceUnavailable before the final URL is requested.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    seed_good(rig, SOURCE, CONTENT)
+    resolve = RESOLVE_PATH.format(
+        repo=SOURCE.repo, revision="master", file=SOURCE.file
+    )
+    rig.server.answer_with(
+        resolve,
+        httpx.Response(302, headers={"location": "https://ms.test/hop"}),
+    )
+    rig.server.answer_with(
+        "/hop",
+        httpx.Response(302, headers={"location": "http://ms.test/final"}),
+    )
+    with pytest.raises(SourceUnavailable):
+        list(rig.store.download(SOURCE))
+    assert "/final" not in [r.url.path for r in rig.server.requests]
+
+
+def test_read_head_refuses_a_redirect_to_http() -> None:
+    """
+    The ranged read follows the same https-only rule as the download.
+
+    :returns: Nothing. Passes when SourceUnavailable is raised and the CDN
+        was not asked.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    seed_good(rig, SOURCE, CONTENT)
+    resolve = RESOLVE_PATH.format(
+        repo=SOURCE.repo, revision="master", file=SOURCE.file
+    )
+    rig.server.answer_with(
+        resolve,
+        httpx.Response(302, headers={"location": "http://cdn.ms.test/x"}),
+    )
+    with pytest.raises(SourceUnavailable):
+        rig.store.read_head(SOURCE, 16)
+    assert cdn_gets(rig) == []
+
+
+def test_the_resolve_url_percent_encodes_the_revision() -> None:
+    """
+    A revision with a slash stays one path segment.
+
+    :returns: Nothing. Passes when the revision is one encoded segment.
+    :rtype: None
+    """
+    source = ModelSource("a/b", "f.gguf", "feat/x")
+    url = resolve_url("https://ms.test", source)
+    assert url == "https://ms.test/models/a/b/resolve/feat%2Fx/f.gguf"
 
 
 def test_a_cdn_error_is_unavailable() -> None:

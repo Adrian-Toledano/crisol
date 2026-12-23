@@ -55,5 +55,13 @@ custom-licence models are out of scope; hf-mirror is only an optional `base_url`
 - Commit shas differ between hosts: a mirror's `revision` is per provider; the sha256 is
   the cross-provider anchor.
 - Existing registries keep working: no `sha256` means the old behaviour.
+- Without a pin, integrity rests on what the provider declares in its own file list: the
+  sha256 check proves the bytes match that declaration, not that the file is the one the
+  model card describes. The pin is what protects against a wrong copy, so a pull from a
+  non-default provider with no pin and no `mirrors:` entry prints a warning, and
+  `crisol model pin` refuses to replace a different pin without `--force`.
+- Transport: ModelScope redirects are followed by hand and every hop must be https;
+  `hf_base_url` must be https (http only for loopback) and the Hugging Face token goes only
+  to huggingface.co hosts; `quickstart.sh` runs curl with `--proto '=https'`.
 - Speed from the owner's network is unmeasured; Range support on the CDN is unverified,
   hence the full-download fallback.

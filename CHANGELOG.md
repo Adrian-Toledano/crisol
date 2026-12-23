@@ -23,8 +23,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `crisol model pin <id>` asks the provider for it and writes it into
   `config/models.yaml`. A new repository or file on a pinned source needs a
   new `--sha256`.
+- `crisol model pin <id> --force` replaces a pin that differs from the digest
+  the provider declares; without it the command refuses and shows both.
+- A pull from a provider other than Hugging Face warns, before the download,
+  when the source has no `mirrors:` entry and no `sha256`: the mirror repo is
+  guessed from the repo name, so pin it.
 - `./quickstart.sh --mirror` downloads the default model from ModelScope
   (off by default); the script's pinned sha256 still decides.
+
+### Security
+
+- `hf_base_url` must be https (http only for localhost, 127.0.0.1 or ::1), and
+  the Hugging Face token is sent only to huggingface.co and its subdomains.
+- ModelScope downloads refuse a redirect to plain http, and `quickstart.sh`
+  asks curl for https only. A 206 reply that does not start at the requested
+  byte is refused.
 
 ## [1.0.6] - 2026-12-23
 

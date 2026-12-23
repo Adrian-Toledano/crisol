@@ -252,6 +252,7 @@ def test_quickstart_yes_downloads_without_asking(tmp_path: Path) -> None:
     assert len(downloads) == 1
     assert " -fL " in downloads[0] or " -f " in downloads[0]
     assert f"-o {final}.part" in downloads[0]
+    assert "--proto =https --proto-redir =https" in downloads[0]
     assert final.read_text() == STUB_BYTES
     assert not Path(f"{final}.part").exists()
 
@@ -548,7 +549,8 @@ def test_quickstart_mirror_downloads_from_modelscope(tmp_path: Path) -> None:
         box, "quickstart.sh", "--yes", "--mirror", extra_env=SHA_ENV
     )
     assert done.returncode == 0, done.stderr
-    expected = f"https://modelscope.cn/models/Qwen/Qwen3-1.7B-GGUF/resolve/master/{MODEL_NAME}"
+    host = "https://modelscope.cn/models/Qwen/Qwen3-1.7B-GGUF"
+    expected = f"{host}/resolve/master/{MODEL_NAME}"
     assert curl_url(box) == expected
     bad = ready_box(tmp_path / "bad", with_model=False)
     failed = run_script(bad, "quickstart.sh", "--yes", "--mirror")

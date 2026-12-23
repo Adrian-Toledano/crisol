@@ -401,7 +401,7 @@ llama-swap, so editing the registry does not unload the running model. Only
 | `crisol model list` | Every model and preset (the `default_model` first, marked `(default)`), whether its file is on disk, and a line when `llama-swap.yaml` is out of date or missing. |
 | `crisol model show <id>` | One model's parameters and its numbers from `bench.csv`. |
 | `crisol model add <id> [options]` | Registers a base (`--repo`, `--file`, `--source-file`, `--revision`, `--alias`, `--role`) or a preset on a registered base. `--sha256` pins the source digest. `--ctx-size`, `--flag` and `--ttl` apply to both. |
-| `crisol model pin <id> [--provider P]` | Asks the provider for the digest of the model's file, without downloading it, and writes it as `source.sha256`. Compare it with the model card once. |
+| `crisol model pin <id> [--provider P] [--force]` | Asks the provider for the digest of the model's file, without downloading it, and writes it as `source.sha256`. Compare it with the model card once. If the source already has a different pin it refuses and shows both digests; `--force` replaces it. |
 | `crisol model set <id> [options]` | Changes an existing base or preset; an unknown id is an error, so a typo creates nothing. |
 | `crisol model pull <id> [--force] [--dry-run] [--vram 8GiB] [--yes] [--provider P]` | Checks that weights plus KV cache fit, shows the licence of the model card and asks to continue, then downloads. `--force` downloads anyway; `--dry-run` only checks and shows the licence; `--yes` skips the question. |
 | `crisol model remove <base> --file\|--presets\|--all` | Deletes the GGUF, the presets, or both and the entry. `<base>:<preset>` removes that preset and takes no flag. `--file` and `--all` refuse while the model is loaded. |
@@ -608,7 +608,17 @@ A second provider (ModelScope, ADR-0043):
   again on every request.
 - `hf_base_url: https://hf-mirror.com` points the `http` downloader at a
   Hugging Face compatible mirror (for example hf-mirror) without a new
-  provider. It is not used by `model_download: hub`.
+  provider. It is not used by `model_download: hub`. The URL must be https
+  (http is accepted only for `localhost`, `127.0.0.1` and `::1`, for a
+  server on your own machine); anything else is a configuration error. The
+  `HF_TOKEN` is sent only to `huggingface.co` and its subdomains, never to
+  another `hf_base_url` host.
+- ModelScope downloads follow only https redirects: a hop to plain http is
+  refused with an error. `quickstart.sh` asks curl for https only too.
+- A pull from a provider other than Hugging Face prints a warning when the
+  source has no `mirrors:` entry for it and no `sha256`: the mirror repo is
+  then guessed from the repo name, so run `crisol model pin <id>` after you
+  compare the digest with the model card.
 - `./quickstart.sh --mirror` downloads the default model from ModelScope
   instead of Hugging Face (off by default); the pinned sha256 of the script
   still decides whether the file is kept.

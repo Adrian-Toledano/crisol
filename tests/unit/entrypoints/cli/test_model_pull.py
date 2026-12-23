@@ -1221,3 +1221,40 @@ def test_a_mirror_pull_with_an_unknown_original_licence_goes_on(
     assert code == 0
     assert "huggingface: unknown" in output
     assert [f.name for f in scoped.files()] == ["a.gguf"]
+
+
+def test_a_guessed_mirror_without_a_pin_warns_before_the_download(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A ModelScope pull of an unpinned source says the repo is guessed.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the warning names the pin command and
+        comes before the download summary.
+    :rtype: None
+    """
+    install_mirror(monkeypatch, tmp_path, ("apache-2.0", "apache-2.0"))
+    code, output = pull("--provider", "modelscope")
+    assert code == 0
+    assert "unpinned, the mirror repo is guessed" in output
+    assert f"crisol model pin {MODEL_ID}" in output
+    assert output.index("unpinned") < output.index("downloaded a.gguf")
+
+
+def test_a_hugging_face_pull_has_no_unpinned_warning(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    The default provider needs no pin to be trusted as before.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the output has no such warning.
+    :rtype: None
+    """
+    install(monkeypatch, tmp_path)
+    code, output = pull()
+    assert code == 0
+    assert "unpinned" not in output

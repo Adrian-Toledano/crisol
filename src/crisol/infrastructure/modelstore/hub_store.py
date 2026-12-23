@@ -31,6 +31,7 @@ from typing import Any
 import httpx
 
 from crisol.domain.errors import (
+    ChecksumMismatch,
     ModelStoreError,
     SourceUnavailable,
 )
@@ -206,7 +207,7 @@ class HubModelStore:
             disk fails.
         """
         remote = self.inspect(source)
-        require_pinned(remote)
+        require_pinned_or_drop(remote, self.directory)
         final = self.directory / source.file
         if is_complete(final, remote):
             yield done_progress(remote)
@@ -446,6 +447,27 @@ def hub_download(setup: HubSetup, source: ModelSource) -> None:
         local_dir=setup.directory,
         token=setup.token,
     )
+
+
+def require_pinned_or_drop(remote: RemoteFile, directory: Path) -> None:
+    """
+    Refuse a pin the hub does not declare and delete the partial file.
+
+    :param RemoteFile remote: What the hub declared.
+    :param Path directory: The models directory.
+    :returns: Nothing.
+    :rtype: None
+    :raises ChecksumMismatch: If the pin differs; the library's
+        `.incomplete` files of this file are gone.
+    """
+    try:
+        require_pinned(remote)
+    except ChecksumMismatch:
+        folder = directory / INCOMPLETE_FOLDER
+        pattern = f"{remote.source.file}*{INCOMPLETE_SUFFIX}"
+        for path in folder.glob(pattern):
+            path.unlink(missing_ok=True)
+        raise
 
 
 def partial_bytes(directory: Path, remote: RemoteFile) -> int:

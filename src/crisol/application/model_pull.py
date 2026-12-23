@@ -208,6 +208,29 @@ def provider_spec(spec: ModelSpec, provider: str) -> ModelSpec:
     return replace(spec, source=source.for_provider(provider))
 
 
+def unpinned_warning(provider: str, spec: ModelSpec) -> str | None:
+    """
+    Warn when a mirror pull rests on a guessed repo and no pinned digest.
+
+    :param str provider: The provider of the pull.
+    :param ModelSpec spec: The model with its Hugging Face source.
+    :returns: A warning for a provider other than Hugging Face when the
+        source has no `mirrors:` entry for it and no sha256 pin, else
+        None (also None for a model without a source).
+    :rtype: str | None
+    """
+    source = spec.source
+    if source is None or provider == HUGGING_FACE or source.sha256:
+        return None
+    if any(mirror.provider == provider for mirror in source.mirrors):
+        return None
+    return (
+        f"warning: unpinned, the mirror repo is guessed from the repo "
+        f"name; run `crisol model pin {spec.runtime_id}` after comparing "
+        "the digest with the model card"
+    )
+
+
 def read_remote_header(
     store: ModelStore,
     remote: RemoteFile,

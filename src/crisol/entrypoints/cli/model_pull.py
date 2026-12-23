@@ -29,6 +29,7 @@ from crisol.application.model_pull import (
     refusal,
     render_licences,
     render_plan,
+    unpinned_warning,
 )
 from crisol.bootstrap.models import (
     build_header_parser,
@@ -189,6 +190,9 @@ def run_pull(
     if plan is not None:
         typer.echo(render_plan(plan))
         stop_if_refused(plan, force)
+    warning = unpinned_warning(chosen, original)
+    if warning is not None:
+        typer.echo(warning)
     typer.echo(show_licences(settings, chosen, store, spec, original))
     if dry_run:
         return

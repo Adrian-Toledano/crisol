@@ -39,6 +39,8 @@ class FakeModelScope:
         this status.
     :ivar int truncate_to: When not 0, a body is cut to this many bytes
         from where it starts.
+    :ivar int range_shift: Added to the first byte a 206 declares in its
+        `Content-Range`, to play a CDN that answers the wrong range.
     """
 
     def __init__(self) -> None:
@@ -59,6 +61,7 @@ class FakeModelScope:
         self.range_status = 0
         self.cdn_status = 0
         self.truncate_to = 0
+        self.range_shift = 0
 
     def client(self) -> httpx.Client:
         """
@@ -164,7 +167,12 @@ class FakeModelScope:
         start = int(match.group(1))
         last = match.group(2)
         end = int(last) + 1 if last else len(content)
-        return httpx.Response(206, content=self.cut(content[start:end]))
+        declared = f"bytes {start + self.range_shift}-{end - 1}/{len(content)}"
+        return httpx.Response(
+            206,
+            content=self.cut(content[start:end]),
+            headers={"content-range": declared},
+        )
 
     def cut(self, body: bytes) -> bytes:
         """

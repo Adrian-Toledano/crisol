@@ -211,3 +211,96 @@ def test_pin_with_an_unknown_provider_is_an_error(
     assert result.exit_code == 1
     assert "huggingface" in result.output
     assert "modelscope" in result.output
+
+
+OTHER_PIN = "0" * 64
+
+
+def pin_the_model_to(models: Path, digest: str) -> None:
+    """
+    Rewrite the models file so the source already pins a digest.
+
+    :param Path models: The models file.
+    :param str digest: The pin to write.
+    :returns: Nothing.
+    :rtype: None
+    """
+    old = "revision: main}"
+    new = f'revision: main, sha256: "{digest}"}}'
+    models.write_text(models.read_text().replace(old, new, 1))
+
+
+def test_pin_refuses_to_replace_a_different_pin(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A pin that differs from the declared digest stays unless `--force`.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1, both digests are shown, the
+        file is unchanged and --force is named.
+    :rtype: None
+    """
+    models, hugging_face, _ = install(monkeypatch, tmp_path)
+    pin_the_model_to(models, OTHER_PIN)
+    before = models.read_text()
+    declared = hugging_face.inspect(SOURCE).sha256
+    result = RUNNER.invoke(app, ["model", "pin", MODEL_ID])
+    assert result.exit_code == 1
+    assert OTHER_PIN in result.output
+    assert declared in result.output
+    assert "--force" in result.output
+    assert models.read_text() == before
+
+
+def test_pin_force_replaces_a_different_pin_and_says_so(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    `--force` writes the declared digest over the old pin.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the file holds the new digest only and
+        the output says the old pin was replaced.
+    :rtype: None
+    """
+    models, hugging_face, _ = install(monkeypatch, tmp_path)
+    pin_the_model_to(models, OTHER_PIN)
+    declared = hugging_face.inspect(SOURCE).sha256
+    result = RUNNER.invoke(app, ["model", "pin", MODEL_ID, "--force"])
+    assert result.exit_code == 0, result.output
+    assert declared in models.read_text()
+    assert OTHER_PIN not in models.read_text()
+    assert "replaced the pin" in result.output
+    assert OTHER_PIN in result.output
+
+
+def test_pin_with_the_same_pin_needs_no_force(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Pinning the digest that is already pinned is not a conflict.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 0.
+    :rtype: None
+    """
+    models, hugging_face, _ = install(monkeypatch, tmp_path)
+    pin_the_model_to(models, hugging_face.inspect(SOURCE).sha256)
+    result = RUNNER.invoke(app, ["model", "pin", MODEL_ID])
+    assert result.exit_code == 0, result.output
+
+
+def test_the_pin_help_describes_force() -> None:
+    """
+    The help text explains what `--force` does.
+
+    :returns: Nothing. Passes when `--force` and "differs" are in it.
+    :rtype: None
+    """
+    result = RUNNER.invoke(app, ["model", "pin", "--help"])
+    assert "--force" in result.output
+    assert "differs" in " ".join(result.output.split())

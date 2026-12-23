@@ -60,6 +60,8 @@ model_provider: huggingface
 
 # Optional: another Hugging Face compatible hub for the "http" downloader,
 # for example https://hf-mirror.com. Unset means https://huggingface.co.
+# It must be https (http only for localhost, 127.0.0.1 or ::1). HF_TOKEN is
+# sent only to huggingface.co, never to another host set here.
 # hf_base_url: https://hf-mirror.com
 
 # Where downloaded GGUF files live (~ is your home).

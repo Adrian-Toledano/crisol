@@ -19,6 +19,7 @@ from crisol.application.model_pull import HeaderParser
 from crisol.application.model_remove import RemoveTools
 from crisol.application.safe_write import SafeWriter
 from crisol.bootstrap.ports import build_fake_registry, build_runtime
+from crisol.config.hub_url import is_hugging_face_url
 from crisol.config.settings import Settings
 from crisol.domain.model_files import MODELSCOPE
 from crisol.domain.models import (
@@ -75,7 +76,9 @@ def build_model_store(
     is missing, the first use raises an error with the install command.
 
     :param Settings settings: Supplies `model_download`, `model_provider`,
-        `hf_base_url`, `models_dir` and `hf_token`.
+        `hf_base_url`, `models_dir` and `hf_token`. The token goes to the
+        "http" store only when `hf_base_url` is huggingface.co or a
+        subdomain; a custom hub never receives it.
     :param str | None provider: "huggingface" or "modelscope" to override
         `settings.model_provider`, or None to use it.
     :returns: The in-memory fake for "fake". Else `ModelScopeModelStore`
@@ -93,6 +96,8 @@ def build_model_store(
     if settings.model_download == "hub":
         return HubModelStore(settings.models_dir, token=secret)
     base_url = settings.hf_base_url or DEFAULT_BASE_URL
+    if not is_hugging_face_url(base_url):
+        secret = None
     return HttpModelStore(settings.models_dir, base_url, token=secret)
 
 

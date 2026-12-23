@@ -17,7 +17,7 @@ The file is ordered constants, classes, then functions.
 """
 
 from collections.abc import Iterator
-from contextlib import AbstractContextManager
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -243,13 +243,11 @@ def resolve_url(base_url: str, source: ModelSource) -> str:
 
     :param str base_url: The ModelScope URL without a trailing slash.
     :param ModelSource source: The source.
-    :returns: The URL.
+    :returns: The URL; the revision is percent-encoded.
     :rtype: str
     """
-    return (
-        f"{base_url}/models/{source.repo}/resolve/"
-        f"{source.revision}/{source.file}"
-    )
+    revision = quote(source.revision, safe="")
+    return f"{base_url}/models/{source.repo}/resolve/{revision}/{source.file}"
 
 
 def record_url(base_url: str, source: ModelSource) -> str:
@@ -300,24 +298,56 @@ def raise_for_status(response: httpx.Response) -> None:
         )
 
 
+@contextmanager
 def open_stream(
     link: ModelScopeLink, source: ModelSource, extra: dict[str, str]
-) -> AbstractContextManager[httpx.Response]:
+) -> Iterator[httpx.Response]:
     """
-    Open a streamed GET of the file that follows the redirect to the CDN.
+    Open a streamed GET that follows the redirects to the CDN by hand.
+
+    Every hop must be https: a redirect to plain http is refused, so the
+    file never travels in clear text.
 
     :param ModelScopeLink link: The connection.
     :param ModelSource source: The source to ask for.
     :param dict[str, str] extra: Headers to add, such as `Range`.
-    :returns: A context manager yielding the reply.
-    :rtype: AbstractContextManager[httpx.Response]
+    :returns: A context manager yielding the final reply.
+    :rtype: Iterator[httpx.Response]
+    :raises SourceUnavailable: If a hop is not https or there are too
+        many hops.
     """
-    return link.client.stream(
-        "GET",
-        resolve_url(link.base_url, source),
-        headers=extra,
-        follow_redirects=True,
-    )
+    max_hops = 10
+    url = resolve_url(link.base_url, source)
+    for _ in range(max_hops):
+        with link.client.stream(
+            "GET", url, headers=extra, follow_redirects=False
+        ) as response:
+            if not response.is_redirect:
+                yield response
+                return
+            url = next_hop(response)
+    raise SourceUnavailable("ModelScope redirected too many times")
+
+
+def next_hop(response: httpx.Response) -> str:
+    """
+    Read where a redirect points and require https.
+
+    :param httpx.Response response: A 3xx reply with a `Location`.
+    :returns: The absolute URL of the next hop.
+    :rtype: str
+    :raises SourceUnavailable: If the hop is not https or has no target.
+    """
+    location = response.headers.get("location")
+    if location is None:
+        raise SourceUnavailable("ModelScope redirected to nowhere")
+    target = response.url.join(location)
+    if target.scheme != "https":
+        raise SourceUnavailable(
+            f"ModelScope redirected to {target.scheme}://{target.host}; "
+            "only https hops are followed"
+        )
+    return str(target)
 
 
 def fetch_part(
@@ -368,6 +398,8 @@ def stream_part(
             if not refused:
                 raise_for_status(response)
                 resumed = response.status_code == PARTIAL_CONTENT
+                if resumed:
+                    require_range_start(response, offset)
                 start = offset if resumed else 0
                 body = response.iter_bytes(link.chunk_bytes)
                 yield from write_chunks(remote, part, start, body)
@@ -376,6 +408,24 @@ def stream_part(
     if refused:
         part.unlink(missing_ok=True)
         yield from stream_part(link, remote, part, 0)
+
+
+def require_range_start(response: httpx.Response, offset: int) -> None:
+    """
+    Check that a 206 reply starts at the byte that was asked for.
+
+    :param httpx.Response response: A 206 reply.
+    :param int offset: The first byte asked for.
+    :returns: Nothing.
+    :rtype: None
+    :raises SourceUnavailable: If `Content-Range` is missing or starts
+        elsewhere; nothing is written.
+    """
+    declared = response.headers.get("content-range", "")
+    if not declared.startswith(f"bytes {offset}-"):
+        raise SourceUnavailable(
+            f"ModelScope answered a range that does not start at {offset}"
+        )
 
 
 def read_envelope(response: httpx.Response) -> dict[str, Any]:

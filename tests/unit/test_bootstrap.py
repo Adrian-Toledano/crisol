@@ -1057,3 +1057,33 @@ def test_cpu_backend_with_nvidia_smi_detects_no_gpu_but_ram() -> None:
     profile = cpu.hardware.detect()
     assert profile.gpus == ()
     assert profile.ram_total_mb > 0
+
+
+def test_the_hf_token_goes_only_to_hugging_face_hosts(
+    tmp_path: Path,
+) -> None:
+    """
+    A custom `hf_base_url` host never receives the Hugging Face token.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the token reaches huggingface.co and
+        a subdomain of it, and no other host.
+    :rtype: None
+    """
+    token = "hf_secret_token_value"
+    hosts = {
+        None: token,
+        "https://huggingface.co": token,
+        "https://hub.huggingface.co": token,
+        "https://hf-mirror.test": None,
+        "https://nothuggingface.co": None,
+        "https://huggingface.co.evil.test": None,
+        "http://localhost:9000": None,
+    }
+    for url, expected in hosts.items():
+        settings = Settings.model_validate(
+            {"models_dir": tmp_path, "hf_base_url": url, "HF_TOKEN": token}
+        )
+        store = build_model_store(settings)
+        assert isinstance(store, HttpModelStore)
+        assert store._link.token == expected, url
