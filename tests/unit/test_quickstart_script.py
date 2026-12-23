@@ -586,3 +586,25 @@ def test_quickstart_download_resumes_with_a_range(tmp_path: Path) -> None:
     downloads = [call for call in box.calls() if call.startswith("curl -fL")]
     assert len(downloads) == 1
     assert " -C - " in downloads[0]
+
+
+def test_quickstart_curl_flags_are_pinned(tmp_path: Path) -> None:
+    """
+    Check the download keeps the flags that make a resume safe.
+
+    A finished `.part` file makes curl ask for a range past the end; with
+    `-f -C -` it exits 0 on the server's 416, so the checksum runs next.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means the call is exactly the expected one.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=False)
+    run_script(box, "quickstart.sh", "--yes", extra_env=SHA_ENV)
+    final = box.home / "models" / MODEL_NAME
+    downloads = [call for call in box.calls() if call.startswith("curl -fL")]
+    expected = (
+        "curl -fL --proto =https --proto-redir =https -C - "
+        f"-o {final}.part {curl_url(box)}"
+    )
+    assert downloads == [expected]
