@@ -87,6 +87,17 @@ The first two items, as first written:
 
 ## Priority (owner, 2026-12-22)
 
+- **Another provider of GGUF files (high priority, owner, 2026-12-23).** Today the
+  downloads come only from Hugging Face (`infrastructure/modelstore/hub_store.py`
+  and `http_store.py`). Add a second provider, preferably a service hosted and
+  controlled in China (for example ModelScope, which also hosts GGUF files), so a
+  download does not depend on one host. To decide: the provider list and which
+  works without an account; how the model registry names a repo and a file per
+  provider; sha256 and revision checks must stay the same; a fallback order or a
+  `--provider` choice; the licence of each model stays visible before a
+  download; check what the service's terms and mirrors require. Needs a port
+  decision (the model store port already exists) and an ADR if the registry
+  format changes. Do not download models until the owner gives a window.
 - **Full real-path quickstart test, done (2026-12-22, on the owner's PC,
   isolated compose project and home).** Passed: fresh `gh repo clone` and
   `git pull`, `install.sh`, `quickstart.sh` with the real download prompt, the
