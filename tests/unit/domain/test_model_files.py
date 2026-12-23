@@ -27,6 +27,7 @@ from crisol.domain.model_files import (
     RemoteFile,
     is_plain_file_name,
     licence_from_tags,
+    require_pinned,
 )
 
 SHA = "a" * 64
@@ -527,3 +528,83 @@ def test_an_unknown_provider_is_refused() -> None:
     """
     with pytest.raises(ValueError, match="provider"):
         SOURCE.for_provider("nowhere")
+
+
+def test_a_provider_view_has_no_mirrors_left() -> None:
+    """
+    The view of one provider does not carry the mirror list on.
+
+    :returns: Nothing. Passes when `mirrors` is empty on the mirror-hit path
+        and on the default-branch path.
+    :rtype: None
+    """
+    hit = ModelSource(
+        "Qwen/A-GGUF",
+        "a.gguf",
+        mirrors=(Mirror(MODELSCOPE, "Other/A-GGUF", "abc123"),),
+    )
+    assert hit.for_provider(MODELSCOPE).mirrors == ()
+    assert SOURCE.for_provider(MODELSCOPE).mirrors == ()
+
+
+def test_a_mirror_of_an_unknown_provider_is_refused() -> None:
+    """
+    A mirror names one of the known providers.
+
+    :returns: Nothing. Passes when ValueError is raised for "bogus".
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="provider"):
+        Mirror("bogus", "a/b", "main")
+
+
+def test_a_mirror_repo_with_dot_dot_is_refused() -> None:
+    """
+    A repo path may not climb out with `..`.
+
+    :returns: None; a pass means ValueError for `a/..`.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="owner/name"):
+        Mirror(MODELSCOPE, "a/..", "main")
+
+
+def test_a_view_for_another_provider_drops_every_mirror() -> None:
+    """
+    The default-branch path also clears a mirror list that has no entry for
+    the asked provider.
+
+    :returns: None; a pass means `mirrors` is empty.
+    :rtype: None
+    """
+    source = ModelSource(
+        "Qwen/A-GGUF",
+        "a.gguf",
+        mirrors=(Mirror("huggingface", "Other/A-GGUF", "main"),),
+    )
+    assert source.for_provider(MODELSCOPE).mirrors == ()
+
+
+def test_a_progress_of_one_byte_is_valid() -> None:
+    """
+    The smallest file has one byte.
+
+    :returns: None; a pass means Progress("a", 1, 1) is built and is done.
+    :rtype: None
+    """
+    assert Progress("a", 1, 1).done
+
+
+def test_a_pin_mismatch_names_the_file_and_both_digests() -> None:
+    """
+    The error carries the file, the pin and the declared digest.
+
+    :returns: None; a pass means the three fields are the ones given.
+    :rtype: None
+    """
+    pinned = ModelSource("a/b", "f.gguf", sha256="1" * 64)
+    with pytest.raises(ChecksumMismatch) as raised:
+        require_pinned(RemoteFile(pinned, 5, "2" * 64))
+    assert raised.value.name == "f.gguf"
+    assert raised.value.expected == "1" * 64
+    assert raised.value.actual == "2" * 64

@@ -333,15 +333,13 @@ def next_hop(response: httpx.Response) -> str:
     """
     Read where a redirect points and require https.
 
-    :param httpx.Response response: A 3xx reply with a `Location`.
+    :param httpx.Response response: A redirect reply; httpx only calls a
+        reply a redirect when it has a `Location`.
     :returns: The absolute URL of the next hop.
     :rtype: str
-    :raises SourceUnavailable: If the hop is not https or has no target.
+    :raises SourceUnavailable: If the hop is not https.
     """
-    location = response.headers.get("location")
-    if location is None:
-        raise SourceUnavailable("ModelScope redirected to nowhere")
-    target = response.url.join(location)
+    target = response.url.join(response.headers["location"])
     if target.scheme != "https":
         raise SourceUnavailable(
             f"ModelScope redirected to {target.scheme}://{target.host}; "

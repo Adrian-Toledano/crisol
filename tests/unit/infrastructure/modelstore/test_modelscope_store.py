@@ -603,3 +603,342 @@ def test_read_head_rejects_a_length_below_one() -> None:
     rig = ModelScopeRig()
     with pytest.raises(ValueError, match="length"):
         rig.store.read_head(SOURCE, 0)
+
+
+def files_path() -> str:
+    """
+    Give the file list path of the test source.
+
+    :returns: The URL path.
+    :rtype: str
+    """
+    return FILES_PATH.format(repo=SOURCE.repo)
+
+
+def entry(**fields: object) -> dict[str, object]:
+    """
+    Build a file list entry of the test source, with some fields changed.
+
+    :param object fields: Fields that replace the good ones.
+    :returns: The entry.
+    :rtype: dict[str, object]
+    """
+    good: dict[str, object] = {
+        "Path": SOURCE.file,
+        "Size": len(CONTENT),
+        "Sha256": DIGEST,
+    }
+    return {**good, **fields}
+
+
+def list_with(rig: ModelScopeRig, *entries: dict[str, object]) -> None:
+    """
+    Make the file list answer with exactly these entries.
+
+    :param ModelScopeRig rig: The rig.
+    :param dict[str, object] entries: The entries of `Files`.
+    :returns: Nothing.
+    :rtype: None
+    """
+    rig.server.answer_with(files_path(), envelope({"Files": list(entries)}))
+
+
+@pytest.mark.parametrize(
+    ("status", "unavailable"), [(399, False), (400, True), (401, True)]
+)
+def test_the_error_boundary_is_status_400(
+    status: int, unavailable: bool
+) -> None:
+    """
+    A status below 400 is not an error; 400 and above is.
+
+    :param int status: The status of the list reply.
+    :param bool unavailable: Whether SourceUnavailable is expected.
+    :returns: Nothing. Passes when only 400 and 401 raise.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    body = {"Success": True, "Data": {"Files": [entry()]}}
+    rig.server.answer_with(files_path(), httpx.Response(status, json=body))
+    if unavailable:
+        with pytest.raises(SourceUnavailable, match=str(status)):
+            rig.store.inspect(SOURCE)
+    else:
+        assert rig.store.inspect(SOURCE).size_bytes == len(CONTENT)
+
+
+def test_a_416_without_a_range_is_unavailable_and_does_not_loop() -> None:
+    """
+    A 416 to a GET that asked for no range is an error, not a retry.
+
+    :returns: Nothing. Passes when SourceUnavailable names 416 and the CDN
+        saw one request without a part file, and two with one.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    seed_good(rig, SOURCE, CONTENT)
+    rig.server.cdn_status = 416
+    with pytest.raises(SourceUnavailable, match="416"):
+        list(rig.store.download(SOURCE))
+    assert len(cdn_gets(rig)) == 1
+    part_of(rig).write_bytes(CONTENT[:100])
+    with pytest.raises(SourceUnavailable, match="416"):
+        list(rig.store.download(SOURCE))
+    assert len(cdn_gets(rig)) == 3
+
+
+def test_a_finished_file_with_wrong_content_is_a_mismatch_without_a_get() -> (
+    None
+):
+    """
+    A final file of the right size but other bytes is caught by the hash.
+
+    :returns: Nothing. Passes when ChecksumMismatch is raised and the CDN
+        was not asked.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    seed_good(rig, SOURCE, CONTENT)
+    (rig.directory / SOURCE.file).write_bytes(b"x" * len(CONTENT))
+    with pytest.raises(ChecksumMismatch):
+        list(rig.store.download(SOURCE))
+    assert cdn_gets(rig) == []
+
+
+@pytest.mark.parametrize("size", [0, True, -5, "7", 1.5])
+def test_a_list_entry_with_a_bad_size_is_a_store_error(size: object) -> None:
+    """
+    A size that is zero, a bool, negative or not a whole number is refused.
+
+    :param object size: The `Size` of the entry.
+    :returns: Nothing. Passes when ModelStoreError names the SHA-256.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    list_with(rig, entry(Size=size))
+    with pytest.raises(ModelStoreError, match="SHA-256"):
+        rig.store.inspect(SOURCE)
+
+
+def test_a_digest_of_65_hex_characters_is_refused() -> None:
+    """
+    A digest one character too long is not a SHA-256.
+
+    :returns: Nothing. Passes when ModelStoreError is raised.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    list_with(rig, entry(Sha256=DIGEST + "a"))
+    with pytest.raises(ModelStoreError, match="SHA-256"):
+        rig.store.inspect(SOURCE)
+
+
+def test_an_uppercase_digest_is_accepted_in_lower_case() -> None:
+    """
+    The list may write the digest in capitals; the store keeps lower case.
+
+    :returns: Nothing. Passes when the remote digest is the lower-case one.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    list_with(rig, entry(Sha256=DIGEST.upper()))
+    assert rig.store.inspect(SOURCE).sha256 == DIGEST
+
+
+def test_a_file_in_a_subfolder_is_not_the_file() -> None:
+    """
+    `sub/<file>` is another file than `<file>`: no suffix matching.
+
+    :returns: Nothing. Passes when SourceUnavailable is raised.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    list_with(rig, entry(Path=f"sub/{SOURCE.file}"))
+    with pytest.raises(SourceUnavailable):
+        rig.store.inspect(SOURCE)
+
+
+def test_a_base_url_with_a_trailing_slash_gives_no_double_slash() -> None:
+    """
+    The store trims the slash, so a path never starts with `//`.
+
+    :returns: Nothing. Passes when the requested URL has one slash before
+        `api`.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    seed_good(rig, SOURCE, CONTENT)
+    store = ModelScopeModelStore(
+        rig.directory, base_url="https://ms.test/", client=rig.server.client()
+    )
+    store.inspect(SOURCE)
+    url = str(rig.server.requests[0].url)
+    assert url.startswith("https://ms.test/api/v1/")
+    assert "//api" not in url
+
+
+def test_a_chunk_size_below_one_is_refused() -> None:
+    """
+    A chunk of zero bytes would never advance.
+
+    :returns: Nothing. Passes when ValueError is raised.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="chunk_bytes"):
+        ModelScopeModelStore(Path("unused"), chunk_bytes=0)
+
+
+def test_a_transport_error_names_its_type_in_every_call() -> None:
+    """
+    Whatever call fails to connect, the message names the error type.
+
+    :returns: Nothing. Passes when inspect, read_head and download say
+        `ConnectError`.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    rig.server.make_unreachable(SOURCE)
+    calls = (
+        lambda: rig.store.inspect(SOURCE),
+        lambda: rig.store.read_head(SOURCE, 16),
+    )
+    for call in calls:
+        with pytest.raises(SourceUnavailable, match="ConnectError"):
+            call()
+    broken = ModelScopeRig()
+    seed_good(broken, SOURCE, CONTENT)
+
+    def fail(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/models/"):
+            raise httpx.ConnectError("no route")
+        return broken.server.handle(request)
+
+    store = ModelScopeModelStore(
+        broken.directory,
+        client=httpx.Client(transport=httpx.MockTransport(fail)),
+    )
+    with pytest.raises(SourceUnavailable, match="ConnectError"):
+        list(store.download(SOURCE))
+
+
+def test_a_one_byte_range_the_cdn_refuses_restarts() -> None:
+    """
+    A part file of a single byte is still resumed, and a 416 restarts it.
+
+    :returns: Nothing. Passes when the file equals the bytes.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    seed_good(rig, SOURCE, CONTENT)
+    rig.server.range_status = 416
+    part_of(rig).write_bytes(CONTENT[:1])
+    list(rig.store.download(SOURCE))
+    assert (rig.directory / SOURCE.file).read_bytes() == CONTENT
+
+
+def test_the_chunk_size_sets_the_progress_steps() -> None:
+    """
+    A one byte chunk gives one update per byte; one is a valid size.
+
+    :returns: Nothing. Passes when the updates equal the file size.
+    :rtype: None
+    """
+    rig = ModelScopeRig(chunk_bytes=1)
+    content = b"abcdef"
+    seed_good(rig, SOURCE, content)
+    assert len(list(rig.store.download(SOURCE))) == len(content)
+
+
+def test_a_206_that_starts_elsewhere_says_where_it_should_start() -> None:
+    """
+    The refusal names the byte that was asked for.
+
+    :returns: Nothing. Passes when the message holds the offset.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    seed_good(rig, SOURCE, CONTENT)
+    rig.server.range_shift = 3
+    part_of(rig).write_bytes(CONTENT[:100])
+    with pytest.raises(SourceUnavailable, match="start at 100"):
+        list(rig.store.download(SOURCE))
+
+
+def test_a_failed_envelope_without_a_message_says_so() -> None:
+    """
+    `Success: false` with no `Message` still gives a reason.
+
+    :returns: Nothing. Passes when the message says no reason was given.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    body = {"Code": 1, "Success": False}
+    rig.server.answer_with(files_path(), httpx.Response(200, json=body))
+    with pytest.raises(SourceUnavailable, match="no reason given"):
+        rig.store.inspect(SOURCE)
+
+
+@pytest.mark.parametrize(
+    ("data", "words"),
+    [
+        ({"Files": "no"}, "unreadable file list"),
+        ({"Files": [entry(Size=None)]}, "Size and Sha256"),
+    ],
+)
+def test_a_bad_list_names_what_is_wrong(
+    data: dict[str, object], words: str
+) -> None:
+    """
+    An unreadable list or entry says which part failed.
+
+    :param dict[str, object] data: The `Data` member to serve.
+    :param str words: Text the message must hold.
+    :returns: Nothing. Passes when ModelStoreError holds the text.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    rig.server.answer_with(files_path(), envelope(data))
+    with pytest.raises(ModelStoreError, match=words):
+        rig.store.inspect(SOURCE)
+
+
+@pytest.mark.parametrize("text", ["[1]", '{"Data": 3}'])
+def test_an_unreadable_reply_says_so(text: str) -> None:
+    """
+    A body that is not an envelope says the reply is unreadable.
+
+    :param str text: The body.
+    :returns: Nothing. Passes when ModelStoreError holds the words.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    rig.server.answer_with(files_path(), httpx.Response(200, text=text))
+    with pytest.raises(ModelStoreError, match="unreadable reply"):
+        rig.store.inspect(SOURCE)
+
+
+def test_a_licence_that_is_not_text_says_so() -> None:
+    """
+    A `License` of the wrong type names the licence.
+
+    :returns: Nothing. Passes when the message says unreadable licence.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    rig.server.answer_with(
+        RECORD_PATH.format(repo=SOURCE.repo), envelope({"License": 5})
+    )
+    with pytest.raises(ModelStoreError, match="unreadable licence"):
+        rig.store.licence(SOURCE)
+
+
+def test_a_file_of_one_byte_is_listed() -> None:
+    """
+    The smallest size a file may have is one byte.
+
+    :returns: Nothing. Passes when a one byte entry is accepted.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    list_with(rig, entry(Size=1))
+    assert rig.store.inspect(SOURCE).size_bytes == 1

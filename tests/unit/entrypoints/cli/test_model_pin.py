@@ -7,6 +7,7 @@ The file is ordered constants, functions, then tests.
 """
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
@@ -69,8 +70,9 @@ def install(
     scoped.seed_remote(SOURCE.for_provider("modelscope"), b"scoped bytes")
 
     def build_store(
-        _settings: Settings, provider: str | None = None
+        settings: Settings, provider: str | None = None
     ) -> ModelStore:
+        assert isinstance(settings, Settings)
         return scoped if provider == "modelscope" else hugging_face
 
     monkeypatch.setattr(pin_module, "build_model_store", build_store)
@@ -95,7 +97,10 @@ def test_pin_writes_the_declared_sha256_into_the_source(
     assert result.exit_code == 0, result.output
     assert digest in models.read_text()
     assert digest in result.output
-    assert "model card" in result.output
+    assert "compare it with the model card once; this pins it" in (
+        result.output
+    )
+    assert f"updated {MODEL_ID} in {models}" in result.output
 
 
 def test_pin_with_a_provider_reads_that_providers_digest(
@@ -250,7 +255,7 @@ def test_pin_refuses_to_replace_a_different_pin(
     assert result.exit_code == 1
     assert OTHER_PIN in result.output
     assert declared in result.output
-    assert "--force" in result.output
+    assert "use --force to replace the pin" in result.output
     assert models.read_text() == before
 
 
@@ -304,3 +309,51 @@ def test_the_pin_help_describes_force() -> None:
     result = RUNNER.invoke(app, ["model", "pin", "--help"])
     assert "--force" in result.output
     assert "differs" in " ".join(result.output.split())
+
+
+def test_pin_with_a_malformed_digest_is_a_clean_exit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A provider that declares text that is not a digest changes nothing.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1, standard error has a message,
+        there is no traceback and the file is unchanged.
+    :rtype: None
+    """
+    models, _, _ = install(monkeypatch, tmp_path)
+    liar = SimpleNamespace(
+        inspect=lambda _source: SimpleNamespace(sha256="not-a-digest")
+    )
+    monkeypatch.setattr(pin_module, "build_model_store", lambda *_: liar)
+    result = RUNNER.invoke(app, ["model", "pin", MODEL_ID])
+    assert result.exit_code == 1
+    assert result.stderr.startswith("error: ")
+    assert "Traceback" not in result.output
+    assert models.read_text() == MODELS
+
+
+def test_pin_when_the_models_file_cannot_be_written_is_a_clean_exit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A disk failure while writing the pin is a message, not a traceback.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when exit is 1, standard error names the
+        failure and there is no traceback.
+    :rtype: None
+    """
+    install(monkeypatch, tmp_path)
+
+    def refuse(_path: Path, _text: str) -> bool:
+        raise OSError("disk full")
+
+    patch_bootstrap(monkeypatch, "write_if_changed", refuse)
+    result = RUNNER.invoke(app, ["model", "pin", MODEL_ID])
+    assert result.exit_code == 1
+    assert "disk full" in result.stderr
+    assert "Traceback" not in result.output

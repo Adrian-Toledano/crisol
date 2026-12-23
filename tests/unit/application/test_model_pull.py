@@ -17,6 +17,7 @@ from crisol.application.fit_check import (
     EstimateKind,
     compute_kv_bytes,
 )
+from crisol.application.model_list import format_size
 from crisol.application.model_pull import (
     DEFAULT_WINDOW,
     HeadWindow,
@@ -899,17 +900,44 @@ def test_a_mirror_with_an_unknown_original_licence_warns() -> None:
     assert "differ" not in text
 
 
-def test_an_unchecked_licence_at_a_mirror_gets_the_usual_warning() -> None:
+@pytest.mark.parametrize("licence", ["gpl-3.0", "llama3"])
+def test_an_unchecked_licence_at_a_mirror_gets_the_usual_warning(
+    licence: str,
+) -> None:
     """
     Both cards agree on a licence Crisol has not checked: the usual warning.
 
+    :param str licence: A licence outside the checked list.
     :returns: Nothing. Passes when the responsibility warning is present
         and the "differ" one is not.
     :rtype: None
     """
-    text = render_licences(MODELSCOPE, "gemma", "gemma")
+    text = render_licences(MODELSCOPE, licence, licence)
     assert "responsibility" in text
     assert "differ" not in text
+
+
+@pytest.mark.parametrize(
+    ("shown", "original"), [("mit", "gpl-3.0"), ("gpl-3.0", "mit")]
+)
+def test_one_unchecked_card_at_a_mirror_still_warns(
+    shown: str, original: str
+) -> None:
+    """
+    The responsibility warning appears when only one of the cards is
+    unchecked, whichever one it is.
+
+    :param str shown: The mirror's licence.
+    :param str original: The Hugging Face licence.
+    :returns: Nothing. Passes when both licences are named, the licences
+        warning and the responsibility warning are present.
+    :rtype: None
+    """
+    text = render_licences(MODELSCOPE, shown, original)
+    assert f"licence at {MODELSCOPE}: {shown}" in text
+    assert f"licence at {HUGGING_FACE}: {original}" in text
+    assert "differ" in text
+    assert "responsibility" in text
 
 
 PIN = "a" * 64
@@ -958,3 +986,75 @@ def test_a_model_without_a_source_has_no_unpinned_warning() -> None:
     :rtype: None
     """
     assert unpinned_warning(MODELSCOPE, make_spec(source=None)) is None
+
+
+def test_the_unpinned_warning_text_is_complete() -> None:
+    """
+    The warning is the sentence the user is told to act on.
+
+    :returns: None; a pass means the exact text.
+    :rtype: None
+    """
+    assert unpinned_warning(MODELSCOPE, make_spec()) == (
+        "warning: unpinned, the mirror repo is guessed from the repo "
+        "name; run `crisol model pin m` after comparing the digest with "
+        "the model card"
+    )
+
+
+def test_a_head_window_of_one_byte_is_valid() -> None:
+    """
+    The smallest window starts and ends at one byte.
+
+    :returns: None; a pass means HeadWindow(1, 1) is built.
+    :rtype: None
+    """
+    assert HeadWindow(1, 1).start_bytes == 1
+
+
+def test_a_size_that_rounds_to_one_byte_is_valid() -> None:
+    """
+    A size is refused only when it rounds down to zero.
+
+    :returns: None; a pass means 0.00000096m gives one byte.
+    :rtype: None
+    """
+    assert parse_size("0.00000096m") == 1
+
+
+def test_an_unknown_mirror_licence_is_written_unknown() -> None:
+    """
+    A mirror card without a licence reads `unknown`.
+
+    :returns: None; a pass means the mirror line says unknown.
+    :rtype: None
+    """
+    text = render_licences(MODELSCOPE, None, "mit")
+    assert f"licence at {MODELSCOPE}: unknown" in text
+
+
+def test_two_checked_licences_that_differ_get_one_warning_only() -> None:
+    """
+    Two checked licences that differ warn about the difference but not about
+    responsibility, and the lines are separated by newlines.
+
+    :returns: None; a pass means three lines and no responsibility warning.
+    :rtype: None
+    """
+    text = render_licences(MODELSCOPE, "mit", "apache-2.0")
+    assert "differ" in text
+    assert "responsibility" not in text
+    assert len(text.splitlines()) == 3
+
+
+def test_the_plan_shows_the_size_of_the_file(tmp_path: Path) -> None:
+    """
+    The first line of a plan gives the size in readable units.
+
+    :param Path tmp_path: An empty directory for the GGUF header.
+    :returns: None; a pass means the size text is in the plan.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, SMALL)
+    plan = plan_for(store, make_spec())
+    assert format_size(plan.remote.size_bytes) in render_plan(plan)
