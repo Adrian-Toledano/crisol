@@ -216,6 +216,82 @@ def test_a_commit_on_main_is_refused(repos: Path, command: str) -> None:
     assert "main" in reason
 
 
+def add_branch(repo: Path, branch: str) -> None:
+    """
+    Give an empty repository a first commit and one more branch.
+
+    :param Path repo: the repository.
+    :param str branch: the branch to create, not checked out.
+    :returns: nothing.
+    :rtype: None
+    """
+    identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+    for command in (
+        (*identity, "commit", "-q", "--allow-empty", "-m", "first"),
+        ("branch", branch),
+    ):
+        subprocess.run(["git", "-C", str(repo), *command], check=True)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git switch main && git pull && git switch -c z && git commit -m x",
+        "git checkout main && git checkout -b z && git commit -m x",
+        "git switch main && git switch --create=z && git commit -m x",
+        "git switch main; git switch other && git commit -m x",
+        "git checkout main && git checkout other && git push",
+        "git switch main && git switch -C other && git push origin HEAD",
+    ],
+)
+def test_a_switch_away_from_main_clears_it(repos: Path, command: str) -> None:
+    """
+    After leaving main the command is judged on the work branch again.
+
+    :param Path repos: the two repositories.
+    :param str command: the shell command.
+    :returns: a pass means there is no refusal.
+    :rtype: None
+    """
+    script = load_script()
+    add_branch(repos / "work", "other")
+
+    assert script.refusal(command, repos / "work") is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git switch main; git switch -c other; git commit -m x",
+        "git switch main; git switch no-such; git commit -m x",
+        "git switch main && git checkout other -- f && git commit -m x",
+        "git switch main && git checkout notes.txt && git commit -m x",
+        "git switch main && git switch - && git commit -m x",
+        "git switch main && git switch -c main && git commit -m x",
+        "git switch main && git checkout -B main origin/main && git push",
+        "git checkout -B main origin/main && git commit -m x",
+    ],
+)
+def test_a_switch_that_may_stay_on_main_is_refused(
+    repos: Path, command: str
+) -> None:
+    """
+    Only a switch that clearly leaves main clears it.
+
+    :param Path repos: the two repositories.
+    :param str command: the shell command.
+    :returns: a pass means the commit or push is still refused.
+    :rtype: None
+    """
+    script = load_script()
+    add_branch(repos / "work", "other")
+
+    reason = script.refusal(command, repos / "work")
+
+    assert reason is not None
+    assert "main" in reason
+
+
 @pytest.mark.parametrize(
     ("folder", "command"),
     [
@@ -303,6 +379,7 @@ def test_harmless_commands_pass(
         "git push origin HEAD:main",
         "git push origin topic:refs/heads/main",
         "git push origin :main",
+        "git push origin :",
         "git push --delete origin main",
         "git push --all origin",
         "git push origin 'refs/heads/*:refs/heads/*'",
@@ -340,6 +417,52 @@ def test_a_bare_push_on_main_is_refused(repos: Path, command: str) -> None:
     script = load_script()
 
     assert script.refusal(command, repos / "main") is not None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git switch main && git pull && git push",
+        "git switch main; git push origin HEAD",
+        "git checkout main && git push origin",
+        "git checkout main\ngit push -u origin @",
+    ],
+)
+def test_a_bare_push_after_switching_to_main_is_refused(
+    repos: Path, command: str
+) -> None:
+    """
+    The push runs on the branch an earlier command switched to.
+
+    :param Path repos: the two repositories.
+    :param str command: the shell command.
+    :returns: a pass means the push from the work repository is refused.
+    :rtype: None
+    """
+    script = load_script()
+
+    reason = script.refusal(command, repos / "work")
+
+    assert reason is not None
+    assert "main" in reason
+
+
+def test_the_refusal_of_a_push_from_main_says_how_to_branch(
+    repos: Path,
+) -> None:
+    """
+    Branching in the same command as the push would be refused again.
+
+    :param Path repos: the two repositories.
+    :returns: a pass means the reason asks for a command of its own.
+    :rtype: None
+    """
+    script = load_script()
+
+    reason = script.refusal("git push", repos / "main")
+
+    assert reason is not None
+    assert "in a command of its own" in reason
 
 
 def test_a_bare_push_of_a_branch_that_tracks_main_is_refused(
@@ -387,6 +510,54 @@ def test_a_commit_the_guard_cannot_judge_is_refused(
     script = load_script()
 
     assert script.refusal(command, repos / "work")
+
+
+@pytest.mark.parametrize(
+    ("folder", "command"),
+    [
+        ("work", "echo $((1<<2))\ngit push origin main"),
+        ("work", 'echo "$((1<<n))"\ngit push origin main'),
+        ("main", "(( x = 1<<n ))\ngit commit -m x"),
+        ("main", "for ((i = 1<<k; i; i--)); do :; done\ngit commit -m x"),
+        ("main", "echo $(( $(git commit -m t) << 1 ))"),
+    ],
+)
+def test_a_shift_in_arithmetic_is_not_a_heredoc(
+    repos: Path, folder: str, command: str
+) -> None:
+    """
+    The lines after an arithmetic ``<<`` are still judged.
+
+    :param Path repos: the two repositories.
+    :param str folder: the working directory of the command.
+    :param str command: the shell command.
+    :returns: a pass means the refusal names main.
+    :rtype: None
+    """
+    script = load_script()
+
+    reason = script.refusal(command, repos / folder)
+
+    assert reason is not None
+    assert "main" in reason
+
+
+def test_a_stray_parenthesis_word_is_refused_with_a_reason(
+    repos: Path,
+) -> None:
+    """
+    An escaped ``)`` looks like the end of a subshell that never began.
+
+    :param Path repos: the two repositories.
+    :returns: a pass means there is a reason and no crash.
+    :rtype: None
+    """
+    script = load_script()
+
+    reason = script.refusal('echo ")"; \\) ; git commit', repos / "work")
+
+    assert reason is not None
+    assert "cannot tell" in reason
 
 
 def run_hook(payload: str) -> subprocess.CompletedProcess[str]:
@@ -492,6 +663,70 @@ def test_the_settings_run_the_guard_before_every_bash_call() -> None:
     assert entry["matcher"] == "Bash"
     assert "scripts/claude_guard.py" in hook["command"]
     assert hook["onFailure"] == "block"
+
+
+def run_settings_command(
+    project: Path, payload: str
+) -> subprocess.CompletedProcess[str]:
+    """
+    Run the hook command of the settings with ``sh``, as Claude Code does.
+
+    :param Path project: the value of ``CLAUDE_PROJECT_DIR``.
+    :param str payload: the text given on stdin.
+    :returns: the finished process.
+    :rtype: subprocess.CompletedProcess[str]
+    """
+    (entry,) = settings()["hooks"]["PreToolUse"]
+    return subprocess.run(
+        ["sh", "-c", entry["hooks"][0]["command"]],
+        input=payload,
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(project)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+
+def test_a_checkout_without_the_guard_does_not_block(repos: Path) -> None:
+    """
+    An older checkout must not refuse the command that leaves it.
+
+    :param Path repos: the two repositories, without the script.
+    :returns: a pass means exit status 0 and no output.
+    :rtype: None
+    """
+    payload = {"tool_input": {"command": "git switch topic"}}
+
+    done = run_settings_command(repos / "main", json.dumps(payload))
+
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize(
+    ("folder", "status"),
+    [("main", 2), ("work", 0)],
+)
+def test_the_settings_command_passes_stdin_and_status_on(
+    repos: Path, folder: str, status: int
+) -> None:
+    """
+    With the script present the command answers as the script does.
+
+    :param Path repos: the two repositories.
+    :param str folder: the working directory of the command.
+    :param int status: the expected exit status.
+    :returns: a pass means the payload was read and the status kept.
+    :rtype: None
+    """
+    payload = {
+        "tool_input": {"command": "git commit -m t"},
+        "cwd": str(repos / folder),
+    }
+
+    done = run_settings_command(ROOT, json.dumps(payload))
+
+    assert done.returncode == status
 
 
 def test_the_hook_outlasts_the_time_given_to_make_check() -> None:
