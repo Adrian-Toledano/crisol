@@ -20,6 +20,13 @@ Order of work:
    `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
    One commit is one behavior. Update CHANGELOG.md for user-visible changes.
 
+If a test looks wrong, or you cannot make it pass without changing what it
+checks, STOP and report it. Never edit, weaken, skip (`skip`, `xfail`) or
+delete an existing test to make it pass; changing a test is a separate,
+reported decision. When a removal or a new skip is decided, the commit that
+touches the test file carries a `Test-change: <reason>` trailer, or CI fails
+(`make test-changes`).
+
 Style rules (all enforced in review):
 - Domain is stdlib only. Sync code only. Layers: domain, application,
   infrastructure/entrypoints. Only the `bootstrap` package builds adapters.

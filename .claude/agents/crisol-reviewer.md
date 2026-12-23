@@ -13,7 +13,8 @@ Check, with file and line for each finding:
 - Style: stepdown order, function size, tuples for related values, constants
   placement, docstring fields, 79 columns, no whitespace before ":".
 - Tests: written first, one behavior each, no assertions on model output, and
-  a contract test for every port.
+  a contract test for every port; tests deleted, weakened or skipped in the
+  diff.
 - Differences from the plan that were not reported.
 
 Report findings ranked by severity as `file:line - rule or bug - how it
