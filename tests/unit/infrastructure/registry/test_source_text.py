@@ -10,7 +10,6 @@ import pytest
 from crisol.domain.errors import ConfigError
 from crisol.domain.model_files import MODELSCOPE, Mirror, ModelSource
 from crisol.domain.models import ModelRole, ModelSpec
-from crisol.infrastructure.registry.fields import SHA256_NOT_TEXT
 from crisol.infrastructure.registry.yaml_writer import (
     parse_models_text,
     splice_entry,
@@ -89,10 +88,13 @@ def test_an_unquoted_all_digit_sha256_gets_the_quote_it_message() -> None:
     YAML reads the digits as a number; the error says to quote the pin.
 
     :returns: None; a pass means the message is the location followed by
-        the whole `SHA256_NOT_TEXT` constant.
+        the whole quote-it sentence.
     :rtype: None
     """
     with pytest.raises(ConfigError) as raised:
         parse_models_text(PATH, START + DIGITS_ENTRY)
-    expected = f"{PATH}: entry 2: source: {SHA256_NOT_TEXT}"
+    expected = (
+        f"{PATH}: entry 2: source: sha256 must be quoted text of 64 "
+        'lowercase hex characters, e.g. sha256: "abc..."'
+    )
     assert str(raised.value) == expected
