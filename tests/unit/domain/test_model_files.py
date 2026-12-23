@@ -26,6 +26,7 @@ from crisol.domain.model_files import (
     Progress,
     RemoteFile,
     is_plain_file_name,
+    is_sha256,
     licence_from_tags,
     require_pinned,
 )
@@ -608,3 +609,29 @@ def test_a_pin_mismatch_names_the_file_and_both_digests() -> None:
     assert raised.value.name == "f.gguf"
     assert raised.value.expected == "1" * 64
     assert raised.value.actual == "2" * 64
+
+
+@pytest.mark.parametrize(
+    ("text", "valid"),
+    [
+        ("a" * 64, True),
+        ("0123456789abcdef" * 4, True),
+        ("a" * 63, False),
+        ("a" * 65, False),
+        ("A" * 64, False),
+        ("g" * 64, False),
+        ("", False),
+    ],
+)
+def test_a_sha256_is_64_lowercase_hex_characters(
+    text: str, valid: bool
+) -> None:
+    """
+    The one public digest check accepts only 64 lowercase hex characters.
+
+    :param str text: The text to check.
+    :param bool valid: Whether it is a digest.
+    :returns: None; a pass means the answer is the expected one.
+    :rtype: None
+    """
+    assert is_sha256(text) is valid

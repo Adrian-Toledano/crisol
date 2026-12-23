@@ -100,7 +100,7 @@ class ModelSource:
             )
         if not is_plain_file_name(self.file):
             raise ValueError(f"file must be a plain file name: {self.file!r}")
-        if self.sha256 is not None and not _is_sha256(self.sha256):
+        if self.sha256 is not None and not is_sha256(self.sha256):
             raise ValueError("sha256 must be 64 lowercase hex characters")
 
     def for_provider(self, provider: str) -> "ModelSource":
@@ -158,7 +158,7 @@ class RemoteFile:
         """
         if self.size_bytes < 1:
             raise ValueError("size_bytes must be at least 1")
-        if not _is_sha256(self.sha256):
+        if not is_sha256(self.sha256):
             raise ValueError("sha256 must be 64 lowercase hex characters")
 
 
@@ -229,9 +229,12 @@ class Progress:
         return self.downloaded_bytes == self.total_bytes
 
 
-def _is_sha256(value: str) -> bool:
+def is_sha256(value: str) -> bool:
     """
     Check that a string looks like a SHA-256 digest.
+
+    The one place that says what a valid digest is: the domain entities
+    and the stores use it.
 
     :param str value: The text to check.
     :returns: True for 64 lowercase hexadecimal characters.

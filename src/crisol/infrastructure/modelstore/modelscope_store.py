@@ -27,12 +27,11 @@ import httpx
 
 from crisol.domain.errors import ModelStoreError, SourceUnavailable
 from crisol.domain.model_files import (
-    LOWER_HEX,
-    SHA256_LENGTH,
     ModelFile,
     ModelSource,
     Progress,
     RemoteFile,
+    is_sha256,
     require_length,
 )
 from crisol.infrastructure.modelstore.http_store import (
@@ -55,9 +54,6 @@ from crisol.infrastructure.modelstore.part_files import (
 )
 
 DEFAULT_BASE_URL = "https://modelscope.cn"
-FIRST_ERROR_STATUS = 400
-PARTIAL_CONTENT = 206
-RANGE_REFUSED = 416
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,7 +287,8 @@ def raise_for_status(response: httpx.Response) -> None:
     :rtype: None
     :raises SourceUnavailable: For a status of 400 or more.
     """
-    if response.status_code >= FIRST_ERROR_STATUS:
+    first_error_status = 400
+    if response.status_code >= first_error_status:
         raise SourceUnavailable(
             f"ModelScope answered HTTP {response.status_code} for "
             f"{response.request.url.path}"
@@ -389,13 +386,15 @@ def stream_part(
     :raises SourceUnavailable: If the connection fails or ends early.
     :raises ModelStoreError: On a disk failure or too many bytes.
     """
+    range_refused = 416
+    partial_content = 206
     headers = {"Range": f"bytes={offset}-"} if offset else {}
     try:
         with open_stream(link, remote.source, headers) as response:
-            refused = offset > 0 and response.status_code == RANGE_REFUSED
+            refused = offset > 0 and response.status_code == range_refused
             if not refused:
                 raise_for_status(response)
-                resumed = response.status_code == PARTIAL_CONTENT
+                resumed = response.status_code == partial_content
                 if resumed:
                     require_range_start(response, offset)
                 start = offset if resumed else 0
@@ -495,24 +494,13 @@ def remote_from_entry(
         and not isinstance(size, bool)
         and size >= 1
         and isinstance(digest, str)
-        and is_hex_digest(digest.lower())
+        and is_sha256(digest.lower())
     ):
         return RemoteFile(source, size, digest.lower())
     raise ModelStoreError(
         f"cannot obtain the SHA-256 of {source.file}: ModelScope listed no "
         "valid Size and Sha256"
     )
-
-
-def is_hex_digest(text: str) -> bool:
-    """
-    Tell whether text is 64 lowercase hexadecimal characters.
-
-    :param str text: The text.
-    :returns: True for a SHA-256 digest.
-    :rtype: bool
-    """
-    return len(text) == SHA256_LENGTH and set(text) <= LOWER_HEX
 
 
 def unavailable(error: httpx.HTTPError) -> SourceUnavailable:
