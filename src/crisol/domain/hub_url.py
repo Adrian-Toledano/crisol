@@ -64,3 +64,14 @@ def is_hugging_face_url(url: str) -> bool:
     """
     host = urlsplit(url).hostname or ""
     return host == HUGGING_FACE_HOST or host.endswith(f".{HUGGING_FACE_HOST}")
+
+
+def is_loopback_url(url: str) -> bool:
+    """
+    Tell whether a URL points at this machine.
+
+    :param str url: The URL.
+    :returns: True for localhost, 127.0.0.1 and ::1.
+    :rtype: bool
+    """
+    return urlsplit(url).hostname in LOOPBACK_HOSTS

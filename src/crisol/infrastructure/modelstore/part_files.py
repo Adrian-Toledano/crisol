@@ -23,7 +23,7 @@ from crisol.domain.errors import (
     ModelStoreError,
     SourceUnavailable,
 )
-from crisol.domain.hub_url import require_https
+from crisol.domain.hub_url import is_loopback_url, require_https
 from crisol.domain.model_files import (
     ModelFile,
     Progress,
@@ -340,6 +340,7 @@ def open_https_stream(
         there are more than `MAX_REDIRECTS` of them.
     """
     require_https_first(url)
+    local_ok = is_loopback_url(url)
     redirects = 0
     while True:
         with client.stream(
@@ -350,7 +351,7 @@ def open_https_stream(
                 return
             if redirects == MAX_REDIRECTS:
                 raise SourceUnavailable("the server redirected too many times")
-            target = next_hop(response)
+            target = next_hop(response, local_ok)
             headers = headers_for_hop(headers, response.url, target)
         url = str(target)
         redirects += 1
@@ -372,12 +373,17 @@ def require_https_first(url: str) -> None:
         raise SourceUnavailable(str(error)) from None
 
 
-def next_hop(response: httpx.Response) -> httpx.URL:
+def next_hop(response: httpx.Response, local_ok: bool) -> httpx.URL:
     """
     Read where a redirect points and require https.
 
+    Plain http to this machine is a valid hop only when the first URL was
+    on this machine too, so a remote server cannot aim the client at a
+    local service.
+
     :param httpx.Response response: A redirect reply; httpx only calls a
         reply a redirect when it has a `Location`.
+    :param bool local_ok: True when the first URL was on this machine.
     :returns: The absolute URL of the next hop.
     :rtype: httpx.URL
     :raises SourceUnavailable: If the hop is not https (http to this
@@ -386,6 +392,8 @@ def next_hop(response: httpx.Response) -> httpx.URL:
     try:
         target = response.url.join(response.headers["location"])
         require_https(str(target))
+        if target.scheme != "https" and not local_ok:
+            raise ValueError("http hop from a remote first URL")
     except (httpx.InvalidURL, ValueError):
         raise SourceUnavailable(
             "the server redirected to a URL that is not https; only https "
