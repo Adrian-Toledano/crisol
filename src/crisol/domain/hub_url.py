@@ -27,7 +27,7 @@ def require_https(url: str) -> str:
     host = parts.hostname
     if host is None:
         raise ValueError(f"{url!r} has no host; use https://<host>")
-    require_valid_port(url, parts)
+    _require_valid_port(url, parts)
     if parts.scheme == "https":
         return url
     if parts.scheme == "http" and host in LOOPBACK_HOSTS:
@@ -38,7 +38,7 @@ def require_https(url: str) -> str:
     )
 
 
-def require_valid_port(url: str, parts: SplitResult) -> None:
+def _require_valid_port(url: str, parts: SplitResult) -> None:
     """
     Check that the port of a URL, when it has one, is a valid number.
 

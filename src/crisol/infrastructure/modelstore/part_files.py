@@ -36,8 +36,6 @@ from crisol.domain.sizes import MIB
 DEFAULT_CHUNK_BYTES = MIB
 MODEL_SUFFIX = ".gguf"
 PART_SUFFIX = ".part"
-MAX_REDIRECTS = 10
-CREDENTIAL_HEADER = "authorization"
 
 
 def list_model_files(directory: Path) -> tuple[ModelFile, ...]:
@@ -337,10 +335,11 @@ def open_https_stream(
     :returns: A context manager yielding the final reply.
     :rtype: Iterator[httpx.Response]
     :raises SourceUnavailable: If the first URL or a hop is not https or
-        there are more than `MAX_REDIRECTS` of them.
+        there are more than 10 of them.
     """
     require_https_first(url)
     local_ok = is_loopback_url(url)
+    max_redirects = 10
     redirects = 0
     while True:
         with client.stream(
@@ -349,7 +348,7 @@ def open_https_stream(
             if not response.is_redirect:
                 yield response
                 return
-            if redirects == MAX_REDIRECTS:
+            if redirects == max_redirects:
                 raise SourceUnavailable("the server redirected too many times")
             target = next_hop(response, local_ok)
             headers = headers_for_hop(headers, response.url, target)
@@ -392,14 +391,24 @@ def next_hop(response: httpx.Response, local_ok: bool) -> httpx.URL:
     try:
         target = response.url.join(response.headers["location"])
         require_https(str(target))
-        if target.scheme != "https" and not local_ok:
-            raise ValueError("http hop from a remote first URL")
     except (httpx.InvalidURL, ValueError):
-        raise SourceUnavailable(
-            "the server redirected to a URL that is not https; only https "
-            "hops are followed"
-        ) from None
+        raise refused_hop() from None
+    if target.scheme != "https" and not local_ok:
+        raise refused_hop()
     return target
+
+
+def refused_hop() -> SourceUnavailable:
+    """
+    Build the error for a hop that is not allowed.
+
+    :returns: The error, naming the https rule.
+    :rtype: SourceUnavailable
+    """
+    return SourceUnavailable(
+        "the server redirected to a URL that is not https; only https "
+        "hops are followed"
+    )
 
 
 def headers_for_hop(
@@ -415,6 +424,7 @@ def headers_for_hop(
         `Authorization`.
     :rtype: dict[str, str]
     """
+    credential_header = "authorization"
     here = (source.scheme, source.host, source.port)
     there = (target.scheme, target.host, target.port)
     if here == there:
@@ -422,5 +432,5 @@ def headers_for_hop(
     return {
         name: value
         for name, value in headers.items()
-        if name.lower() != CREDENTIAL_HEADER
+        if name.lower() != credential_header
     }
