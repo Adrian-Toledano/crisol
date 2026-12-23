@@ -1,30 +1,27 @@
 name: Security
 
-# Runs on every pull request and every push to main, documentation-only
-# changes included: a secret leaked in a docs commit must still be caught.
-# There is no paths filter on purpose. No secrets are used and the
-# pull_request_target trigger is never used.
+# Called by ci.yml first on every pull request and every push to main, so
+# the security checks pass before the slow CI job starts. Documentation-only
+# changes are scanned too: a secret leaked in a docs commit must still be
+# caught. There is no paths filter on purpose. It also runs on a weekly
+# schedule and by hand. No secrets are used and the pull_request_target
+# trigger is never used. It has no concurrency block: a called workflow with
+# the same group as its caller would cancel itself, and the caller has one.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
+  workflow_dispatch:
   schedule:
     - cron: "17 5 * * 1"
 
 permissions:
   contents: read
 
-# A new push to a pull request cancels its older run; main runs always finish.
-concurrency:
-  group: security-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -33,7 +30,7 @@ jobs:
       # log. Same recipe as `make secrets` (docs/security.md).
       - name: gitleaks (full history)
         run: make secrets-gitleaks
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       # A second, independent scanner over the tracked files.
       - name: detect-secrets (tracked files)
         run: make secrets-detect
@@ -42,30 +39,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: zizmor (workflow audit)
         env:
           NO_COLOR: "1"
         run: >
           uvx zizmor==1.33.1 --offline --min-severity medium
           .github/workflows
-
-  audit:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
-      # pip-audit exits nonzero on a known vulnerability and when the
-      # advisory database cannot be reached.
-      - name: pip-audit (locked dependencies)
-        run: |
-          uv export --frozen --all-groups --no-hashes --no-emit-project \
-            > "$RUNNER_TEMP/requirements.txt"
-          uvx pip-audit==2.10.1 --no-deps --disable-pip \
-            -r "$RUNNER_TEMP/requirements.txt"

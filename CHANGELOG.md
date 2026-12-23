@@ -9,11 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- A `Security` workflow that runs on every pull request and push to `main`,
-  documentation-only ones included, and weekly: gitleaks over the full
-  history, detect-secrets over the tracked files, zizmor over the workflows
-  and pip-audit over the locked dependencies. `make secrets` runs the secret
-  scans locally; `docs/security.md` explains the checks.
+- A `Security` workflow, called first by CI on every pull request and push to
+  `main` (documentation-only ones included) and run weekly: gitleaks over the
+  full history, detect-secrets over the tracked files and zizmor over the
+  workflows. The CI `check` job starts only when it passes. An `Audit`
+  workflow runs pip-audit over the locked dependencies in parallel and does
+  not block `check`. `make secrets` runs the secret scans locally;
+  `docs/security.md` explains the checks.
 
 ### Changed
 
