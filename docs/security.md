@@ -1,20 +1,40 @@
 # Security checks
 
-`.github/workflows/security.yml` (workflow "Security") runs on every pull
-request, on every push to `main` and once a week (Monday, 05:17 UTC). It has
-no paths filter, so a documentation-only change is scanned like any other: a
-secret pasted into a doc must still be caught. It uses no secrets, has
-read-only permissions and never uses `pull_request_target`. Every action is
-pinned by commit SHA.
+On every pull request and every push to `main`, the security checks run
+first and the CI `check` job starts only when they pass. This saves Actions
+minutes and stops a leak before anything else runs.
 
-Four independent scanners run as three jobs.
+```
+CI workflow:    security (calls security.yml)  ->  check
+Audit workflow: audit (pip-audit)              (in parallel, reports apart)
+```
+
+- `.github/workflows/ci.yml` has a first job `security` that calls
+  `.github/workflows/security.yml` (workflow "Security", a reusable
+  workflow). The `check` job has `needs: security`, so a failed scan skips
+  `check`. The order is the same on push to `main`.
+- `security.yml` has no `pull_request` or `push` trigger, so nothing runs
+  twice. It also runs by hand (`workflow_dispatch`) and once a week (Monday,
+  05:17 UTC).
+- `.github/workflows/audit.yml` (workflow "Audit") runs pip-audit on pull
+  requests, on push to `main`, weekly (Monday, 05:43 UTC) and by hand. It is
+  apart on purpose: a new advisory must not block the merge of an unrelated
+  change. It runs in parallel with the chain and reports separately.
+
+There is no paths filter, so a documentation-only change is scanned like any
+other: a secret pasted into a doc must still be caught. The workflows use no
+secrets, have read-only permissions and never use `pull_request_target`.
+Every action is pinned by commit SHA.
+
+Four independent scanners run as three jobs, two in `security.yml` and one
+in `audit.yml`.
 
 | Job | Tool | What it checks |
 | --- | --- | --- |
 | `secrets` | gitleaks 8.30.1 | The full git history and the working tree, for keys, tokens and private keys. The container image is pinned by digest, runs with no network and a read-only mount, and `--redact` keeps a finding out of the log. |
 | `secrets` | detect-secrets 1.5.0 | The tracked files, with a second rule set. It compares against `.secrets.baseline`. |
 | `workflows` | zizmor 1.33.1 | `.github/workflows`: unpinned actions, injection through `${{ }}`, excess permissions, credentials left in the checkout. Fails at medium severity or higher. It runs offline, so it needs no token. |
-| `audit` | pip-audit 2.10.1 | The locked dependencies (`uv.lock`) against the PyPI advisory database. It fails on a known vulnerability and when the database cannot be reached. |
+| `audit` (Audit workflow) | pip-audit 2.10.1 | The locked dependencies (`uv.lock`) against the PyPI advisory database. It fails on a known vulnerability and when the database cannot be reached. |
 
 ## Audited false positives
 
@@ -69,6 +89,6 @@ exec make secrets
 
 ## Updating the pins
 
-Bump a version in `security.yml` and `Makefile` together. For the gitleaks
+Bump a version in `security.yml` (or `audit.yml`) and `Makefile` together. For the gitleaks
 image, read the digest of the new tag from the registry (`docker buildx
 imagetools inspect ghcr.io/gitleaks/gitleaks:<tag>`) and pin that digest.
