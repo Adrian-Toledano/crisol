@@ -84,9 +84,7 @@ def test_a_3xx_without_a_location_is_a_source_error(
         return httpx.Response(status)
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    message = (
-        f"the server answered HTTP {status} without a Location to follow"
-    )
+    message = f"the server answered HTTP {status} without a Location to follow"
     with pytest.raises(SourceUnavailable) as raised:
         read(client)
     assert str(raised.value) == message
