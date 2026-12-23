@@ -272,6 +272,12 @@ def add_branch(repo: Path, branch: str) -> None:
         "git switch main; git switch other && git commit -m x",
         "git checkout main && git checkout other && git push",
         "git switch main && git switch -C other && git push origin HEAD",
+        "git switch main && git pull && git checkout -qb y"
+        " && git push -u origin HEAD",
+        "git switch main && git pull && git switch -qc y"
+        " && git push -u origin HEAD",
+        "git switch main && git pull && git switch -cy"
+        " && git push -u origin HEAD",
     ],
 )
 def test_a_switch_away_from_main_clears_it(repos: Path, command: str) -> None:
@@ -301,6 +307,11 @@ def test_a_switch_away_from_main_clears_it(repos: Path, command: str) -> None:
         "git switch main && git checkout -B main origin/main && git push",
         "git checkout -B main origin/main && git commit -m x",
         "git switch main && git checkout -q README && git commit -m x",
+        "git switch main && git checkout -qB main origin/main && git push",
+        "git switch main && git switch -Cmain && git commit -m x",
+        "git switch main && git checkout -p other && git commit -m x",
+        "git switch main && git checkout -qp other && git commit -m x",
+        "git switch main && git checkout --patch other && git commit -m x",
     ],
 )
 def test_a_switch_that_may_stay_on_main_is_refused(
@@ -677,6 +688,59 @@ def test_a_stray_parenthesis_word_is_refused_with_a_reason(
 
     assert reason is not None
     assert "cannot tell" in reason
+
+
+@pytest.mark.parametrize(
+    ("command", "allowed"),
+    [
+        ("git push -- origin main", False),
+        ("git push -- origin work", True),
+        (
+            "git switch main && git checkout other f.py && git commit -m x",
+            False,
+        ),
+        ("git switch main && git checkout -- other && git commit -m x", False),
+        (
+            "git switch main && git switch --force-create=main"
+            " && git commit -m x",
+            False,
+        ),
+        (
+            "git switch main && git switch --orphan fresh && git commit -m x",
+            True,
+        ),
+        (
+            "git switch main && git checkout --orphan fresh"
+            " && git commit -m x",
+            True,
+        ),
+        (
+            "git switch main && git switch --force-create fresh"
+            " && git commit -m x",
+            True,
+        ),
+        ("((x=1)); cat <<E\ngit push origin main\nE", True),
+        ("echo `(cat <<E\ngit push origin main\nE\n)`", True),
+    ],
+)
+def test_rare_forms_are_judged_as_git_and_the_shell_read_them(
+    repos: Path, command: str, allowed: bool
+) -> None:
+    """
+    ``--``, path checkouts, new branches and heredocs are told apart.
+
+    :param Path repos: the two repositories.
+    :param str command: the shell command, run from the work branch.
+    :param bool allowed: whether the guard must let it through.
+    :returns: a pass means the guard answers as expected.
+    :rtype: None
+    """
+    script = load_script()
+    add_branch(repos / "work", "other")
+
+    reason = script.refusal(command, repos / "work")
+
+    assert (reason is None) is allowed, reason
 
 
 def run_hook(payload: str) -> subprocess.CompletedProcess[str]:

@@ -736,7 +736,8 @@ def on_main_after(git: Git, before: bool) -> bool:
     Follow a ``checkout`` or ``switch``.
 
     Main is left only when the command clearly lands on another branch;
-    a command that may fail or only restore files leaves things as before.
+    a command that may fail or only restore files, ``--patch`` included,
+    leaves things as before.
 
     :param Git git: the invocation.
     :param bool before: whether the text was on main before it.
@@ -744,6 +745,8 @@ def on_main_after(git: Git, before: bool) -> bool:
     :rtype: bool
     :raises Unreadable: when the repository is needed and cannot be told.
     """
+    if restores_hunks(git.args):
+        return before
     created = created_branch(git)
     if created is None:
         if switches_to_main(git.args):
@@ -753,6 +756,18 @@ def on_main_after(git: Git, before: bool) -> bool:
     if name == MAIN:
         return True
     return before and not (forced or not git.has_branch(name))
+
+
+def restores_hunks(args: tuple[str, ...]) -> bool:
+    """
+    Say whether a ``checkout`` restores hunks picked by hand.
+
+    :param tuple[str, ...] args: its arguments.
+    :returns: whether one of them is ``--patch`` or ``-p``, also clustered.
+    :rtype: bool
+    """
+    patch = re.compile(r"--patch?$|-[qfm]*p")
+    return any(patch.match(arg) for arg in args)
 
 
 def created_branch(git: Git) -> tuple[str, bool] | None:
@@ -768,12 +783,31 @@ def created_branch(git: Git) -> tuple[str, bool] | None:
     if git.subcommand == "checkout":
         plain, forced = ("-b", "--orphan"), ("-B",)
     for index, arg in enumerate(git.args):
-        option, equals, value = arg.partition("=")
+        option, value = split_option(arg)
         if option in plain or option in forced:
             following = index + 1
-            name = value if equals else "".join(git.args[following:][:1])
-            return name, option in forced
+            if value is None:
+                value = "".join(git.args[following:][:1])
+            return value, option in forced
     return None
+
+
+def split_option(arg: str) -> tuple[str, str | None]:
+    """
+    Separate a branch-creating option from the value in the same word.
+
+    A cluster of short options (``-qb``) ends at the creating letter; what
+    follows it is the branch (``-cy``).
+
+    :param str arg: one argument of ``checkout`` or ``switch``.
+    :returns: the option and its value, ``None`` when the word has none.
+    :rtype: tuple[str, str | None]
+    """
+    cluster = re.fullmatch(r"-[qfmld]*([bBcC])(.*)", arg)
+    if cluster:
+        return f"-{cluster[1]}", cluster[2] or None
+    option, equals, value = arg.partition("=")
+    return option, value if equals else None
 
 
 def switches_to_a_branch(git: Git) -> bool:
