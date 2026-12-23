@@ -355,6 +355,18 @@ class Git:
             return MAIN
         return self.ask("symbolic-ref", "-q", "--short", "HEAD")
 
+    def has_branch(self, name: str) -> bool:
+        """
+        Say whether the repository has a local branch.
+
+        :param str name: the branch.
+        :returns: whether it exists now, before the text runs.
+        :rtype: bool
+        :raises Unreadable: when the repository cannot be told.
+        """
+        ref = f"refs/heads/{name}"
+        return self.ask("rev-parse", "--verify", "-q", ref) != ""
+
 
 @dataclass(slots=True)
 class Judge:
@@ -363,7 +375,7 @@ class Judge:
 
     :ivar Path | None cwd: the current folder, ``None`` when unknown.
     :ivar list[Path | None] outer: the folders around open subshells.
-    :ivar bool on_main: whether an earlier command switched to main.
+    :ivar bool on_main: whether an earlier command left the text on main.
     :ivar list[Git] commits: the commits that may go ahead.
     """
 
@@ -426,7 +438,7 @@ class Judge:
         :raises Unreadable: when the repository cannot be told.
         """
         if git.subcommand in ("checkout", "switch"):
-            self.on_main = self.on_main or switches_to_main(git.args)
+            self.on_main = on_main_after(git, self.on_main)
         git = replace(git, switched_to_main=self.on_main)
         if git.subcommand == "commit":
             return self.commit(git)
@@ -700,6 +712,66 @@ def inline_script(words: list[str]) -> str:
             following = index + 1
             return "".join(words[following:][:1])
     return ""
+
+
+def on_main_after(git: Git, before: bool) -> bool:
+    """
+    Follow a ``checkout`` or ``switch``.
+
+    Main is left only when the command clearly lands on another branch;
+    a command that may fail or only restore files leaves things as before.
+
+    :param Git git: the invocation.
+    :param bool before: whether the text was on main before it.
+    :returns: whether the text is on main after it.
+    :rtype: bool
+    :raises Unreadable: when the repository is needed and cannot be told.
+    """
+    created = created_branch(git)
+    if created is None:
+        if switches_to_main(git.args):
+            return True
+        return before and not switches_to_a_branch(git)
+    name, forced = created
+    if name == MAIN:
+        return True
+    return before and not (forced or not git.has_branch(name))
+
+
+def created_branch(git: Git) -> tuple[str, bool] | None:
+    """
+    Find the branch a ``checkout`` or ``switch`` creates.
+
+    :param Git git: the invocation.
+    :returns: its name and whether an existing one is overwritten, or
+        ``None`` when the command creates none.
+    :rtype: tuple[str, bool] | None
+    """
+    plain, forced = ("-c", "--create", "--orphan"), ("-C", "--force-create")
+    if git.subcommand == "checkout":
+        plain, forced = ("-b", "--orphan"), ("-B",)
+    for index, arg in enumerate(git.args):
+        option, equals, value = arg.partition("=")
+        if option in plain or option in forced:
+            following = index + 1
+            name = value if equals else "".join(git.args[following:][:1])
+            return name, option in forced
+    return None
+
+
+def switches_to_a_branch(git: Git) -> bool:
+    """
+    Say whether the one thing named is an existing branch.
+
+    :param Git git: a ``checkout`` or ``switch`` that creates no branch.
+    :returns: whether it moves to that branch.
+    :rtype: bool
+    :raises Unreadable: when the repository cannot be told.
+    """
+    named = [arg for arg in git.args if not arg.startswith("-")]
+    if len(named) != 1 or "--" in git.args:
+        return False
+    return git.has_branch(named[0])
 
 
 def switches_to_main(args: tuple[str, ...]) -> bool:

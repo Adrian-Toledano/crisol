@@ -216,6 +216,82 @@ def test_a_commit_on_main_is_refused(repos: Path, command: str) -> None:
     assert "main" in reason
 
 
+def add_branch(repo: Path, branch: str) -> None:
+    """
+    Give an empty repository a first commit and one more branch.
+
+    :param Path repo: the repository.
+    :param str branch: the branch to create, not checked out.
+    :returns: nothing.
+    :rtype: None
+    """
+    identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+    for command in (
+        (*identity, "commit", "-q", "--allow-empty", "-m", "first"),
+        ("branch", branch),
+    ):
+        subprocess.run(["git", "-C", str(repo), *command], check=True)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git switch main && git pull && git switch -c z && git commit -m x",
+        "git checkout main && git checkout -b z && git commit -m x",
+        "git switch main && git switch --create=z && git commit -m x",
+        "git switch main; git switch other && git commit -m x",
+        "git checkout main && git checkout other && git push",
+        "git switch main && git switch -C other && git push origin HEAD",
+    ],
+)
+def test_a_switch_away_from_main_clears_it(repos: Path, command: str) -> None:
+    """
+    After leaving main the command is judged on the work branch again.
+
+    :param Path repos: the two repositories.
+    :param str command: the shell command.
+    :returns: a pass means there is no refusal.
+    :rtype: None
+    """
+    script = load_script()
+    add_branch(repos / "work", "other")
+
+    assert script.refusal(command, repos / "work") is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git switch main; git switch -c other; git commit -m x",
+        "git switch main; git switch no-such; git commit -m x",
+        "git switch main && git checkout other -- f && git commit -m x",
+        "git switch main && git checkout notes.txt && git commit -m x",
+        "git switch main && git switch - && git commit -m x",
+        "git switch main && git switch -c main && git commit -m x",
+        "git switch main && git checkout -B main origin/main && git push",
+        "git checkout -B main origin/main && git commit -m x",
+    ],
+)
+def test_a_switch_that_may_stay_on_main_is_refused(
+    repos: Path, command: str
+) -> None:
+    """
+    Only a switch that clearly leaves main clears it.
+
+    :param Path repos: the two repositories.
+    :param str command: the shell command.
+    :returns: a pass means the commit or push is still refused.
+    :rtype: None
+    """
+    script = load_script()
+    add_branch(repos / "work", "other")
+
+    reason = script.refusal(command, repos / "work")
+
+    assert reason is not None
+    assert "main" in reason
+
+
 @pytest.mark.parametrize(
     ("folder", "command"),
     [
