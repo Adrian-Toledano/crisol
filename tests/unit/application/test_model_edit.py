@@ -26,7 +26,7 @@ from crisol.application.model_edit import (
     render_report,
     run_edit,
 )
-from crisol.domain.model_files import ModelSource
+from crisol.domain.model_files import MODELSCOPE, Mirror, ModelSource
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import (
     ModelRole,
@@ -706,3 +706,136 @@ def test_the_reload_hint_says_whether_the_running_model_unloads() -> None:
     hint = "llama-swap reloads it within about 2 seconds"
     assert reload_hint() == f"{hint}; this unloads the running model"
     assert reload_hint(False) == hint
+
+
+PIN = "ab" * 32
+NEW_PIN = "cd" * 32
+PINNED = ModelSource(
+    "org/repo",
+    "a.gguf",
+    "main",
+    PIN,
+    (Mirror(MODELSCOPE, "mirror/repo", "master"),),
+)
+
+
+def test_a_new_base_can_pin_the_sha256_of_its_source() -> None:
+    """
+    `add --repo ... --sha256 ...` stores the pin on the new source.
+
+    :returns: None; a pass means the source carries the digest.
+    :rtype: None
+    """
+    spec = plan(
+        NEW_ID, True, ctx_size=1, repo="o/r", file="b.gguf", sha256=PIN
+    )
+    assert spec.source is not None
+    assert spec.source.sha256 == PIN
+
+
+def test_set_sha256_pins_the_current_source_and_keeps_its_mirrors() -> None:
+    """
+    `set --sha256` changes only the pin.
+
+    :returns: None; a pass means repo, file, revision and mirrors are kept.
+    :rtype: None
+    """
+    base = make_base(source=PINNED)
+    spec = plan_edit((base,), request(BASE_ID, False, sha256=NEW_PIN))
+    assert spec.source is not None
+    assert spec.source.sha256 == NEW_PIN
+    assert spec.source.mirrors == PINNED.mirrors
+    assert spec.source == PINNED
+
+
+def test_set_revision_keeps_the_pin_and_the_mirrors() -> None:
+    """
+    A new revision of the same repository and file keeps its pin.
+
+    :returns: None; a pass means the pin and the mirrors survive.
+    :rtype: None
+    """
+    base = make_base(source=PINNED)
+    spec = plan_edit((base,), request(BASE_ID, False, revision="v2"))
+    assert spec.source is not None
+    assert spec.source.revision == "v2"
+    assert spec.source.sha256 == PIN
+    assert spec.source.mirrors == PINNED.mirrors
+
+
+def test_set_repo_of_a_pinned_source_needs_a_new_pin() -> None:
+    """
+    A pin belongs to one file: another repository without a new pin is
+    refused and nothing changes.
+
+    :returns: None; a pass means the message names --sha256.
+    :rtype: None
+    """
+    base = make_base(source=PINNED)
+    with pytest.raises(ModelEditError, match="--sha256"):
+        plan_edit((base,), request(BASE_ID, False, repo="o/other"))
+
+
+def test_set_source_file_of_a_pinned_source_needs_a_new_pin() -> None:
+    """
+    Another file in the same repository is another digest.
+
+    :returns: None; a pass means the message names --sha256.
+    :rtype: None
+    """
+    base = make_base(source=PINNED)
+    with pytest.raises(ModelEditError, match="--sha256"):
+        plan_edit((base,), request(BASE_ID, False, source_file="x.gguf"))
+
+
+def test_set_repo_with_a_new_pin_drops_the_old_mirrors() -> None:
+    """
+    The mirrors of the old repository do not follow the new one.
+
+    :returns: None; a pass means the new pin is set and mirrors are empty.
+    :rtype: None
+    """
+    base = make_base(source=PINNED)
+    spec = plan_edit(
+        (base,), request(BASE_ID, False, repo="o/other", sha256=NEW_PIN)
+    )
+    assert spec.source is not None
+    assert (spec.source.repo, spec.source.sha256) == ("o/other", NEW_PIN)
+    assert spec.source.mirrors == ()
+
+
+def test_a_bad_sha256_is_an_edit_error() -> None:
+    """
+    A digest that is not 64 lowercase hex characters is refused.
+
+    :returns: None; a pass means ModelEditError names sha256.
+    :rtype: None
+    """
+    with pytest.raises(ModelEditError, match="sha256"):
+        plan_edit((make_base(),), request(BASE_ID, False, sha256="abc"))
+
+
+def test_sha256_without_a_source_says_to_pass_repo() -> None:
+    """
+    `--sha256` on a base with no source names the fix.
+
+    :returns: None; a pass means the exact message.
+    :rtype: None
+    """
+    base = make_base(source=None)
+    with pytest.raises(ModelEditError) as caught:
+        plan_edit((base,), request(BASE_ID, False, sha256=PIN))
+    assert str(caught.value) == (
+        "--sha256 needs a source repository: pass --repo"
+    )
+
+
+def test_sha256_does_not_apply_to_a_preset() -> None:
+    """
+    A preset has no source, so the pin is a base-only option.
+
+    :returns: None; a pass means the message names --sha256.
+    :rtype: None
+    """
+    with pytest.raises(ModelEditError, match="--sha256 does not apply"):
+        plan(f"{BASE_ID}:fast", True, sha256=PIN)

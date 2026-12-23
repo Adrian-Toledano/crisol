@@ -52,6 +52,18 @@ perf_dir: ~/.local/share/crisol/perf
 # A gated repository needs a token in the HF_TOKEN environment variable.
 model_download: http
 
+# Where `crisol model pull` downloads from: "huggingface" (default) or
+# "modelscope" (modelscope.cn, plain HTTPS, no account). `--provider` on
+# `model pull` overrides it for one pull. There is no automatic fallback.
+# Public models only; gated ones are not supported at ModelScope.
+model_provider: huggingface
+
+# Optional: another Hugging Face compatible hub for the "http" downloader,
+# for example https://hf-mirror.com. Unset means https://huggingface.co.
+# It must be https (http only for localhost, 127.0.0.1 or ::1). HF_TOKEN is
+# sent only to huggingface.co, never to another host set here.
+# hf_base_url: https://hf-mirror.com
+
 # Where downloaded GGUF files live (~ is your home).
 models_dir: ~/models
 

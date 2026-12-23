@@ -17,15 +17,17 @@ from crisol.domain.errors import (
     SourceUnavailable,
 )
 from crisol.domain.model_files import ModelSource, RemoteFile
-from crisol.infrastructure.modelstore import http_store
+from crisol.infrastructure.modelstore import part_files
 from crisol.infrastructure.modelstore.http_store import (
     HttpLink,
     HttpModelStore,
+    write_part,
+)
+from crisol.infrastructure.modelstore.part_files import (
     hash_file,
     prepare_part,
     replace_file,
     verify_part,
-    write_part,
 )
 from tests.contracts.http_model_store_support import (
     BASE_URL,
@@ -225,7 +227,7 @@ def test_verify_part_tolerates_a_part_that_is_already_gone(
     def fail(*_: object) -> None:
         raise ChecksumMismatch(SOURCE.file, DIGEST, "1" * 64)
 
-    monkeypatch.setattr(http_store, "verify", fail)
+    monkeypatch.setattr(part_files, "verify", fail)
     with pytest.raises(ChecksumMismatch):
         verify_part(part, remote_of(CONTENT))
 

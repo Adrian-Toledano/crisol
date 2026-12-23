@@ -1,6 +1,6 @@
 # Architecture
 
-This describes what exists today, at v1.0.6 (each release is in
+This describes what exists today, at v1.1.0 (each release is in
 `CHANGELOG.md`). The target design is in `docs/plan.md`; the rules are
 ADR-0002.
 
@@ -322,7 +322,10 @@ runs `check_fit` against the detected VRAM (or `--vram`). Only if the model
 fits (or `--force` is given) does the command call `download`, which is
 resumable and verifies the checksum before the file gets its final name.
 `model_download: http` picks `HttpModelStore`; `hub` picks `HubModelStore`,
-the only module that imports the optional `huggingface_hub` (ADR-0026).
+the only module that imports the optional `huggingface_hub` (ADR-0026). The
+`model_provider` setting and `pull --provider` choose between Hugging Face and
+`ModelScopeModelStore` (ADR-0043); the part-file, resume and verify helpers
+they share are in `infrastructure/modelstore/part_files.py`.
 
 Runtime control (`crisol runtime`): a thin read and unload of what
 llama-swap has loaded.

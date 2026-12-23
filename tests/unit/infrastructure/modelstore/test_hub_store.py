@@ -341,6 +341,28 @@ def incomplete_file(directory: Path, name: str, size: int) -> Path:
     return path
 
 
+def test_a_refused_pin_deletes_the_incomplete_file() -> None:
+    """
+    A pin the hub does not declare stops the download and drops the partial.
+
+    :returns: Nothing. Passes when ChecksumMismatch is raised, the
+        library was not called, the file's `.incomplete` is gone and
+        another file's is kept.
+    :rtype: None
+    """
+    rig = HubStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    mine = incomplete_file(rig.directory, SOURCE.file, 40)
+    other = mine.with_name("other.gguf.0123.incomplete")
+    other.write_bytes(b"y")
+    pinned = ModelSource(SOURCE.repo, SOURCE.file, SOURCE.revision, "0" * 64)
+    with pytest.raises(ChecksumMismatch):
+        list(rig.store.download(pinned))
+    assert rig.library.downloads == 0
+    assert not mine.exists()
+    assert other.exists()
+
+
 def test_partial_progress_stays_below_the_total(tmp_path: Path) -> None:
     """
     Only the end of the download reports every byte.

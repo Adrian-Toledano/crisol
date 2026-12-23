@@ -116,8 +116,9 @@ by `curl` from the Hugging Face URL and checks a sha256 **written in the script*
   - File: `GET https://modelscope.cn/models/{owner}/{name}/resolve/{revision}/{file}`.
     A HEAD answers 200 with `X-Linked-Etag` = the sha256 but **no size header I
     could see**. A GET (also with `Range`) answers **302** to a signed CDN URL
-    (`cdn-lfs-cn-1.modelscope.cn/...?auth_key=...`). I did not follow it, so
-    whether the CDN honours `Range` (needed for resume) is **not verified**.
+    (`cdn-lfs-cn-1.modelscope.cn/...?auth_key=...`). Measured later:
+    the CDN honours `Range`, answers 206 with a correct `Content-Range`, and a
+    part file cut at 200,000,000 bytes resumed to the right sha256.
     A commit sha in place of the branch gave HTTP 200 on a HEAD.
   - Differences from Hugging Face the adapter must handle: default branch is
     `master` (not `main`); the sha256 header is `X-Linked-Etag` without quotes
@@ -145,11 +146,12 @@ by `curl` from the Hugging Face URL and checks a sha256 **written in the script*
   `cryptography`. Neither needs torch or transformers in the base install. But
   both bring `requests` and `cryptography`, new dependencies, and Crisol prefers
   stdlib or the existing `httpx`. Plain HTTPS is enough, so the SDK is not needed.
-- **From outside China.** It answered from here (first request in seconds). Speed
-  is **not measured**. A measurement would need: the same ~0.5 GB file fetched
-  from both hosts from the owner's network, three runs each at different hours,
-  with `curl -w %{speed_download}`, which needs the owner's go-ahead for the
-  traffic.
+- **From outside China.** It answered from here (first request in seconds).
+  Measured, the same file on both hosts (Qwen3.5-0.8B-Q4_K_M.gguf,
+  532,517,120 bytes, sha256 bd258782...dc517, equal in both file-list APIs),
+  three runs each from one machine, min/median/max: Hugging Face
+  19.3/23.3/23.7 MB/s, ModelScope 18.5/19.8/21.4 MB/s. One network and a small
+  sample.
 
 ### hf-mirror.com: works for the website, but not a separate source of bytes from here
 
@@ -229,7 +231,8 @@ source:
     modelscope: {repo: Qwen/Qwen3-8B-GGUF, revision: master}
 ```
 
-`sha256` is optional at first (absent: today's behaviour with a warning) and
+`sha256` is optional at first (absent: today's behaviour, no warning from the
+registry; the pull warns for a non-Hugging-Face provider) and
 required once a non-default provider is used. This changes the registry format,
 so it **needs an ADR** (the backlog already says so) and a small migration: no
 existing `source:` has a sha256, so old files keep working; `crisol model add`
@@ -262,7 +265,7 @@ already pins its sha256 (a `--mirror` flag; the script check makes it safe).
 
 ### Commit plan (test first, small)
 
-1. `docs: ADR-0042 second GGUF provider and pinned sha256 in the registry`
+1. `docs: ADR-0043 second GGUF provider and pinned sha256 in the registry`
 2. `feat(registry): optional sha256 and per-provider mirrors in a model source`
 3. `feat(modelstore): refuse a download whose server sha256 differs from the pinned one`
 4. `refactor(modelstore): share the part-file, resume and verify helpers`
@@ -288,8 +291,9 @@ already pins its sha256 (a `--mirror` flag; the script check makes it safe).
 - **Rate limiting or throttling** on ModelScope: unpublished, unmeasured.
 - **Signed CDN URLs** expire (an `auth_key` in the redirect): resume must
   re-resolve the URL, as `HttpModelStore` does by following the redirect each time.
-- **Speed:** unmeasured, may be slower or faster than Hugging Face from the
-  owner's location.
+- **Speed:** measured on one network (19.3/23.3/23.7 MB/s Hugging Face,
+  18.5/19.8/21.4 MB/s ModelScope, min/median/max of three runs); it may differ
+  elsewhere.
 - **Supply of SDK dependencies** is avoided by not using the SDK.
 
 ## 5. Questions for the owner
@@ -317,7 +321,8 @@ already pins its sha256 (a `--mirror` flag; the script check makes it safe).
    `model_provider` setting. No automatic fallback.
 4. The licence shown is both the mirror's and the original's, with a warning
    if they differ (coordinator's recommendation).
-5. The quickstart does not offer ModelScope for now; only the explicit choice.
+5. The quickstart does not offer ModelScope for now; only the explicit choice,
+   except an optional `--mirror` flag, off by default (ADR-0043).
 6. The speed measurement may run (about 0.5 GB from each host, three runs);
    network and disk only, no GPU.
 7. Gated and custom-licence models are out of scope for now (backlog).

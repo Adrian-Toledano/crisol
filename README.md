@@ -144,7 +144,7 @@ one place. Three things depend on it:
 
 - Crisol runs without a GPU. With the default settings the provider is the
   fake one, so `crisol chat` answers with canned text on any machine.
-- The tests run in seconds. More than 5,700 of them run in about half a minute,
+- The tests run in seconds. More than 6,000 of them run in about half a minute,
   because they use the fakes: no GPU, no network, no Docker. Contract tests run
   the same checks on the real adapter and on its fake, so a fake that drifts
   from the real one fails a test.
@@ -156,8 +156,8 @@ it from spreading:
 
 - A new command or a new output touches entrypoints and the use case behind it.
 - A new engine or a new place to download models touches one adapter and
-  bootstrap. Models come from a plain HTTP download or from the Hugging Face
-  hub: one contract, two adapters, chosen by a setting.
+  bootstrap. Models come from a plain HTTP download, from the Hugging Face
+  hub or from ModelScope: one contract, three adapters, chosen by a setting.
 - A new rule touches the use case and its tests. It needs no GPU to test.
 - A change to a contract is easy to follow. The licence notice before a model
   pull added one method to the model-store contract. The fake and the two real
@@ -175,7 +175,7 @@ accepted on purpose. See [architecture](docs/architecture.md) and
 
 ### Tests and process
 
-- More than 5,700 fast tests, plus some marked slow that need a GPU or Docker;
+- More than 6,000 fast tests, plus some marked slow that need a GPU or Docker;
   `make check` runs them with ruff, `mypy --strict` and the layer rules.
 - Test quality is checked with
   [mutation testing](https://en.wikipedia.org/wiki/Mutation_testing), not only
@@ -287,7 +287,8 @@ The list lives in `config/models.yaml` ([runtime.md](docs/runtime.md)). A preset
 | `crisol model show <model>` | Show one model's settings and bench numbers. | `crisol model show qwen3-8b-q4_k_m:long` |
 | `crisol model add <model> [--alias <a>] [--file <f>] [--repo <r>] [--ctx-size <n>] [--flag <f>] [--role chat\|code\|critic] [--ttl <s>]` | Register a new model or preset. | `crisol model add qwen3-8b-q4_k_m:long --ctx-size 32768` |
 | `crisol model set <model> [same options as add]` | Change an existing model or preset. | `crisol model set qwen3-8b-q4_k_m --ttl 600` |
-| `crisol model pull <model> [--dry-run] [--vram <size>] [--force] [--yes]` | Check that the model fits, show its licence, then download it. | `crisol model pull qwen3-8b-q4_k_m --dry-run` |
+| `crisol model pull <model> [--provider huggingface\|modelscope] [--dry-run] [--vram <size>] [--force] [--yes]` | Check that the model fits, show its licence, then download it. `--provider` picks the source. | `crisol model pull qwen3-8b-q4_k_m --dry-run` |
+| `crisol model pin <model> [--provider <p>] [--force]` | Pin the sha256 that a provider declares, so later downloads are checked against it. | `crisol model pin qwen3-8b-q4_k_m` |
 | `crisol model remove <model> [--file\|--presets\|--all]` | Remove a file, the presets or the entry. A base id needs one flag. A preset takes none. | `crisol model remove qwen3-8b-q4_k_m:long` |
 | `crisol model apply [-y]` | Write `llama-swap.yaml` from `models.yaml`. It asks before it unloads a running model. | `crisol model apply` |
 | `crisol model route [text] [--eval] [--show] [--tools] [--loaded <alias>]` | Dry run of the routing rules. Show which model a text, or each bundled eval question, would get. Sends nothing. | `crisol model route "write a function"` |

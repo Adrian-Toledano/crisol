@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from crisol.domain.errors import ConfigError, ModelNotFound
-from crisol.domain.model_files import ModelSource
+from crisol.domain.model_files import MODELSCOPE, Mirror, ModelSource
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import (
     EditorRole,
@@ -324,6 +324,45 @@ def test_a_source_without_revision_defaults_to_main(tmp_path: Path) -> None:
     assert source.revision == "main"
 
 
+def test_a_source_reads_its_pin_and_its_mirrors(tmp_path: Path) -> None:
+    """
+    `sha256` and `mirrors` of a `source` are read.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the pin and the mirror are on the source.
+    :rtype: None
+    """
+    text = (
+        "models:\n  - {alias: a, id: x, roles: [chat], "
+        "source: {repo: o/r, file: f.gguf, sha256: " + "ab" * 32 + ", "
+        "mirrors: {modelscope: {repo: o/m, revision: abc1}}}}\n"
+    )
+    source = load(tmp_path, text).get("a").source
+    assert source is not None
+    assert source.sha256 == "ab" * 32
+    assert source.mirrors == (Mirror(MODELSCOPE, "o/m", "abc1"),)
+
+
+def test_a_mirror_without_a_revision_follows_the_providers_branch(
+    tmp_path: Path,
+) -> None:
+    """
+    A mirror may give only the repo: the revision is the provider's branch.
+
+    :param Path tmp_path: Pytest fixture, an empty directory.
+    :returns: Nothing. Passes when the revision is `master`.
+    :rtype: None
+    """
+    text = (
+        "models:\n  - {alias: a, id: x, roles: [chat], "
+        "source: {repo: o/r, file: f.gguf, "
+        "mirrors: {modelscope: {repo: o/m}}}}\n"
+    )
+    source = load(tmp_path, text).get("a").source
+    assert source is not None
+    assert source.mirrors == (Mirror(MODELSCOPE, "o/m", "master"),)
+
+
 def test_a_preset_with_an_empty_body_is_valid(tmp_path: Path) -> None:
     """
     A preset written as `fast:` (no body) is an empty preset.
@@ -630,6 +669,26 @@ def test_an_unknown_key_is_a_config_error_naming_file_and_key(
         ("source: {file: f}", "source: repo must be text"),
         ("source: {repo: 3, file: f}", "source: repo must be text"),
         ("source: {repo: r, file: f}", "repo must be owner/name"),
+        ("source: {repo: o/r, file: f, sha256: 12}", "sha256 must be text"),
+        ("source: {repo: o/r, file: f, sha256: abc}", "sha256 must be 64"),
+        ("source: {repo: o/r, file: f, mirrors: []}", "mirrors must be a"),
+        (
+            "source: {repo: o/r, file: f, mirrors: {nowhere: {repo: a/b}}}",
+            "unknown provider",
+        ),
+        (
+            "source: {repo: o/r, file: f, mirrors: {modelscope: x}}",
+            "mirrors.modelscope must be a mapping",
+        ),
+        (
+            "source: {repo: o/r, file: f, mirrors: {modelscope: {}}}",
+            "mirrors.modelscope: repo must be text",
+        ),
+        (
+            "source: {repo: o/r, file: f, mirrors: {modelscope: "
+            "{repo: a/b, file: f}}}",
+            "unknown key 'file'",
+        ),
         ("flags: [' ', --x]", "flags must not hold a blank item"),
         ("flags: [--x, ' ']", "flags must not hold a blank item"),
         ("presets: {p: []}", "preset 'p': must be a mapping"),

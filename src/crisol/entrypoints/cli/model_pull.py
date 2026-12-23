@@ -23,11 +23,13 @@ from crisol.application.model_pull import (
     parse_size,
     percent_of,
     plan_pull,
+    provider_spec,
     pullable_source,
     read_licence,
     refusal,
-    render_licence_notice,
+    render_licences,
     render_plan,
+    unpinned_warning,
 )
 from crisol.bootstrap.models import (
     build_header_parser,
@@ -42,7 +44,12 @@ from crisol.domain.errors import (
     ModelNotFound,
     ModelStoreError,
 )
-from crisol.domain.model_files import ModelSource, Progress
+from crisol.domain.model_files import (
+    HUGGING_FACE,
+    PROVIDERS,
+    ModelSource,
+    Progress,
+)
 from crisol.domain.model_ids import ModelId
 from crisol.domain.models import ModelSpec, SharedSettings
 from crisol.domain.ports import ModelStore
@@ -95,6 +102,15 @@ def pull_command(
             "(needed without a terminal).",
         ),
     ] = False,
+    provider: Annotated[
+        str | None,
+        typer.Option(
+            "--provider",
+            help="Where to download from: huggingface or modelscope. "
+            "Overrides the `model_provider` setting for this pull. There "
+            "is no automatic fallback.",
+        ),
+    ] = None,
 ) -> None:
     """
     Check that a model fits the VRAM, show its licence, then download it.
@@ -104,6 +120,8 @@ def pull_command(
     :param bool dry_run: Check only; download nothing.
     :param str | None vram: A size such as `8GiB`, or None to detect it.
     :param bool yes: Do not ask to continue after the licence.
+    :param str | None provider: `huggingface` or `modelscope`, or None for
+        the `model_provider` setting.
     :returns: Nothing. Prints the check and the licence, asks to continue
         (unless --yes or --dry-run), then prints the download progress; on
         a problem, or when the answer is no, writes a message to standard
@@ -115,7 +133,7 @@ def pull_command(
         failure.
     """
     try:
-        run_pull(model, force, dry_run, vram, yes)
+        run_pull(model, force, dry_run, vram, yes, provider)
     except ModelNotFound:
         exit_with_error(
             f"unknown model {model!r}. Run 'crisol model list' to see the ids."
@@ -125,7 +143,12 @@ def pull_command(
 
 
 def run_pull(
-    model: str, force: bool, dry_run: bool, vram: str | None, yes: bool
+    model: str,
+    force: bool,
+    dry_run: bool,
+    vram: str | None,
+    yes: bool,
+    provider: str | None = None,
 ) -> None:
     """
     Check the fit, print it, show the licence, then refuse or download.
@@ -135,19 +158,23 @@ def run_pull(
     :param bool dry_run: Check only; download nothing.
     :param str | None vram: A size such as `8GiB`, or None to detect it.
     :param bool yes: Do not ask to continue after the licence.
+    :param str | None provider: `huggingface` or `modelscope`, or None for
+        the `model_provider` setting.
     :returns: Nothing.
     :rtype: None
     :raises ModelNotFound: If the id is not registered.
-    :raises PullError: If the pull cannot or must not go on, or the user
-        answered no to the question.
+    :raises PullError: If the pull cannot or must not go on, the provider
+        is unknown, or the user answered no to the question.
     :raises ValueError: For a malformed id, size or cache type.
     :raises ConfigError: If the settings or the models file are invalid.
     :raises ModelStoreError: For any store failure.
     """
     settings = load_settings()
+    chosen = chosen_provider(settings, provider)
     catalog = build_model_catalog(settings)
-    spec = find_entry(catalog, ModelId.parse(model))
-    store = build_model_store(settings)
+    original = find_entry(catalog, ModelId.parse(model))
+    spec = provider_spec(original, chosen)
+    store = build_model_store(settings, chosen)
     source = pullable_source(spec)
     available = (
         None if skips_check(force, vram) else available_bytes(settings, vram)
@@ -163,11 +190,59 @@ def run_pull(
     if plan is not None:
         typer.echo(render_plan(plan))
         stop_if_refused(plan, force)
-    typer.echo(render_licence_notice(read_licence(store, source)))
+    warning = unpinned_warning(chosen, original)
+    if warning is not None:
+        typer.echo(warning)
+    typer.echo(show_licences(settings, chosen, store, spec, original))
     if dry_run:
         return
     stop_unless_confirmed(yes)
     show_progress(store.download(source), source)
+
+
+def chosen_provider(settings: Settings, provider: str | None) -> str:
+    """
+    Pick the provider: `--provider`, else the `model_provider` setting.
+
+    :param Settings settings: Supplies `model_provider`.
+    :param str | None provider: The `--provider` text, or None.
+    :returns: A name of `PROVIDERS`.
+    :rtype: str
+    :raises PullError: If the text is not a provider; the message lists
+        the valid ones.
+    """
+    name = provider or settings.model_provider
+    if name not in PROVIDERS:
+        known = " or ".join(PROVIDERS)
+        raise PullError(f"unknown provider {name!r}: use {known}")
+    return name
+
+
+def show_licences(
+    settings: Settings,
+    provider: str,
+    store: ModelStore,
+    spec: ModelSpec,
+    original: ModelSpec,
+) -> str:
+    """
+    Read the licence of the provider's card and, for a mirror, the
+    original's from Hugging Face, and render them.
+
+    :param Settings settings: Builds the Hugging Face store for a mirror.
+    :param str provider: The provider of this pull.
+    :param ModelStore store: The provider's store.
+    :param ModelSpec spec: The model with the provider's source.
+    :param ModelSpec original: The model with its Hugging Face source.
+    :returns: The text to print.
+    :rtype: str
+    """
+    shown = read_licence(store, pullable_source(spec))
+    if provider == HUGGING_FACE:
+        return render_licences(provider, shown, None)
+    hugging_face = build_model_store(settings, HUGGING_FACE)
+    found = read_licence(hugging_face, pullable_source(original))
+    return render_licences(provider, shown, found)
 
 
 def skips_check(force: bool, vram: str | None) -> bool:

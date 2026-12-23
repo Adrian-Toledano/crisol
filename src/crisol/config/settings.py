@@ -23,6 +23,7 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from crisol.config.hub_url import require_https
 from crisol.domain.errors import ConfigError
 from crisol.domain.hardware import Backend
 from crisol.domain.routing import AUTO
@@ -66,6 +67,15 @@ class Settings(BaseSettings):
         (plain HTTP, the default), "hub" (`huggingface_hub`, needs `pip
         install 'crisol-ai[hf]'`) or "fake" (in memory, for tests). The
         choice is explicit: there is no fallback from one to another.
+    :ivar str model_provider: Where `crisol model pull` downloads from:
+        "huggingface" (the default) or "modelscope" (ADR-0043). `model pull
+        --provider` overrides it for one pull. There is no automatic
+        fallback from one to the other.
+    :ivar str | None hf_base_url: The URL of a Hugging Face compatible hub
+        for the "http" downloader, for example `https://hf-mirror.com`.
+        None means `https://huggingface.co`. It must be https (http only
+        for localhost, 127.0.0.1 or ::1), and the `HF_TOKEN` is sent only
+        when its host is huggingface.co or a subdomain.
     :ivar Path models_dir: Where downloaded GGUF files live. A leading `~`
         means the home directory.
     :ivar SecretStr | None hf_token: Hugging Face token for gated
@@ -108,6 +118,8 @@ class Settings(BaseSettings):
         validate_default=True,
     )
     model_download: Literal["http", "hub", "fake"] = "http"
+    model_provider: Literal["huggingface", "modelscope"] = "huggingface"
+    hf_base_url: str | None = None
     models_dir: Path = Field(
         default=Path("~/models"),
         validate_default=True,
@@ -139,6 +151,19 @@ class Settings(BaseSettings):
         :rtype: Path
         """
         return value.expanduser()
+
+    @field_validator("hf_base_url")
+    @classmethod
+    def require_https_hub(cls, value: str | None) -> str | None:
+        """
+        Refuse a hub URL that is not https (http only for localhost).
+
+        :param str | None value: The URL as given, or None.
+        :returns: The same value.
+        :rtype: str | None
+        :raises ValueError: If the URL is not https and not loopback.
+        """
+        return None if value is None else require_https(value)
 
     @field_validator("default_model")
     @classmethod

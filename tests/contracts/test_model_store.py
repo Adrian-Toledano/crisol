@@ -483,3 +483,51 @@ def test_licence_raises_source_unavailable_when_unreachable(
     """
     with pytest.raises(SourceUnavailable):
         harness_store.store.licence(harness_store.unreachable_source)
+
+
+def pinned(source: ModelSource, sha256: str) -> ModelSource:
+    """
+    Give the same source with a pinned digest.
+
+    :param ModelSource source: The source.
+    :param str sha256: The digest the registry pins.
+    :returns: A source equal to the first, carrying the pin.
+    :rtype: ModelSource
+    """
+    return ModelSource(source.repo, source.file, source.revision, sha256)
+
+
+def test_a_pin_that_differs_from_the_server_refuses_the_download(
+    harness_store: ModelStoreHarness,
+) -> None:
+    """
+    A server that declares another digest than the pinned one is refused
+    before any byte is fetched, and nothing is listed.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :returns: Nothing. Passes when ChecksumMismatch names the pin as the
+        expected digest, no update arrived and no file is listed.
+    :rtype: None
+    """
+    harness_store.seed_remote(SOURCE_A, CONTENT_A)
+    pin = hashlib.sha256(b"other").hexdigest()
+    seen, error = download_until_mismatch(harness_store, pinned(SOURCE_A, pin))
+    assert seen == []
+    assert error.expected == pin
+    assert harness_store.store.files() == ()
+
+
+def test_a_pin_equal_to_the_server_digest_downloads(
+    harness_store: ModelStoreHarness,
+) -> None:
+    """
+    A pin that matches the server digest changes nothing.
+
+    :param ModelStoreHarness harness_store: The implementation under test.
+    :returns: Nothing. Passes when the file is downloaded and listed.
+    :rtype: None
+    """
+    remote = harness_store.seed_remote(SOURCE_A, CONTENT_A)
+    updates = download_all(harness_store, pinned(SOURCE_A, remote.sha256))
+    assert updates[-1].done
+    assert [f.name for f in harness_store.store.files()] == [SOURCE_A.file]

@@ -17,6 +17,7 @@ from crisol.application.fit_check import (
     EstimateKind,
     compute_kv_bytes,
 )
+from crisol.application.model_list import format_size
 from crisol.application.model_pull import (
     DEFAULT_WINDOW,
     HeadWindow,
@@ -26,20 +27,31 @@ from crisol.application.model_pull import (
     parse_size,
     percent_of,
     plan_pull,
+    provider_spec,
     read_licence,
     read_remote_header,
     refusal,
     render_licence_notice,
+    render_licences,
     render_plan,
+    unpinned_warning,
 )
 from crisol.domain.errors import (
+    ChecksumMismatch,
     InvalidGguf,
     ModelStoreError,
     SourceUnavailable,
     TruncatedGguf,
 )
 from crisol.domain.gguf import GgufHeader
-from crisol.domain.model_files import ModelSource, Progress, RemoteFile
+from crisol.domain.model_files import (
+    HUGGING_FACE,
+    MODELSCOPE,
+    Mirror,
+    ModelSource,
+    Progress,
+    RemoteFile,
+)
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.domain.sizes import GIB, MIB
 from crisol.infrastructure.fakes.model_store import FakeModelStore
@@ -562,6 +574,24 @@ def test_plan_pull_without_a_source_is_an_error(tmp_path: Path) -> None:
         plan_for(store, make_spec(source=None))
 
 
+def test_plan_pull_refuses_a_pin_the_server_does_not_declare(
+    tmp_path: Path,
+) -> None:
+    """
+    The plan stops before the question when the pin differs from the server.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when ChecksumMismatch is raised and no head
+        bytes were read.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, SMALL)
+    pin = ModelSource(SOURCE.repo, SOURCE.file, sha256="0" * 64)
+    with pytest.raises(ChecksumMismatch):
+        plan_for(store, make_spec(source=pin))
+    assert store.head_lengths == []
+
+
 def test_plan_pull_refuses_a_source_file_that_is_not_the_model_file(
     tmp_path: Path,
 ) -> None:
@@ -780,3 +810,251 @@ def test_an_unknown_licence_is_said_to_be_unknown_with_a_warning() -> None:
     notice = render_licence_notice(None)
     assert "licence unknown" in notice
     assert "responsibility" in notice
+
+
+def test_provider_spec_gives_the_spec_with_the_providers_source() -> None:
+    """
+    The spec of a ModelScope pull carries the mirror's repo and revision.
+
+    :returns: Nothing. Passes when the source follows the provider and the
+        Hugging Face view is the spec itself.
+    :rtype: None
+    """
+    source = ModelSource(
+        "org/repo",
+        "a.gguf",
+        mirrors=(Mirror(MODELSCOPE, "other/repo", "abc"),),
+    )
+    spec = make_spec(source=source)
+    assert provider_spec(spec, HUGGING_FACE) is spec
+    scoped = provider_spec(spec, MODELSCOPE)
+    assert scoped.source is not None
+    assert (scoped.source.repo, scoped.source.revision) == (
+        "other/repo",
+        "abc",
+    )
+    assert scoped.file == spec.file
+
+
+def test_provider_spec_without_a_source_is_an_error() -> None:
+    """
+    A model with no source cannot be pulled from any provider.
+
+    :returns: Nothing. Passes when PullError names the model.
+    :rtype: None
+    """
+    with pytest.raises(PullError, match="no source"):
+        provider_spec(make_spec(source=None), MODELSCOPE)
+
+
+def test_the_default_provider_shows_the_one_licence_line() -> None:
+    """
+    For Hugging Face nothing changes: one licence, the usual warning rules.
+
+    :returns: Nothing. Passes when the text equals the single notice.
+    :rtype: None
+    """
+    assert render_licences(HUGGING_FACE, "mit", None) == "licence: mit"
+
+
+def test_a_mirror_shows_both_licences_without_a_warning_when_they_agree() -> (
+    None
+):
+    """
+    The same checked licence on both cards is printed twice, no warning.
+
+    :returns: Nothing. Passes when both providers are named and nothing
+        warns.
+    :rtype: None
+    """
+    text = render_licences(MODELSCOPE, "apache-2.0", "apache-2.0")
+    assert "modelscope: apache-2.0" in text
+    assert "huggingface: apache-2.0" in text
+    assert "warning" not in text
+
+
+def test_a_mirror_warns_when_the_licences_differ() -> None:
+    """
+    Two different licences are a warning that names both.
+
+    :returns: Nothing. Passes when the warning says they differ.
+    :rtype: None
+    """
+    text = render_licences(MODELSCOPE, "apache-2.0", "mit")
+    assert "differ" in text
+    assert "apache-2.0" in text
+    assert "mit" in text
+
+
+def test_a_mirror_with_an_unknown_original_licence_warns() -> None:
+    """
+    When the original card cannot be read the licence is unverified.
+
+    :returns: Nothing. Passes when the original is called unknown and the
+        text warns.
+    :rtype: None
+    """
+    text = render_licences(MODELSCOPE, "apache-2.0", None)
+    assert "huggingface: unknown" in text
+    assert "warning" in text
+    assert "differ" not in text
+
+
+@pytest.mark.parametrize("licence", ["gpl-3.0", "llama3"])
+def test_an_unchecked_licence_at_a_mirror_gets_the_usual_warning(
+    licence: str,
+) -> None:
+    """
+    Both cards agree on a licence Crisol has not checked: the usual warning.
+
+    :param str licence: A licence outside the checked list.
+    :returns: Nothing. Passes when the responsibility warning is present
+        and the "differ" one is not.
+    :rtype: None
+    """
+    text = render_licences(MODELSCOPE, licence, licence)
+    assert "responsibility" in text
+    assert "differ" not in text
+
+
+@pytest.mark.parametrize(
+    ("shown", "original"), [("mit", "gpl-3.0"), ("gpl-3.0", "mit")]
+)
+def test_one_unchecked_card_at_a_mirror_still_warns(
+    shown: str, original: str
+) -> None:
+    """
+    The responsibility warning appears when only one of the cards is
+    unchecked, whichever one it is.
+
+    :param str shown: The mirror's licence.
+    :param str original: The Hugging Face licence.
+    :returns: Nothing. Passes when both licences are named, the licences
+        warning and the responsibility warning are present.
+    :rtype: None
+    """
+    text = render_licences(MODELSCOPE, shown, original)
+    assert f"licence at {MODELSCOPE}: {shown}" in text
+    assert f"licence at {HUGGING_FACE}: {original}" in text
+    assert "differ" in text
+    assert "responsibility" in text
+
+
+PIN = "a" * 64
+
+
+@pytest.mark.parametrize(
+    ("source", "provider", "expected"),
+    [
+        (SOURCE, MODELSCOPE, True),
+        (SOURCE, HUGGING_FACE, False),
+        (replace(SOURCE, sha256=PIN), MODELSCOPE, False),
+        (
+            replace(SOURCE, mirrors=(Mirror(MODELSCOPE, "o/r", "master"),)),
+            MODELSCOPE,
+            False,
+        ),
+    ],
+)
+def test_the_unpinned_warning_is_for_a_guessed_mirror_without_a_pin(
+    source: ModelSource, provider: str, expected: bool
+) -> None:
+    """
+    Only a non-default provider with no mirror entry and no pin warns.
+
+    :param ModelSource source: The model's Hugging Face source.
+    :param str provider: The provider of the pull.
+    :param bool expected: Whether a warning is wanted.
+    :returns: None; a pass means the warning is present exactly when
+        expected, and then says what to run.
+    :rtype: None
+    """
+    warning = unpinned_warning(provider, make_spec(source=source))
+    assert (warning is not None) is expected
+    if warning is not None:
+        assert "unpinned" in warning
+        assert "guessed from the repo name" in warning
+        assert "crisol model pin m" in warning
+        assert "model card" in warning
+
+
+def test_a_model_without_a_source_has_no_unpinned_warning() -> None:
+    """
+    There is nothing to warn about without a source.
+
+    :returns: None; a pass means the answer is None.
+    :rtype: None
+    """
+    assert unpinned_warning(MODELSCOPE, make_spec(source=None)) is None
+
+
+def test_the_unpinned_warning_text_is_complete() -> None:
+    """
+    The warning is the sentence the user is told to act on.
+
+    :returns: None; a pass means the exact text.
+    :rtype: None
+    """
+    assert unpinned_warning(MODELSCOPE, make_spec()) == (
+        "warning: unpinned, the mirror repo is guessed from the repo "
+        "name; run `crisol model pin m` after comparing the digest with "
+        "the model card"
+    )
+
+
+def test_a_head_window_of_one_byte_is_valid() -> None:
+    """
+    The smallest window starts and ends at one byte.
+
+    :returns: None; a pass means HeadWindow(1, 1) is built.
+    :rtype: None
+    """
+    assert HeadWindow(1, 1).start_bytes == 1
+
+
+def test_a_size_that_rounds_to_one_byte_is_valid() -> None:
+    """
+    A size is refused only when it rounds down to zero.
+
+    :returns: None; a pass means 0.00000096m gives one byte.
+    :rtype: None
+    """
+    assert parse_size("0.00000096m") == 1
+
+
+def test_an_unknown_mirror_licence_is_written_unknown() -> None:
+    """
+    A mirror card without a licence reads `unknown`.
+
+    :returns: None; a pass means the mirror line says unknown.
+    :rtype: None
+    """
+    text = render_licences(MODELSCOPE, None, "mit")
+    assert f"licence at {MODELSCOPE}: unknown" in text
+
+
+def test_two_checked_licences_that_differ_get_one_warning_only() -> None:
+    """
+    Two checked licences that differ warn about the difference but not about
+    responsibility, and the lines are separated by newlines.
+
+    :returns: None; a pass means three lines and no responsibility warning.
+    :rtype: None
+    """
+    text = render_licences(MODELSCOPE, "mit", "apache-2.0")
+    assert "differ" in text
+    assert "responsibility" not in text
+    assert len(text.splitlines()) == 3
+
+
+def test_the_plan_shows_the_size_of_the_file(tmp_path: Path) -> None:
+    """
+    The first line of a plan gives the size in readable units.
+
+    :param Path tmp_path: An empty directory for the GGUF header.
+    :returns: None; a pass means the size text is in the plan.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, SMALL)
+    plan = plan_for(store, make_spec())
+    assert format_size(plan.remote.size_bytes) in render_plan(plan)

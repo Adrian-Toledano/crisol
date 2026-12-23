@@ -252,6 +252,7 @@ def test_quickstart_yes_downloads_without_asking(tmp_path: Path) -> None:
     assert len(downloads) == 1
     assert " -fL " in downloads[0] or " -f " in downloads[0]
     assert f"-o {final}.part" in downloads[0]
+    assert "--proto =https --proto-redir =https" in downloads[0]
     assert final.read_text() == STUB_BYTES
     assert not Path(f"{final}.part").exists()
 
@@ -503,3 +504,70 @@ def test_quickstart_existing_model_and_images_asks_nothing(
     done = run_script(box, "quickstart.sh")
     assert done.returncode == 0, done.stderr
     assert "several GB" not in done.stdout
+
+
+def curl_url(box: Sandbox) -> str:
+    """
+    Give the URL of the one model download the stub recorded.
+
+    :param Sandbox box: the sandbox.
+    :returns: the last word of the curl download call.
+    :rtype: str
+    """
+    downloads = [call for call in box.calls() if call.startswith("curl -fL")]
+    assert len(downloads) == 1
+    return downloads[0].split()[-1]
+
+
+def test_quickstart_downloads_from_hugging_face_by_default(
+    tmp_path: Path,
+) -> None:
+    """
+    Check that without --mirror the model comes from Hugging Face.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means the curl URL is the Hugging Face one.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=False)
+    run_script(box, "quickstart.sh", "--yes", extra_env=SHA_ENV)
+    assert curl_url(box).startswith("https://huggingface.co/")
+
+
+def test_quickstart_mirror_downloads_from_modelscope(tmp_path: Path) -> None:
+    """
+    Check --mirror takes the same file from ModelScope, still checked
+    against the pinned sha256.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means the ModelScope URL for the same file, and
+        a wrong hash still removes the download.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=False)
+    done = run_script(
+        box, "quickstart.sh", "--yes", "--mirror", extra_env=SHA_ENV
+    )
+    assert done.returncode == 0, done.stderr
+    host = "https://modelscope.cn/models/Qwen/Qwen3-1.7B-GGUF"
+    expected = f"{host}/resolve/master/{MODEL_NAME}"
+    assert curl_url(box) == expected
+    bad = ready_box(tmp_path / "bad", with_model=False)
+    failed = run_script(bad, "quickstart.sh", "--yes", "--mirror")
+    assert failed.returncode == 1
+    assert "corrupt" in failed.stderr
+    assert not (bad.home / "models" / MODEL_NAME).exists()
+
+
+def test_quickstart_help_lists_the_mirror_flag(tmp_path: Path) -> None:
+    """
+    Check --help documents --mirror and says it is off by default.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means --mirror and ModelScope in the usage.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=True)
+    done = run_script(box, "quickstart.sh", "--help")
+    assert "--mirror" in done.stdout
+    assert "ModelScope" in done.stdout

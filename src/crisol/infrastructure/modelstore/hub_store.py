@@ -31,6 +31,7 @@ from typing import Any
 import httpx
 
 from crisol.domain.errors import (
+    ChecksumMismatch,
     ModelStoreError,
     SourceUnavailable,
 )
@@ -41,16 +42,19 @@ from crisol.domain.model_files import (
     RemoteFile,
     licence_from_tags,
     require_length,
+    require_pinned,
 )
 from crisol.infrastructure.modelstore.http_store import (
     auth_headers,
     default_client,
-    done_progress,
-    is_complete,
-    list_model_files,
     masked_error,
     raise_for_status,
     read_prefix,
+)
+from crisol.infrastructure.modelstore.part_files import (
+    done_progress,
+    is_complete,
+    list_model_files,
     remove_model_file,
     verify,
     verify_part,
@@ -203,6 +207,7 @@ class HubModelStore:
             disk fails.
         """
         remote = self.inspect(source)
+        require_pinned_or_drop(remote, self.directory)
         final = self.directory / source.file
         if is_complete(final, remote):
             yield done_progress(remote)
@@ -442,6 +447,27 @@ def hub_download(setup: HubSetup, source: ModelSource) -> None:
         local_dir=setup.directory,
         token=setup.token,
     )
+
+
+def require_pinned_or_drop(remote: RemoteFile, directory: Path) -> None:
+    """
+    Refuse a pin the hub does not declare and delete the partial file.
+
+    :param RemoteFile remote: What the hub declared.
+    :param Path directory: The models directory.
+    :returns: Nothing.
+    :rtype: None
+    :raises ChecksumMismatch: If the pin differs; the library's
+        `.incomplete` files of this file are gone.
+    """
+    try:
+        require_pinned(remote)
+    except ChecksumMismatch:
+        folder = directory / INCOMPLETE_FOLDER
+        pattern = f"{remote.source.file}*{INCOMPLETE_SUFFIX}"
+        for path in folder.glob(pattern):
+            path.unlink(missing_ok=True)
+        raise
 
 
 def partial_bytes(directory: Path, remote: RemoteFile) -> int:

@@ -3,7 +3,9 @@
 import re
 import string
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+
+from crisol.domain.errors import ChecksumMismatch
 
 SHA256_LENGTH = 64
 LOWER_HEX = frozenset(string.hexdigits.lower())
@@ -11,6 +13,43 @@ PLAIN_FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 REPO_NAME = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
 REVISION_NAME = re.compile(r"[A-Za-z0-9._/-]+")
 LICENCE_TAG_PREFIX = "license:"
+HUGGING_FACE = "huggingface"
+MODELSCOPE = "modelscope"
+PROVIDERS = (HUGGING_FACE, MODELSCOPE)
+DEFAULT_REVISION = "main"
+PROVIDER_BRANCH = {HUGGING_FACE: "main", MODELSCOPE: "master"}
+
+
+@dataclass(frozen=True, slots=True)
+class Mirror:
+    """
+    Where a provider other than the default keeps the same file.
+
+    :ivar str provider: The provider name, one of `PROVIDERS`.
+    :ivar str repo: The repository there, `owner/name`.
+    :ivar str revision: The branch, tag or commit there. Commit shas differ
+        between hosts, so it is per provider.
+    """
+
+    provider: str
+    repo: str
+    revision: str
+
+    def __post_init__(self) -> None:
+        """
+        Validate the mirror.
+
+        :returns: Nothing.
+        :rtype: None
+        :raises ValueError: If the provider is unknown or the repo or the
+            revision is not safe for a URL. The message names it.
+        """
+        if self.provider not in PROVIDERS:
+            raise ValueError(f"unknown provider {self.provider!r}")
+        if REPO_NAME.fullmatch(self.repo) is None or ".." in self.repo:
+            raise ValueError(f"repo must be owner/name: {self.repo!r}")
+        if not is_safe_revision(self.revision):
+            raise ValueError(f"revision is not safe: {self.revision!r}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,11 +64,19 @@ class ModelSource:
         `-`. No path, no subfolder.
     :ivar str revision: The branch, tag or commit: ASCII letters, digits,
         `.`, `_`, `-` and `/`, without `..`. Defaults to `main`.
+    :ivar str | None sha256: The digest the registry pins, 64 lowercase
+        hexadecimal characters, or None for no pin. A store refuses a
+        server that declares another one. It does not take part in
+        equality or hashing.
+    :ivar tuple[Mirror, ...] mirrors: The same file at other providers.
+        It does not take part in equality or hashing.
     """
 
     repo: str
     file: str
-    revision: str = "main"
+    revision: str = DEFAULT_REVISION
+    sha256: str | None = field(default=None, compare=False)
+    mirrors: tuple[Mirror, ...] = field(default=(), compare=False)
 
     def __post_init__(self) -> None:
         """
@@ -53,6 +100,37 @@ class ModelSource:
             )
         if not is_plain_file_name(self.file):
             raise ValueError(f"file must be a plain file name: {self.file!r}")
+        if self.sha256 is not None and not is_sha256(self.sha256):
+            raise ValueError("sha256 must be 64 lowercase hex characters")
+
+    def for_provider(self, provider: str) -> "ModelSource":
+        """
+        Give the source as one provider knows it.
+
+        :param str provider: One of `PROVIDERS`.
+        :returns: This source for Hugging Face. For another provider, the
+            matching mirror entry, else the same repo with that provider's
+            default branch when the revision is `main`. The pin is kept.
+        :rtype: ModelSource
+        :raises ValueError: If the provider is unknown.
+        """
+        if provider not in PROVIDERS:
+            raise ValueError(f"unknown provider {provider!r}")
+        if provider == HUGGING_FACE:
+            return self
+        for mirror in self.mirrors:
+            if mirror.provider == provider:
+                return replace(
+                    self,
+                    repo=mirror.repo,
+                    revision=mirror.revision,
+                    mirrors=(),
+                )
+        branch = PROVIDER_BRANCH[provider]
+        revision = (
+            branch if self.revision == DEFAULT_REVISION else self.revision
+        )
+        return replace(self, revision=revision, mirrors=())
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,7 +158,7 @@ class RemoteFile:
         """
         if self.size_bytes < 1:
             raise ValueError("size_bytes must be at least 1")
-        if not _is_sha256(self.sha256):
+        if not is_sha256(self.sha256):
             raise ValueError("sha256 must be 64 lowercase hex characters")
 
 
@@ -151,9 +229,12 @@ class Progress:
         return self.downloaded_bytes == self.total_bytes
 
 
-def _is_sha256(value: str) -> bool:
+def is_sha256(value: str) -> bool:
     """
     Check that a string looks like a SHA-256 digest.
+
+    The one place that says what a valid digest is: the domain entities
+    and the stores use it.
 
     :param str value: The text to check.
     :returns: True for 64 lowercase hexadecimal characters.
@@ -210,6 +291,22 @@ def licence_from_tags(tags: Iterable[str]) -> str | None:
             if name:
                 return name
     return None
+
+
+def require_pinned(remote: RemoteFile) -> None:
+    """
+    Refuse a server that declares another digest than the pinned one.
+
+    :param RemoteFile remote: What the server declared, with the source
+        that carries the pin.
+    :returns: Nothing. A source without a pin always passes.
+    :rtype: None
+    :raises ChecksumMismatch: If the pin is set and differs from the
+        declared digest; `expected` is the pin.
+    """
+    pin = remote.source.sha256
+    if pin is not None and pin != remote.sha256:
+        raise ChecksumMismatch(remote.source.file, pin, remote.sha256)
 
 
 def require_length(length: int) -> None:

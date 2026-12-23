@@ -11,9 +11,11 @@ import pytest
 from crisol.domain.errors import ModelStoreError
 from crisol.infrastructure.modelstore.http_store import (
     auth_headers,
-    check_not_over,
     default_client,
     masked_error,
+)
+from crisol.infrastructure.modelstore.part_files import (
+    check_not_over,
     remove_model_file,
 )
 

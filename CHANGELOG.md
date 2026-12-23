@@ -7,7 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.0.6] - 2026-12-23
+## [1.1.0] - 2026-12-22
+
+### Added
+
+- A `source:` in `config/models.yaml` may pin a `sha256` and list `mirrors:`
+  for another provider (`modelscope: {repo, revision}`). Both are optional
+  (ADR-0043).
+- ModelScope as a second provider of GGUF files, over plain HTTPS with no new
+  dependency: `crisol model pull --provider modelscope`, or the
+  `model_provider` setting. The choice is explicit; there is no fallback. A
+  pull from ModelScope shows the licence of both cards and warns when they
+  differ. A pinned `sha256` makes every store refuse a server that declares
+  another digest, before any byte is fetched. `hf_base_url` points the HTTP
+  downloader at a Hugging Face compatible mirror such as hf-mirror.
+- `crisol model add|set --sha256` pins the digest of a source, and
+  `crisol model pin <id>` asks the provider for it and writes it into
+  `config/models.yaml`. A new repository or file on a pinned source needs a
+  new `--sha256`.
+- `crisol model pin <id> --force` replaces a pin that differs from the digest
+  the provider declares; without it the command refuses and shows both.
+- A pull from a provider other than Hugging Face warns, before the download,
+  when the source has no `mirrors:` entry and no `sha256`: the mirror repo is
+  guessed from the repo name, so pin it.
+- `./quickstart.sh --mirror` downloads the default model from ModelScope
+  (off by default); the script's pinned sha256 still decides.
+
+### Security
+
+- `hf_base_url` must be https (http only for localhost, 127.0.0.1 or ::1), and
+  the Hugging Face token is sent only to huggingface.co and its subdomains.
+- ModelScope downloads refuse a redirect to plain http, and `quickstart.sh`
+  asks curl for https only. A 206 reply that does not start at the requested
+  byte is refused.
+- The Hugging Face downloader refuses a 206 whose `Content-Range` does not
+  start at the requested byte, or has none, like the ModelScope one.
+
+## [1.0.6] - 2026-12-22
 
 The repository is public. No change in the Crisol commands.
 
@@ -1345,7 +1381,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.6...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.6...v1.1.0
 [1.0.6]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.3...v1.0.4

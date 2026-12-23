@@ -330,6 +330,10 @@ class ModelStore(Protocol):
       licence tag. It reads only metadata, never downloads and never
       writes to the store. The tag is what the card claims, not a legal
       check.
+    - A source that pins a `sha256` (ADR-0043) is refused with
+      `ChecksumMismatch` before any byte is fetched when the server
+      declares another digest; nothing is listed. The finished file is
+      checked against that same digest.
     - An unreachable source raises `SourceUnavailable`. Raw httpx or hub
       errors never escape.
     - A file name is a plain name (`is_plain_file_name`). `remove(name)`

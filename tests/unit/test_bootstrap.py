@@ -16,6 +16,7 @@ import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 
+import httpx
 import pytest
 
 from crisol import bootstrap
@@ -31,7 +32,12 @@ from crisol.bootstrap import (
 )
 from crisol.config.settings import Settings
 from crisol.domain.chat import ChatRequest, ChatResult, Message, Role
-from crisol.domain.errors import ConfigError, ModelConfigError, ModelStoreError
+from crisol.domain.errors import (
+    ConfigError,
+    ModelConfigError,
+    ModelStoreError,
+    SourceUnavailable,
+)
 from crisol.domain.hardware import HardwareProfile
 from crisol.domain.model_files import ModelSource
 from crisol.domain.models import ModelRole, RunningModel, SharedSettings
@@ -67,6 +73,9 @@ from crisol.infrastructure.llamaswap.validate import (
 )
 from crisol.infrastructure.modelstore.http_store import HttpModelStore
 from crisol.infrastructure.modelstore.hub_store import HubModelStore
+from crisol.infrastructure.modelstore.modelscope_store import (
+    ModelScopeModelStore,
+)
 from crisol.infrastructure.openai_compat.provider import OpenAICompatProvider
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 from tests.unit.bootstrap_support import patch_bootstrap
@@ -540,6 +549,72 @@ def test_hub_and_fake_choices_build_their_own_store(tmp_path: Path) -> None:
     assert isinstance(fake, FakeModelStore)
 
 
+def test_the_modelscope_provider_builds_the_modelscope_store(
+    tmp_path: Path,
+) -> None:
+    """
+    `model_provider: modelscope` builds `ModelScopeModelStore`, and an
+    explicit provider argument beats the setting both ways.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when each choice builds its own class.
+    :rtype: None
+    """
+    settings = Settings(model_provider="modelscope", models_dir=tmp_path)
+    scoped = build_model_store(settings)
+    assert isinstance(scoped, ModelScopeModelStore)
+    assert scoped.directory == tmp_path
+    assert isinstance(
+        build_model_store(settings, "huggingface"), HttpModelStore
+    )
+    plain = Settings(models_dir=tmp_path)
+    assert isinstance(
+        build_model_store(plain, "modelscope"), ModelScopeModelStore
+    )
+
+
+def test_the_fake_downloader_wins_over_the_provider() -> None:
+    """
+    `model_download: fake` stays in memory whichever provider is asked.
+
+    :returns: Nothing. Passes when a fake is built for ModelScope too.
+    :rtype: None
+    """
+    settings = Settings(model_download="fake", model_provider="modelscope")
+    assert isinstance(build_model_store(settings), FakeModelStore)
+
+
+def test_hf_base_url_points_the_http_store_at_a_mirror(
+    tmp_path: Path,
+) -> None:
+    """
+    `hf_base_url` is the hub URL of the HTTP store (for example hf-mirror).
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the store sends its requests to it.
+    :rtype: None
+    """
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(404)
+
+    settings = Settings(
+        models_dir=tmp_path, hf_base_url="https://hf-mirror.test/"
+    )
+    store = build_model_store(settings)
+    assert isinstance(store, HttpModelStore)
+    store._link.client.close()
+    store._link = dataclasses.replace(
+        store._link,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    with pytest.raises(SourceUnavailable):
+        store.inspect(ModelSource("a/b", "f.gguf"))
+    assert seen == ["https://hf-mirror.test/a/b/resolve/main/f.gguf"]
+
+
 def test_importing_bootstrap_does_not_import_huggingface_hub() -> None:
     """
     The optional library is not loaded by importing bootstrap or by building
@@ -982,3 +1057,33 @@ def test_cpu_backend_with_nvidia_smi_detects_no_gpu_but_ram() -> None:
     profile = cpu.hardware.detect()
     assert profile.gpus == ()
     assert profile.ram_total_mb > 0
+
+
+def test_the_hf_token_goes_only_to_hugging_face_hosts(
+    tmp_path: Path,
+) -> None:
+    """
+    A custom `hf_base_url` host never receives the Hugging Face token.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :returns: Nothing. Passes when the token reaches huggingface.co and
+        a subdomain of it, and no other host.
+    :rtype: None
+    """
+    token = "hf_secret_token_value"
+    hosts = {
+        None: token,
+        "https://huggingface.co": token,
+        "https://hub.huggingface.co": token,
+        "https://hf-mirror.test": None,
+        "https://nothuggingface.co": None,
+        "https://huggingface.co.evil.test": None,
+        "http://localhost:9000": None,
+    }
+    for url, expected in hosts.items():
+        settings = Settings.model_validate(
+            {"models_dir": tmp_path, "hf_base_url": url, "HF_TOKEN": token}
+        )
+        store = build_model_store(settings)
+        assert isinstance(store, HttpModelStore)
+        assert store._link.token == expected, url

@@ -1,6 +1,6 @@
 [project]
 name = "crisol-ai"
-version = "1.0.6"
+version = "1.1.0"
 description = "Local LLM platform: chat, tuning, performance measurement and editor integration over llama.cpp."
 readme = "README.md"
 license = "Apache-2.0"
@@ -80,7 +80,7 @@ markers = [
 
 [tool.mutmut]
 source_paths = ["src"]
-also_copy = ["src", "tests", "config", "deploy", "docs", "scripts", "pyproject.toml", "README.md", "CHANGELOG.md", "CLAUDE.md", "LICENSE", "NOTICE", "Makefile", ".gitignore", ".claude/agents", "install.sh", "quickstart.sh"]
+also_copy = ["src", "tests", "config", "deploy", "docs", "scripts", "pyproject.toml", "README.md", "CHANGELOG.md", "CLAUDE.md", "LICENSE", "NOTICE", "Makefile", ".gitignore", ".claude/agents", "install.sh", "quickstart.sh", ".github", "SECURITY.md", "CONTRIBUTING.md", ".gitleaks.toml", ".secrets.baseline"]
 pytest_add_cli_args = ["-p", "no:cacheprovider"]
 # The stats run (the whole suite once) uses 6 pytest-xdist workers, the
 # physical cores of the dev machine (measured, docs/research/mutation-timing.md).
