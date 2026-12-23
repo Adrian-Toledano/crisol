@@ -11,6 +11,14 @@ the check fails, takes too long or cannot run. It is a guard against mistakes,
 not a security boundary: git aliases, scripts and other programs that run git
 are not seen.
 
+Known limits:
+
+- The check and the branch are read from the state BEFORE the command runs.
+  Edits chained with a commit (``sed ... && git commit``) are not checked,
+  and ``git switch -c y && git commit`` from main is refused.
+- Scripts given to a shell on stdin (``bash <<EOF``,
+  ``echo "git commit" | bash``) and ``find -exec`` are not seen.
+
 Standard library only. The command is split by a small lexer of its own, as
 ``shlex`` does not know heredocs or command substitutions.
 
