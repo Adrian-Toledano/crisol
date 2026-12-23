@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-22
+
 ### Added
 
 - A `source:` in `config/models.yaml` may pin a `sha256` and list `mirrors:`
@@ -1379,7 +1381,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.6...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.6...v1.1.0
 [1.0.6]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.3...v1.0.4
