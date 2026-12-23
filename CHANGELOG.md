@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and pip-audit over the locked dependencies. `make secrets` runs the secret
   scans locally; `docs/security.md` explains the checks.
 
+### Changed
+
+- CI runs on every pull request. A pull request that changes only `*.md` files
+  skips the slow steps, so the required `check` job still reports in seconds.
+- CI: read-only `contents` permission, actions pinned to commit SHAs and
+  checkout no longer persists credentials. Added `SECURITY.md`,
+  `CONTRIBUTING.md`, `.github/CODEOWNERS` and weekly Dependabot updates for
+  GitHub Actions.
+
 ## [1.0.5] - 2026-12-22
 
 ### Changed
