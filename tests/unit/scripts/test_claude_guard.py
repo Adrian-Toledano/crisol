@@ -447,6 +447,24 @@ def test_a_bare_push_after_switching_to_main_is_refused(
     assert "main" in reason
 
 
+def test_the_refusal_of_a_push_from_main_says_how_to_branch(
+    repos: Path,
+) -> None:
+    """
+    Branching in the same command as the push would be refused again.
+
+    :param Path repos: the two repositories.
+    :returns: a pass means the reason asks for a command of its own.
+    :rtype: None
+    """
+    script = load_script()
+
+    reason = script.refusal("git push", repos / "main")
+
+    assert reason is not None
+    assert "in a command of its own" in reason
+
+
 def test_a_bare_push_of_a_branch_that_tracks_main_is_refused(
     repos: Path,
 ) -> None:

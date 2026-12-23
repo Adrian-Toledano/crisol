@@ -816,7 +816,10 @@ def push_refusal(git: Git) -> str | None:
     else:
         reaches_main = "--tags" not in options and pushes_main_bare(git)
     if reaches_main:
-        return "push to main is not allowed; open a pull request"
+        return (
+            "push to main is not allowed; open a pull request from a work "
+            "branch, created in a command of its own"
+        )
     return None
 
 
