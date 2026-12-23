@@ -7,6 +7,7 @@ The file is ordered constants, classes, then functions.
 """
 
 import hashlib
+import re
 import tempfile
 from pathlib import Path
 from urllib.parse import quote
@@ -21,6 +22,9 @@ from crisol.infrastructure.modelstore.modelscope_store import (
 BASE_URL = "https://ms.test"
 FILES_PATH = "/api/v1/models/{repo}/repo/files"
 RECORD_PATH = "/api/v1/models/{repo}"
+RESOLVE_PATH = "/models/{repo}/resolve/{revision}/{file}"
+CDN_HOST = "cdn.ms.test"
+RANGE_PATTERN = re.compile(r"bytes=(\d+)-(\d*)")
 
 
 class FakeModelScope:
@@ -28,6 +32,13 @@ class FakeModelScope:
     A mock transport that behaves like ModelScope for seeded sources.
 
     :ivar list[httpx.Request] requests: Every request seen, in order.
+    :ivar bool honour_range: False makes the CDN ignore `Range`.
+    :ivar int range_status: When not 0, the CDN answers every ranged
+        request with this status.
+    :ivar int cdn_status: When not 0, the CDN answers every request with
+        this status.
+    :ivar int truncate_to: When not 0, a body is cut to this many bytes
+        from where it starts.
     """
 
     def __init__(self) -> None:
@@ -42,6 +53,12 @@ class FakeModelScope:
         self._licences: dict[str, str | None] = {}
         self._broken: set[str] = set()
         self._raw: dict[str, httpx.Response] = {}
+        self._contents: dict[str, bytes] = {}
+        self._key = 0
+        self.honour_range = True
+        self.range_status = 0
+        self.cdn_status = 0
+        self.truncate_to = 0
 
     def client(self) -> httpx.Client:
         """
@@ -62,6 +79,8 @@ class FakeModelScope:
         :raises httpx.ConnectError: For a repository made unreachable.
         """
         self.requests.append(request)
+        if request.url.host == CDN_HOST:
+            return self.serve(request)
         path = request.url.path
         if any(f"/{repo}" in path for repo in self._broken):
             raise httpx.ConnectError("no route")
@@ -78,6 +97,12 @@ class FakeModelScope:
         :rtype: httpx.Response
         """
         path = request.url.path
+        for (repo, revision), content in self._resolvable():
+            resolve = RESOLVE_PATH.format(
+                repo=repo, revision=revision, file=content
+            )
+            if path == resolve:
+                return self.redirect(content)
         for (repo, revision), entries in self._files.items():
             files_path = FILES_PATH.format(repo=repo)
             asked = request.url.params.get("Revision")
@@ -87,6 +112,100 @@ class FakeModelScope:
             if path == RECORD_PATH.format(repo=repo):
                 return envelope({"License": licence})
         return httpx.Response(404, json={"Success": False})
+
+    def _resolvable(self) -> list[tuple[tuple[str, str], str]]:
+        """
+        List every (repo, revision) and file name that has bytes.
+
+        :returns: Pairs of key and file name.
+        :rtype: list[tuple[tuple[str, str], str]]
+        """
+        return [
+            (key, str(entry["Path"]))
+            for key, entries in self._files.items()
+            for entry in entries
+            if str(entry["Path"]) in self._contents
+        ]
+
+    def redirect(self, name: str) -> httpx.Response:
+        """
+        Answer a resolve URL with a redirect to a fresh signed CDN URL.
+
+        Only the newest key works, like an expiring signature.
+
+        :param str name: The file name.
+        :returns: A 302 response.
+        :rtype: httpx.Response
+        """
+        self._key += 1
+        location = f"https://{CDN_HOST}/{name}?auth_key={self._key}"
+        return httpx.Response(302, headers={"location": location})
+
+    def serve(self, request: httpx.Request) -> httpx.Response:
+        """
+        Serve file bytes from the CDN, with optional `Range` support.
+
+        :param httpx.Request request: The CDN request.
+        :returns: 200, 206, 403 for an old key or the forced status.
+        :rtype: httpx.Response
+        """
+        if request.url.params.get("auth_key") != str(self._key):
+            return httpx.Response(403)
+        if self.cdn_status:
+            return httpx.Response(self.cdn_status)
+        content = self._contents[request.url.path.lstrip("/")]
+        match = RANGE_PATTERN.fullmatch(request.headers.get("range", ""))
+        if match is None:
+            return httpx.Response(200, content=self.cut(content))
+        if self.range_status:
+            return httpx.Response(self.range_status)
+        if not self.honour_range:
+            return httpx.Response(200, content=self.cut(content))
+        start = int(match.group(1))
+        last = match.group(2)
+        end = int(last) + 1 if last else len(content)
+        return httpx.Response(206, content=self.cut(content[start:end]))
+
+    def cut(self, body: bytes) -> bytes:
+        """
+        Cut a body when a truncation is set.
+
+        :param bytes body: The body.
+        :returns: The body, or its first `truncate_to` bytes.
+        :rtype: bytes
+        """
+        return body[: self.truncate_to] if self.truncate_to else body
+
+    def lie_about_size(self, source: ModelSource, size: int) -> None:
+        """
+        Make the file list declare another size than the bytes served.
+
+        :param ModelSource source: The source.
+        :param int size: The size to declare.
+        :returns: Nothing.
+        :rtype: None
+        """
+        key = (source.repo, source.revision)
+        for entry in self._files[key]:
+            if entry["Path"] == source.file:
+                entry["Size"] = size
+
+    def seed_remote(
+        self, source: ModelSource, content: bytes, declared: bytes
+    ) -> RemoteFile:
+        """
+        Serve bytes and list them with the digest of `declared`.
+
+        :param ModelSource source: The source, in ModelScope terms.
+        :param bytes content: The bytes the CDN serves.
+        :param bytes declared: The bytes whose digest the list declares.
+        :returns: What the list declares.
+        :rtype: RemoteFile
+        """
+        digest = digest_of(declared)
+        self.seed_file(source, len(content), digest)
+        self._contents[source.file] = content
+        return RemoteFile(source, len(content), digest)
 
     def seed_file(
         self,
@@ -172,6 +291,36 @@ class ModelScopeRig:
             chunk_bytes=chunk_bytes,
             client=self.server.client(),
         )
+
+
+def seed_good(
+    rig: ModelScopeRig, source: ModelSource, content: bytes
+) -> RemoteFile:
+    """
+    Serve bytes whose declared digest is the real one.
+
+    :param ModelScopeRig rig: The rig.
+    :param ModelSource source: The source.
+    :param bytes content: The bytes.
+    :returns: What the list declares.
+    :rtype: RemoteFile
+    """
+    return rig.server.seed_remote(source, content, content)
+
+
+def seed_corrupt(
+    rig: ModelScopeRig, source: ModelSource, content: bytes
+) -> None:
+    """
+    Serve bytes whose declared digest belongs to other bytes.
+
+    :param ModelScopeRig rig: The rig.
+    :param ModelSource source: The source.
+    :param bytes content: The bytes served.
+    :returns: Nothing.
+    :rtype: None
+    """
+    rig.server.seed_remote(source, content, content + b"x")
 
 
 def envelope(data: dict[str, object]) -> httpx.Response:

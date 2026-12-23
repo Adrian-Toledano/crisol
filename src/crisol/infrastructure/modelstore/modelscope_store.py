@@ -17,6 +17,8 @@ The file is ordered constants, classes, then functions.
 """
 
 from collections.abc import Iterator
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -31,16 +33,46 @@ from crisol.domain.model_files import (
     ModelSource,
     Progress,
     RemoteFile,
+    require_length,
 )
-from crisol.infrastructure.modelstore.http_store import default_client
+from crisol.infrastructure.modelstore.http_store import (
+    default_client,
+    read_prefix,
+)
 from crisol.infrastructure.modelstore.part_files import (
     DEFAULT_CHUNK_BYTES,
+    PART_SUFFIX,
+    done_progress,
+    is_complete,
     list_model_files,
+    prepare_part,
     remove_model_file,
+    replace_file,
+    require_pinned_or_drop,
+    verify,
+    verify_part,
+    write_chunks,
 )
 
 DEFAULT_BASE_URL = "https://modelscope.cn"
 FIRST_ERROR_STATUS = 400
+PARTIAL_CONTENT = 206
+RANGE_REFUSED = 416
+
+
+@dataclass(frozen=True, slots=True)
+class ModelScopeLink:
+    """
+    How to talk to ModelScope.
+
+    :ivar httpx.Client client: The HTTP client.
+    :ivar str base_url: The ModelScope URL without a trailing slash.
+    :ivar int chunk_bytes: Bytes read and reported per update, at least 1.
+    """
+
+    client: httpx.Client
+    base_url: str
+    chunk_bytes: int
 
 
 class ModelScopeModelStore:
@@ -73,9 +105,9 @@ class ModelScopeModelStore:
         if chunk_bytes < 1:
             raise ValueError("chunk_bytes must be at least 1")
         self.directory = directory
-        self._base_url = base_url.rstrip("/")
-        self._chunk_bytes = chunk_bytes
-        self._client = client or default_client()
+        self._link = ModelScopeLink(
+            client or default_client(), base_url.rstrip("/"), chunk_bytes
+        )
 
     def files(self) -> tuple[ModelFile, ...]:
         """
@@ -99,8 +131,8 @@ class ModelScopeModelStore:
         :raises ModelStoreError: If the reply is unreadable or the entry
             has no valid size or SHA-256.
         """
-        url = files_url(self._base_url, source)
-        data = get_data(self._client, url)
+        url = files_url(self._link.base_url, source)
+        data = get_data(self._link.client, url)
         return remote_from_list(source, data)
 
     def licence(self, source: ModelSource) -> str | None:
@@ -113,23 +145,68 @@ class ModelScopeModelStore:
         :raises SourceUnavailable: On a connection error or a 4xx/5xx.
         :raises ModelStoreError: If the reply is not a model record.
         """
-        data = get_data(self._client, record_url(self._base_url, source))
+        url = record_url(self._link.base_url, source)
+        data = get_data(self._link.client, url)
         licence = data.get("License")
         if licence is not None and not isinstance(licence, str):
             raise ModelStoreError("ModelScope gave an unreadable licence")
         text = (licence or "").strip().lower()
         return text or None
 
+    def read_head(self, source: ModelSource, length: int) -> bytes:
+        """
+        Read the first bytes of a file with a ranged GET.
+
+        A CDN that ignores `Range` answers 200; the body is cut off at
+        `length` instead of being read to the end.
+
+        :param ModelSource source: The source to read.
+        :param int length: How many bytes, at least 1.
+        :returns: The first `min(length, size)` bytes.
+        :rtype: bytes
+        :raises ValueError: If length is less than 1.
+        :raises SourceUnavailable: On a connection error or a 4xx/5xx.
+        """
+        require_length(length)
+        headers = {"Range": f"bytes=0-{length - 1}"}
+        try:
+            with open_stream(self._link, source, headers) as response:
+                raise_for_status(response)
+                return read_prefix(response, length)
+        except httpx.HTTPError as error:
+            raise unavailable(error) from None
+
     def download(self, source: ModelSource) -> Iterator[Progress]:
         """
-        Not implemented yet.
+        Download a source, resuming a part file, then verify and rename.
+
+        The signed CDN URL expires, so every GET starts at the `resolve`
+        URL and follows the redirect again. If the CDN ignores `Range`
+        (answers 200) or refuses it (416), the part file is restarted
+        from zero. A finished file of the right size is verified and
+        reported done without a new GET.
 
         :param ModelSource source: The source to download.
-        :returns: Nothing.
+        :returns: Progress updates in order; the last one is done.
         :rtype: Iterator[Progress]
-        :raises NotImplementedError: Always.
+        :raises SourceUnavailable: If ModelScope cannot be reached or the
+            body ends early. The part file is kept for a later resume.
+        :raises ChecksumMismatch: If the bytes do not match, or the source
+            pins another SHA-256 than the list declares (nothing is
+            fetched). The part file is deleted.
+        :raises ModelStoreError: For a disk failure or too many bytes.
         """
-        raise NotImplementedError(source.file)
+        remote = self.inspect(source)
+        final = self.directory / source.file
+        part = Path(f"{final}{PART_SUFFIX}")
+        require_pinned_or_drop(remote, part)
+        if is_complete(final, remote):
+            yield done_progress(remote)
+            verify(final, remote)
+            return
+        yield from fetch_part(self._link, remote, part)
+        verify_part(part, remote)
+        replace_file(part, final)
 
     def remove(self, name: str) -> None:
         """
@@ -157,6 +234,21 @@ def files_url(base_url: str, source: ModelSource) -> str:
     return (
         f"{base_url}/api/v1/models/{source.repo}/repo/files"
         f"?Revision={revision}&Recursive=true"
+    )
+
+
+def resolve_url(base_url: str, source: ModelSource) -> str:
+    """
+    Build the `resolve` URL of a source, which redirects to the CDN.
+
+    :param str base_url: The ModelScope URL without a trailing slash.
+    :param ModelSource source: The source.
+    :returns: The URL.
+    :rtype: str
+    """
+    return (
+        f"{base_url}/models/{source.repo}/resolve/"
+        f"{source.revision}/{source.file}"
     )
 
 
@@ -188,12 +280,102 @@ def get_data(client: httpx.Client, url: str) -> dict[str, Any]:
         response = client.get(url)
     except httpx.HTTPError as error:
         raise unavailable(error) from None
+    raise_for_status(response)
+    return read_envelope(response)
+
+
+def raise_for_status(response: httpx.Response) -> None:
+    """
+    Turn an error status into SourceUnavailable naming the status.
+
+    :param httpx.Response response: The reply.
+    :returns: Nothing.
+    :rtype: None
+    :raises SourceUnavailable: For a status of 400 or more.
+    """
     if response.status_code >= FIRST_ERROR_STATUS:
         raise SourceUnavailable(
             f"ModelScope answered HTTP {response.status_code} for "
             f"{response.request.url.path}"
         )
-    return read_envelope(response)
+
+
+def open_stream(
+    link: ModelScopeLink, source: ModelSource, extra: dict[str, str]
+) -> AbstractContextManager[httpx.Response]:
+    """
+    Open a streamed GET of the file that follows the redirect to the CDN.
+
+    :param ModelScopeLink link: The connection.
+    :param ModelSource source: The source to ask for.
+    :param dict[str, str] extra: Headers to add, such as `Range`.
+    :returns: A context manager yielding the reply.
+    :rtype: AbstractContextManager[httpx.Response]
+    """
+    return link.client.stream(
+        "GET",
+        resolve_url(link.base_url, source),
+        headers=extra,
+        follow_redirects=True,
+    )
+
+
+def fetch_part(
+    link: ModelScopeLink, remote: RemoteFile, part: Path
+) -> Iterator[Progress]:
+    """
+    Fill the part file with the missing bytes.
+
+    :param ModelScopeLink link: The connection.
+    :param RemoteFile remote: The file to fetch.
+    :param Path part: The part file, possibly from an earlier call.
+    :returns: Progress updates, the last one done.
+    :rtype: Iterator[Progress]
+    :raises SourceUnavailable: If the connection fails or ends early.
+    :raises ModelStoreError: On a disk failure or too many bytes.
+    """
+    offset = prepare_part(part, remote.size_bytes)
+    if offset < remote.size_bytes:
+        yield from stream_part(link, remote, part, offset)
+    else:
+        yield done_progress(remote)
+
+
+def stream_part(
+    link: ModelScopeLink, remote: RemoteFile, part: Path, offset: int
+) -> Iterator[Progress]:
+    """
+    Send the GET and append its chunks to the part file.
+
+    A 200 answer to a ranged request means the CDN ignored `Range`: the
+    part file is rewritten from zero. A 416 means the offset is not
+    usable: the part file is deleted and the GET is sent again without
+    `Range`.
+
+    :param ModelScopeLink link: The connection.
+    :param RemoteFile remote: The file to fetch.
+    :param Path part: The part file.
+    :param int offset: Bytes already in the part file.
+    :returns: One Progress per chunk.
+    :rtype: Iterator[Progress]
+    :raises SourceUnavailable: If the connection fails or ends early.
+    :raises ModelStoreError: On a disk failure or too many bytes.
+    """
+    headers = {"Range": f"bytes={offset}-"} if offset else {}
+    try:
+        with open_stream(link, remote.source, headers) as response:
+            refused = offset > 0 and response.status_code == RANGE_REFUSED
+            if not refused:
+                raise_for_status(response)
+                resumed = response.status_code == PARTIAL_CONTENT
+                start = offset if resumed else 0
+                body = response.iter_bytes(link.chunk_bytes)
+                yield from write_chunks(remote, part, start, body)
+    except httpx.HTTPError as error:
+        raise unavailable(error) from None
+    if refused:
+        part.unlink(missing_ok=True)
+        yield from stream_part(link, remote, part, 0)
 
 
 def read_envelope(response: httpx.Response) -> dict[str, Any]:
