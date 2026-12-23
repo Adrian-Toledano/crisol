@@ -391,7 +391,7 @@ def next_hop(response: httpx.Response, local_ok: bool) -> httpx.URL:
     try:
         target = response.url.join(response.headers["location"])
         require_https(str(target))
-    except ValueError:
+    except (ValueError, httpx.InvalidURL):
         raise refused_hop() from None
     if target.scheme != "https" and not local_ok:
         raise refused_hop()

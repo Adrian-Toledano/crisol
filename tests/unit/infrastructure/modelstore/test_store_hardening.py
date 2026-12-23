@@ -25,7 +25,10 @@ from crisol.infrastructure.modelstore.hub_store import HubModelStore
 from crisol.infrastructure.modelstore.modelscope_store import (
     ModelScopeModelStore,
 )
-from crisol.infrastructure.modelstore.part_files import open_https_stream
+from crisol.infrastructure.modelstore.part_files import (
+    next_hop,
+    open_https_stream,
+)
 from tests.contracts.http_model_store_support import (
     BASE_URL,
     CDN_URL,
@@ -512,3 +515,82 @@ def test_hub_store_sends_the_token_only_to_the_cached_hf_endpoint(
     rig.store.licence(SOURCE)
     list(rig.store.download(SOURCE))
     assert set(rig.library.tokens) == {expected}
+
+
+BAD_LOCATION = "https://[::1/"
+
+
+def malformed_redirect_client() -> httpx.Client:
+    """
+    Build a client whose every answer redirects to a malformed URL.
+
+    :returns: The client; `Location` is an unclosed IPv6 literal, which
+        makes `httpx.URL.join` raise `httpx.InvalidURL`.
+    :rtype: httpx.Client
+    """
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"location": BAD_LOCATION})
+
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def malformed_redirect_stores() -> dict[str, ModelStore]:
+    """
+    Build one store per kind over a client with a malformed redirect.
+
+    :returns: The stores by kind.
+    :rtype: dict[str, ModelStore]
+    """
+    hub_rig = HubStoreRig()
+    return {
+        "http": HttpModelStore(
+            Path("unused"),
+            base_url=BASE_URL,
+            client=malformed_redirect_client(),
+        ),
+        "hub": HubModelStore(
+            hub_rig.directory,
+            hub_loader=lambda: hub_rig.library,
+            client=malformed_redirect_client(),
+        ),
+        "modelscope": ModelScopeModelStore(
+            Path("unused"),
+            BASE_URL,
+            client=malformed_redirect_client(),
+        ),
+    }
+
+
+@pytest.mark.parametrize("kind", STORE_KINDS)
+def test_a_malformed_redirect_location_is_a_source_error(kind: str) -> None:
+    """
+    A `Location` httpx cannot parse is refused, not raised raw.
+
+    :param str kind: The store kind.
+    :returns: Nothing. Passes when the ranged read raises
+        SourceUnavailable and not a raw httpx error.
+    :rtype: None
+    """
+    store = malformed_redirect_stores()[kind]
+    with pytest.raises(SourceUnavailable):
+        store.read_head(SOURCE, 16)
+
+
+def test_next_hop_refuses_a_location_that_cannot_be_joined() -> None:
+    """
+    The hop check alone turns `httpx.InvalidURL` into a refusal.
+
+    The client already rejects such a `Location` before `next_hop` runs;
+    this pins the second line of defence.
+
+    :returns: Nothing. Passes when SourceUnavailable names https.
+    :rtype: None
+    """
+    response = httpx.Response(
+        302,
+        headers={"location": BAD_LOCATION},
+        request=httpx.Request("GET", "https://hub.test/f"),
+    )
+    with pytest.raises(SourceUnavailable, match="https"):
+        next_hop(response, False)
