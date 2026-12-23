@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A `Security` workflow that runs on every pull request and push to `main`,
+  documentation-only ones included, and weekly: gitleaks over the full
+  history, detect-secrets over the tracked files, zizmor over the workflows
+  and pip-audit over the locked dependencies. `make secrets` runs the secret
+  scans locally; `docs/security.md` explains the checks.
+
 ## [1.0.5] - 2026-12-22
 
 ### Changed
