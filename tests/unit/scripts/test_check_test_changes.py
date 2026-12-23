@@ -422,3 +422,265 @@ def test_unparseable_test_file_exits_2(tmp_path: Path) -> None:
 
     assert done.returncode == 2
     assert TEST_A in done.stderr
+
+
+def test_one_of_two_namesakes_in_one_file_fails(tmp_path: Path) -> None:
+    """
+    Two methods of one name in one file are counted separately.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the exit is 1.
+    :rtype: None
+    """
+    other = METHOD.replace("TestThing", "TestOther")
+    repo = make_repo(tmp_path, {TEST_A: METHOD + other})
+    repo.commit({TEST_A: METHOD})
+
+    done = repo.check("--base", "main")
+
+    assert done.returncode == 1, done.stdout + done.stderr
+
+
+def test_test_added_to_main_later_is_not_a_removal(tmp_path: Path) -> None:
+    """
+    The branch is compared with the merge-base, not with the base tip.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the script exits 0.
+    :rtype: None
+    """
+    repo = make_repo(tmp_path, {TEST_A: ONE})
+    repo.commit({TEST_B: TWO})
+    repo.git("checkout", "--quiet", "main")
+    repo.commit({TEST_A: ONE + METHOD}, "main moved")
+    repo.git("checkout", "--quiet", "work")
+
+    done = repo.check("--base", "main")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_several_edited_renames_keep_their_skips(tmp_path: Path) -> None:
+    """
+    Renames are followed with no limit on how many files moved.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the script exits 0.
+    :rtype: None
+    """
+    other = SKIPPED.replace("test_one", "test_other") + METHOD
+    repo = make_repo(tmp_path, {TEST_A: SKIPPED + TWO, TEST_B: other})
+    moved: dict[str, str | None] = {
+        TEST_A: None,
+        TEST_B: None,
+        "tests/unit/test_c.py": SKIPPED + TWO + "# moved\n",
+        "tests/unit/test_d.py": other + "# moved\n",
+    }
+    repo.commit(moved)
+
+    done = repo.check("--base", "main")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_removed_async_test_fails(tmp_path: Path) -> None:
+    """
+    An `async def` test counts as a test.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the exit is 1.
+    :rtype: None
+    """
+    repo = make_repo(tmp_path, {TEST_A: ONE + "async " + TWO})
+    repo.commit({TEST_A: ONE})
+
+    done = repo.check("--base", "main")
+
+    assert done.returncode == 1, done.stdout + done.stderr
+
+
+def test_second_skip_in_a_file_fails(tmp_path: Path) -> None:
+    """
+    A file that already had a skip cannot gain another one.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the exit is 1.
+    :rtype: None
+    """
+    repo = make_repo(tmp_path, {TEST_A: SKIPPED})
+    repo.commit({TEST_A: SKIPPED + "\n\n@pytest.mark.skip\n" + TWO})
+
+    done = repo.check("--base", "main")
+
+    assert done.returncode == 1, done.stdout + done.stderr
+
+
+def test_trailer_still_counts_after_a_later_rename(tmp_path: Path) -> None:
+    """
+    The commits of both names of a renamed file are searched.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the script exits 0.
+    :rtype: None
+    """
+    kept = ONE + METHOD
+    repo = make_repo(tmp_path, {TEST_A: kept + TWO})
+    repo.commit({TEST_A: kept}, "drop\n\nTest-change: obsolete")
+    repo.commit({TEST_A: None, TEST_B: kept})
+
+    done = repo.check("--base", "main")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_trailer_only_on_a_merge_commit_fails(tmp_path: Path) -> None:
+    """
+    A merge commit's trailer does not count, even if it touched the file.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the exit is 1.
+    :rtype: None
+    """
+    repo = make_repo(tmp_path, {TEST_A: ONE + TWO})
+    repo.git("checkout", "--quiet", "-b", "side")
+    repo.commit({TEST_A: ONE + TWO + "# side\n"})
+    repo.git("checkout", "--quiet", "work")
+    repo.commit({"notes.txt": "x"})
+    repo.git("merge", "--quiet", "--no-ff", "--no-commit", "side")
+    repo.commit({TEST_A: ONE}, "Merge side\n\nTest-change: in the merge")
+
+    done = repo.check("--base", "main")
+
+    assert done.returncode == 1, done.stdout + done.stderr
+
+
+def test_reason_on_a_merged_side_branch_counts(tmp_path: Path) -> None:
+    """
+    A side commit explains a removal that the branch also made itself.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the exit is 0 and the reason is shown.
+    :rtype: None
+    """
+    repo = make_repo(tmp_path, {TEST_A: ONE + TWO})
+    repo.git("checkout", "--quiet", "-b", "side")
+    repo.commit({TEST_A: ONE}, "drop\n\nTest-change: side reason")
+    repo.git("checkout", "--quiet", "work")
+    repo.commit({TEST_A: ONE}, "drop too")
+    repo.git("merge", "--quiet", "--no-ff", "-m", "Merge side", "side")
+
+    done = repo.check("--base", "main")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "side reason" in done.stdout
+
+
+def test_glob_characters_in_a_path_are_literal(tmp_path: Path) -> None:
+    """
+    `test_[a].py` does not take the trailers of `test_a.py`.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the exit is 1.
+    :rtype: None
+    """
+    bracketed = "tests/unit/test_[a].py"
+    repo = make_repo(tmp_path, {bracketed: ONE + TWO, TEST_A: METHOD})
+    repo.commit({bracketed: ONE})
+    repo.commit({TEST_A: METHOD + "# x\n"}, "edit\n\nTest-change: other")
+
+    done = repo.check("--base", "main")
+
+    assert done.returncode == 1, done.stdout + done.stderr
+
+
+def test_trailer_older_than_the_branch_does_not_count(tmp_path: Path) -> None:
+    """
+    Only the commits after the merge-base can justify a change.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the exit is 1.
+    :rtype: None
+    """
+    repo = make_repo(tmp_path, {TEST_B: ONE})
+    repo.git("checkout", "--quiet", "main")
+    repo.commit({TEST_A: ONE + TWO}, "add\n\nTest-change: old reason")
+    repo.git("checkout", "--quiet", "-B", "work")
+    repo.commit({TEST_A: ONE})
+
+    done = repo.check("--base", "main")
+
+    assert done.returncode == 1, done.stdout + done.stderr
+
+
+def test_each_violation_needs_its_own_reason(tmp_path: Path) -> None:
+    """
+    Explaining one removal does not explain another in a different file.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the exit is 1 and one removal of each
+        kind, accepted and rejected, is printed.
+    :rtype: None
+    """
+    repo = make_repo(tmp_path, {TEST_A: ONE, TEST_B: TWO})
+    repo.commit({TEST_A: None}, "drop a\n\nTest-change: obsolete")
+    repo.commit({TEST_B: None}, "drop b")
+
+    done = repo.check("--base", "main")
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "accepted: removed test test_one" in done.stdout
+    assert "VIOLATION: removed test test_two" in done.stdout
+
+
+def test_every_reason_of_a_commit_is_printed(tmp_path: Path) -> None:
+    """
+    Two `Test-change:` lines on one commit are both shown.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the exit is 0 and both reasons appear.
+    :rtype: None
+    """
+    repo = make_repo(tmp_path, {TEST_A: ONE + TWO})
+    repo.commit(
+        {TEST_A: ONE},
+        "drop\n\nTest-change: first reason\nTest-change: second reason",
+    )
+
+    done = repo.check("--base", "main")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "first reason" in done.stdout
+    assert "second reason" in done.stdout
+
+
+def test_deleted_contract_test_fails(tmp_path: Path) -> None:
+    """
+    All of `tests/` is checked, not only the unit tests.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the exit is 1.
+    :rtype: None
+    """
+    contract = "tests/contracts/test_port.py"
+    repo = make_repo(tmp_path, {contract: ONE})
+    repo.commit({contract: None})
+
+    done = repo.check("--base", "main")
+
+    assert done.returncode == 1, done.stdout + done.stderr
+
+
+def test_help_shows_the_summary_line(tmp_path: Path) -> None:
+    """
+    `--help` describes the script with the first line of its docstring.
+
+    :param Path tmp_path: The test's temporary folder.
+    :returns: Nothing. Passes when the exit is 0 and the line is shown.
+    :rtype: None
+    """
+    repo = make_repo(tmp_path, {TEST_A: ONE})
+
+    done = repo.check("--help")
+
+    assert done.returncode == 0
+    assert "Fail a branch that removes or skips" in done.stdout
