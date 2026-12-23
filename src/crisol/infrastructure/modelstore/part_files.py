@@ -336,9 +336,10 @@ def open_https_stream(
     :param dict[str, str] headers: The request headers.
     :returns: A context manager yielding the final reply.
     :rtype: Iterator[httpx.Response]
-    :raises SourceUnavailable: If a hop is not https or there are more
-        than `MAX_REDIRECTS` of them.
+    :raises SourceUnavailable: If the first URL or a hop is not https or
+        there are more than `MAX_REDIRECTS` of them.
     """
+    require_https_first(url)
     redirects = 0
     while True:
         with client.stream(
@@ -353,6 +354,22 @@ def open_https_stream(
             headers = headers_for_hop(headers, response.url, target)
         url = str(target)
         redirects += 1
+
+
+def require_https_first(url: str) -> None:
+    """
+    Refuse a first URL that is not https, before anything is sent.
+
+    :param str url: The first URL.
+    :returns: Nothing.
+    :rtype: None
+    :raises SourceUnavailable: If the URL is not https (http to this
+        machine is allowed).
+    """
+    try:
+        require_https(url)
+    except ValueError as error:
+        raise SourceUnavailable(str(error)) from None
 
 
 def next_hop(response: httpx.Response) -> httpx.URL:
