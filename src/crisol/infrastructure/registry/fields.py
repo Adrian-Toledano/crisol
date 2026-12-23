@@ -13,7 +13,12 @@ from typing import Any
 
 from crisol.domain.context_size import CONTEXT_FLAGS
 from crisol.domain.errors import ConfigError
-from crisol.domain.model_files import ModelSource
+from crisol.domain.model_files import (
+    PROVIDER_BRANCH,
+    PROVIDERS,
+    Mirror,
+    ModelSource,
+)
 from crisol.domain.model_ids import ModelId, join_id
 from crisol.domain.models import (
     DEFAULT_EDITOR_ROLES,
@@ -28,7 +33,8 @@ MODEL_FLAGS = ("--model", "-m")
 # A short flag with its value glued on: `-c5`, `-m5`, `-m./a.gguf`.
 ATTACHED_VALUE = re.compile(r"-[cm][0-9./]")
 FILE_PATTERN = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
-SOURCE_KEYS = frozenset({"repo", "file", "revision"})
+SOURCE_KEYS = frozenset({"repo", "file", "revision", "sha256", "mirrors"})
+MIRROR_KEYS = frozenset({"repo", "revision"})
 PRESET_KEYS = frozenset({"flags", "context_length", "ttl"})
 SHARED_KEYS = frozenset({"base", "health_check_timeout", "ttl"})
 
@@ -130,8 +136,63 @@ def parse_source(where: str, raw: Any) -> ModelSource | None:
     revision = raw.get("revision", "main")
     if not isinstance(revision, str):
         raise ConfigError(f"{here}: revision must be text")
+    sha256 = raw.get("sha256")
+    if sha256 is not None and not isinstance(sha256, str):
+        raise ConfigError(f"{here}: sha256 must be text")
+    mirrors = parse_mirrors(here, raw.get("mirrors"))
     try:
-        return ModelSource(raw["repo"], raw["file"], revision)
+        return ModelSource(raw["repo"], raw["file"], revision, sha256, mirrors)
+    except ValueError as error:
+        raise ConfigError(f"{here}: {error}") from error
+
+
+def parse_mirrors(where: str, raw: Any) -> tuple[Mirror, ...]:
+    """
+    Turn the raw `mirrors` mapping of a source into mirrors.
+
+    :param str where: The file, entry and `source`, for messages.
+    :param Any raw: The value of `mirrors`, or None when absent.
+    :returns: One mirror per provider, in file order; empty when absent.
+    :rtype: tuple[Mirror, ...]
+    :raises ConfigError: If it is malformed, names an unknown provider or
+        a mirror has an unknown key, a non-text repo or a bad value.
+    """
+    if raw is None:
+        return ()
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{where}: mirrors must be a mapping")
+    return tuple(parse_mirror(where, name, body) for name, body in raw.items())
+
+
+def parse_mirror(where: str, provider: Any, raw: Any) -> Mirror:
+    """
+    Turn one entry of `mirrors` into a `Mirror`.
+
+    :param str where: The file, entry and `source`, for messages.
+    :param Any provider: The key, a provider name.
+    :param Any raw: The mapping `{repo, revision}`.
+    :returns: The mirror; the revision defaults to the provider's branch.
+    :rtype: Mirror
+    :raises ConfigError: If the provider is unknown, the body is not a
+        mapping with a text `repo`, or a value is invalid.
+    """
+    if provider not in PROVIDERS:
+        known = ", ".join(PROVIDERS)
+        raise ConfigError(
+            f"{where}: unknown provider {provider!r} (expected {known})"
+        )
+    here = f"{where}: mirrors.{provider}"
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{here} must be a mapping")
+    check_keys(here, raw, MIRROR_KEYS)
+    repo = raw.get("repo")
+    revision = raw.get("revision", PROVIDER_BRANCH[provider])
+    if not isinstance(repo, str):
+        raise ConfigError(f"{here}: repo must be text")
+    if not isinstance(revision, str):
+        raise ConfigError(f"{here}: revision must be text")
+    try:
+        return Mirror(provider, repo, revision)
     except ValueError as error:
         raise ConfigError(f"{here}: {error}") from error
 

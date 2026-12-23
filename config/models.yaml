@@ -13,7 +13,9 @@
 #
 # Optional fields (see docs/adr/0024 and 0027):
 #   file:     the GGUF name under the models dir
-#   source:   {repo, file, revision} for `crisol model pull`
+#   source:   {repo, file, revision} for `crisol model pull`; optional
+#             `sha256` (the digest a store must see, else it refuses) and
+#             `mirrors: {modelscope: {repo, revision}}` (docs/adr/0043)
 #   flags:    raw extra llama-server flags, passed through (not --ctx-size)
 #   ttl:      idle seconds before llama-swap unloads the model (>= 1)
 #   editor_roles:  what an editor client (Continue) may use the model for:

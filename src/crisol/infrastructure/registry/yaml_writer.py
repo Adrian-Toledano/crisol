@@ -18,6 +18,7 @@ from pathlib import Path
 import yaml
 
 from crisol.domain.errors import ConfigError
+from crisol.domain.model_files import ModelSource
 from crisol.domain.models import (
     DEFAULT_EDITOR_ROLES,
     ModelSpec,
@@ -271,12 +272,7 @@ def entry_fields(spec: ModelSpec) -> list[str]:
     if spec.file is not None:
         lines.append(f"file: {scalar(spec.file)}")
     if spec.source is not None:
-        source = {
-            "repo": spec.source.repo,
-            "file": spec.source.file,
-            "revision": spec.source.revision,
-        }
-        lines.append(f"source: {flow(source)}")
+        lines.append(f"source: {flow(source_fields(spec.source))}")
     roles = sorted(role.value for role in spec.roles)
     lines.append(f"roles: {flow(roles)}")
     lines.extend(number_lines(spec.context_length, spec.ttl))
@@ -284,6 +280,33 @@ def entry_fields(spec: ModelSpec) -> list[str]:
     lines.extend(editor_lines(spec))
     lines.extend(preset_lines(spec.presets))
     return lines
+
+
+def source_fields(source: ModelSource) -> dict[str, object]:
+    """
+    Give the keys of a source for the file; a pin or mirrors only if set.
+
+    :param ModelSource source: The source.
+    :returns: `repo`, `file` and `revision`, then `sha256` and `mirrors`
+        when the source has them.
+    :rtype: dict[str, object]
+    """
+    fields: dict[str, object] = {
+        "repo": source.repo,
+        "file": source.file,
+        "revision": source.revision,
+    }
+    if source.sha256 is not None:
+        fields["sha256"] = source.sha256
+    if source.mirrors:
+        fields["mirrors"] = {
+            mirror.provider: {
+                "repo": mirror.repo,
+                "revision": mirror.revision,
+            }
+            for mirror in source.mirrors
+        }
+    return fields
 
 
 def editor_lines(spec: ModelSpec) -> list[str]:

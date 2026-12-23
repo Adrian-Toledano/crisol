@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A `source:` in `config/models.yaml` may pin a `sha256` and list `mirrors:`
+  for another provider (`modelscope: {repo, revision}`). Both are optional
+  (ADR-0043).
+
 ## [1.0.6] - 2026-12-23
 
 The repository is public. No change in the Crisol commands.

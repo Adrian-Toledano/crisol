@@ -19,6 +19,8 @@ from crisol.domain.errors import (
     SourceUnavailable,
 )
 from crisol.domain.model_files import (
+    MODELSCOPE,
+    Mirror,
     ModelFile,
     ModelSource,
     Progress,
@@ -55,7 +57,7 @@ def test_model_source_rejects_a_blank_field(field: str) -> None:
     values = {"repo": "a/b", "file": "m.gguf", "revision": "main"}
     values[field] = "  "
     with pytest.raises(ValueError, match=field):
-        ModelSource(**values)
+        ModelSource(values["repo"], values["file"], values["revision"])
 
 
 BAD_REPOS = (
@@ -416,3 +418,112 @@ def test_licence_from_tags_reads_the_first_licence_tag(
     :rtype: None
     """
     assert licence_from_tags(tags) == expected
+
+
+def test_a_source_has_no_pin_and_no_mirror_by_default() -> None:
+    """
+    A source written before the pin existed has neither field.
+
+    :returns: Nothing. Passes when both are empty.
+    :rtype: None
+    """
+    assert SOURCE.sha256 is None
+    assert SOURCE.mirrors == ()
+
+
+def test_a_pin_and_mirrors_do_not_change_what_a_source_equals() -> None:
+    """
+    A pinned source is the same key as the plain one.
+
+    :returns: Nothing. Passes when equality and hash ignore the extras.
+    :rtype: None
+    """
+    pinned = ModelSource(
+        SOURCE.repo,
+        SOURCE.file,
+        sha256=SHA,
+        mirrors=(Mirror(MODELSCOPE, "Qwen/Other-GGUF", "master"),),
+    )
+    assert pinned == SOURCE
+    assert hash(pinned) == hash(SOURCE)
+
+
+@pytest.mark.parametrize("sha", ["", "A" * 64, "a" * 63, "g" * 64])
+def test_a_source_rejects_a_pin_that_is_not_a_sha256(sha: str) -> None:
+    """
+    A pin is 64 lowercase hex characters.
+
+    :param str sha: A bad digest.
+    :returns: Nothing. Passes when ValueError names sha256.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="sha256"):
+        ModelSource("a/b", "f.gguf", sha256=sha)
+
+
+def test_a_mirror_is_validated_like_a_source() -> None:
+    """
+    A mirror repo must be owner/name and its revision safe.
+
+    :returns: Nothing. Passes when both bad mirrors raise ValueError.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="repo"):
+        Mirror(MODELSCOPE, "noslash", "master")
+    with pytest.raises(ValueError, match="revision"):
+        Mirror(MODELSCOPE, "a/b", "../x")
+
+
+def test_the_hugging_face_view_of_a_source_is_the_source() -> None:
+    """
+    Asking for the default provider changes nothing.
+
+    :returns: Nothing. Passes when the same object comes back.
+    :rtype: None
+    """
+    assert SOURCE.for_provider("huggingface") is SOURCE
+
+
+def test_a_mirror_gives_its_repo_and_revision_and_keeps_the_pin() -> None:
+    """
+    The ModelScope view uses the mirror entry and the same pin.
+
+    :returns: Nothing. Passes when repo, revision, file and pin follow.
+    :rtype: None
+    """
+    source = ModelSource(
+        "Qwen/A-GGUF",
+        "a.gguf",
+        sha256=SHA,
+        mirrors=(Mirror(MODELSCOPE, "Other/A-GGUF", "abc123"),),
+    )
+    view = source.for_provider(MODELSCOPE)
+    assert (view.repo, view.file, view.revision) == (
+        "Other/A-GGUF",
+        "a.gguf",
+        "abc123",
+    )
+    assert view.sha256 == SHA
+
+
+def test_without_a_mirror_the_default_branch_becomes_master() -> None:
+    """
+    ModelScope names its default branch `master`; a pinned one stays.
+
+    :returns: Nothing. Passes when main maps to master and v1 stays v1.
+    :rtype: None
+    """
+    assert SOURCE.for_provider(MODELSCOPE).revision == "master"
+    tagged = ModelSource(SOURCE.repo, SOURCE.file, "v1")
+    assert tagged.for_provider(MODELSCOPE).revision == "v1"
+
+
+def test_an_unknown_provider_is_refused() -> None:
+    """
+    Only the listed providers exist.
+
+    :returns: Nothing. Passes when ValueError names the provider.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="provider"):
+        SOURCE.for_provider("nowhere")

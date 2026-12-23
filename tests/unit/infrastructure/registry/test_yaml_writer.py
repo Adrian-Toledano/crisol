@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from crisol.domain.errors import ConfigError
-from crisol.domain.model_files import ModelSource
+from crisol.domain.model_files import MODELSCOPE, Mirror, ModelSource
 from crisol.domain.models import (
     EditorRole,
     ModelCapability,
@@ -521,3 +521,38 @@ def test_absent_capabilities_are_not_written_and_read_back_as_none() -> None:
     added = splice_entry(HEAD, make_spec("c"))
     specs, _ = parse_models_text(PATH, added)
     assert specs[-1].capabilities is None
+
+
+def test_a_pin_and_mirrors_survive_a_round_trip() -> None:
+    """
+    The writer keeps `sha256` and `mirrors` of a source.
+
+    :returns: None; a pass means both read back as written.
+    :rtype: None
+    """
+    source = ModelSource(
+        "Org/Repo",
+        "c.gguf",
+        "v1",
+        sha256="cd" * 32,
+        mirrors=(Mirror(MODELSCOPE, "Other/Repo", "master"),),
+    )
+    new = splice_entry(HEAD, make_spec("c", source=source))
+    specs, _ = parse_models_text(PATH, new)
+    back = specs[-1].source
+    assert back is not None
+    assert back.sha256 == "cd" * 32
+    assert back.mirrors == source.mirrors
+
+
+def test_a_source_without_a_pin_writes_no_sha256_key() -> None:
+    """
+    An old source stays as it was: no new key appears.
+
+    :returns: None; a pass means the text has no `sha256` or `mirrors`.
+    :rtype: None
+    """
+    source = ModelSource("Org/Repo", "c.gguf")
+    new = splice_entry(HEAD, make_spec("c", source=source))
+    assert "sha256" not in new
+    assert "mirrors" not in new
