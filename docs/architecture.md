@@ -1,6 +1,6 @@
 # Architecture
 
-This describes what exists today, at v1.1.0 (each release is in
+This describes what exists today, at v1.1.1 (each release is in
 `CHANGELOG.md`). The target design is in `docs/plan.md`; the rules are
 ADR-0002.
 

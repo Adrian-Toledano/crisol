@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-23
+
 ### Fixed
 
 - The `http` downloader answers a 416 for a part file's offset by deleting the
@@ -19,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `sha256` written as a YAML number in `config/models.yaml` gives an error
   that says to quote it; `crisol model add|set|pin` always write the pin in
   double quotes, so a pin of digits only cannot turn into a number.
+- `model_download: hub`: the progress loop could report no progress when the
+  download finished before its first check (a flaky contract test showed it);
+  it now always reports.
 - `hf_base_url` with a port that is not a number (`https://huggingface.co:bad`)
   is a configuration error at load time instead of a raw httpx error later.
 
@@ -29,10 +34,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is still allowed), like the ModelScope one; a redirect leaving the hub's
   host does not carry the Hugging Face token. A redirect chain is cut at 10
   hops.
-- `model_download: hub` sends the Hugging Face token only when the
-  `HF_ENDPOINT` environment variable, which the library reads itself, is unset
-  or points at huggingface.co or a subdomain; with another endpoint no token
-  is passed.
+- `model_download: hub` sends the Hugging Face token only when the endpoint
+  the library actually uses (`HF_ENDPOINT`, which `huggingface_hub` reads once
+  when it is imported) is https on huggingface.co or a subdomain; with another
+  endpoint no token is passed.
+- The first URL of an `http` or ModelScope download must be https (http only
+  for localhost, 127.0.0.1 or ::1), and a redirect hop may use http only when
+  that first URL was itself local; a remote URL redirecting to this machine is
+  refused.
 - `ModelScopeModelStore` refuses a base URL that is not https (http only for
   localhost, 127.0.0.1 or ::1).
 
@@ -1410,7 +1419,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/Adrian-Toledano/crisol/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.6...v1.1.0
 [1.0.6]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.4...v1.0.5
