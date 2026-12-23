@@ -838,7 +838,6 @@ def split_push_args(args: tuple[str, ...]) -> tuple[list[str], list[str]]:
     :returns: the options and the positional arguments.
     :rtype: tuple[list[str], list[str]]
     """
-    with_value = ("-o", "--push-option", "--repo", "--receive-pack", "--exec")
     options: list[str] = []
     positional: list[str] = []
     rest = iter(args)
@@ -847,9 +846,36 @@ def split_push_args(args: tuple[str, ...]) -> tuple[list[str], list[str]]:
             positional.append(arg)
             continue
         options.append(arg)
-        if arg in with_value:
+        if takes_next_word(arg):
             next(rest, "")
     return options, positional
+
+
+def takes_next_word(option: str) -> bool:
+    """
+    Say whether the value of a push option is the word after it.
+
+    Git takes any unambiguous start of a long option (``--push-o``). An
+    ambiguous one matches here too, which is harmless as git rejects it.
+    In a cluster of short options (``-uo``), ``o`` takes the rest of the
+    word as its value, so it needs the next word only when it is last.
+
+    :param str option: one option of ``git push``.
+    :returns: whether it is a short cluster ending in ``-o``, or is or
+        starts a long option that needs a value. ``-ovalue`` and
+        ``--opt=value`` carry their own.
+    :rtype: bool
+    """
+    if re.fullmatch(r"-[^-o]*o", option):
+        return True
+    long_with_value = (
+        "--exec", "--push-option", "--receive-pack",
+        "--recurse-submodules", "--repo",
+    )  # fmt: skip
+    return len(option) > len("--") and any(
+        full.startswith(option)
+        for full in long_with_value
+    )  # fmt: skip
 
 
 def is_forced(options: list[str]) -> bool:
