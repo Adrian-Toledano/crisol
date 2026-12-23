@@ -6,6 +6,9 @@
 #   ./quickstart.sh             # asks once: model download, image pulls
 #   ./quickstart.sh --yes       # model download and image pulls, no question
 #   ./quickstart.sh --dry-run   # print the commands, run nothing
+#   ./quickstart.sh --mirror    # download the model from ModelScope
+#                               # (modelscope.cn) instead of Hugging Face
+#                               # (off by default; same pinned sha256)
 #
 # With no NVIDIA GPU, no Docker compose or no real-server settings it says
 # so and chats with the fake provider (canned text, no model).
@@ -26,6 +29,7 @@ CONFIG_FILE="${HOME}/.config/crisol/config.yaml"
 ENV_FILE="${ROOT}/deploy/runtime/.env"
 MODEL_FILE="Qwen3-1.7B-Q8_0.gguf"
 MODEL_URL="https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/${MODEL_FILE}"
+MIRROR_URL="https://modelscope.cn/models/Qwen/Qwen3-1.7B-GGUF/resolve/master/${MODEL_FILE}"
 MODEL_SHA256="${CRISOL_MODEL_SHA256:-061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a}"
 
 main() {
@@ -66,7 +70,8 @@ parse_args() {
     case "${arg}" in
       --dry-run) DRY_RUN=1 ;;
       --yes) ASSUME_YES=1 ;;
-      -h | --help) sed -n '3,14p' "${BASH_SOURCE[0]}"; exit 0 ;;
+      --mirror) MODEL_URL="${MIRROR_URL}" ;;
+      -h | --help) sed -n '3,17p' "${BASH_SOURCE[0]}"; exit 0 ;;
       *) echo "quickstart.sh: unknown option ${arg}" >&2; exit 2 ;;
     esac
   done

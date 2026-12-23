@@ -102,6 +102,8 @@ git clone https://github.com/Adrian-Toledano/crisol.git && cd crisol
                   # One question covers both; --yes skips it
                   # (it then waits for Open WebUI, 2 s per poll, up to
                   # CRISOL_WAIT_SECONDS, default 60)
+                  # --mirror downloads the model from ModelScope instead of
+                  # Hugging Face (off by default; same pinned sha256)
 ```
 
 Compose names the project after the folder (`runtime`). If a project with

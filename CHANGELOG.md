@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `crisol model pin <id>` asks the provider for it and writes it into
   `config/models.yaml`. A new repository or file on a pinned source needs a
   new `--sha256`.
+- `./quickstart.sh --mirror` downloads the default model from ModelScope
+  (off by default); the script's pinned sha256 still decides.
 
 ## [1.0.6] - 2026-12-23
 

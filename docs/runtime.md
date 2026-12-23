@@ -302,7 +302,7 @@ Each entry of `models`:
 | `roles` | What the model is for: `chat`, `code` or `critic`. |
 | `context_length` | Optional, tokens; becomes `--ctx-size`. |
 | `file` | Optional, the GGUF name under `models_dir`. |
-| `source` | Optional `{repo, file, revision}` for `crisol model pull`. |
+| `source` | Optional `{repo, file, revision}` for `crisol model pull`, and optionally `sha256` (the digest a download must have) and `mirrors: {modelscope: {repo, revision}}`. See "A second provider" below. |
 | `flags` | Optional raw `llama-server` flags (not `--ctx-size` or `--model`). |
 | `ttl` | Optional idle seconds before llama-swap unloads the model. |
 | `editor_roles` | Optional list of `chat`, `edit`, `apply`, `autocomplete`: the jobs an editor client may give the model (`connect`). Default `[chat, edit, apply]`. |
@@ -400,9 +400,10 @@ llama-swap, so editing the registry does not unload the running model. Only
 |---|---|
 | `crisol model list` | Every model and preset (the `default_model` first, marked `(default)`), whether its file is on disk, and a line when `llama-swap.yaml` is out of date or missing. |
 | `crisol model show <id>` | One model's parameters and its numbers from `bench.csv`. |
-| `crisol model add <id> [options]` | Registers a base (`--repo`, `--file`, `--source-file`, `--revision`, `--alias`, `--role`) or a preset on a registered base. `--ctx-size`, `--flag` and `--ttl` apply to both. |
+| `crisol model add <id> [options]` | Registers a base (`--repo`, `--file`, `--source-file`, `--revision`, `--alias`, `--role`) or a preset on a registered base. `--sha256` pins the source digest. `--ctx-size`, `--flag` and `--ttl` apply to both. |
+| `crisol model pin <id> [--provider P]` | Asks the provider for the digest of the model's file, without downloading it, and writes it as `source.sha256`. Compare it with the model card once. |
 | `crisol model set <id> [options]` | Changes an existing base or preset; an unknown id is an error, so a typo creates nothing. |
-| `crisol model pull <id> [--force] [--dry-run] [--vram 8GiB] [--yes]` | Checks that weights plus KV cache fit, shows the licence of the model card and asks to continue, then downloads. `--force` downloads anyway; `--dry-run` only checks and shows the licence; `--yes` skips the question. |
+| `crisol model pull <id> [--force] [--dry-run] [--vram 8GiB] [--yes] [--provider P]` | Checks that weights plus KV cache fit, shows the licence of the model card and asks to continue, then downloads. `--force` downloads anyway; `--dry-run` only checks and shows the licence; `--yes` skips the question. |
 | `crisol model remove <base> --file\|--presets\|--all` | Deletes the GGUF, the presets, or both and the entry. `<base>:<preset>` removes that preset and takes no flag. `--file` and `--all` refuse while the model is loaded. |
 | `crisol model apply [--yes\|-y]` | Generates the config, validates it with `llama-swap -validate` when the container runs, and writes it. |
 | `crisol runtime status` | Loaded models, state, configured idle ttl and GPU memory when `nvidia-smi` can be read. |
@@ -558,6 +559,9 @@ Downloads and folders:
   uses `huggingface_hub` and needs `pip install 'crisol-ai[hf]'`. There is
   no fallback from one to the other. Gated repositories need `HF_TOKEN` in
   the environment.
+- `model_provider` (`huggingface`, the default, or `modelscope`) and
+  `crisol model pull --provider` choose where the file comes from. See "A
+  second provider" below.
 - `CRISOL_CONFIG` names the settings file to read instead of
   `~/.config/crisol/config.yaml`. The file must exist. Other `CRISOL_<KEY>`
   variables override single keys.
@@ -568,8 +572,52 @@ Downloads and folders:
   `models.yaml` for `list` and `show`; `add` and `set` still edit it) and
   `hardware: nvidia-smi` (with the default `fake`, `pull` needs `--vram`).
 
+A second provider (ModelScope, ADR-0043):
+
+- From a network where Hugging Face is slow or blocked, pull from ModelScope
+  (modelscope.cn) with `crisol model pull <id> --provider modelscope`, or set
+  `model_provider: modelscope` in `~/.config/crisol/config.yaml`. It uses
+  plain HTTPS, needs no account and adds no dependency. The choice is always
+  explicit: Crisol never switches provider by itself when one fails.
+- ModelScope names its default branch `master`. A source whose revision is
+  `main` is looked up at `master`; give another revision or a commit with
+  `mirrors:` in `source`, because commit hashes differ between hosts:
+
+  ```yaml
+  source:
+    repo: Qwen/Qwen3-8B-GGUF
+    file: Qwen3-8B-Q4_K_M.gguf
+    revision: main
+    sha256: d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785
+    mirrors:
+      modelscope: {repo: Qwen/Qwen3-8B-GGUF, revision: master}
+  ```
+
+- `sha256` is optional. When it is set, every download is refused, before any
+  byte is fetched and with the part file deleted, if the server declares a
+  different digest, and the finished file is hashed against it. The digest
+  that a mirror declares is not a proof by itself, so pin it once from a
+  source you trust: `crisol model pin <id>`, then compare the digest with the
+  model card.
+- The licence of both cards is shown before the question: the mirror's and
+  the original's from Hugging Face (shown as `unknown` when Hugging Face
+  cannot be reached), with a warning when they differ. Gated and
+  custom-licence models are not supported.
+- Resume asks the CDN for a `Range`. If the CDN ignores it, the download
+  restarts from zero and still finishes; the signed CDN URL is resolved
+  again on every request.
+- `hf_base_url: https://hf-mirror.com` points the `http` downloader at a
+  Hugging Face compatible mirror (for example hf-mirror) without a new
+  provider. It is not used by `model_download: hub`.
+- `./quickstart.sh --mirror` downloads the default model from ModelScope
+  instead of Hugging Face (off by default); the pinned sha256 of the script
+  still decides whether the file is kept.
+
 Known limits:
 
+- The ModelScope API is undocumented: the adapter uses the calls its website
+  makes. If one changes, a pull fails with an error; it never takes an
+  unverified file. Download speed from your network is unmeasured.
 - The fit check is calibrated on two models and does not estimate
   `--n-cpu-moe` (MoE) models (see `docs/examples/models-moe.yaml`).
 - A `file` in a subfolder of the models folder always shows as missing.
