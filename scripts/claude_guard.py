@@ -421,6 +421,8 @@ class Judge:
             self.outer.append(self.cwd)
             return None
         if words == [")"]:
+            if not self.outer:
+                raise Unreadable("unbalanced )")
             self.cwd = self.outer.pop()
             return None
         git_dir, words = strip_prefix(words)

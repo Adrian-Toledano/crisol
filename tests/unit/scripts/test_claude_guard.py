@@ -524,6 +524,24 @@ def test_a_shift_in_arithmetic_is_not_a_heredoc(
     assert "main" in reason
 
 
+def test_a_stray_parenthesis_word_is_refused_with_a_reason(
+    repos: Path,
+) -> None:
+    """
+    An escaped ``)`` looks like the end of a subshell that never began.
+
+    :param Path repos: the two repositories.
+    :returns: a pass means there is a reason and no crash.
+    :rtype: None
+    """
+    script = load_script()
+
+    reason = script.refusal('echo ")"; \\) ; git commit', repos / "work")
+
+    assert reason is not None
+    assert "cannot tell" in reason
+
+
 def run_hook(payload: str) -> subprocess.CompletedProcess[str]:
     """
     Run the script as Claude Code does, with the JSON on stdin.
