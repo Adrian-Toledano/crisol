@@ -22,8 +22,8 @@ Reversible choices inside the approved plan:
 - fixing a bug a reviewer or a test found;
 - a threshold that follows a number already measured;
 - documentation-only changes, including merging a docs-only PR when CI is
-  green (the standing rule), except a PR that edits `README.md`, a licence
-  notice or other public wording: tier 3 wins and the owner decides;
+  green (the standing rule), except a PR that edits a licence notice or other public wording
+  (the README is covered by the rule in tier 3): tier 3 wins and the owner decides;
 - splitting work between agents and the order of the merges.
 
 **Tier 2: the coordinator decides, states the choice and the reason, and the
@@ -40,9 +40,11 @@ wait for an answer, and a change of mind costs one small commit.
 - anything that touches the owner's running stack, config or real data files;
 - CPU or GPU time, downloads and anything that changes how his machine behaves;
 - merging a code PR that the standing grant below does not cover, and every release and tag;
-- public wording (README, licence notices) and anything hard to undo;
-- the README review: the owner is the main reviewer (2026-12-22); agents may
-  help edit and check small changes, never take the review over;
+- public wording (licence notices, not the README) and anything hard to undo;
+- the README (owner, 2026-12-23, replacing the rule of 2026-12-22): the
+  coordinator may edit, approve and merge README changes, with as few
+  modifications as possible unless the owner instructs a larger one; a rewrite
+  or a change of the project's claims still goes to the owner first;
 - a failure not fixed after two tries, or a plan that is silent or in conflict.
 
 ## Habits that make it work
