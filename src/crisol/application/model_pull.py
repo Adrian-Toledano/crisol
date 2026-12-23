@@ -26,7 +26,12 @@ from crisol.domain.errors import (
     TruncatedGguf,
 )
 from crisol.domain.gguf import GgufHeader
-from crisol.domain.model_files import ModelSource, Progress, RemoteFile
+from crisol.domain.model_files import (
+    ModelSource,
+    Progress,
+    RemoteFile,
+    require_pinned,
+)
 from crisol.domain.models import ModelSpec, SharedSettings
 from crisol.domain.ports import ModelStore
 from crisol.domain.sizes import GIB, MIB
@@ -129,9 +134,12 @@ def plan_pull(
     :raises InvalidGguf: If the header is unreadable or longer than the
         window.
     :raises SourceUnavailable: If the source cannot be reached.
+    :raises ChecksumMismatch: If the source pins a sha256 the server does
+        not declare.
     """
     source = pullable_source(spec)
     remote = store.inspect(source)
+    require_pinned(remote)
     header = read_remote_header(store, remote, parse, window)
     text = flag_text(spec, shared)
     cache_type = pull_cache_type(text, on_cpu)

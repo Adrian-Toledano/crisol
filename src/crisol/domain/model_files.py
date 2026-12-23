@@ -5,6 +5,8 @@ import string
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
+from crisol.domain.errors import ChecksumMismatch
+
 SHA256_LENGTH = 64
 LOWER_HEX = frozenset(string.hexdigits.lower())
 PLAIN_FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
@@ -286,6 +288,22 @@ def licence_from_tags(tags: Iterable[str]) -> str | None:
             if name:
                 return name
     return None
+
+
+def require_pinned(remote: RemoteFile) -> None:
+    """
+    Refuse a server that declares another digest than the pinned one.
+
+    :param RemoteFile remote: What the server declared, with the source
+        that carries the pin.
+    :returns: Nothing. A source without a pin always passes.
+    :rtype: None
+    :raises ChecksumMismatch: If the pin is set and differs from the
+        declared digest; `expected` is the pin.
+    """
+    pin = remote.source.sha256
+    if pin is not None and pin != remote.sha256:
+        raise ChecksumMismatch(remote.source.file, pin, remote.sha256)
 
 
 def require_length(length: int) -> None:

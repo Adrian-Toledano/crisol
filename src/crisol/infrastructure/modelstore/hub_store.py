@@ -41,6 +41,7 @@ from crisol.domain.model_files import (
     RemoteFile,
     licence_from_tags,
     require_length,
+    require_pinned,
 )
 from crisol.infrastructure.modelstore.http_store import (
     auth_headers,
@@ -203,6 +204,7 @@ class HubModelStore:
             disk fails.
         """
         remote = self.inspect(source)
+        require_pinned(remote)
         final = self.directory / source.file
         if is_complete(final, remote):
             yield done_progress(remote)

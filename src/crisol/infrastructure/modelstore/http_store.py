@@ -42,6 +42,7 @@ from crisol.domain.model_files import (
     is_plain_file_name,
     licence_from_tags,
     require_length,
+    require_pinned,
 )
 from crisol.domain.sizes import MIB
 
@@ -188,17 +189,19 @@ class HttpModelStore:
         :rtype: Iterator[Progress]
         :raises SourceUnavailable: If the hub cannot be reached or the body
             ends early. The part file is kept for a later resume.
-        :raises ChecksumMismatch: If the bytes do not match. The part file
-            is deleted.
+        :raises ChecksumMismatch: If the bytes do not match, or the source
+            pins another SHA-256 than the server declares (nothing is
+            fetched). The part file is deleted.
         :raises ModelStoreError: For a disk failure or too many bytes.
         """
         remote = self.inspect(source)
         final = self.directory / source.file
+        part = Path(f"{final}{PART_SUFFIX}")
+        require_pinned_or_drop(remote, part)
         if is_complete(final, remote):
             yield done_progress(remote)
             verify(final, remote)
             return
-        part = Path(f"{final}{PART_SUFFIX}")
         yield from fetch_part(self._link, remote, part)
         verify_part(part, remote)
         replace_file(part, final)
@@ -483,6 +486,23 @@ def done_progress(remote: RemoteFile) -> Progress:
     :rtype: Progress
     """
     return Progress(remote.source.file, remote.size_bytes, remote.size_bytes)
+
+
+def require_pinned_or_drop(remote: RemoteFile, part: Path) -> None:
+    """
+    Refuse a pin the server does not declare and delete the part file.
+
+    :param RemoteFile remote: What the server declared.
+    :param Path part: The part file of the download.
+    :returns: Nothing.
+    :rtype: None
+    :raises ChecksumMismatch: If the pin differs; the part file is gone.
+    """
+    try:
+        require_pinned(remote)
+    except ChecksumMismatch:
+        part.unlink(missing_ok=True)
+        raise
 
 
 def verify(path: Path, remote: RemoteFile) -> None:

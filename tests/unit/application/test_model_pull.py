@@ -33,6 +33,7 @@ from crisol.application.model_pull import (
     render_plan,
 )
 from crisol.domain.errors import (
+    ChecksumMismatch,
     InvalidGguf,
     ModelStoreError,
     SourceUnavailable,
@@ -560,6 +561,24 @@ def test_plan_pull_without_a_source_is_an_error(tmp_path: Path) -> None:
     store = seeded_store(tmp_path, SMALL)
     with pytest.raises(PullError, match="no source"):
         plan_for(store, make_spec(source=None))
+
+
+def test_plan_pull_refuses_a_pin_the_server_does_not_declare(
+    tmp_path: Path,
+) -> None:
+    """
+    The plan stops before the question when the pin differs from the server.
+
+    :param Path tmp_path: Pytest temp dir.
+    :returns: Nothing. Passes when ChecksumMismatch is raised and no head
+        bytes were read.
+    :rtype: None
+    """
+    store = seeded_store(tmp_path, SMALL)
+    pin = ModelSource(SOURCE.repo, SOURCE.file, sha256="0" * 64)
+    with pytest.raises(ChecksumMismatch):
+        plan_for(store, make_spec(source=pin))
+    assert store.head_lengths == []
 
 
 def test_plan_pull_refuses_a_source_file_that_is_not_the_model_file(

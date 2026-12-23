@@ -15,6 +15,7 @@ from crisol.domain.model_files import (
     Progress,
     RemoteFile,
     require_length,
+    require_pinned,
 )
 
 DEFAULT_CHUNK_BYTES = 1024
@@ -150,9 +151,11 @@ class FakeModelStore:
         :returns: One update per chunk. The last one is done.
         :rtype: Iterator[Progress]
         :raises SourceUnavailable: If the source was never seeded.
-        :raises ChecksumMismatch: If the bytes do not match the SHA-256.
+        :raises ChecksumMismatch: If the bytes do not match the SHA-256, or
+            the source pins another one than the declared.
         """
         remote = self._remote(source)
+        require_pinned(self.inspect(source))
         total = len(remote.content)
         yield from self._chunks(source.file, total)
         self._verify(source.file, remote)

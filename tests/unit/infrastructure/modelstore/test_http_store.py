@@ -701,3 +701,21 @@ def test_tags_that_are_not_a_list_give_no_licence() -> None:
         return_value=httpx.Response(200, json={"tags": "license:mit"})
     )
     assert rig.store.licence(SOURCE) is None
+
+
+def test_a_refused_pin_deletes_the_part_file_and_fetches_nothing() -> None:
+    """
+    A pin that differs from the server digest leaves no part file behind.
+
+    :returns: Nothing. Passes when ChecksumMismatch is raised, the part
+        file is gone and no request reached the CDN.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    part_of(rig).write_bytes(CONTENT[:100])
+    pinned = ModelSource(SOURCE.repo, SOURCE.file, sha256="0" * 64)
+    with pytest.raises(ChecksumMismatch):
+        list(rig.store.download(pinned))
+    assert not part_of(rig).exists()
+    assert not [r for r in rig.hub.requests if r.url.host == "cdn.test"]
