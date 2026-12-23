@@ -49,10 +49,17 @@ Flow for a checkpoint:
 8. After a release tag is pushed, delete the merged branches other than
    `main`, local and remote, and remove their worktrees; check each is merged
    first and keep any that is not.
-9. Report to the user in the "Checkpoint report format" of CLAUDE.md. Pass
+9. Close every loose end before the report (owner rule, 2026-12-23): re-run
+   the reviewer and `mutation-checker` on the final head after any fix batch,
+   check CI on that head, and do the real-system checks that need no window
+   (dry-run, read-only, in scratch). If something needs the user's GPU, a
+   download window or time, ask for it in one question before the PR is
+   called ready. Do not merge with a "not verified" list of things that could
+   have been checked.
+10. Report to the user in the "Checkpoint report format" of CLAUDE.md. Pass
    on the agents' findings as they are, with line-range links and what was
-   done in each fragment. Do not shorten them away. Say what you did not
-   verify.
+   done in each fragment. Do not shorten them away. Say what is left only if
+   it truly cannot be checked in the PR, and why.
 
 Merging and tags:
 - Never create a tag or a release unless the user asks.
