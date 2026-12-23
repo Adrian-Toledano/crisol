@@ -10,7 +10,7 @@ The file is ordered constants, classes, then functions.
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from crisol.application.fit_check import (
     CacheType,
@@ -27,6 +27,7 @@ from crisol.domain.errors import (
 )
 from crisol.domain.gguf import GgufHeader
 from crisol.domain.model_files import (
+    HUGGING_FACE,
     ModelSource,
     Progress,
     RemoteFile,
@@ -44,6 +45,10 @@ SIZE_UNITS = {
     "gib": GIB,
 }
 CHECKED_LICENCES = frozenset({"apache-2.0", "mit"})
+UNCHECKED_WARNING = (
+    "warning: this licence has not been checked by Crisol; "
+    "reading and following it is your own responsibility"
+)
 HeaderParser = Callable[[bytes, int, str], GgufHeader]
 
 
@@ -180,6 +185,27 @@ def pullable_source(spec: ModelSpec) -> ModelSource:
             f"{spec.runtime_id} --file ... --source-file ...'"
         )
     return source
+
+
+def provider_spec(spec: ModelSpec, provider: str) -> ModelSpec:
+    """
+    Give the spec with its source as one provider knows it.
+
+    :param ModelSpec spec: The model.
+    :param str provider: "huggingface" or "modelscope".
+    :returns: The spec itself for Hugging Face, else a copy whose source
+        is the provider's view (the mirror entry, else the default
+        branch). The pin is kept.
+    :rtype: ModelSpec
+    :raises PullError: If the model has no source.
+    :raises ValueError: If the provider is unknown.
+    """
+    source = spec.source
+    if source is None:
+        raise PullError(f"{spec.runtime_id} has no source to pull from")
+    if provider == HUGGING_FACE:
+        return spec
+    return replace(spec, source=source.for_provider(provider))
 
 
 def read_remote_header(
@@ -321,10 +347,41 @@ def render_licence_notice(licence: str | None) -> str:
     if licence in CHECKED_LICENCES:
         return f"licence: {licence}"
     name = "licence unknown" if licence is None else f"licence: {licence}"
-    return (
-        f"{name}\nwarning: this licence has not been checked by Crisol; "
-        "reading and following it is your own responsibility"
-    )
+    return f"{name}\n{UNCHECKED_WARNING}"
+
+
+def render_licences(
+    provider: str, shown: str | None, original: str | None
+) -> str:
+    """
+    Describe the licence of a pull from one provider.
+
+    From Hugging Face it is the single notice of `render_licence_notice`.
+    From a mirror both cards are printed: the mirror's and the original's
+    (read from Hugging Face). A warning follows when they differ, and the
+    usual one when a licence is unchecked or unknown.
+
+    :param str provider: The provider the file comes from.
+    :param str | None shown: The licence of that provider's card.
+    :param str | None original: The licence of the original card on
+        Hugging Face, or None when unknown.
+    :returns: The text to print.
+    :rtype: str
+    """
+    if provider == HUGGING_FACE:
+        return render_licence_notice(shown)
+    lines = [
+        f"licence at {provider}: {shown or 'unknown'}",
+        f"licence at {HUGGING_FACE}: {original or 'unknown'}",
+    ]
+    if shown is not None and original is not None and shown != original:
+        lines.append(
+            f"warning: the licences differ ({provider}: {shown}, "
+            f"{HUGGING_FACE}: {original}); read both before you continue"
+        )
+    if not {shown, original} <= CHECKED_LICENCES:
+        lines.append(UNCHECKED_WARNING)
+    return "\n".join(lines)
 
 
 def parse_size(text: str) -> int:

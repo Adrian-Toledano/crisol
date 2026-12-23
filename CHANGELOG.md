@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `source:` in `config/models.yaml` may pin a `sha256` and list `mirrors:`
   for another provider (`modelscope: {repo, revision}`). Both are optional
   (ADR-0043).
+- ModelScope as a second provider of GGUF files, over plain HTTPS with no new
+  dependency: `crisol model pull --provider modelscope`, or the
+  `model_provider` setting. The choice is explicit; there is no fallback. A
+  pull from ModelScope shows the licence of both cards and warns when they
+  differ. A pinned `sha256` makes every store refuse a server that declares
+  another digest, before any byte is fetched. `hf_base_url` points the HTTP
+  downloader at a Hugging Face compatible mirror such as hf-mirror.
 
 ## [1.0.6] - 2026-12-23
 

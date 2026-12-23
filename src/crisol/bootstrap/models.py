@@ -20,6 +20,7 @@ from crisol.application.model_remove import RemoveTools
 from crisol.application.safe_write import SafeWriter
 from crisol.bootstrap.ports import build_fake_registry, build_runtime
 from crisol.config.settings import Settings
+from crisol.domain.model_files import MODELSCOPE
 from crisol.domain.models import (
     SharedSettings,
 )
@@ -45,8 +46,14 @@ from crisol.infrastructure.llamaswap.validate import (
     compose_target,
     write_validated,
 )
-from crisol.infrastructure.modelstore.http_store import HttpModelStore
+from crisol.infrastructure.modelstore.http_store import (
+    DEFAULT_BASE_URL,
+    HttpModelStore,
+)
 from crisol.infrastructure.modelstore.hub_store import HubModelStore
+from crisol.infrastructure.modelstore.modelscope_store import (
+    ModelScopeModelStore,
+)
 from crisol.infrastructure.registry.routing_reader import read_route_policy
 from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 from crisol.infrastructure.registry.yaml_writer import (
@@ -58,26 +65,35 @@ from crisol.infrastructure.registry.yaml_writer import (
 LLAMA_SWAP_SERVICE = "llama-swap"
 
 
-def build_model_store(settings: Settings) -> ModelStore:
+def build_model_store(
+    settings: Settings, provider: str | None = None
+) -> ModelStore:
     """
     Create the `ModelStore` the settings ask for. There is no fallback.
 
     Building the hub store does not import `huggingface_hub`; if the library
     is missing, the first use raises an error with the install command.
 
-    :param Settings settings: Supplies `model_download`, `models_dir` and
-        `hf_token`.
-    :returns: `HttpModelStore` for "http", `HubModelStore` for "hub", else
-        the in-memory fake.
+    :param Settings settings: Supplies `model_download`, `model_provider`,
+        `hf_base_url`, `models_dir` and `hf_token`.
+    :param str | None provider: "huggingface" or "modelscope" to override
+        `settings.model_provider`, or None to use it.
+    :returns: The in-memory fake for "fake". Else `ModelScopeModelStore`
+        for the ModelScope provider; for Hugging Face, `HttpModelStore`
+        for "http" (at `hf_base_url` when set) and `HubModelStore` for
+        "hub".
     :rtype: ModelStore
     """
+    if settings.model_download == "fake":
+        return FakeModelStore()
+    if (provider or settings.model_provider) == MODELSCOPE:
+        return ModelScopeModelStore(settings.models_dir)
     token = settings.hf_token
     secret = token.get_secret_value() if token else None
-    if settings.model_download == "http":
-        return HttpModelStore(settings.models_dir, token=secret)
     if settings.model_download == "hub":
         return HubModelStore(settings.models_dir, token=secret)
-    return FakeModelStore()
+    base_url = settings.hf_base_url or DEFAULT_BASE_URL
+    return HttpModelStore(settings.models_dir, base_url, token=secret)
 
 
 def build_header_parser() -> HeaderParser:

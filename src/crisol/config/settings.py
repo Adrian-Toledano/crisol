@@ -66,6 +66,13 @@ class Settings(BaseSettings):
         (plain HTTP, the default), "hub" (`huggingface_hub`, needs `pip
         install 'crisol-ai[hf]'`) or "fake" (in memory, for tests). The
         choice is explicit: there is no fallback from one to another.
+    :ivar str model_provider: Where `crisol model pull` downloads from:
+        "huggingface" (the default) or "modelscope" (ADR-0043). `model pull
+        --provider` overrides it for one pull. There is no automatic
+        fallback from one to the other.
+    :ivar str | None hf_base_url: The URL of a Hugging Face compatible hub
+        for the "http" downloader, for example `https://hf-mirror.com`.
+        None means `https://huggingface.co`.
     :ivar Path models_dir: Where downloaded GGUF files live. A leading `~`
         means the home directory.
     :ivar SecretStr | None hf_token: Hugging Face token for gated
@@ -108,6 +115,8 @@ class Settings(BaseSettings):
         validate_default=True,
     )
     model_download: Literal["http", "hub", "fake"] = "http"
+    model_provider: Literal["huggingface", "modelscope"] = "huggingface"
+    hf_base_url: str | None = None
     models_dir: Path = Field(
         default=Path("~/models"),
         validate_default=True,

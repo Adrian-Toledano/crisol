@@ -119,8 +119,11 @@ def install(
         assert isinstance(settings, Settings)
         return make_catalog(flags, with_source, file)
 
-    def build_store(settings: Settings) -> ModelStore:
+    def build_store(
+        settings: Settings, provider: str | None = None
+    ) -> ModelStore:
         assert isinstance(settings, Settings)
+        assert provider in (None, "huggingface")
         return store
 
     def hardware(settings: Settings) -> HardwareDetector:
@@ -958,7 +961,9 @@ def test_a_store_that_cannot_be_built_is_a_clean_exit(
     """
     install(monkeypatch, tmp_path)
 
-    def build_store(_settings: Settings) -> ModelStore:
+    def build_store(
+        _settings: Settings, _provider: str | None = None
+    ) -> ModelStore:
         raise ModelStoreError("no models folder")
 
     monkeypatch.setattr(model_module, "build_model_store", build_store)
@@ -1074,3 +1079,145 @@ def test_progress_on_a_terminal_redraws_one_line_from_the_first_percent(
     output = capsys.readouterr().out
     assert output.count("\r") == 3
     assert output.count("\n") == 2
+
+
+def install_mirror(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    licences: tuple[str | None, str | None],
+) -> tuple[FakeModelStore, FakeModelStore]:
+    """
+    Put a Hugging Face store and a ModelScope store in place.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :param tuple[str | None, str | None] licences: The licence tag of the
+        ModelScope card, then of the Hugging Face card; None for no tag.
+    :returns: The Hugging Face store and the ModelScope store.
+    :rtype: tuple[FakeModelStore, FakeModelStore]
+    """
+    hugging_face = install(monkeypatch, tmp_path)
+    scoped = FakeModelStore()
+    scoped_source = SOURCE.for_provider("modelscope")
+    content = hugging_face.read_head(SOURCE, 1 << 20)
+    scoped.seed_remote(scoped_source, content)
+    scoped.seed_licence(scoped_source, licences[0])
+    hugging_face.seed_licence(SOURCE, licences[1])
+    asked: list[str] = []
+
+    def build_store(
+        settings: Settings, provider: str | None = None
+    ) -> ModelStore:
+        chosen = provider or settings.model_provider
+        asked.append(chosen)
+        return scoped if chosen == "modelscope" else hugging_face
+
+    monkeypatch.setattr(model_module, "build_model_store", build_store)
+    return hugging_face, scoped
+
+
+def test_provider_modelscope_downloads_from_the_modelscope_store(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    `--provider modelscope` pulls through the ModelScope store, with the
+    ModelScope view of the source.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the file lands in the ModelScope store
+        only.
+    :rtype: None
+    """
+    hugging_face, scoped = install_mirror(
+        monkeypatch, tmp_path, ("apache-2.0", "apache-2.0")
+    )
+    code, _ = pull("--provider", "modelscope")
+    assert code == 0
+    assert [f.name for f in scoped.files()] == ["a.gguf"]
+    assert hugging_face.files() == ()
+
+
+def test_the_provider_setting_is_the_default_provider(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    Without `--provider`, `model_provider` decides.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the setting picks ModelScope, and the
+        flag picks Hugging Face against it.
+    :rtype: None
+    """
+    hugging_face, scoped = install_mirror(
+        monkeypatch, tmp_path, ("apache-2.0", "apache-2.0")
+    )
+    monkeypatch.setenv("CRISOL_MODEL_PROVIDER", "modelscope")
+    code, _ = pull()
+    assert code == 0
+    assert [f.name for f in scoped.files()] == ["a.gguf"]
+    code, _ = pull("--provider", "huggingface")
+    assert code == 0
+    assert [f.name for f in hugging_face.files()] == ["a.gguf"]
+
+
+def test_an_unknown_provider_is_a_clean_exit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A provider that does not exist names the valid ones and downloads
+    nothing.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the exit code is 1 and both providers
+        are listed.
+    :rtype: None
+    """
+    store = install(monkeypatch, tmp_path)
+    code, output = pull("--provider", "nowhere")
+    assert code == 1
+    assert "huggingface" in output
+    assert "modelscope" in output
+    assert store.files() == ()
+
+
+def test_a_mirror_pull_shows_both_licences_and_warns_when_they_differ(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    The mirror's licence and the original's are both printed, before the
+    download, with a warning when they differ.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when both are named, the warning comes before
+        the progress and the pull still goes on with --yes.
+    :rtype: None
+    """
+    install_mirror(monkeypatch, tmp_path, ("apache-2.0", "gemma"))
+    code, output = pull("--provider", "modelscope")
+    assert code == 0
+    assert "modelscope: apache-2.0" in output
+    assert "huggingface: gemma" in output
+    assert output.index("differ") < output.index("100%")
+
+
+def test_a_mirror_pull_with_an_unknown_original_licence_goes_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    An original card with no readable licence is unknown, not an error.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the output says unknown and the file is
+        downloaded.
+    :rtype: None
+    """
+    _, scoped = install_mirror(monkeypatch, tmp_path, ("apache-2.0", None))
+    code, output = pull("--provider", "modelscope")
+    assert code == 0
+    assert "huggingface: unknown" in output
+    assert [f.name for f in scoped.files()] == ["a.gguf"]

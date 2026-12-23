@@ -664,3 +664,58 @@ def test_backend_rejects_an_unknown_value_and_names_the_field(
     assert "backend" in message
     for valid in ("cuda", "cpu"):
         assert valid in message
+
+
+def test_the_provider_defaults_to_hugging_face_with_no_mirror_url() -> None:
+    """
+    No setting means Hugging Face and its own URL.
+
+    :returns: Nothing. Passes when both defaults are as documented.
+    :rtype: None
+    """
+    settings = Settings()
+    assert settings.model_provider == "huggingface"
+    assert settings.hf_base_url is None
+
+
+def test_the_provider_and_the_base_url_come_from_yaml_and_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    `model_provider` and `hf_base_url` are read from the file and `CRISOL_`.
+
+    :param Path tmp_path: An empty directory.
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :returns: Nothing. Passes when the file sets them and the environment
+        wins.
+    :rtype: None
+    """
+    path = write_config(
+        tmp_path,
+        "model_provider: modelscope\nhf_base_url: https://hf-mirror.com\n",
+    )
+    settings = load_settings(path)
+    assert settings.model_provider == "modelscope"
+    assert settings.hf_base_url == "https://hf-mirror.com"
+    monkeypatch.setenv("CRISOL_MODEL_PROVIDER", "huggingface")
+    assert load_settings(path).model_provider == "huggingface"
+
+
+def test_an_unknown_provider_is_rejected_and_valid_ones_are_listed(
+    tmp_path: Path,
+) -> None:
+    """
+    A provider that does not exist is a config error naming the choices.
+
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when the message names the setting and both
+        valid values.
+    :rtype: None
+    """
+    path = write_config(tmp_path, "model_provider: nowhere\n")
+    with pytest.raises(ConfigError) as raised:
+        load_settings(path)
+    message = str(raised.value)
+    assert "model_provider" in message
+    assert "huggingface" in message
+    assert "modelscope" in message

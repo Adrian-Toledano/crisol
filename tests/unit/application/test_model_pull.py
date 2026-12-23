@@ -26,10 +26,12 @@ from crisol.application.model_pull import (
     parse_size,
     percent_of,
     plan_pull,
+    provider_spec,
     read_licence,
     read_remote_header,
     refusal,
     render_licence_notice,
+    render_licences,
     render_plan,
 )
 from crisol.domain.errors import (
@@ -40,7 +42,14 @@ from crisol.domain.errors import (
     TruncatedGguf,
 )
 from crisol.domain.gguf import GgufHeader
-from crisol.domain.model_files import ModelSource, Progress, RemoteFile
+from crisol.domain.model_files import (
+    HUGGING_FACE,
+    MODELSCOPE,
+    Mirror,
+    ModelSource,
+    Progress,
+    RemoteFile,
+)
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.domain.sizes import GIB, MIB
 from crisol.infrastructure.fakes.model_store import FakeModelStore
@@ -799,3 +808,104 @@ def test_an_unknown_licence_is_said_to_be_unknown_with_a_warning() -> None:
     notice = render_licence_notice(None)
     assert "licence unknown" in notice
     assert "responsibility" in notice
+
+
+def test_provider_spec_gives_the_spec_with_the_providers_source() -> None:
+    """
+    The spec of a ModelScope pull carries the mirror's repo and revision.
+
+    :returns: Nothing. Passes when the source follows the provider and the
+        Hugging Face view is the spec itself.
+    :rtype: None
+    """
+    source = ModelSource(
+        "org/repo",
+        "a.gguf",
+        mirrors=(Mirror(MODELSCOPE, "other/repo", "abc"),),
+    )
+    spec = make_spec(source=source)
+    assert provider_spec(spec, HUGGING_FACE) is spec
+    scoped = provider_spec(spec, MODELSCOPE)
+    assert scoped.source is not None
+    assert (scoped.source.repo, scoped.source.revision) == (
+        "other/repo",
+        "abc",
+    )
+    assert scoped.file == spec.file
+
+
+def test_provider_spec_without_a_source_is_an_error() -> None:
+    """
+    A model with no source cannot be pulled from any provider.
+
+    :returns: Nothing. Passes when PullError names the model.
+    :rtype: None
+    """
+    with pytest.raises(PullError, match="no source"):
+        provider_spec(make_spec(source=None), MODELSCOPE)
+
+
+def test_the_default_provider_shows_the_one_licence_line() -> None:
+    """
+    For Hugging Face nothing changes: one licence, the usual warning rules.
+
+    :returns: Nothing. Passes when the text equals the single notice.
+    :rtype: None
+    """
+    assert render_licences(HUGGING_FACE, "mit", None) == "licence: mit"
+
+
+def test_a_mirror_shows_both_licences_without_a_warning_when_they_agree() -> (
+    None
+):
+    """
+    The same checked licence on both cards is printed twice, no warning.
+
+    :returns: Nothing. Passes when both providers are named and nothing
+        warns.
+    :rtype: None
+    """
+    text = render_licences(MODELSCOPE, "apache-2.0", "apache-2.0")
+    assert "modelscope: apache-2.0" in text
+    assert "huggingface: apache-2.0" in text
+    assert "warning" not in text
+
+
+def test_a_mirror_warns_when_the_licences_differ() -> None:
+    """
+    Two different licences are a warning that names both.
+
+    :returns: Nothing. Passes when the warning says they differ.
+    :rtype: None
+    """
+    text = render_licences(MODELSCOPE, "apache-2.0", "mit")
+    assert "differ" in text
+    assert "apache-2.0" in text
+    assert "mit" in text
+
+
+def test_a_mirror_with_an_unknown_original_licence_warns() -> None:
+    """
+    When the original card cannot be read the licence is unverified.
+
+    :returns: Nothing. Passes when the original is called unknown and the
+        text warns.
+    :rtype: None
+    """
+    text = render_licences(MODELSCOPE, "apache-2.0", None)
+    assert "huggingface: unknown" in text
+    assert "warning" in text
+    assert "differ" not in text
+
+
+def test_an_unchecked_licence_at_a_mirror_gets_the_usual_warning() -> None:
+    """
+    Both cards agree on a licence Crisol has not checked: the usual warning.
+
+    :returns: Nothing. Passes when the responsibility warning is present
+        and the "differ" one is not.
+    :rtype: None
+    """
+    text = render_licences(MODELSCOPE, "gemma", "gemma")
+    assert "responsibility" in text
+    assert "differ" not in text
