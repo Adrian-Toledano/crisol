@@ -942,3 +942,128 @@ def test_a_file_of_one_byte_is_listed() -> None:
     rig = ModelScopeRig()
     list_with(rig, entry(Size=1))
     assert rig.store.inspect(SOURCE).size_bytes == 1
+
+
+@pytest.mark.parametrize("text", ["[1]", '{"Data": 3}', "nope"])
+def test_an_unreadable_reply_message_is_exact(text: str) -> None:
+    """
+    The message of an unreadable reply is exactly the documented one.
+
+    :param str text: The body.
+    :returns: Nothing. Passes when the whole message matches.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    rig.server.answer_with(files_path(), httpx.Response(200, text=text))
+    with pytest.raises(ModelStoreError) as caught:
+        rig.store.inspect(SOURCE)
+    assert str(caught.value) == "ModelScope gave an unreadable reply"
+
+
+def test_a_failed_envelope_without_a_message_is_exact() -> None:
+    """
+    The default reason is the whole text after the colon.
+
+    :returns: Nothing. Passes when the whole message matches.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    body = {"Code": 1, "Success": False}
+    rig.server.answer_with(files_path(), httpx.Response(200, json=body))
+    with pytest.raises(SourceUnavailable) as caught:
+        rig.store.inspect(SOURCE)
+    assert str(caught.value) == (
+        "ModelScope refused the request: no reason given"
+    )
+
+
+def test_an_unreadable_file_list_message_is_exact() -> None:
+    """
+    The message of a file list that is not a list is exact.
+
+    :returns: Nothing. Passes when the whole message matches.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    rig.server.answer_with(files_path(), envelope({"Files": "no"}))
+    with pytest.raises(ModelStoreError) as caught:
+        rig.store.inspect(SOURCE)
+    assert str(caught.value) == "ModelScope gave an unreadable file list"
+
+
+def test_an_entry_without_a_digest_message_is_exact() -> None:
+    """
+    The message of a refused entry names the file and the cause.
+
+    :returns: Nothing. Passes when the whole message matches.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    list_with(rig, entry(Size=None))
+    with pytest.raises(ModelStoreError) as caught:
+        rig.store.inspect(SOURCE)
+    assert str(caught.value) == (
+        f"cannot obtain the SHA-256 of {SOURCE.file}: ModelScope listed "
+        "no valid Size and Sha256"
+    )
+
+
+def test_an_unreadable_licence_message_is_exact() -> None:
+    """
+    The message of a licence that is not text is exact.
+
+    :returns: Nothing. Passes when the whole message matches.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    rig.server.answer_with(
+        RECORD_PATH.format(repo=SOURCE.repo), envelope({"License": 5})
+    )
+    with pytest.raises(ModelStoreError) as caught:
+        rig.store.licence(SOURCE)
+    assert str(caught.value) == "ModelScope gave an unreadable licence"
+
+
+def test_a_base_url_ending_in_x_keeps_its_last_letter() -> None:
+    """
+    Only slashes are trimmed from the base URL, never other letters.
+
+    :returns: Nothing. Passes when the host still ends in `x` (httpx
+        lower-cases the `X`).
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    seed_good(rig, SOURCE, CONTENT)
+    store = ModelScopeModelStore(
+        rig.directory, base_url="https://msX/", client=rig.server.client()
+    )
+    store.inspect(SOURCE)
+    assert rig.server.requests[0].url.host == "msx"
+
+
+def test_a_vanished_part_file_does_not_break_a_refused_range() -> None:
+    """
+    A 416 for a part file that is already gone still restarts cleanly.
+
+    :returns: Nothing. Passes when the download finishes with the bytes.
+    :rtype: None
+    """
+    rig = ModelScopeRig()
+    seed_good(rig, SOURCE, CONTENT)
+    rig.server.range_status = 416
+    part = part_of(rig)
+    part.write_bytes(CONTENT[:100])
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if "range" in request.headers:
+            part.unlink(missing_ok=True)
+        return rig.server.handle(request)
+
+    store = ModelScopeModelStore(
+        rig.directory,
+        base_url="https://ms.test",
+        chunk_bytes=64,
+        client=httpx.Client(transport=httpx.MockTransport(handle)),
+    )
+    list(store.download(SOURCE))
+    assert (rig.directory / SOURCE.file).read_bytes() == CONTENT
