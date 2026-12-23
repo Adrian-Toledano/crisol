@@ -1,0 +1,59 @@
+# ADR-0043: A second GGUF provider and a pinned sha256 in the registry
+
+- Status: Accepted (2026-12-23)
+- Date: 2026-12-23
+
+## Context
+
+`crisol model pull` downloads from Hugging Face only. From some networks that host is slow
+or blocked. The research note `docs/research/second-gguf-provider.md` checked the options
+and found two things:
+
+- ModelScope (modelscope.cn) hosts the repos Crisol uses, with the same bytes (same
+  sha256), and answers plain HTTPS with no account: a file list with size and sha256, a
+  model record with the licence, and a `resolve` URL that redirects to a signed CDN URL.
+- The registry does not pin a sha256. The expected digest comes from the provider that
+  serves the bytes, so a hostile or broken mirror could vouch for its own file.
+
+The owner decided (2026-12-23): ModelScope over plain `httpx` (no SDK); the provider is
+chosen only by `--provider` and a `model_provider` setting, never by an automatic fallback
+(ADR-0026); the registry may pin a `sha256`; both licences are shown, with a warning when
+they differ; the quickstart changes only by an optional `--mirror` flag; gated and
+custom-licence models are out of scope; hf-mirror is only an optional `base_url`.
+
+## Decision
+
+- A new adapter, `ModelScopeModelStore`, implements the existing `ModelStore` port. No new
+  port and no new dependency. It reads size and sha256 from the file list API, the licence
+  from the model record, and downloads from the `resolve` URL, following the redirect to
+  the CDN. Resume asks for a `Range`; if the CDN ignores it (status 200) the part file is
+  restarted from zero, so a full download still works.
+- The shared part-file, resume and verify helpers move out of `http_store.py` to a module
+  both HTTP adapters use.
+- `source:` in `config/models.yaml` gets an optional `sha256` and an optional `mirrors:`
+  mapping (`modelscope: {repo, revision}`). `ModelSource` carries both; they do not take
+  part in equality, so a pinned source and a seeded one are the same key.
+- When a source has a `sha256`, every store compares it with the value the server declares
+  before it downloads. A difference is a `ChecksumMismatch`, the part file is deleted and
+  nothing is fetched. The finished file is hashed against that same value.
+  Absent pin: today's behaviour. It becomes required for a non-default provider later
+  (owner, 2026-12-23: optional first).
+- `Settings.model_provider` ("huggingface" default, or "modelscope") and
+  `crisol model pull --provider` choose the provider. `Settings.hf_base_url` is an optional
+  base URL for the Hugging Face compatible store (for example hf-mirror). There is no
+  fallback: an unreachable provider is an error that names it.
+- `pull` shows the licence of the provider's card and, when the provider is not Hugging
+  Face, the original card's licence read from Hugging Face (best effort), and warns when
+  the two differ.
+
+## Consequences
+
+- The ModelScope API is undocumented; if it changes, the adapter raises
+  `SourceUnavailable` or `ModelStoreError`, never a wrong file, because of the sha256 check.
+- A signed CDN URL expires, so the adapter resolves the redirect on every GET, resume
+  included.
+- Commit shas differ between hosts: a mirror's `revision` is per provider; the sha256 is
+  the cross-provider anchor.
+- Existing registries keep working: no `sha256` means the old behaviour.
+- Speed from the owner's network is unmeasured; Range support on the CDN is unverified,
+  hence the full-download fallback.
