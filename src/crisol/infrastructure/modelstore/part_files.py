@@ -380,14 +380,20 @@ def next_hop(response: httpx.Response, local_ok: bool) -> httpx.URL:
     on this machine too, so a remote server cannot aim the client at a
     local service.
 
-    :param httpx.Response response: A redirect reply; httpx only calls a
-        reply a redirect when it has a `Location`.
+    :param httpx.Response response: A redirect reply. httpx calls any 3xx
+        a redirect, with or without a `Location`; the second kind is
+        refused here.
     :param bool local_ok: True when the first URL was on this machine.
     :returns: The absolute URL of the next hop.
     :rtype: httpx.URL
-    :raises SourceUnavailable: If the hop is not https (http to this
-        machine is allowed) or is not a URL.
+    :raises SourceUnavailable: If the reply has no `Location`, or the hop
+        is not https (http to this machine is allowed) or is not a URL.
     """
+    if not response.has_redirect_location:
+        raise SourceUnavailable(
+            f"the server answered HTTP {response.status_code} without a "
+            "Location to follow"
+        )
     try:
         target = response.url.join(response.headers["location"])
         require_https(str(target))

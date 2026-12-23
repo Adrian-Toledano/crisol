@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it now always reports.
 - `hf_base_url` with a port that is not a number (`https://huggingface.co:bad`)
   is a configuration error at load time instead of a raw httpx error later.
+- A 3xx reply with no `Location` header (300, 304, ...) is a source error in
+  the `http`, ModelScope and `hub` downloaders instead of a raw `KeyError`.
 
 ### Security
 
