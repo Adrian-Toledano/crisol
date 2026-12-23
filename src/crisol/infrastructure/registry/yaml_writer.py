@@ -29,8 +29,6 @@ from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 
 WIDE = 10**6
 SEQUENCE_ERROR = "'models' must be a block list (one '- ' item per model)"
-STRING_TAG = "tag:yaml.org,2002:str"
-DOUBLE_QUOTED = '"'
 
 
 class QuotedText(str):
@@ -45,21 +43,6 @@ class FlowDumper(yaml.SafeDumper):
     """
     A safe YAML dumper that writes `QuotedText` in double quotes.
     """
-
-
-def represent_quoted(dumper: yaml.SafeDumper, data: QuotedText) -> yaml.Node:
-    """
-    Turn a `QuotedText` into a double-quoted YAML scalar.
-
-    :param yaml.SafeDumper dumper: The dumper.
-    :param QuotedText data: The text.
-    :returns: The scalar node.
-    :rtype: yaml.Node
-    """
-    return dumper.represent_scalar(STRING_TAG, str(data), style=DOUBLE_QUOTED)
-
-
-FlowDumper.add_representer(QuotedText, represent_quoted)
 
 
 def parse_models_text(
@@ -427,13 +410,38 @@ def flow(value: object) -> str:
     """
     text = yaml.dump(
         value,
-        Dumper=FlowDumper,
+        Dumper=flow_dumper(),
         default_flow_style=True,
         sort_keys=False,
         width=WIDE,
         allow_unicode=True,
     )
     return text.strip()
+
+
+def flow_dumper() -> type[FlowDumper]:
+    """
+    Give the flow dumper with the `QuotedText` representer registered.
+
+    :returns: The dumper class.
+    :rtype: type[FlowDumper]
+    """
+    FlowDumper.add_representer(QuotedText, represent_quoted)
+    return FlowDumper
+
+
+def represent_quoted(dumper: yaml.SafeDumper, data: QuotedText) -> yaml.Node:
+    """
+    Turn a `QuotedText` into a double-quoted YAML scalar.
+
+    :param yaml.SafeDumper dumper: The dumper.
+    :param QuotedText data: The text.
+    :returns: The scalar node.
+    :rtype: yaml.Node
+    """
+    string_tag = "tag:yaml.org,2002:str"
+    double_quoted = '"'
+    return dumper.represent_scalar(string_tag, str(data), style=double_quoted)
 
 
 def join_lines(lines: list[str], original: str) -> str:
