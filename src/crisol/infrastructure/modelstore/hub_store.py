@@ -76,13 +76,14 @@ class HubSetup:
 
     :ivar ModuleType hub: The `huggingface_hub` module.
     :ivar Path directory: The models directory.
-    :ivar str | None token: The hub token, or None.
+    :ivar str | bool | None token: The library's `token=` value: the
+        token, None, or False for no token at all.
     :ivar float poll_seconds: How often progress is reported.
     """
 
     hub: ModuleType
     directory: Path
-    token: str | None
+    token: str | bool | None
     poll_seconds: float
 
 
@@ -152,7 +153,8 @@ class HubModelStore:
         """
         hub = self._load()
         token = library_token(hub, self._token)
-        entries = guard(token, lambda: path_info(hub, token, source))
+        credential = library_credential(hub, self._token)
+        entries = guard(token, lambda: path_info(hub, credential, source))
         return parse_remote_file(source, entries)
 
     def read_head(self, source: ModelSource, length: int) -> bytes:
@@ -189,7 +191,8 @@ class HubModelStore:
         """
         hub = self._load()
         token = library_token(hub, self._token)
-        tags = guard(token, lambda: model_tags(hub, token, source))
+        credential = library_credential(hub, self._token)
+        tags = guard(token, lambda: model_tags(hub, credential, source))
         return licence_from_tags(tags)
 
     def download(self, source: ModelSource) -> Iterator[Progress]:
@@ -217,8 +220,8 @@ class HubModelStore:
             yield done_progress(remote)
             return
         hub = self._load()
-        token = library_token(hub, self._token)
-        setup = HubSetup(hub, self.directory, token, self._poll_seconds)
+        credential = library_credential(hub, self._token)
+        setup = HubSetup(hub, self.directory, credential, self._poll_seconds)
         yield from fetch(setup, remote)
         verify_part(final, remote)
         yield done_progress(remote)
@@ -292,19 +295,47 @@ def library_token(hub: ModuleType, token: str | None) -> str | None:
         on huggingface.co or a subdomain.
     :rtype: str | None
     """
+    return token if uses_hugging_face(hub) else None
+
+
+def library_credential(
+    hub: ModuleType, token: str | None
+) -> str | bool | None:
+    """
+    Build the `token=` value for a library call.
+
+    For the library None means the ambient `HF_TOKEN` or a cached login;
+    only False turns that off. So another endpoint gets False.
+
+    :param ModuleType hub: The `huggingface_hub` module.
+    :param str | None token: The hub token, or None.
+    :returns: The token (or None) for a Hugging Face endpoint, else False.
+    :rtype: str | bool | None
+    """
+    return token if uses_hugging_face(hub) else False
+
+
+def uses_hugging_face(hub: ModuleType) -> bool:
+    """
+    Tell whether the library's cached endpoint is https Hugging Face.
+
+    :param ModuleType hub: The `huggingface_hub` module.
+    :returns: True for the default endpoint or https on huggingface.co.
+    :rtype: bool
+    """
     constants = getattr(hub, "constants", None)
     endpoint = getattr(constants, "ENDPOINT", DEFAULT_ENDPOINT)
-    return token if is_hugging_face_url(str(endpoint)) else None
+    return is_hugging_face_url(str(endpoint))
 
 
 def path_info(
-    hub: ModuleType, token: str | None, source: ModelSource
+    hub: ModuleType, token: str | bool | None, source: ModelSource
 ) -> list[Any]:
     """
     Ask the library for the metadata of one file.
 
     :param ModuleType hub: The `huggingface_hub` module.
-    :param str | None token: The hub token, or None.
+    :param str | bool | None token: The `token=` value for the library.
     :param ModelSource source: The source.
     :returns: The library's entries for the path.
     :rtype: list[Any]
@@ -317,13 +348,13 @@ def path_info(
 
 
 def model_tags(
-    hub: ModuleType, token: str | None, source: ModelSource
+    hub: ModuleType, token: str | bool | None, source: ModelSource
 ) -> list[str]:
     """
     Ask the library for the tags of one repository revision.
 
     :param ModuleType hub: The `huggingface_hub` module.
-    :param str | None token: The hub token, or None.
+    :param str | bool | None token: The `token=` value for the library.
     :param ModelSource source: The source.
     :returns: The repository tags.
     :rtype: list[str]
@@ -449,7 +480,8 @@ def run_download(
     :rtype: None
     """
     try:
-        guard(setup.token, lambda: hub_download(setup, source))
+        secret = setup.token if isinstance(setup.token, str) else None
+        guard(secret, lambda: hub_download(setup, source))
     except BaseException as error:
         failures.append(error)
 

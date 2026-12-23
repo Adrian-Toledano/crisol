@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the library actually uses (`HF_ENDPOINT`, which `huggingface_hub` reads once
   when it is imported) is https on huggingface.co or a subdomain; with another
   endpoint no token is passed.
+- `model_download: hub` passes `token=False` to the library for an endpoint
+  that is not https Hugging Face; before it passed None, which the library
+  reads as "use `HF_TOKEN` or the cached login", so a custom endpoint could
+  still receive the ambient token.
 - The first URL of an `http` or ModelScope download must be https (http only
   for localhost, 127.0.0.1 or ::1), and a redirect hop may use http only when
   that first URL was itself local; a remote URL redirecting to this machine is

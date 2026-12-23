@@ -64,7 +64,7 @@ class FakeHubLibrary(ModuleType):
     :ivar dict[tuple[str, str, str], _Served] served: Files by repo,
         revision and name. A file not listed raises `FakeRepositoryNotFound`.
     :ivar int downloads: How many times `hf_hub_download` was called.
-    :ivar list[str | None] tokens: The token of every call, in order.
+    :ivar list[str | bool | None] tokens: The token of every call, in order.
     :ivar threading.Event | None gate: When set, a download writes half the
         bytes into the `.incomplete` file and waits for the gate to be set
         before finishing.
@@ -87,7 +87,7 @@ class FakeHubLibrary(ModuleType):
         super().__init__("huggingface_hub")
         self.served: dict[tuple[str, str, str], _Served] = {}
         self.downloads = 0
-        self.tokens: list[str | None] = []
+        self.tokens: list[str | bool | None] = []
         self.gate: threading.Event | None = None
         self.failure_text: str | None = None
         self.requests: list[httpx.Request] = []
@@ -108,11 +108,11 @@ class FakeHubLibrary(ModuleType):
             Stands for `huggingface_hub.HfApi`.
             """
 
-            def __init__(self, token: str | None = None) -> None:
+            def __init__(self, token: str | bool | None = None) -> None:
                 """
                 Remember the token.
 
-                :param str | None token: The token the adapter passed.
+                :param str | bool | None token: The token the adapter passed.
                 :returns: Nothing.
                 :rtype: None
                 """
@@ -236,7 +236,7 @@ class FakeHubLibrary(ModuleType):
         filename: str,
         revision: str,
         local_dir: Path,
-        token: str | None = None,
+        token: str | bool | None = None,
     ) -> str:
         """
         Write a served file into `local_dir`, plus cache bookkeeping.
@@ -245,7 +245,7 @@ class FakeHubLibrary(ModuleType):
         :param str filename: The file name.
         :param str revision: The revision.
         :param Path local_dir: The target directory.
-        :param str | None token: The token the adapter passed.
+        :param str | bool | None token: The token the adapter passed.
         :returns: The path of the written file.
         :rtype: str
         :raises FakeRepositoryNotFound: For an unknown file.

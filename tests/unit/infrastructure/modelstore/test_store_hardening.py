@@ -485,20 +485,23 @@ CACHED_ENDPOINTS = (
     (None, TOKEN),
     ("https://huggingface.co", TOKEN),
     ("https://hub.huggingface.co", TOKEN),
-    ("https://hf-mirror.test", None),
-    ("http://huggingface.co", None),
+    ("https://hf-mirror.test", False),
+    ("http://huggingface.co", False),
 )
 
 
 @pytest.mark.parametrize(("endpoint", "expected"), CACHED_ENDPOINTS)
 def test_hub_store_sends_the_token_only_to_the_cached_hf_endpoint(
-    endpoint: str | None, expected: str | None
+    endpoint: str | None, expected: str | bool
 ) -> None:
     """
     The library keeps the endpoint it read at import; the token follows it.
 
+    Another endpoint gets `False`, not None: for the library None means
+    the ambient `HF_TOKEN` or a cached login.
+
     :param str | None endpoint: What the library cached.
-    :param str | None expected: The token the library calls must get.
+    :param str | bool expected: The token the library calls must get.
     :returns: Nothing. Passes when inspect, licence and download hand the
         library the expected token.
     :rtype: None
