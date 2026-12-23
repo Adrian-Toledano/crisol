@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-23
+
+The repository is public. No change in the Crisol commands.
+
 ### Added
 
 - A `Security` workflow, called first by CI on every pull request and push to
@@ -24,7 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI: read-only `contents` permission, actions pinned to commit SHAs and
   checkout no longer persists credentials. Added `SECURITY.md`,
   `CONTRIBUTING.md`, `.github/CODEOWNERS` and weekly Dependabot updates for
-  GitHub Actions.
+  GitHub Actions. The fake home path in two editor tests is neutral and a
+  research note no longer names a local folder.
+- Repository settings (not files): rulesets on `main` and on `v*` tags, squash
+  merging only, fork pull requests need approval, secret scanning with push
+  protection, private vulnerability reporting, CodeQL and Dependabot alerts.
 
 ## [1.0.5] - 2026-12-22
 
@@ -1337,7 +1345,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.5...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.6...HEAD
+[1.0.6]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.2...v1.0.3
