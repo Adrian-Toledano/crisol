@@ -47,6 +47,7 @@ from crisol.infrastructure.modelstore.part_files import (
     remove_model_file,
     replace_file,
     require_pinned_or_drop,
+    require_range_start,
     verify,
     verify_part,
     write_chunks,
@@ -469,6 +470,8 @@ def stream_part(
         with open_stream(link, "GET", remote.source, headers) as response:
             raise_for_status(response)
             resumed = response.status_code == PARTIAL_CONTENT
+            if resumed:
+                require_range_start(response, offset)
             start = offset if resumed else 0
             yield from write_part(link, remote, part, start, response)
     except httpx.HTTPError as error:

@@ -34,6 +34,8 @@ class FakeHub:
     :ivar respx.MockRouter router: The routes; use it as a transport.
     :ivar list[httpx.Request] requests: Every request seen, in order.
     :ivar bool honour_range: False makes the server ignore `Range`.
+    :ivar int range_shift: Added to the first byte a 206 declares in its
+        `Content-Range`, to play a server that answers the wrong range.
     """
 
     def __init__(self) -> None:
@@ -46,6 +48,7 @@ class FakeHub:
         self.router = respx.MockRouter(assert_all_called=False)
         self.requests: list[httpx.Request] = []
         self.honour_range = True
+        self.range_shift = 0
 
     def client(self) -> httpx.Client:
         """
@@ -167,7 +170,13 @@ class FakeHub:
             start = int(match.group(1))
             last = match.group(2)
             end = int(last) + 1 if last else len(content)
-            return httpx.Response(206, content=content[start:end])
+            shifted = start + self.range_shift
+            declared = f"bytes {shifted}-{end - 1}/{len(content)}"
+            return httpx.Response(
+                206,
+                content=content[start:end],
+                headers={"content-range": declared},
+            )
 
         return handler
 

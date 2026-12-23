@@ -48,6 +48,7 @@ from crisol.infrastructure.modelstore.part_files import (
     remove_model_file,
     replace_file,
     require_pinned_or_drop,
+    require_range_start,
     verify,
     verify_part,
     write_chunks,
@@ -405,24 +406,6 @@ def stream_part(
     if refused:
         part.unlink(missing_ok=True)
         yield from stream_part(link, remote, part, 0)
-
-
-def require_range_start(response: httpx.Response, offset: int) -> None:
-    """
-    Check that a 206 reply starts at the byte that was asked for.
-
-    :param httpx.Response response: A 206 reply.
-    :param int offset: The first byte asked for.
-    :returns: Nothing.
-    :rtype: None
-    :raises SourceUnavailable: If `Content-Range` is missing or starts
-        elsewhere; nothing is written.
-    """
-    declared = response.headers.get("content-range", "")
-    if not declared.startswith(f"bytes {offset}-"):
-        raise SourceUnavailable(
-            f"ModelScope answered a range that does not start at {offset}"
-        )
 
 
 def read_envelope(response: httpx.Response) -> dict[str, Any]:

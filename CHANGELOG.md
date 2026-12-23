@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ModelScope downloads refuse a redirect to plain http, and `quickstart.sh`
   asks curl for https only. A 206 reply that does not start at the requested
   byte is refused.
+- The Hugging Face downloader refuses a 206 whose `Content-Range` does not
+  start at the requested byte, or has none, like the ModelScope one.
 
 ## [1.0.6] - 2026-12-22
 

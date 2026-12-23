@@ -72,6 +72,50 @@ def test_resume_sends_a_range_from_the_part_size() -> None:
     assert not part_of(rig).exists()
 
 
+def test_a_206_that_starts_elsewhere_is_not_appended() -> None:
+    """
+    A 206 whose `Content-Range` does not start at the part size is refused.
+
+    :returns: Nothing. Passes when SourceUnavailable is raised and the
+        part file still holds only the bytes it had.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    rig.hub.range_shift = 7
+    part_of(rig).write_bytes(CONTENT[:100])
+    with pytest.raises(SourceUnavailable):
+        list(rig.store.download(SOURCE))
+    assert part_of(rig).read_bytes() == CONTENT[:100]
+
+
+def test_a_206_without_a_content_range_is_not_appended() -> None:
+    """
+    A 206 that does not say which bytes it carries is refused.
+
+    :returns: Nothing. Passes when SourceUnavailable is raised and the
+        part file is unchanged.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    part_of(rig).write_bytes(CONTENT[:100])
+
+    def strip(request: httpx.Request) -> httpx.Response:
+        response = rig.hub.handle(request)
+        if response.status_code == 206:
+            del response.headers["content-range"]
+        return response
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(strip), follow_redirects=True
+    )
+    store = HttpModelStore(rig.directory, base_url=BASE_URL, client=client)
+    with pytest.raises(SourceUnavailable):
+        list(store.download(SOURCE))
+    assert part_of(rig).read_bytes() == CONTENT[:100]
+
+
 def test_a_server_that_ignores_range_restarts_from_zero() -> None:
     """
     A 200 answer to a ranged request replaces the part file.

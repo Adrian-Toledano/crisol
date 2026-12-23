@@ -13,6 +13,8 @@ from collections.abc import Iterable, Iterator
 from io import BufferedWriter
 from pathlib import Path
 
+import httpx
+
 from crisol.domain.errors import (
     ChecksumMismatch,
     ModelFileNotFound,
@@ -276,4 +278,22 @@ def write_chunks(
     if received < total:
         raise SourceUnavailable(
             f"{name}: body ended at {received} of {total} bytes"
+        )
+
+
+def require_range_start(response: httpx.Response, offset: int) -> None:
+    """
+    Check that a 206 reply starts at the byte that was asked for.
+
+    :param httpx.Response response: A 206 reply.
+    :param int offset: The first byte asked for.
+    :returns: Nothing.
+    :rtype: None
+    :raises SourceUnavailable: If `Content-Range` is missing or starts
+        elsewhere; nothing is written.
+    """
+    declared = response.headers.get("content-range", "")
+    if not declared.startswith(f"bytes {offset}-"):
+        raise SourceUnavailable(
+            f"the server answered a range that does not start at {offset}"
         )
