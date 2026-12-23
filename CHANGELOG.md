@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The `http` downloader answers a 416 for a part file's offset by deleting the
+  part file and asking once more from zero, like the ModelScope one; a second
+  416 is an error.
+- A download is reported done only after its SHA-256 has been checked and the
+  file has its final name, in all three downloaders (before, the last
+  progress line could say done for a file that then failed the check).
+- `Content-Range` is matched without regard to case (`Bytes 10-99/100`).
+- A `sha256` written as a YAML number in `config/models.yaml` gives an error
+  that says to quote it; `crisol model add|set|pin` always write the pin in
+  double quotes, so a pin of digits only cannot turn into a number.
+- `hf_base_url` with a port that is not a number (`https://huggingface.co:bad`)
+  is a configuration error at load time instead of a raw httpx error later.
+
+### Security
+
+- The `http` downloader and the `hub` downloader's ranged read follow
+  redirects by hand and refuse any hop that is not https (http to this machine
+  is still allowed), like the ModelScope one; a redirect leaving the hub's
+  host does not carry the Hugging Face token. A redirect chain is cut at 10
+  hops.
+- `model_download: hub` sends the Hugging Face token only when the
+  `HF_ENDPOINT` environment variable, which the library reads itself, is unset
+  or points at huggingface.co or a subdomain; with another endpoint no token
+  is passed.
+- `ModelScopeModelStore` refuses a base URL that is not https (http only for
+  localhost, 127.0.0.1 or ::1).
+
 ## [1.1.0] - 2026-12-22
 
 ### Added
