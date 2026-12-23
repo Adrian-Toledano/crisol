@@ -376,6 +376,8 @@ def test_the_repository_and_branch_of_the_commit_are_followed(
         ("main", "git push --tags"),
         ("work", "git push -o ci.skip origin main-fix"),
         ("work", "git push --push-o ci.skip origin topic"),
+        ("work", "git push -uo ci.skip origin topic"),
+        ("main", "git push -uofoo origin topic"),
         ("work", "git checkout -b x main && git commit -m t"),
         ("work", "git checkout -- main && git commit -m t"),
     ],
@@ -429,6 +431,8 @@ def test_harmless_commands_pass(
         "git push origin topic:heads/main",
         "git push --repo origin origin main",
         "git push --rep=origin origin main",
+        "git push -fo x origin topic",
+        "git push -fu origin topic",
         "setsid git push --force origin topic",
         "stdbuf -oL git push --force origin topic",
         "sudo git push --force origin topic",
@@ -469,6 +473,10 @@ def test_a_forced_push_or_a_push_to_main_is_refused(
         "git push --rep origin",
         "git push --recu no origin",
         "git push --recurse-submodules no origin",
+        "git push -uo ci.skip origin",
+        "git push -qo ci.skip origin",
+        "git push -ofoo origin",
+        "git push -uofoo origin",
     ],
 )
 def test_a_bare_push_on_main_is_refused(repos: Path, command: str) -> None:

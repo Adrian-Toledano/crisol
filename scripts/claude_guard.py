@@ -857,13 +857,16 @@ def takes_next_word(option: str) -> bool:
 
     Git takes any unambiguous start of a long option (``--push-o``). An
     ambiguous one matches here too, which is harmless as git rejects it.
+    In a cluster of short options (``-uo``), ``o`` takes the rest of the
+    word as its value, so it needs the next word only when it is last.
 
     :param str option: one option of ``git push``.
-    :returns: whether it is ``-o``, or is or starts a long option that
-        needs a value. ``--opt=value`` carries its own.
+    :returns: whether it is a short cluster ending in ``-o``, or is or
+        starts a long option that needs a value. ``-ovalue`` and
+        ``--opt=value`` carry their own.
     :rtype: bool
     """
-    if option == "-o":
+    if re.fullmatch(r"-[^-o]*o", option):
         return True
     long_with_value = (
         "--exec", "--push-option", "--receive-pack",
