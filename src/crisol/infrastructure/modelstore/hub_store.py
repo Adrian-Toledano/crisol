@@ -55,6 +55,7 @@ from crisol.infrastructure.modelstore.part_files import (
     done_progress,
     is_complete,
     list_model_files,
+    open_https_stream,
     remove_model_file,
     verify,
     verify_part,
@@ -193,9 +194,9 @@ class HubModelStore:
         """
         Download a source with the library, then verify its SHA-256.
 
-        A finished file of the right size is verified and reported done
-        without a new download; if it fails verification it is left in
-        place.
+        A finished file of the right size is verified and then reported
+        done without a new download; if it fails verification it is left
+        in place. The done update always comes last, after the check.
 
         :param ModelSource source: The source to download.
         :returns: Progress updates in order; the last one is done.
@@ -210,14 +211,15 @@ class HubModelStore:
         require_pinned_or_drop(remote, self.directory)
         final = self.directory / source.file
         if is_complete(final, remote):
-            yield done_progress(remote)
             verify(final, remote)
+            yield done_progress(remote)
             return
         setup = HubSetup(
             self._load(), self.directory, self._token, self._poll_seconds
         )
         yield from fetch(setup, remote)
         verify_part(final, remote)
+        yield done_progress(remote)
 
     def remove(self, name: str) -> None:
         """
@@ -371,12 +373,11 @@ def get_head(
     :param int length: How many bytes, at least 1.
     :returns: The bytes.
     :rtype: bytes
-    :raises SourceUnavailable: On a 4xx/5xx reply.
+    :raises SourceUnavailable: On a 4xx/5xx reply or a redirect hop that
+        is not https.
     """
     headers = auth_headers(token, {"Range": f"bytes=0-{length - 1}"})
-    with client.stream(
-        "GET", url, headers=headers, follow_redirects=True
-    ) as response:
+    with open_https_stream(client, url, headers) as response:
         raise_for_status(response)
         return read_prefix(response, length)
 
@@ -390,7 +391,7 @@ def fetch(setup: HubSetup, remote: RemoteFile) -> Iterator[Progress]:
 
     :param HubSetup setup: The library, directory, token and poll time.
     :param RemoteFile remote: The file to fetch.
-    :returns: One update per poll, then the done one.
+    :returns: One update per poll, none of them done.
     :rtype: Iterator[Progress]
     :raises SourceUnavailable: If the hub cannot be reached.
     :raises ModelStoreError: If the library is not installed.
@@ -409,7 +410,6 @@ def fetch(setup: HubSetup, remote: RemoteFile) -> Iterator[Progress]:
         yield Progress(remote.source.file, reached, remote.size_bytes)
     if failures:
         raise failures[0]
-    yield done_progress(remote)
 
 
 def run_download(

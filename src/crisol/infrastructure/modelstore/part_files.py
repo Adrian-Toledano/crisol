@@ -2,7 +2,8 @@
 
 A download is written to `<name>.part`, hashed whole and only then renamed
 over the final name, so a partial file never has its final name. Both HTTP
-stores (Hugging Face style and ModelScope) and the hub store use these.
+stores (Hugging Face style and ModelScope) and the hub store use these. The
+file also holds the redirect walk that refuses any hop that is not https.
 
 The file is ordered constants, then functions.
 """
@@ -10,6 +11,7 @@ The file is ordered constants, then functions.
 import hashlib
 import os
 from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from io import BufferedWriter
 from pathlib import Path
 
@@ -21,6 +23,7 @@ from crisol.domain.errors import (
     ModelStoreError,
     SourceUnavailable,
 )
+from crisol.domain.hub_url import require_https
 from crisol.domain.model_files import (
     ModelFile,
     Progress,
@@ -33,6 +36,8 @@ from crisol.domain.sizes import MIB
 DEFAULT_CHUNK_BYTES = MIB
 MODEL_SUFFIX = ".gguf"
 PART_SUFFIX = ".part"
+MAX_REDIRECTS = 10
+CREDENTIAL_HEADER = "authorization"
 
 
 def list_model_files(directory: Path) -> tuple[ModelFile, ...]:
@@ -292,8 +297,105 @@ def require_range_start(response: httpx.Response, offset: int) -> None:
     :raises SourceUnavailable: If `Content-Range` is missing or starts
         elsewhere; nothing is written.
     """
-    declared = response.headers.get("content-range", "")
+    declared = response.headers.get("content-range", "").lower()
     if not declared.startswith(f"bytes {offset}-"):
         raise SourceUnavailable(
             f"the server answered a range that does not start at {offset}"
         )
+
+
+def hold_back_done(updates: Iterable[Progress]) -> Iterator[Progress]:
+    """
+    Pass the updates on, except the ones that say every byte is there.
+
+    The store reports done itself, after the digest is checked and the
+    file has its final name.
+
+    :param Iterable[Progress] updates: The updates of a fetch.
+    :returns: The updates that are not done.
+    :rtype: Iterator[Progress]
+    """
+    for update in updates:
+        if not update.done:
+            yield update
+
+
+@contextmanager
+def open_https_stream(
+    client: httpx.Client, url: str, headers: dict[str, str]
+) -> Iterator[httpx.Response]:
+    """
+    Open a streamed GET and follow its redirects by hand, https only.
+
+    Every hop is checked, so a redirect to plain http is refused and the
+    file never travels in clear text. The `Authorization` header is
+    dropped when a hop leaves the host that was first asked.
+
+    :param httpx.Client client: The HTTP client.
+    :param str url: The first URL.
+    :param dict[str, str] headers: The request headers.
+    :returns: A context manager yielding the final reply.
+    :rtype: Iterator[httpx.Response]
+    :raises SourceUnavailable: If a hop is not https or there are more
+        than `MAX_REDIRECTS` of them.
+    """
+    redirects = 0
+    while True:
+        with client.stream(
+            "GET", url, headers=headers, follow_redirects=False
+        ) as response:
+            if not response.is_redirect:
+                yield response
+                return
+            if redirects == MAX_REDIRECTS:
+                raise SourceUnavailable("the server redirected too many times")
+            target = next_hop(response)
+            headers = headers_for_hop(headers, response.url, target)
+        url = str(target)
+        redirects += 1
+
+
+def next_hop(response: httpx.Response) -> httpx.URL:
+    """
+    Read where a redirect points and require https.
+
+    :param httpx.Response response: A redirect reply; httpx only calls a
+        reply a redirect when it has a `Location`.
+    :returns: The absolute URL of the next hop.
+    :rtype: httpx.URL
+    :raises SourceUnavailable: If the hop is not https (http to this
+        machine is allowed) or is not a URL.
+    """
+    try:
+        target = response.url.join(response.headers["location"])
+        require_https(str(target))
+    except (httpx.InvalidURL, ValueError):
+        raise SourceUnavailable(
+            "the server redirected to a URL that is not https; only https "
+            "hops are followed"
+        ) from None
+    return target
+
+
+def headers_for_hop(
+    headers: dict[str, str], source: httpx.URL, target: httpx.URL
+) -> dict[str, str]:
+    """
+    Drop the credential when a redirect leaves the host.
+
+    :param dict[str, str] headers: The headers of the request just sent.
+    :param httpx.URL source: The URL that redirected.
+    :param httpx.URL target: Where it points.
+    :returns: The same headers for the same origin, else without
+        `Authorization`.
+    :rtype: dict[str, str]
+    """
+    here = (source.scheme, source.host, source.port)
+    there = (target.scheme, target.host, target.port)
+    if here == there:
+        return headers
+    return {
+        name: value
+        for name, value in headers.items()
+        if name.lower() != CREDENTIAL_HEADER
+    }

@@ -9,7 +9,7 @@ included (CRLF files stay CRLF). The comments inside a replaced entry
 are lost, because the entry is written again from its spec.
 No dependency beyond PyYAML is used (no ruamel.yaml, ADR-0024).
 
-The file is ordered constants, then functions.
+The file is ordered constants, classes, then functions.
 """
 
 import tempfile
@@ -29,6 +29,37 @@ from crisol.infrastructure.registry.yaml_registry import YamlModelRegistry
 
 WIDE = 10**6
 SEQUENCE_ERROR = "'models' must be a block list (one '- ' item per model)"
+STRING_TAG = "tag:yaml.org,2002:str"
+DOUBLE_QUOTED = '"'
+
+
+class QuotedText(str):
+    """
+    Text that is always written in double quotes.
+
+    A digest of digits only must not be read back as a number.
+    """
+
+
+class FlowDumper(yaml.SafeDumper):
+    """
+    A safe YAML dumper that writes `QuotedText` in double quotes.
+    """
+
+
+def represent_quoted(dumper: yaml.SafeDumper, data: QuotedText) -> yaml.Node:
+    """
+    Turn a `QuotedText` into a double-quoted YAML scalar.
+
+    :param yaml.SafeDumper dumper: The dumper.
+    :param QuotedText data: The text.
+    :returns: The scalar node.
+    :rtype: yaml.Node
+    """
+    return dumper.represent_scalar(STRING_TAG, str(data), style=DOUBLE_QUOTED)
+
+
+FlowDumper.add_representer(QuotedText, represent_quoted)
 
 
 def parse_models_text(
@@ -297,7 +328,7 @@ def source_fields(source: ModelSource) -> dict[str, object]:
         "revision": source.revision,
     }
     if source.sha256 is not None:
-        fields["sha256"] = source.sha256
+        fields["sha256"] = QuotedText(source.sha256)
     if source.mirrors:
         fields["mirrors"] = {
             mirror.provider: {
@@ -394,8 +425,9 @@ def flow(value: object) -> str:
     :returns: For example `[chat, code]` or `{repo: a, file: b}`.
     :rtype: str
     """
-    text = yaml.safe_dump(
+    text = yaml.dump(
         value,
+        Dumper=FlowDumper,
         default_flow_style=True,
         sort_keys=False,
         width=WIDE,

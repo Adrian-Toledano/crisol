@@ -3,6 +3,7 @@
 The file is ordered constants, then functions.
 """
 
+import os
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
@@ -78,7 +79,9 @@ def build_model_store(
     :param Settings settings: Supplies `model_download`, `model_provider`,
         `hf_base_url`, `models_dir` and `hf_token`. The token goes to the
         "http" store only when `hf_base_url` is huggingface.co or a
-        subdomain; a custom hub never receives it.
+        subdomain, and to the "hub" store only when the `HF_ENDPOINT`
+        environment variable is unset or points there; a custom hub never
+        receives it.
     :param str | None provider: "huggingface" or "modelscope" to override
         `settings.model_provider`, or None to use it.
     :returns: The in-memory fake for "fake". Else `ModelScopeModelStore`
@@ -94,11 +97,31 @@ def build_model_store(
     token = settings.hf_token
     secret = token.get_secret_value() if token else None
     if settings.model_download == "hub":
-        return HubModelStore(settings.models_dir, token=secret)
+        return HubModelStore(
+            settings.models_dir, token=_hub_library_token(secret)
+        )
     base_url = settings.hf_base_url or DEFAULT_BASE_URL
     if not is_hugging_face_url(base_url):
         secret = None
     return HttpModelStore(settings.models_dir, base_url, token=secret)
+
+
+def _hub_library_token(secret: str | None) -> str | None:
+    """
+    Keep the token only if the library will send it to Hugging Face.
+
+    The `huggingface_hub` library reads `HF_ENDPOINT` from the
+    environment, which `hf_base_url` does not guard.
+
+    :param str | None secret: The token, or None.
+    :returns: The token, or None when `HF_ENDPOINT` is set to a host that
+        is not huggingface.co or one of its subdomains.
+    :rtype: str | None
+    """
+    endpoint = os.environ.get("HF_ENDPOINT")
+    if endpoint and not is_hugging_face_url(endpoint):
+        return None
+    return secret
 
 
 def build_header_parser() -> HeaderParser:

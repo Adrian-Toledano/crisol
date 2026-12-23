@@ -669,7 +669,9 @@ def test_an_unknown_key_is_a_config_error_naming_file_and_key(
         ("source: {file: f}", "source: repo must be text"),
         ("source: {repo: 3, file: f}", "source: repo must be text"),
         ("source: {repo: r, file: f}", "repo must be owner/name"),
-        ("source: {repo: o/r, file: f, sha256: 12}", "sha256 must be text"),
+        ("source: {repo: o/r, file: f, sha256: 12}", "sha256 must be quoted"),
+        ("source: {repo: o/r, file: f, sha256: 1.5}", "sha256 must be quoted"),
+        ("source: {repo: o/r, file: f, sha256: [a]}", "sha256 must be quoted"),
         ("source: {repo: o/r, file: f, sha256: abc}", "sha256 must be 64"),
         ("source: {repo: o/r, file: f, mirrors: []}", "mirrors must be a"),
         (

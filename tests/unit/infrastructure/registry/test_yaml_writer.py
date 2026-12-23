@@ -556,3 +556,21 @@ def test_a_source_without_a_pin_writes_no_sha256_key() -> None:
     new = splice_entry(HEAD, make_spec("c", source=source))
     assert "sha256" not in new
     assert "mirrors" not in new
+
+
+def test_a_pin_is_always_written_quoted() -> None:
+    """
+    A pin of digits only never turns into a number on the way back.
+
+    :returns: None; a pass means the text has the pin in double quotes and
+        it reads back as the same text.
+    :rtype: None
+    """
+    for pin in ("1" * 64, "ab" * 32, "0" * 64):
+        source = ModelSource("Org/Repo", "c.gguf", "v1", sha256=pin)
+        new = splice_entry(HEAD, make_spec("c", source=source))
+        assert f'sha256: "{pin}"' in new
+        specs, _ = parse_models_text(PATH, new)
+        back = specs[-1].source
+        assert back is not None
+        assert back.sha256 == pin

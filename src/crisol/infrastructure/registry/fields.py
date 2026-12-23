@@ -33,6 +33,10 @@ MODEL_FLAGS = ("--model", "-m")
 # A short flag with its value glued on: `-c5`, `-m5`, `-m./a.gguf`.
 ATTACHED_VALUE = re.compile(r"-[cm][0-9./]")
 FILE_PATTERN = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
+SHA256_NOT_TEXT = (
+    "sha256 must be quoted text of 64 lowercase hex characters, "
+    'e.g. sha256: "abc..."'
+)
 SOURCE_KEYS = frozenset({"repo", "file", "revision", "sha256", "mirrors"})
 MIRROR_KEYS = frozenset({"repo", "revision"})
 PRESET_KEYS = frozenset({"flags", "context_length", "ttl"})
@@ -138,7 +142,7 @@ def parse_source(where: str, raw: Any) -> ModelSource | None:
         raise ConfigError(f"{here}: revision must be text")
     sha256 = raw.get("sha256")
     if sha256 is not None and not isinstance(sha256, str):
-        raise ConfigError(f"{here}: sha256 must be text")
+        raise ConfigError(f"{here}: {SHA256_NOT_TEXT}")
     mirrors = parse_mirrors(here, raw.get("mirrors"))
     try:
         return ModelSource(raw["repo"], raw["file"], revision, sha256, mirrors)

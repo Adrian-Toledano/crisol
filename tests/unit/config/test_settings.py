@@ -753,6 +753,34 @@ def test_a_base_url_that_is_not_https_is_a_config_error(
 @pytest.mark.parametrize(
     "url",
     [
+        "https://huggingface.co:bad",
+        "https://hf-mirror.test:99999",
+        "http://localhost:x",
+    ],
+)
+def test_a_base_url_with_an_invalid_port_is_a_config_error(
+    tmp_path: Path, url: str
+) -> None:
+    """
+    A port that is not a number is refused at load time, not by httpx.
+
+    :param Path tmp_path: An empty directory.
+    :param str url: A URL whose port is not valid.
+    :returns: Nothing. Passes when loading raises ConfigError naming the
+        setting and the port.
+    :rtype: None
+    """
+    path = write_config(tmp_path, f"hf_base_url: {url}\n")
+    with pytest.raises(ConfigError) as raised:
+        load_settings(path)
+    message = str(raised.value)
+    assert "hf_base_url" in message
+    assert "port" in message
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
         "http://localhost:8000",
         "http://127.0.0.1:8000/",
         "http://[::1]:8000",

@@ -17,7 +17,7 @@ The file is ordered constants, classes, then functions.
 """
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -26,6 +26,7 @@ from urllib.parse import quote
 import httpx
 
 from crisol.domain.errors import ModelStoreError, SourceUnavailable
+from crisol.domain.hub_url import require_https
 from crisol.domain.model_files import (
     ModelFile,
     ModelSource,
@@ -42,8 +43,10 @@ from crisol.infrastructure.modelstore.part_files import (
     DEFAULT_CHUNK_BYTES,
     PART_SUFFIX,
     done_progress,
+    hold_back_done,
     is_complete,
     list_model_files,
+    open_https_stream,
     prepare_part,
     remove_model_file,
     replace_file,
@@ -97,13 +100,16 @@ class ModelScopeModelStore:
             with a short connect timeout.
         :returns: Nothing.
         :rtype: None
-        :raises ValueError: If chunk_bytes is less than 1.
+        :raises ValueError: If chunk_bytes is less than 1, or base_url is
+            not https (http is allowed only to this machine).
         """
         if chunk_bytes < 1:
             raise ValueError("chunk_bytes must be at least 1")
         self.directory = directory
         self._link = ModelScopeLink(
-            client or default_client(), base_url.rstrip("/"), chunk_bytes
+            client or default_client(),
+            require_https(base_url).rstrip("/"),
+            chunk_bytes,
         )
 
     def files(self) -> tuple[ModelFile, ...]:
@@ -181,7 +187,8 @@ class ModelScopeModelStore:
         URL and follows the redirect again. If the CDN ignores `Range`
         (answers 200) or refuses it (416), the part file is restarted
         from zero. A finished file of the right size is verified and
-        reported done without a new GET.
+        reported done without a new GET. The done update always comes
+        last, after the digest is checked and the file is renamed.
 
         :param ModelSource source: The source to download.
         :returns: Progress updates in order; the last one is done.
@@ -198,12 +205,13 @@ class ModelScopeModelStore:
         part = Path(f"{final}{PART_SUFFIX}")
         require_pinned_or_drop(remote, part)
         if is_complete(final, remote):
-            yield done_progress(remote)
             verify(final, remote)
+            yield done_progress(remote)
             return
-        yield from fetch_part(self._link, remote, part)
+        yield from hold_back_done(fetch_part(self._link, remote, part))
         verify_part(part, remote)
         replace_file(part, final)
+        yield done_progress(remote)
 
     def remove(self, name: str) -> None:
         """
@@ -296,10 +304,9 @@ def raise_for_status(response: httpx.Response) -> None:
         )
 
 
-@contextmanager
 def open_stream(
     link: ModelScopeLink, source: ModelSource, extra: dict[str, str]
-) -> Iterator[httpx.Response]:
+) -> AbstractContextManager[httpx.Response]:
     """
     Open a streamed GET that follows the redirects to the CDN by hand.
 
@@ -310,40 +317,12 @@ def open_stream(
     :param ModelSource source: The source to ask for.
     :param dict[str, str] extra: Headers to add, such as `Range`.
     :returns: A context manager yielding the final reply.
-    :rtype: Iterator[httpx.Response]
-    :raises SourceUnavailable: If a hop is not https or there are too
-        many hops.
+    :rtype: AbstractContextManager[httpx.Response]
+    :raises SourceUnavailable: When used, if a hop is not https or there
+        are too many hops.
     """
-    max_hops = 10
     url = resolve_url(link.base_url, source)
-    for _ in range(max_hops):
-        with link.client.stream(
-            "GET", url, headers=extra, follow_redirects=False
-        ) as response:
-            if not response.is_redirect:
-                yield response
-                return
-            url = next_hop(response)
-    raise SourceUnavailable("ModelScope redirected too many times")
-
-
-def next_hop(response: httpx.Response) -> str:
-    """
-    Read where a redirect points and require https.
-
-    :param httpx.Response response: A redirect reply; httpx only calls a
-        reply a redirect when it has a `Location`.
-    :returns: The absolute URL of the next hop.
-    :rtype: str
-    :raises SourceUnavailable: If the hop is not https.
-    """
-    target = response.url.join(response.headers["location"])
-    if target.scheme != "https":
-        raise SourceUnavailable(
-            f"ModelScope redirected to {target.scheme}://{target.host}; "
-            "only https hops are followed"
-        )
-    return str(target)
+    return open_https_stream(link.client, url, extra)
 
 
 def fetch_part(
