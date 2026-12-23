@@ -1,4 +1,4 @@
-.PHONY: live-ttl check lint format typecheck imports test mutate mutate-progress mutate-status mutate-watch mutate-times review-hints setup docker-setup perf-tooling design-metrics secrets secrets-gitleaks secrets-detect
+.PHONY: live-ttl test-changes check lint format typecheck imports test mutate mutate-progress mutate-status mutate-watch mutate-times review-hints setup docker-setup perf-tooling design-metrics secrets secrets-gitleaks secrets-detect
 
 # Single quality gate shared by local runs and CI (plan §11).
 check: lint typecheck imports test
@@ -19,6 +19,13 @@ typecheck:
 
 test:
 	uv run pytest
+
+# Fail a branch that removes or skips tests without a `Test-change:` commit
+# trailer (scripts/check_test_changes.py, standard library only). CI runs it
+# on pull requests; locally ARGS="--base <ref>" (default origin/main). It
+# compares commits, so commit first. Not part of check.
+test-changes:
+	python3 scripts/check_test_changes.py $(ARGS)
 
 # Opt-in live check of the ttl (about a minute, ttl 5 s). It starts its own
 # throwaway llama-swap container. MODEL is the path to a .gguf file; BACKEND

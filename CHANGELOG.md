@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `make test-changes` (`scripts/check_test_changes.py`, standard library
+  only) fails a branch that removes a test function or adds a skip or xfail,
+  unless a commit that touched the file has a `Test-change: <reason>` git
+  trailer. CI runs it on every pull request.
+
 ## [1.1.1] - 2026-12-23
 
 ### Fixed
