@@ -60,9 +60,10 @@ Merging and tags:
   of CLAUDE.md, and then tell the user afterwards:
   - a PR that changes only documentation (no `src/`, `tests/`, `config/`,
     `deploy/`, version or release change) is squash-merged when CI is green
-    (a PR of only `*.md` files has no CI run, so there is nothing to wait for), except a PR that edits `README.md`, a licence
+    (a PR of only `*.md` files has no CI run, so there is nothing to wait for), except a PR that edits a licence
     notice or other public wording: that stays with the owner (tier 3 of
-    `docs/decision-policy.md`);
+    `docs/decision-policy.md`); README changes may be edited, approved and merged by
+    the coordinator with as few modifications as possible (owner, 2026-12-23);
   - a small code PR is squash-merged when CI is green on the exact head
     commit, a fresh locked checkout passes `make check`, the review finds no
     real bug left, and the change adds no port or dependency and changes no
