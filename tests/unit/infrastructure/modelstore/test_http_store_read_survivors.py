@@ -15,9 +15,11 @@ import pytest
 from crisol.domain.errors import ModelStoreError, SourceUnavailable
 from crisol.domain.model_files import ModelSource
 from crisol.infrastructure.modelstore.http_store import (
-    DEFAULT_CHUNK_BYTES,
     HttpModelStore,
     read_prefix,
+)
+from crisol.infrastructure.modelstore.part_files import (
+    DEFAULT_CHUNK_BYTES,
 )
 
 UNUSED_DIRECTORY = Path("models-never-touched")

@@ -46,12 +46,14 @@ from crisol.domain.model_files import (
 from crisol.infrastructure.modelstore.http_store import (
     auth_headers,
     default_client,
-    done_progress,
-    is_complete,
-    list_model_files,
     masked_error,
     raise_for_status,
     read_prefix,
+)
+from crisol.infrastructure.modelstore.part_files import (
+    done_progress,
+    is_complete,
+    list_model_files,
     remove_model_file,
     verify,
     verify_part,
