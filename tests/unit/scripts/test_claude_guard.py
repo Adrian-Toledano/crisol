@@ -379,6 +379,7 @@ def test_harmless_commands_pass(
         "git push origin HEAD:main",
         "git push origin topic:refs/heads/main",
         "git push origin :main",
+        "git push origin :",
         "git push --delete origin main",
         "git push --all origin",
         "git push origin 'refs/heads/*:refs/heads/*'",

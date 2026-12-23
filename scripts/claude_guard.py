@@ -869,6 +869,8 @@ def targets_main(git: Git, refspec: str) -> bool:
     :rtype: bool
     :raises Unreadable: when the current branch cannot be told.
     """
+    if refspec == ":":
+        return True  # matching: every branch both sides have, main included
     destination = refspec.rpartition(":")[2]
     if destination in ("HEAD", "@"):
         destination = git.branch()
