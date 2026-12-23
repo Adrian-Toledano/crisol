@@ -80,7 +80,7 @@ markers = [
 
 [tool.mutmut]
 source_paths = ["src"]
-also_copy = ["src", "tests", "config", "deploy", "docs", "scripts", "pyproject.toml", "README.md", "CHANGELOG.md", "CLAUDE.md", "LICENSE", "NOTICE", "Makefile", ".gitignore", ".claude/agents", "install.sh", "quickstart.sh", ".github", "SECURITY.md", "CONTRIBUTING.md", ".gitleaks.toml", ".secrets.baseline"]
+also_copy = ["src", "tests", "config", "deploy", "docs", "scripts", "pyproject.toml", "README.md", "CHANGELOG.md", "CLAUDE.md", "LICENSE", "NOTICE", "Makefile", ".gitignore", ".claude/agents", ".claude/settings.json", "install.sh", "quickstart.sh", ".github", "SECURITY.md", "CONTRIBUTING.md", ".gitleaks.toml", ".secrets.baseline"]
 pytest_add_cli_args = ["-p", "no:cacheprovider"]
 # The stats run (the whole suite once) uses 6 pytest-xdist workers, the
 # physical cores of the dev machine (measured, docs/research/mutation-timing.md).
