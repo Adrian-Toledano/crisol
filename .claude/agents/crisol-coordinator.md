@@ -66,8 +66,9 @@ Merging and tags:
 - Never merge a PR unless the user asks, except under the two standing rules
   of CLAUDE.md, and then tell the user afterwards:
   - a PR that changes only documentation (no `src/`, `tests/`, `config/`,
-    `deploy/`, version or release change) is squash-merged when CI is green
-    (a PR of only `*.md` files has no CI run, so there is nothing to wait for), except a PR that edits a licence
+    `deploy/`, version or release change) is squash-merged when CI is green.
+    CI runs on every PR; a PR of only `*.md` files gets a quick `check` job
+    (the slow steps are skipped), so wait for that job to be green. Except a PR that edits a licence
     notice or other public wording: that stays with the owner (tier 3 of
     `docs/decision-policy.md`); README changes may be edited, approved and merged by
     the coordinator with as few modifications as possible (owner, 2026-12-23);
