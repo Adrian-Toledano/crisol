@@ -53,6 +53,14 @@ and stop instead of improvising.
 - Check that CI is green on GitHub, not just `make check` locally, before saying work is ready or merging.
   CI runs on every PR; a docs-only PR gets a quick `check` (the slow steps are skipped), because
   the `main` ruleset requires that job.
+- A PR is self-contained and self-conclusive (rule, user, 2026-12-23). Before it is marked ready or
+  merged, everything that can be verified is verified and written as a result: the review and the
+  mutation check run on the FINAL head (re-run after a fix batch), CI is green on that head, and
+  a real-system check is done where it is possible without a window (read-only or dry-run, in
+  scratch). A report has no "Not verified" list of things the coordinator could have checked. What
+  truly cannot be verified in the PR (it needs the user's GPU, a download window, time or a fork
+  account) is asked for up front, in one question, before the PR is called ready, and then done.
+  What is left after the merge is a backlog item with an owner, never a loose end.
 - Work in batches (checkpoints). Do several plan commits in a row, each test-first with its own
   commit, and stop only at the checkpoint. The status of finished phases is in `docs/plan.md`, `CHANGELOG.md` and the git tags.
   Phase numbers are the order of ideation, not of execution (plan §4).
