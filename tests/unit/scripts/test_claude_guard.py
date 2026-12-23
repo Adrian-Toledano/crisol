@@ -14,6 +14,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -159,6 +160,21 @@ def no_user_git_config(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
 
 
+@pytest.fixture(autouse=True)
+def no_checkout_as_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Keep a broken guard from running the real ``make check`` of this project.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :param pytest.MonkeyPatch monkeypatch: the directory patcher.
+    :returns: nothing.
+    :rtype: None
+    """
+    monkeypatch.chdir(tmp_path)
+
+
 @pytest.fixture
 def repos(tmp_path: Path) -> Path:
     """
@@ -197,6 +213,20 @@ def repos(tmp_path: Path) -> Path:
         "bash -c 'git commit -m t'",
         "(cd ../work) && git commit -m t",
         HEREDOC_MESSAGE,
+        "eval 'git commit -m t'",
+        "sh -c 'git commit -m t'",
+        "zsh -c 'git commit -m t'",
+        "bash -lc 'git commit -m t'",
+        "command git commit -m t",
+        "exec git commit -m t",
+        "flock /tmp/lock git commit -m t",
+        "ionice git commit -m t",
+        "nohup git commit -m t",
+        "for i in 1; do git commit -m t; done",
+        "! git commit -m t",
+        "{ git commit -m t; }",
+        "git --work-tree . commit -m t",
+        "git --namespace x commit -m t",
     ],
 )
 def test_a_commit_on_main_is_refused(repos: Path, command: str) -> None:
@@ -270,6 +300,7 @@ def test_a_switch_away_from_main_clears_it(repos: Path, command: str) -> None:
         "git switch main && git switch -c main && git commit -m x",
         "git switch main && git checkout -B main origin/main && git push",
         "git checkout -B main origin/main && git commit -m x",
+        "git switch main && git checkout -q README && git commit -m x",
     ],
 )
 def test_a_switch_that_may_stay_on_main_is_refused(
@@ -300,6 +331,8 @@ def test_a_switch_that_may_stay_on_main_is_refused(
         ("work", "git --git-dir=../main/.git commit -m t"),
         ("work", "git checkout main && git commit -m t"),
         ("work", "git switch main; git commit -m t"),
+        ("work", "pushd ../main && git commit -m t"),
+        ("work", "GIT_DIR=../main/.git git commit -m t"),
     ],
 )
 def test_the_repository_and_branch_of_the_commit_are_followed(
@@ -342,6 +375,8 @@ def test_the_repository_and_branch_of_the_commit_are_followed(
         ("main", "git push origin v1.0.0"),
         ("main", "git push --tags"),
         ("work", "git push -o ci.skip origin main-fix"),
+        ("work", "git checkout -b x main && git commit -m t"),
+        ("work", "git checkout -- main && git commit -m t"),
     ],
 )
 def test_harmless_commands_pass(
@@ -382,7 +417,20 @@ def test_harmless_commands_pass(
         "git push origin :",
         "git push --delete origin main",
         "git push --all origin",
+        "git push --al origin",
+        "git push --b origin",
+        "git push --branche origin",
+        "git push --m origin",
+        "git push --mirr origin",
         "git push origin 'refs/heads/*:refs/heads/*'",
+        "git push -u origin main",
+        "git push origin topic main",
+        "git push origin topic:heads/main",
+        "setsid git push --force origin topic",
+        "stdbuf -oL git push --force origin topic",
+        "sudo git push --force origin topic",
+        "time git push --force origin topic",
+        "xargs git push --force origin topic",
     ],
 )
 def test_a_forced_push_or_a_push_to_main_is_refused(
@@ -403,7 +451,14 @@ def test_a_forced_push_or_a_push_to_main_is_refused(
 
 @pytest.mark.parametrize(
     "command",
-    ["git push", "git push origin", "git push origin HEAD"],
+    [
+        "git push",
+        "git push origin",
+        "git push origin HEAD",
+        "git push origin @",
+        "git push -u",
+        "git push -o ci.skip origin",
+    ],
 )
 def test_a_bare_push_on_main_is_refused(repos: Path, command: str) -> None:
     """
@@ -465,19 +520,21 @@ def test_the_refusal_of_a_push_from_main_says_how_to_branch(
     assert "in a command of its own" in reason
 
 
+@pytest.mark.parametrize("mode", ["upstream", "tracking"])
 def test_a_bare_push_of_a_branch_that_tracks_main_is_refused(
-    repos: Path,
+    repos: Path, mode: str
 ) -> None:
     """
     With ``push.default=upstream`` a bare push can land on main.
 
     :param Path repos: the two repositories.
+    :param str mode: the value of ``push.default``, old or new name.
     :returns: a pass means the push is refused.
     :rtype: None
     """
     script = load_script()
     for key, value in (
-        ("push.default", "upstream"),
+        ("push.default", mode),
         ("branch.topic.merge", "refs/heads/main"),
     ):
         subprocess.run(
@@ -510,6 +567,49 @@ def test_a_commit_the_guard_cannot_judge_is_refused(
     script = load_script()
 
     assert script.refusal(command, repos / "work")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push --force origin 'x",
+        'git commit -m "x',
+        "git commit -m $(date",
+    ],
+)
+def test_an_unclosed_git_command_is_refused_with_a_reason(
+    repos: Path, command: str
+) -> None:
+    """
+    A quote or substitution left open never lets a commit or push through.
+
+    :param Path repos: the two repositories.
+    :param str command: the shell command.
+    :returns: a pass means the reason says the command cannot be told.
+    :rtype: None
+    """
+    script = load_script()
+
+    reason = script.refusal(command, repos / "work")
+
+    assert reason is not None
+    assert "cannot tell" in reason
+
+
+def test_a_commit_outside_a_repository_is_refused(repos: Path) -> None:
+    """
+    Without a repository the branch cannot be told.
+
+    :param Path repos: the folder above both repositories, not one itself.
+    :returns: a pass means the reason says the place cannot be told.
+    :rtype: None
+    """
+    script = load_script()
+
+    reason = script.refusal("git commit -m t", repos)
+
+    assert reason is not None
+    assert "cannot tell" in reason
 
 
 @pytest.mark.parametrize(
@@ -788,6 +888,75 @@ def test_a_commit_with_a_passing_check_is_allowed_once_checked(
     assert (repos / "work" / "runs").read_text() == "ran\n"
 
 
+def test_every_repository_to_get_a_commit_is_checked(repos: Path) -> None:
+    """
+    A green first repository does not cover the second one.
+
+    :param Path repos: the two repositories.
+    :returns: a pass means the failure of the second one refuses.
+    :rtype: None
+    """
+    script = load_script()
+    other = make_repo(repos / "other", "topic")
+    write_check(repos / "work", "@exit 0")
+    write_check(other, "@echo boom-other; exit 1")
+
+    reason = script.refusal(
+        "git commit -m a && git -C ../other commit -m b", repos / "work"
+    )
+
+    assert reason is not None
+    assert "boom-other" in reason
+
+
+def test_a_check_target_with_prerequisites_is_run(repos: Path) -> None:
+    """
+    ``check: deps`` is a check target too.
+
+    :param Path repos: the two repositories.
+    :returns: a pass means the failing prerequisite refuses the commit.
+    :rtype: None
+    """
+    script = load_script()
+    makefile = "check: deps\ndeps:\n\t@exit 1\n"
+    (repos / "work" / "Makefile").write_text(makefile)
+
+    reason = script.refusal("git commit -m t", repos / "work")
+
+    assert reason is not None
+    assert "make check" in reason
+
+
+@pytest.mark.parametrize(
+    ("shell_line", "status"),
+    [("exit 1", 1), ("kill -9 $$", -9)],
+)
+def test_a_check_that_does_not_exit_zero_is_refused(
+    repos: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    shell_line: str,
+    status: int,
+) -> None:
+    """
+    Status 1 and death by a signal are both failures.
+
+    :param Path repos: the two repositories.
+    :param pytest.MonkeyPatch monkeypatch: the attribute patcher.
+    :param str shell_line: what stands in for ``make check``.
+    :param int status: the return code it ends with.
+    :returns: a pass means the reason names that return code.
+    :rtype: None
+    """
+    script = load_script()
+    write_check(repos / "work", "@exit 0")
+    monkeypatch.setattr(script, "CHECK_COMMAND", ("sh", "-c", shell_line))
+
+    reason = script.refusal("git commit -m t", repos / "work")
+
+    assert reason is not None
+    assert f"(exit {status})" in reason
+
+
 @pytest.mark.parametrize("command", ["git status", "git push origin topic"])
 def test_only_a_commit_runs_the_check(repos: Path, command: str) -> None:
     """
@@ -868,17 +1037,22 @@ def test_a_check_that_takes_too_long_is_refused(
     """
     A timeout refuses the commit and stops the whole process group.
 
+    A surviving ``sleep`` would hold the output pipe open for its 30 s.
+
     :param Path repos: the two repositories.
     :param pytest.MonkeyPatch monkeypatch: the attribute patcher.
-    :returns: a pass means the reason speaks of the time limit.
+    :returns: a pass means the reason speaks of the time limit and comes
+        long before the recipe would end.
     :rtype: None
     """
     script = load_script()
     monkeypatch.setattr(script, "CHECK_TIMEOUT_S", 0.3)
     write_check(repos / "work", "@sleep 30")
+    start = time.monotonic()
 
     reason = script.refusal("git commit -m t", repos / "work")
 
+    assert time.monotonic() - start < 10
     assert reason is not None
     assert "longer than" in reason
 

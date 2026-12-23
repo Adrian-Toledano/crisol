@@ -816,8 +816,7 @@ def push_refusal(git: Git) -> str | None:
     refspecs = positional[1:]
     if is_forced(options) or any(ref.startswith("+") for ref in refspecs):
         return "force push is not allowed"
-    every_branch = ("--all", "--mirror", "--branches")
-    if any(option in every_branch for option in options):
+    if pushes_every_branch(options):
         return "a push of every branch includes main; name the branch"
     if refspecs:
         reaches_main = any(targets_main(git, ref) for ref in refspecs)
@@ -870,6 +869,26 @@ def is_forced(options: list[str]) -> bool:
         if long_force or short_force or name == "--mirror":
             return True
     return False
+
+
+def pushes_every_branch(options: list[str]) -> bool:
+    """
+    Say whether an option pushes every branch.
+
+    Git takes any unambiguous start of a long option (``--mirr``). An
+    ambiguous one, which git rejects, is refused too.
+
+    :param list[str] options: the options of ``git push``.
+    :returns: whether one of them is, or starts, such an option.
+    :rtype: bool
+    """
+    every_branch = ("--all", "--mirror", "--branches")
+    return any(
+        full.startswith(option)
+        for option in options
+        if len(option) > len("--")
+        for full in every_branch
+    )
 
 
 def targets_main(git: Git, refspec: str) -> bool:
