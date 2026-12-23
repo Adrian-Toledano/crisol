@@ -391,7 +391,8 @@ def fetch(setup: HubSetup, remote: RemoteFile) -> Iterator[Progress]:
 
     :param HubSetup setup: The library, directory, token and poll time.
     :param RemoteFile remote: The file to fetch.
-    :returns: One update per poll, none of them done.
+    :returns: One update per poll and at least one in all, none of them
+        done.
     :rtype: Iterator[Progress]
     :raises SourceUnavailable: If the hub cannot be reached.
     :raises ModelStoreError: If the library is not installed.
@@ -404,8 +405,10 @@ def fetch(setup: HubSetup, remote: RemoteFile) -> Iterator[Progress]:
     )
     worker.start()
     reached = 0
-    while worker.is_alive():
+    running = True
+    while running:
         worker.join(setup.poll_seconds)
+        running = worker.is_alive()
         reached = max(reached, partial_bytes(setup.directory, remote))
         yield Progress(remote.source.file, reached, remote.size_bytes)
     if failures:
