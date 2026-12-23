@@ -6,11 +6,15 @@ The file is ordered constants, then tests.
 import os
 from pathlib import Path
 
+import httpx
 import pytest
 
-from crisol.domain.errors import ModelFileNotFound
+from crisol.domain.errors import ModelFileNotFound, SourceUnavailable
 from crisol.domain.model_files import ModelSource
-from crisol.infrastructure.modelstore.part_files import remove_model_file
+from crisol.infrastructure.modelstore.part_files import (
+    remove_model_file,
+    require_range_start,
+)
 from tests.contracts.modelscope_store_support import (
     ModelScopeRig,
     seed_good,
@@ -60,3 +64,48 @@ def test_a_part_file_is_synced_once_when_it_is_finished(
     seed_good(rig, SOURCE, bytes(range(256)) * 4)
     list(rig.store.download(SOURCE))
     assert len(calls) == 1
+
+
+def reply_with_range(declared: str) -> httpx.Response:
+    """
+    Build a 206 reply that declares a `Content-Range`.
+
+    :param str declared: The header value.
+    :returns: The reply.
+    :rtype: httpx.Response
+    """
+    return httpx.Response(206, headers={"content-range": declared})
+
+
+@pytest.mark.parametrize(
+    ("offset", "declared"),
+    [(1, "bytes 10-99/100"), (10, "bytes 1-99/100"), (10, "bytes 100-99/1")],
+)
+def test_a_range_that_starts_elsewhere_is_refused(
+    offset: int, declared: str
+) -> None:
+    """
+    The first byte of the reply must be exactly the one asked for.
+
+    :param int offset: The first byte asked for.
+    :param str declared: The `Content-Range` the server sent.
+    :returns: None; a pass means SourceUnavailable is raised.
+    :rtype: None
+    """
+    with pytest.raises(SourceUnavailable):
+        require_range_start(reply_with_range(declared), offset)
+
+
+@pytest.mark.parametrize(
+    "declared",
+    ["bytes 10-99/100", "Bytes 10-99/100", "BYTES 10-99/100"],
+)
+def test_the_range_unit_is_not_case_sensitive(declared: str) -> None:
+    """
+    HTTP range units are case-insensitive, so `Bytes` is accepted.
+
+    :param str declared: The `Content-Range` the server sent.
+    :returns: None; a pass means no error is raised.
+    :rtype: None
+    """
+    require_range_start(reply_with_range(declared), 10)

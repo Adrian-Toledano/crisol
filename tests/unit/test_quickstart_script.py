@@ -571,3 +571,18 @@ def test_quickstart_help_lists_the_mirror_flag(tmp_path: Path) -> None:
     done = run_script(box, "quickstart.sh", "--help")
     assert "--mirror" in done.stdout
     assert "ModelScope" in done.stdout
+
+
+def test_quickstart_download_resumes_with_a_range(tmp_path: Path) -> None:
+    """
+    Check the curl call resumes a partial file with `-C -`.
+
+    :param Path tmp_path: the pytest temporary folder.
+    :returns: None; a pass means the one curl call has ` -C - `.
+    :rtype: None
+    """
+    box = ready_box(tmp_path, with_model=False)
+    run_script(box, "quickstart.sh", "--yes", extra_env=SHA_ENV)
+    downloads = [call for call in box.calls() if call.startswith("curl -fL")]
+    assert len(downloads) == 1
+    assert " -C - " in downloads[0]

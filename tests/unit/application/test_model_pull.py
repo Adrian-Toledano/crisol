@@ -950,6 +950,11 @@ PIN = "a" * 64
         (SOURCE, HUGGING_FACE, False),
         (replace(SOURCE, sha256=PIN), MODELSCOPE, False),
         (
+            replace(SOURCE, mirrors=(Mirror(HUGGING_FACE, "o/r", "main"),)),
+            MODELSCOPE,
+            True,
+        ),
+        (
             replace(SOURCE, mirrors=(Mirror(MODELSCOPE, "o/r", "master"),)),
             MODELSCOPE,
             False,
