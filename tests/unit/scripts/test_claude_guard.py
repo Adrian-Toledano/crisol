@@ -342,6 +342,34 @@ def test_a_bare_push_on_main_is_refused(repos: Path, command: str) -> None:
     assert script.refusal(command, repos / "main") is not None
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git switch main && git pull && git push",
+        "git switch main; git push origin HEAD",
+        "git checkout main && git push origin",
+        "git checkout main\ngit push -u origin @",
+    ],
+)
+def test_a_bare_push_after_switching_to_main_is_refused(
+    repos: Path, command: str
+) -> None:
+    """
+    The push runs on the branch an earlier command switched to.
+
+    :param Path repos: the two repositories.
+    :param str command: the shell command.
+    :returns: a pass means the push from the work repository is refused.
+    :rtype: None
+    """
+    script = load_script()
+
+    reason = script.refusal(command, repos / "work")
+
+    assert reason is not None
+    assert "main" in reason
+
+
 def test_a_bare_push_of_a_branch_that_tracks_main_is_refused(
     repos: Path,
 ) -> None:

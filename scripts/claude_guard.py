@@ -23,7 +23,7 @@ import re
 import signal
 import subprocess
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 MAIN = "main"
@@ -310,12 +310,15 @@ class Git:
     :ivar tuple[str, ...] location: the options that choose the repository.
     :ivar str subcommand: the subcommand.
     :ivar tuple[str, ...] args: the arguments of the subcommand.
+    :ivar bool switched_to_main: whether an earlier command of the same
+        text switched to main.
     """
 
     cwd: Path | None
     location: tuple[str, ...]
     subcommand: str
     args: tuple[str, ...]
+    switched_to_main: bool = False
 
     def ask(self, *query: str) -> str:
         """
@@ -342,12 +345,14 @@ class Git:
 
     def branch(self) -> str:
         """
-        Name the checked-out branch.
+        Name the branch this invocation runs on.
 
         :returns: the branch, empty on a detached HEAD.
         :rtype: str
         :raises Unreadable: when the repository cannot be told.
         """
+        if self.switched_to_main:
+            return MAIN
         return self.ask("symbolic-ref", "-q", "--short", "HEAD")
 
 
@@ -422,6 +427,7 @@ class Judge:
         """
         if git.subcommand in ("checkout", "switch"):
             self.on_main = self.on_main or switches_to_main(git.args)
+        git = replace(git, switched_to_main=self.on_main)
         if git.subcommand == "commit":
             return self.commit(git)
         if git.subcommand == "push":
@@ -437,7 +443,7 @@ class Judge:
         :rtype: str | None
         :raises Unreadable: when the repository cannot be told.
         """
-        if git.branch() == MAIN or self.on_main:
+        if git.branch() == MAIN:
             return (
                 "commit on main is not allowed; create a work branch first, "
                 "in a command of its own (CLAUDE.md, Workflow)"
