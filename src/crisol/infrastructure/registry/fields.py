@@ -138,7 +138,11 @@ def parse_source(where: str, raw: Any) -> ModelSource | None:
         raise ConfigError(f"{here}: revision must be text")
     sha256 = raw.get("sha256")
     if sha256 is not None and not isinstance(sha256, str):
-        raise ConfigError(f"{here}: sha256 must be text")
+        not_text = (
+            "sha256 must be quoted text of 64 lowercase hex characters, "
+            'e.g. sha256: "abc..."'
+        )
+        raise ConfigError(f"{here}: {not_text}")
     mirrors = parse_mirrors(here, raw.get("mirrors"))
     try:
         return ModelSource(raw["repo"], raw["file"], revision, sha256, mirrors)

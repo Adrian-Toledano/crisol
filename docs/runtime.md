@@ -612,9 +612,22 @@ A second provider (ModelScope, ADR-0043):
   (http is accepted only for `localhost`, `127.0.0.1` and `::1`, for a
   server on your own machine); anything else is a configuration error. The
   `HF_TOKEN` is sent only to `huggingface.co` and its subdomains, never to
-  another `hf_base_url` host.
-- ModelScope downloads follow only https redirects: a hop to plain http is
-  refused with an error. `quickstart.sh` asks curl for https only too.
+  another `hf_base_url` host. A port that is not a number is a configuration
+  error too. With `model_download: hub` the library reads the `HF_ENDPOINT`
+  environment variable itself, once when it is imported, which `hf_base_url`
+  does not cover. Crisol checks the endpoint the library actually uses: when
+  it is not https on `huggingface.co` or a subdomain, no token is used.
+- The `http`, `hub` (ranged read) and ModelScope downloads follow redirects by
+  hand, only https, at most 10 hops: a hop to plain http is refused with an
+  error, except when the first URL was itself on this machine (a remote URL
+  that redirects to this machine is refused). The token is not sent to
+  another origin than the first. `quickstart.sh` asks curl for https only too.
+- A 416 for the part file's offset makes the `http` and ModelScope downloads
+  delete the part file and start again from zero, once. The done progress line
+  appears only after the digest is checked.
+- A `sha256` in `config/models.yaml` must be quoted text (`sha256: "ab..."`);
+  an unquoted digest of digits only is a YAML number and is refused with a
+  message that says so.
 - A pull from a provider other than Hugging Face prints a warning when the
   source has no `mirrors:` entry for it and no `sha256`: the mirror repo is
   then guessed from the repo name, so run `crisol model pin <id>` after you

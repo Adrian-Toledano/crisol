@@ -157,6 +157,10 @@ ensure_model() {
 download_model() {
   local path="$1" part="$1.part"
   run mkdir -p "$(dirname "${path}")"
+  # -C - resumes from the size of the .part file. When the .part file
+  # already holds every byte the server answers 416; curl treats that as
+  # "already downloaded" and exits 0 (checked with curl 8.5 against a
+  # local Range server), so the sha256 check below runs on the full file.
   if ! run curl -fL --proto '=https' --proto-redir '=https' -C - -o "${part}" "${MODEL_URL}"; then
     echo "The download failed; run again to resume: ${part}" >&2
     exit 1

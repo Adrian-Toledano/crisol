@@ -556,3 +556,125 @@ def test_a_source_without_a_pin_writes_no_sha256_key() -> None:
     new = splice_entry(HEAD, make_spec("c", source=source))
     assert "sha256" not in new
     assert "mirrors" not in new
+
+
+def test_a_pin_is_always_written_quoted() -> None:
+    """
+    A pin of digits only never turns into a number on the way back.
+
+    :returns: None; a pass means the text has the pin in double quotes and
+        it reads back as the same text.
+    :rtype: None
+    """
+    for pin in ("1" * 64, "ab" * 32, "0" * 64):
+        source = ModelSource("Org/Repo", "c.gguf", "v1", sha256=pin)
+        new = splice_entry(HEAD, make_spec("c", source=source))
+        assert f'sha256: "{pin}"' in new
+        specs, _ = parse_models_text(PATH, new)
+        back = specs[-1].source
+        assert back is not None
+        assert back.sha256 == pin
+
+
+def test_a_long_text_stays_on_one_line() -> None:
+    """
+    A value longer than the default YAML width is not wrapped.
+
+    :returns: None; a pass means the alias is one line, as given.
+    :rtype: None
+    """
+    alias = "word " * 40 + "end"
+    new = splice_entry(HEAD, make_spec("c", alias=alias))
+    assert f"alias: {alias}\n" in new
+
+
+def test_non_ascii_text_is_written_as_it_is() -> None:
+    """
+    An accented alias is not turned into an escape sequence.
+
+    :returns: None; a pass means the plain text is in the file.
+    :rtype: None
+    """
+    new = splice_entry(HEAD, make_spec("c", alias="café"))
+    assert "alias: café\n" in new
+
+
+def test_a_source_is_written_in_one_flow_line_in_key_order() -> None:
+    """
+    The source mapping keeps its key order and is never wrapped.
+
+    :returns: None; a pass means the exact line is in the text.
+    :rtype: None
+    """
+    long_repo = "Org/" + "r" * 100
+    source = ModelSource(long_repo, "c.gguf", "v1")
+    new = splice_entry(HEAD, make_spec("c", source=source))
+    line = f"source: {{repo: {long_repo}, file: c.gguf, revision: v1}}\n"
+    assert line in new
+
+
+def test_a_pin_and_mirrors_are_written_in_a_fixed_layout() -> None:
+    """
+    The pin comes after the revision, and mirrors keep their order.
+
+    :returns: None; a pass means the exact flow text is in the file.
+    :rtype: None
+    """
+    source = ModelSource(
+        "Org/Repo",
+        "c.gguf",
+        "v1",
+        sha256="1" * 64,
+        mirrors=(Mirror(MODELSCOPE, "Other/Repo", "master"),),
+    )
+    new = splice_entry(HEAD, make_spec("c", source=source))
+    expected = (
+        "source: {repo: Org/Repo, file: c.gguf, revision: v1, "
+        f'sha256: "{"1" * 64}", mirrors: {{{MODELSCOPE}: '
+        "{repo: Other/Repo, revision: master}}}\n"
+    )
+    assert expected in new
+
+
+def test_a_one_line_entry_keeps_the_blank_line_after_it() -> None:
+    """
+    The blank line between a one-line entry and the next one is kept.
+
+    :returns: None; a pass means the blank line is still there.
+    :rtype: None
+    """
+    text = (
+        "models:\n"
+        "  - {alias: a, id: a, roles: [chat], context_length: 1}\n"
+        "\n"
+        "  - {alias: b, id: b, roles: [chat], context_length: 1}\n"
+    )
+    new = splice_entry(text, make_spec("a", context_length=77))
+    lines = new.splitlines()
+    assert lines[len(lines) - 2] == ""
+    assert lines[-1].startswith("  - {alias: b")
+
+
+def test_replacing_the_first_of_three_entries_keeps_the_second() -> None:
+    """
+    Replacing an entry stops at the entry that follows it.
+
+    :returns: None; a pass means entries b and c are the same as before.
+    :rtype: None
+    """
+    text = HEAD + "  - alias: c\n    id: c\n    roles: [chat]\n"
+    new = splice_entry(text, make_spec("a", context_length=77))
+    specs, _ = parse_models_text(PATH, new)
+    assert [s.runtime_id for s in specs] == ["a", "b", "c"]
+    assert new.endswith(text[text.index("  # second model") :])
+
+
+def test_a_list_that_is_not_a_block_names_the_problem() -> None:
+    """
+    The refusal says what layout is needed.
+
+    :returns: None; a pass means the message mentions the block list.
+    :rtype: None
+    """
+    with pytest.raises(ValueError, match="block list"):
+        splice_entry("models: [{alias: a}]\n", make_spec("c"))

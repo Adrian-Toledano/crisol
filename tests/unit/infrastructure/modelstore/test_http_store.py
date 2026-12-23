@@ -17,7 +17,10 @@ from crisol.domain.errors import (
     SourceUnavailable,
 )
 from crisol.domain.model_files import ModelSource
-from crisol.infrastructure.modelstore.http_store import HttpModelStore
+from crisol.infrastructure.modelstore.http_store import (
+    HttpModelStore,
+    model_api_url,
+)
 from tests.contracts.http_model_store_support import (
     BASE_URL,
     CDN_URL,
@@ -52,6 +55,41 @@ def broken_stream(first: bytes) -> Iterator[bytes]:
     """
     yield first
     raise httpx.ReadError("connection dropped")
+
+
+class SpyClient(httpx.Client):
+    """
+    An httpx client that remembers how each request was made.
+
+    :ivar list[tuple[str, object]] calls: The method and the
+        `follow_redirects` argument of every request, in order.
+    """
+
+    def __init__(self, transport: httpx.MockTransport) -> None:
+        """
+        Build the spy over a mock transport.
+
+        :param httpx.MockTransport transport: Where requests go.
+        :returns: Nothing.
+        :rtype: None
+        """
+        super().__init__(transport=transport)
+        self.calls: list[tuple[str, object]] = []
+
+    def request(  # type: ignore[override]
+        self, method: str, url: str, **kwargs: object
+    ) -> httpx.Response:
+        """
+        Record the call, then send it.
+
+        :param str method: The HTTP method as the caller wrote it.
+        :param str url: The URL.
+        :param object kwargs: The other arguments, passed on.
+        :returns: The reply.
+        :rtype: httpx.Response
+        """
+        self.calls.append((method, kwargs.get("follow_redirects")))
+        return super().request(method, url, **kwargs)  # type: ignore[arg-type]
 
 
 def test_resume_sends_a_range_from_the_part_size() -> None:
@@ -763,3 +801,212 @@ def test_a_refused_pin_deletes_the_part_file_and_fetches_nothing() -> None:
         list(rig.store.download(pinned))
     assert not part_of(rig).exists()
     assert not [r for r in rig.hub.requests if r.url.host == "cdn.test"]
+
+
+def test_inspect_asks_with_an_upper_case_head_and_no_redirects() -> None:
+    """
+    The HEAD is written `HEAD` and the redirect flag is exactly False.
+
+    :returns: Nothing. Passes when the one call was `("HEAD", False)`.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    spy = SpyClient(httpx.MockTransport(rig.hub.handle))
+    store = HttpModelStore(rig.directory, base_url=BASE_URL, client=spy)
+    store.inspect(SOURCE)
+    assert spy.calls == [("HEAD", False)]
+
+
+def test_ranges_are_sent_under_the_name_range() -> None:
+    """
+    Both the head read and the resume write the header as `Range`.
+
+    :returns: Nothing. Passes when the raw header names of the two
+        ranged GETs include `Range` exactly.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    rig.store.read_head(SOURCE, 10)
+    part_of(rig).write_bytes(CONTENT[:100])
+    list(rig.store.download(SOURCE))
+    gets = [r for r in rig.hub.requests if r.url.host == "cdn.test"]
+    assert len(gets) == 2
+    for request in gets:
+        names = [name for name, _ in request.headers.raw]
+        assert b"Range" in names
+
+
+def test_the_licence_request_carries_the_token() -> None:
+    """
+    The model API call is authenticated like the others.
+
+    :returns: Nothing. Passes when the API request has the bearer header.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_licence(SOURCE, "mit")
+    store = HttpModelStore(
+        rig.directory,
+        base_url=BASE_URL,
+        token=TOKEN,
+        client=rig.hub.client(),
+    )
+    assert store.licence(SOURCE) == "mit"
+    request = rig.hub.requests[0]
+    assert request.headers["authorization"] == f"Bearer {TOKEN}"
+
+
+def test_a_licence_transport_error_is_described_and_redacted() -> None:
+    """
+    A dropped connection on the model API names the error, not the token.
+
+    :returns: Nothing. Passes when the message starts with the fixed
+        phrase, names the error type, masks the token as `***`, and
+        does not hold the token.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.hub.router.get(url__startswith=f"{BASE_URL}/api/models/").mock(
+        side_effect=httpx.ConnectError(f"failed with {TOKEN}")
+    )
+    store = HttpModelStore(
+        rig.directory,
+        base_url=BASE_URL,
+        token=TOKEN,
+        client=rig.hub.client(),
+    )
+    with pytest.raises(SourceUnavailable) as raised:
+        store.licence(SOURCE)
+    message = str(raised.value)
+    assert message == "cannot reach the hub (ConnectError: failed with ***)"
+
+
+def test_the_model_api_url_encodes_the_revision() -> None:
+    """
+    A revision with slashes stays one path segment.
+
+    :returns: Nothing. Passes when `refs/pr/1` becomes `refs%2Fpr%2F1`.
+    :rtype: None
+    """
+    source = ModelSource("acme/models-GGUF", "a-model.gguf", "refs/pr/1")
+    assert model_api_url(BASE_URL, source) == (
+        f"{BASE_URL}/api/models/acme/models-GGUF/revision/refs%2Fpr%2F1"
+    )
+
+
+def test_a_description_that_is_not_an_object_names_the_problem() -> None:
+    """
+    A JSON array or text where an object belongs gives the fixed message.
+
+    :returns: Nothing. Passes when both bodies raise ModelStoreError with
+        the exact message.
+    :rtype: None
+    """
+    bodies = (httpx.Response(200, json=["tags"]), httpx.Response(200))
+    for body in bodies:
+        rig = HttpStoreRig()
+        rig.hub.router.get(url__startswith=f"{BASE_URL}/api/models/").mock(
+            return_value=body
+        )
+        with pytest.raises(ModelStoreError) as raised:
+            rig.store.licence(SOURCE)
+        assert str(raised.value) == (
+            "the hub gave an unreadable model description"
+        )
+
+
+def test_a_description_without_tags_or_with_odd_tags_is_read() -> None:
+    """
+    Missing tags, and tags that are not strings, are skipped.
+
+    :returns: Nothing. Passes when the licence is None for `{}`, and
+        `mit` when the list also holds a number and a null.
+    :rtype: None
+    """
+    cases: tuple[tuple[dict[str, object], str | None], ...] = (
+        ({}, None),
+        ({"tags": [1, None, "license:MIT"]}, "mit"),
+    )
+    for body, expected in cases:
+        rig = HttpStoreRig()
+        rig.hub.router.get(url__startswith=f"{BASE_URL}/api/models/").mock(
+            return_value=httpx.Response(200, json=body)
+        )
+        assert rig.store.licence(SOURCE) == expected
+
+
+def test_an_etag_with_stray_letters_is_not_a_digest() -> None:
+    """
+    Only quotes and a weak prefix are stripped from the etag.
+
+    :returns: Nothing. Passes when an etag wrapped in `XX` is refused.
+    :rtype: None
+    """
+    headers = {
+        "location": f"{CDN_URL}/{SOURCE.file}",
+        "x-linked-size": "10",
+        "x-linked-etag": f'"XX{"ab" * 32}XX"',
+    }
+    rig = HttpStoreRig()
+    seed_head(rig, SOURCE, headers)
+    with pytest.raises(ModelStoreError, match="SHA-256"):
+        rig.store.inspect(SOURCE)
+
+
+def serve_range_refusal(rig: HttpStoreRig, drop_part: bool) -> None:
+    """
+    Make the CDN answer 416 to a ranged GET, and serve whole otherwise.
+
+    :param HttpStoreRig rig: The rig.
+    :param bool drop_part: Delete the part file when the 416 is sent.
+    :returns: Nothing.
+    :rtype: None
+    """
+    whole = rig.hub.serve(CONTENT)
+    rig.hub.honour_range = False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "range" not in request.headers:
+            return whole(request)
+        if drop_part:
+            part_of(rig).unlink()
+        return httpx.Response(416)
+
+    rig.hub.router.get(f"{CDN_URL}/{SOURCE.file}").mock(side_effect=handler)
+
+
+@pytest.mark.parametrize("size", [1, 100])
+def test_a_416_restarts_from_zero_for_any_offset(size: int) -> None:
+    """
+    Even a one byte part file is dropped on a 416 and fetched again.
+
+    :param int size: Bytes in the part file, from the table.
+    :returns: Nothing. Passes when the file equals the content and the
+        second GET has no `Range`.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    serve_range_refusal(rig, drop_part=False)
+    part_of(rig).write_bytes(CONTENT[:size])
+    list(rig.store.download(SOURCE))
+    gets = [r for r in rig.hub.requests if r.url.host == "cdn.test"]
+    assert ["range" in r.headers for r in gets] == [True, False]
+    assert (rig.directory / SOURCE.file).read_bytes() == CONTENT
+
+
+def test_a_416_with_the_part_already_gone_still_restarts() -> None:
+    """
+    A part file that vanished before the retry is not an error.
+
+    :returns: Nothing. Passes when the file equals the content.
+    :rtype: None
+    """
+    rig = HttpStoreRig()
+    rig.seed_good(SOURCE, CONTENT)
+    serve_range_refusal(rig, drop_part=True)
+    part_of(rig).write_bytes(CONTENT[:100])
+    list(rig.store.download(SOURCE))
+    assert (rig.directory / SOURCE.file).read_bytes() == CONTENT

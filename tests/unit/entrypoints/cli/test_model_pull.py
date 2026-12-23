@@ -8,6 +8,7 @@ The file is ordered constants, functions, then tests.
 
 import sys
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,7 @@ from crisol.application.model_pull import PullError
 from crisol.config.settings import Settings
 from crisol.domain.errors import ConfigError, ModelStoreError
 from crisol.domain.hardware import GpuInfo, HardwareProfile
-from crisol.domain.model_files import ModelSource, Progress
+from crisol.domain.model_files import Mirror, ModelSource, Progress
 from crisol.domain.models import ModelRole, ModelSpec, SharedSettings
 from crisol.domain.ports import HardwareDetector, ModelStore
 from crisol.domain.sizes import MIB
@@ -1241,6 +1242,77 @@ def test_a_guessed_mirror_without_a_pin_warns_before_the_download(
     assert "unpinned, the mirror repo is guessed" in output
     assert f"crisol model pin {MODEL_ID}" in output
     assert output.index("unpinned") < output.index("downloaded a.gguf")
+
+
+def use_source(monkeypatch: pytest.MonkeyPatch, source: ModelSource) -> None:
+    """
+    Make the catalog's one model carry another source.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param ModelSource source: The source the model should have.
+    :returns: Nothing.
+    :rtype: None
+    """
+    base = make_catalog((), True)
+    spec = replace(base.specs[0], source=source)
+
+    def catalog(settings: Settings) -> ModelCatalog:
+        assert isinstance(settings, Settings)
+        return ModelCatalog((spec,), base.shared)
+
+    monkeypatch.setattr(model_module, "build_model_catalog", catalog)
+
+
+def test_a_dry_run_of_a_guessed_mirror_still_warns(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    The warning is printed even when nothing is downloaded.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :returns: Nothing. Passes when --dry-run prints the warning.
+    :rtype: None
+    """
+    install_mirror(monkeypatch, tmp_path, ("apache-2.0", "apache-2.0"))
+    code, output = pull("--provider", "modelscope", "--dry-run")
+    assert code == 0
+    assert "unpinned, the mirror repo is guessed" in output
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "pinned",
+        replace(SOURCE, mirrors=(Mirror("modelscope", "org/repo", "master"),)),
+    ],
+    ids=["pinned", "mirror-listed"],
+)
+def test_a_pinned_or_listed_mirror_pull_prints_no_warning(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    source: ModelSource | str,
+) -> None:
+    """
+    A pin, or a mirror the models file names, silences the warning.
+
+    :param pytest.MonkeyPatch monkeypatch: The pytest fixture.
+    :param Path tmp_path: An empty directory.
+    :param ModelSource | str source: A source with a mirror entry, or
+        "pinned" for the source with the digest the mirror declares.
+    :returns: Nothing. Passes when the dry run prints no warning.
+    :rtype: None
+    """
+    _, scoped = install_mirror(
+        monkeypatch, tmp_path, ("apache-2.0", "apache-2.0")
+    )
+    if isinstance(source, str):
+        digest = scoped.inspect(SOURCE.for_provider("modelscope")).sha256
+        source = replace(SOURCE, sha256=digest)
+    use_source(monkeypatch, source)
+    code, output = pull("--provider", "modelscope", "--dry-run")
+    assert code == 0
+    assert "unpinned" not in output
 
 
 def test_a_hugging_face_pull_has_no_unpinned_warning(

@@ -2,7 +2,8 @@
 
 A download is written to `<name>.part`, hashed whole and only then renamed
 over the final name, so a partial file never has its final name. Both HTTP
-stores (Hugging Face style and ModelScope) and the hub store use these.
+stores (Hugging Face style and ModelScope) and the hub store use these. The
+file also holds the redirect walk that refuses any hop that is not https.
 
 The file is ordered constants, then functions.
 """
@@ -10,6 +11,7 @@ The file is ordered constants, then functions.
 import hashlib
 import os
 from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from io import BufferedWriter
 from pathlib import Path
 
@@ -21,6 +23,7 @@ from crisol.domain.errors import (
     ModelStoreError,
     SourceUnavailable,
 )
+from crisol.domain.hub_url import is_loopback_url, require_https
 from crisol.domain.model_files import (
     ModelFile,
     Progress,
@@ -292,8 +295,148 @@ def require_range_start(response: httpx.Response, offset: int) -> None:
     :raises SourceUnavailable: If `Content-Range` is missing or starts
         elsewhere; nothing is written.
     """
-    declared = response.headers.get("content-range", "")
+    declared = response.headers.get("content-range", "").lower()
     if not declared.startswith(f"bytes {offset}-"):
         raise SourceUnavailable(
             f"the server answered a range that does not start at {offset}"
         )
+
+
+def hold_back_done(updates: Iterable[Progress]) -> Iterator[Progress]:
+    """
+    Pass the updates on, except the ones that say every byte is there.
+
+    The store reports done itself, after the digest is checked and the
+    file has its final name.
+
+    :param Iterable[Progress] updates: The updates of a fetch.
+    :returns: The updates that are not done.
+    :rtype: Iterator[Progress]
+    """
+    for update in updates:
+        if not update.done:
+            yield update
+
+
+@contextmanager
+def open_https_stream(
+    client: httpx.Client, url: str, headers: dict[str, str]
+) -> Iterator[httpx.Response]:
+    """
+    Open a streamed GET and follow its redirects by hand, https only.
+
+    Every hop is checked, so a redirect to plain http is refused and the
+    file never travels in clear text. The `Authorization` header is
+    dropped when a hop leaves the host that was first asked.
+
+    :param httpx.Client client: The HTTP client.
+    :param str url: The first URL.
+    :param dict[str, str] headers: The request headers.
+    :returns: A context manager yielding the final reply.
+    :rtype: Iterator[httpx.Response]
+    :raises SourceUnavailable: If the first URL or a hop is not https or
+        there are more than 10 of them.
+    """
+    require_https_first(url)
+    local_ok = is_loopback_url(url)
+    max_redirects = 10
+    redirects = 0
+    while True:
+        with client.stream(
+            "GET", url, headers=headers, follow_redirects=False
+        ) as response:
+            if not response.is_redirect:
+                yield response
+                return
+            if redirects == max_redirects:
+                raise SourceUnavailable("the server redirected too many times")
+            target = next_hop(response, local_ok)
+            headers = headers_for_hop(headers, response.url, target)
+        url = str(target)
+        redirects += 1
+
+
+def require_https_first(url: str) -> None:
+    """
+    Refuse a first URL that is not https, before anything is sent.
+
+    :param str url: The first URL.
+    :returns: Nothing.
+    :rtype: None
+    :raises SourceUnavailable: If the URL is not https (http to this
+        machine is allowed).
+    """
+    try:
+        require_https(url)
+    except ValueError as error:
+        raise SourceUnavailable(str(error)) from None
+
+
+def next_hop(response: httpx.Response, local_ok: bool) -> httpx.URL:
+    """
+    Read where a redirect points and require https.
+
+    Plain http to this machine is a valid hop only when the first URL was
+    on this machine too, so a remote server cannot aim the client at a
+    local service.
+
+    :param httpx.Response response: A redirect reply. httpx calls any 3xx
+        a redirect, with or without a `Location`; the second kind is
+        refused here.
+    :param bool local_ok: True when the first URL was on this machine.
+    :returns: The absolute URL of the next hop.
+    :rtype: httpx.URL
+    :raises SourceUnavailable: If the reply has no `Location`, or the hop
+        is not https (http to this machine is allowed) or is not a URL.
+    """
+    if not response.has_redirect_location:
+        raise SourceUnavailable(
+            f"the server answered HTTP {response.status_code} without a "
+            "Location to follow"
+        )
+    try:
+        target = response.url.join(response.headers["location"])
+        require_https(str(target))
+    except (ValueError, httpx.InvalidURL):
+        raise refused_hop() from None
+    if target.scheme != "https" and not local_ok:
+        raise refused_hop()
+    return target
+
+
+def refused_hop() -> SourceUnavailable:
+    """
+    Build the error for a hop that is not allowed.
+
+    :returns: The error, naming the https rule.
+    :rtype: SourceUnavailable
+    """
+    return SourceUnavailable(
+        "the server redirected to a URL that is not https; only https "
+        "hops are followed"
+    )
+
+
+def headers_for_hop(
+    headers: dict[str, str], source: httpx.URL, target: httpx.URL
+) -> dict[str, str]:
+    """
+    Drop the credential when a redirect leaves the host.
+
+    :param dict[str, str] headers: The headers of the request just sent.
+    :param httpx.URL source: The URL that redirected.
+    :param httpx.URL target: Where it points.
+    :returns: The same headers for the same origin, else without
+        `Authorization`.
+    :rtype: dict[str, str]
+    """
+    credential_header = "authorization"
+    here = (source.scheme, source.host, source.port)
+    there = (target.scheme, target.host, target.port)
+    if here == there:
+        return headers
+    return {
+        name: value
+        for name, value in headers.items()
+        if name.lower() != credential_header
+    }

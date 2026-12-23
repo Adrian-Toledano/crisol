@@ -60,9 +60,11 @@ custom-licence models are out of scope; hf-mirror is only an optional `base_url`
   model card describes. The pin is what protects against a wrong copy, so a pull from a
   non-default provider with no pin and no `mirrors:` entry prints a warning, and
   `crisol model pin` refuses to replace a different pin without `--force`.
-- Transport: ModelScope redirects are followed by hand and every hop must be https;
-  `hf_base_url` must be https (http only for loopback) and the Hugging Face token goes only
-  to huggingface.co hosts; `quickstart.sh` runs curl with `--proto '=https'`.
+- Transport: redirects of all three stores are followed by hand (v1.1.1) and every hop must
+  be https (http only when the first URL was itself loopback), at most 10 of them; `hf_base_url` and the ModelScope base URL must be https (http
+  only for loopback) and the Hugging Face token goes only to huggingface.co hosts, also for
+  the `hub` downloader, where the endpoint the library actually uses is checked; `quickstart.sh` runs curl with
+  `--proto '=https'`. The URL rules live in `crisol.domain.hub_url` so adapters can apply them.
 - Measured with the file Qwen3.5-0.8B-Q4_K_M.gguf, 532,517,120 bytes, sha256
   bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517, equal on both hosts and
   in both file-list APIs. Three runs each from one machine, min/median/max: Hugging Face

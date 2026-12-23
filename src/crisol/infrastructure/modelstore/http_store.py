@@ -41,8 +41,10 @@ from crisol.infrastructure.modelstore.part_files import (
     DEFAULT_CHUNK_BYTES,
     PART_SUFFIX,
     done_progress,
+    hold_back_done,
     is_complete,
     list_model_files,
+    open_https_stream,
     prepare_part,
     remove_model_file,
     replace_file,
@@ -155,7 +157,7 @@ class HttpModelStore:
         require_length(length)
         headers = {"Range": f"bytes=0-{length - 1}"}
         try:
-            with open_stream(self._link, "GET", source, headers) as response:
+            with open_stream(self._link, source, headers) as response:
                 raise_for_status(response)
                 return read_prefix(response, length)
         except httpx.HTTPError as error:
@@ -185,8 +187,12 @@ class HttpModelStore:
         """
         Download a source, resuming a part file, then verify and rename.
 
-        A finished file of the right size is verified and reported done
-        without a new GET; if it fails verification it is left in place.
+        A finished file of the right size is verified and then reported
+        done without a new GET; if it fails verification it is left in
+        place. The done update always comes last, after the digest is
+        checked and the file has its final name. A 416 for the part
+        file's offset drops the part file and asks once more from zero.
+        Redirects are followed by hand and every hop must be https.
 
         :param ModelSource source: The source to download.
         :returns: Progress updates in order; the last one is done.
@@ -203,12 +209,13 @@ class HttpModelStore:
         part = Path(f"{final}{PART_SUFFIX}")
         require_pinned_or_drop(remote, part)
         if is_complete(final, remote):
-            yield done_progress(remote)
             verify(final, remote)
+            yield done_progress(remote)
             return
-        yield from fetch_part(self._link, remote, part)
+        yield from hold_back_done(fetch_part(self._link, remote, part))
         verify_part(part, remote)
         replace_file(part, final)
+        yield done_progress(remote)
 
     def remove(self, name: str) -> None:
         """
@@ -249,23 +256,24 @@ def send(
 
 
 def open_stream(
-    link: HttpLink, method: str, source: ModelSource, extra: dict[str, str]
+    link: HttpLink, source: ModelSource, extra: dict[str, str]
 ) -> AbstractContextManager[httpx.Response]:
     """
-    Open a streamed request that follows redirects to the CDN.
+    Open a streamed GET that follows redirects to the CDN, https only.
+
+    The token is not sent to a host other than the hub's.
 
     :param HttpLink link: The hub connection.
-    :param str method: The HTTP method.
     :param ModelSource source: The source to ask for.
     :param dict[str, str] extra: Headers to add.
     :returns: A context manager yielding the reply.
     :rtype: AbstractContextManager[httpx.Response]
+    :raises SourceUnavailable: When used, if a hop is not https.
     """
-    return link.client.stream(
-        method,
+    return open_https_stream(
+        link.client,
         resolve_url(link.base_url, source),
-        headers=auth_headers(link.token, extra),
-        follow_redirects=True,
+        auth_headers(link.token, extra),
     )
 
 
@@ -456,6 +464,9 @@ def stream_part(
     """
     Send the GET and append its chunks to the part file.
 
+    A 416 for a ranged request means the offset is not usable: the part
+    file is deleted and the GET is sent again from zero, once.
+
     :param HttpLink link: The hub connection.
     :param RemoteFile remote: The file to fetch.
     :param Path part: The part file.
@@ -465,17 +476,46 @@ def stream_part(
     :raises SourceUnavailable: If the connection fails or ends early.
     :raises ModelStoreError: On a disk failure or too many bytes.
     """
+    range_refused = 416
     headers = {"Range": f"bytes={offset}-"} if offset else {}
     try:
-        with open_stream(link, "GET", remote.source, headers) as response:
-            raise_for_status(response)
-            resumed = response.status_code == PARTIAL_CONTENT
-            if resumed:
-                require_range_start(response, offset)
-            start = offset if resumed else 0
-            yield from write_part(link, remote, part, start, response)
+        with open_stream(link, remote.source, headers) as response:
+            refused = offset > 0 and response.status_code == range_refused
+            if not refused:
+                yield from receive(link, remote, part, offset, response)
     except httpx.HTTPError as error:
         raise unavailable(link.token, error) from None
+    if refused:
+        part.unlink(missing_ok=True)
+        yield from stream_part(link, remote, part, 0)
+
+
+def receive(
+    link: HttpLink,
+    remote: RemoteFile,
+    part: Path,
+    offset: int,
+    response: httpx.Response,
+) -> Iterator[Progress]:
+    """
+    Check the reply status and write its body into the part file.
+
+    :param HttpLink link: The hub connection.
+    :param RemoteFile remote: The file to fetch.
+    :param Path part: The part file.
+    :param int offset: Bytes already in the part file.
+    :param httpx.Response response: The open reply.
+    :returns: One Progress per chunk.
+    :rtype: Iterator[Progress]
+    :raises SourceUnavailable: On an error status or a wrong range.
+    :raises ModelStoreError: On a disk failure or too many bytes.
+    """
+    raise_for_status(response)
+    resumed = response.status_code == PARTIAL_CONTENT
+    if resumed:
+        require_range_start(response, offset)
+    start = offset if resumed else 0
+    yield from write_part(link, remote, part, start, response)
 
 
 def write_part(

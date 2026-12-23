@@ -1087,3 +1087,44 @@ def test_the_hf_token_goes_only_to_hugging_face_hosts(
         store = build_model_store(settings)
         assert isinstance(store, HttpModelStore)
         assert store._link.token == expected, url
+
+
+def test_the_hub_downloader_gets_no_token_for_a_foreign_hf_endpoint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The library reads `HF_ENDPOINT` itself, so the token follows its host.
+
+    :param Path tmp_path: Pytest fixture, a fresh empty directory.
+    :param pytest.MonkeyPatch monkeypatch: Sets `HF_ENDPOINT`.
+    :returns: Nothing. Passes when the hub store keeps the token with no
+        endpoint, a huggingface.co endpoint or a subdomain, and has none
+        for any other host.
+    :rtype: None
+    """
+    token = "hf_secret_token_value"
+    endpoints = {
+        None: token,
+        "https://huggingface.co": token,
+        "https://hub.huggingface.co": token,
+        "https://hf-mirror.test": None,
+        "https://huggingface.co.evil.test": None,
+        "http://localhost:9000": None,
+        "http://huggingface.co": None,
+        "huggingface.co": None,
+    }
+    for endpoint, expected in endpoints.items():
+        if endpoint is None:
+            monkeypatch.delenv("HF_ENDPOINT", raising=False)
+        else:
+            monkeypatch.setenv("HF_ENDPOINT", endpoint)
+        settings = Settings.model_validate(
+            {
+                "models_dir": tmp_path,
+                "model_download": "hub",
+                "HF_TOKEN": token,
+            }
+        )
+        store = build_model_store(settings)
+        assert isinstance(store, HubModelStore)
+        assert store._token == expected, endpoint

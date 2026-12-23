@@ -35,6 +35,7 @@ from crisol.domain.errors import (
     ModelStoreError,
     SourceUnavailable,
 )
+from crisol.domain.hub_url import is_hugging_face_url
 from crisol.domain.model_files import (
     ModelFile,
     ModelSource,
@@ -55,12 +56,14 @@ from crisol.infrastructure.modelstore.part_files import (
     done_progress,
     is_complete,
     list_model_files,
+    open_https_stream,
     remove_model_file,
     verify,
     verify_part,
 )
 
 DEFAULT_POLL_SECONDS = 0.5
+DEFAULT_ENDPOINT = "https://huggingface.co"
 INSTALL_HINT = "pip install 'crisol-ai[hf]'"
 INCOMPLETE_FOLDER = Path(".cache") / "huggingface" / "download"
 INCOMPLETE_SUFFIX = ".incomplete"
@@ -73,13 +76,14 @@ class HubSetup:
 
     :ivar ModuleType hub: The `huggingface_hub` module.
     :ivar Path directory: The models directory.
-    :ivar str | None token: The hub token, or None.
+    :ivar str | bool | None token: The library's `token=` value: the
+        token, None, or False for no token at all.
     :ivar float poll_seconds: How often progress is reported.
     """
 
     hub: ModuleType
     directory: Path
-    token: str | None
+    token: str | bool | None
     poll_seconds: float
 
 
@@ -148,9 +152,9 @@ class HubModelStore:
             file has no LFS SHA-256.
         """
         hub = self._load()
-        entries = guard(
-            self._token, lambda: path_info(hub, self._token, source)
-        )
+        token = library_token(hub, self._token)
+        credential = library_credential(hub, self._token)
+        entries = guard(token, lambda: path_info(hub, credential, source))
         return parse_remote_file(source, entries)
 
     def read_head(self, source: ModelSource, length: int) -> bytes:
@@ -167,10 +171,10 @@ class HubModelStore:
         """
         require_length(length)
         hub = self._load()
-        url: str = guard(self._token, lambda: file_url(hub, source))
+        token = library_token(hub, self._token)
+        url: str = guard(token, lambda: file_url(hub, source))
         head: bytes = guard(
-            self._token,
-            lambda: get_head(self._client, self._token, url, length),
+            token, lambda: get_head(self._client, token, url, length)
         )
         return head
 
@@ -186,16 +190,18 @@ class HubModelStore:
         :raises ModelStoreError: If the library is not installed.
         """
         hub = self._load()
-        tags = guard(self._token, lambda: model_tags(hub, self._token, source))
+        token = library_token(hub, self._token)
+        credential = library_credential(hub, self._token)
+        tags = guard(token, lambda: model_tags(hub, credential, source))
         return licence_from_tags(tags)
 
     def download(self, source: ModelSource) -> Iterator[Progress]:
         """
         Download a source with the library, then verify its SHA-256.
 
-        A finished file of the right size is verified and reported done
-        without a new download; if it fails verification it is left in
-        place.
+        A finished file of the right size is verified and then reported
+        done without a new download; if it fails verification it is left
+        in place. The done update always comes last, after the check.
 
         :param ModelSource source: The source to download.
         :returns: Progress updates in order; the last one is done.
@@ -210,14 +216,15 @@ class HubModelStore:
         require_pinned_or_drop(remote, self.directory)
         final = self.directory / source.file
         if is_complete(final, remote):
-            yield done_progress(remote)
             verify(final, remote)
+            yield done_progress(remote)
             return
-        setup = HubSetup(
-            self._load(), self.directory, self._token, self._poll_seconds
-        )
+        hub = self._load()
+        credential = library_credential(hub, self._token)
+        setup = HubSetup(hub, self.directory, credential, self._poll_seconds)
         yield from fetch(setup, remote)
         verify_part(final, remote)
+        yield done_progress(remote)
 
     def remove(self, name: str) -> None:
         """
@@ -274,14 +281,61 @@ def parse_remote_file(source: ModelSource, entries: list[Any]) -> RemoteFile:
     return RemoteFile(source, int(entry.size), str(lfs.sha256).lower())
 
 
+def library_token(hub: ModuleType, token: str | None) -> str | None:
+    """
+    Keep the token only if the library will send it to Hugging Face.
+
+    The library reads `HF_ENDPOINT` once, when it is first imported, so the
+    endpoint it really uses is its own `constants.ENDPOINT`, whatever the
+    environment says now. A library without that constant is the default.
+
+    :param ModuleType hub: The `huggingface_hub` module.
+    :param str | None token: The hub token, or None.
+    :returns: The token, or None when the library's endpoint is not https
+        on huggingface.co or a subdomain.
+    :rtype: str | None
+    """
+    return token if uses_hugging_face(hub) else None
+
+
+def library_credential(
+    hub: ModuleType, token: str | None
+) -> str | bool | None:
+    """
+    Build the `token=` value for a library call.
+
+    For the library None means the ambient `HF_TOKEN` or a cached login;
+    only False turns that off. So another endpoint gets False.
+
+    :param ModuleType hub: The `huggingface_hub` module.
+    :param str | None token: The hub token, or None.
+    :returns: The token (or None) for a Hugging Face endpoint, else False.
+    :rtype: str | bool | None
+    """
+    return token if uses_hugging_face(hub) else False
+
+
+def uses_hugging_face(hub: ModuleType) -> bool:
+    """
+    Tell whether the library's cached endpoint is https Hugging Face.
+
+    :param ModuleType hub: The `huggingface_hub` module.
+    :returns: True for the default endpoint or https on huggingface.co.
+    :rtype: bool
+    """
+    constants = getattr(hub, "constants", None)
+    endpoint = getattr(constants, "ENDPOINT", DEFAULT_ENDPOINT)
+    return is_hugging_face_url(str(endpoint))
+
+
 def path_info(
-    hub: ModuleType, token: str | None, source: ModelSource
+    hub: ModuleType, token: str | bool | None, source: ModelSource
 ) -> list[Any]:
     """
     Ask the library for the metadata of one file.
 
     :param ModuleType hub: The `huggingface_hub` module.
-    :param str | None token: The hub token, or None.
+    :param str | bool | None token: The `token=` value for the library.
     :param ModelSource source: The source.
     :returns: The library's entries for the path.
     :rtype: list[Any]
@@ -294,13 +348,13 @@ def path_info(
 
 
 def model_tags(
-    hub: ModuleType, token: str | None, source: ModelSource
+    hub: ModuleType, token: str | bool | None, source: ModelSource
 ) -> list[str]:
     """
     Ask the library for the tags of one repository revision.
 
     :param ModuleType hub: The `huggingface_hub` module.
-    :param str | None token: The hub token, or None.
+    :param str | bool | None token: The `token=` value for the library.
     :param ModelSource source: The source.
     :returns: The repository tags.
     :rtype: list[str]
@@ -371,12 +425,11 @@ def get_head(
     :param int length: How many bytes, at least 1.
     :returns: The bytes.
     :rtype: bytes
-    :raises SourceUnavailable: On a 4xx/5xx reply.
+    :raises SourceUnavailable: On a 4xx/5xx reply or a redirect hop that
+        is not https.
     """
     headers = auth_headers(token, {"Range": f"bytes=0-{length - 1}"})
-    with client.stream(
-        "GET", url, headers=headers, follow_redirects=True
-    ) as response:
+    with open_https_stream(client, url, headers) as response:
         raise_for_status(response)
         return read_prefix(response, length)
 
@@ -390,7 +443,8 @@ def fetch(setup: HubSetup, remote: RemoteFile) -> Iterator[Progress]:
 
     :param HubSetup setup: The library, directory, token and poll time.
     :param RemoteFile remote: The file to fetch.
-    :returns: One update per poll, then the done one.
+    :returns: One update per poll and at least one in all, none of them
+        done.
     :rtype: Iterator[Progress]
     :raises SourceUnavailable: If the hub cannot be reached.
     :raises ModelStoreError: If the library is not installed.
@@ -403,13 +457,14 @@ def fetch(setup: HubSetup, remote: RemoteFile) -> Iterator[Progress]:
     )
     worker.start()
     reached = 0
-    while worker.is_alive():
+    running = True
+    while running:
         worker.join(setup.poll_seconds)
+        running = worker.is_alive()
         reached = max(reached, partial_bytes(setup.directory, remote))
         yield Progress(remote.source.file, reached, remote.size_bytes)
     if failures:
         raise failures[0]
-    yield done_progress(remote)
 
 
 def run_download(
@@ -425,7 +480,8 @@ def run_download(
     :rtype: None
     """
     try:
-        guard(setup.token, lambda: hub_download(setup, source))
+        secret = setup.token if isinstance(setup.token, str) else None
+        guard(secret, lambda: hub_download(setup, source))
     except BaseException as error:
         failures.append(error)
 

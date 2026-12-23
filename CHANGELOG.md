@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-23
+
+### Fixed
+
+- The `http` downloader answers a 416 for a part file's offset by deleting the
+  part file and asking once more from zero, like the ModelScope one; a second
+  416 is an error.
+- A download is reported done only after its SHA-256 has been checked and the
+  file has its final name, in all three downloaders (before, the last
+  progress line could say done for a file that then failed the check).
+- `Content-Range` is matched without regard to case (`Bytes 10-99/100`).
+- A `sha256` written as a YAML number in `config/models.yaml` gives an error
+  that says to quote it; `crisol model add|set|pin` always write the pin in
+  double quotes, so a pin of digits only cannot turn into a number.
+- `model_download: hub`: the progress loop could report no progress when the
+  download finished before its first check (a flaky contract test showed it);
+  it now always reports.
+- `hf_base_url` with a port that is not a number (`https://huggingface.co:bad`)
+  is a configuration error at load time instead of a raw httpx error later.
+- A 3xx reply with no `Location` header (300, 304, ...) is a source error in
+  the `http`, ModelScope and `hub` downloaders instead of a raw `KeyError`.
+
+### Security
+
+- The `http` downloader and the `hub` downloader's ranged read follow
+  redirects by hand and refuse any hop that is not https (http to this machine
+  is still allowed), like the ModelScope one; a redirect to another origin does not carry the Hugging Face token. A redirect chain is cut at 10
+  hops.
+- `model_download: hub` sends the Hugging Face token only when the endpoint
+  the library actually uses (`HF_ENDPOINT`, which `huggingface_hub` reads once
+  when it is imported) is https on huggingface.co or a subdomain; with another
+  endpoint no token is passed.
+- `model_download: hub` passes `token=False` to the library for an endpoint
+  that is not https Hugging Face; before it passed None, which the library
+  reads as "use `HF_TOKEN` or the cached login", so a custom endpoint could
+  still receive the ambient token. This affected only a setup with
+  `model_download: hub`, `HF_ENDPOINT` set to a host other than Hugging Face and
+  a token in `HF_TOKEN` or a cached login; if you ran that way, rotate the
+  token.
+- The first URL of an `http` or ModelScope download must be https (http only
+  for localhost, 127.0.0.1 or ::1), and a redirect hop may use http only when
+  that first URL was itself local; a remote URL redirecting to this machine is
+  refused.
+- `ModelScopeModelStore` refuses a base URL that is not https (http only for
+  localhost, 127.0.0.1 or ::1).
+
 ## [1.1.0] - 2026-12-22
 
 ### Added
@@ -1381,7 +1427,8 @@ running on fakes. Nothing talks to a model yet.
 - `docs/architecture.md`, `docs/backlog.md`, `docs/dod.md` and
   `docs/salvage.md`.
 
-[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Adrian-Toledano/crisol/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/Adrian-Toledano/crisol/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.6...v1.1.0
 [1.0.6]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/Adrian-Toledano/crisol/compare/v1.0.4...v1.0.5
