@@ -308,6 +308,20 @@ already pins its sha256 (a `--mirror` flag; the script check makes it safe).
 7. Are gated or custom-licence models in scope? (If yes, an account and the
    platform terms must be read first.)
 
+## 6. Decisions (owner, 2026-12-23)
+
+1. Target: ModelScope; hf-mirror only as an optional `base_url`.
+2. A pinned `sha256` in `models.yaml`: optional first, required later (the
+   coordinator's recommendation, to be confirmed when it becomes required).
+3. The provider is chosen only by `model pull --provider` and a
+   `model_provider` setting. No automatic fallback.
+4. The licence shown is both the mirror's and the original's, with a warning
+   if they differ (coordinator's recommendation).
+5. The quickstart does not offer ModelScope for now; only the explicit choice.
+6. The speed measurement may run (about 0.5 GB from each host, three runs);
+   network and disk only, no GPU.
+7. Gated and custom-licence models are out of scope for now (backlog).
+
 ## Sources (read 2026-12-23)
 
 - `https://modelscope.cn/api/v1/models/Qwen/Qwen3-1.7B-GGUF` and `.../Qwen3-8B-GGUF/repo/files?Revision=master&Recursive=true`, `.../unsloth/Qwen3.5-0.8B-GGUF/repo/files`, `.../Qwen3-8B-GGUF/revisions`
