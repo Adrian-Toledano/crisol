@@ -32,9 +32,11 @@ and stop instead of improvising.
   `config/`, `deploy/`, version or release change) is squash-merged by the coordinator when CI is
   green, without asking; tell the user afterwards. CI runs on every PR; for a PR whose
   files are all `*.md` the `check` job only reports in seconds (the `main` ruleset requires it,
-  so there is no `paths-ignore`). Exception: a PR that edits `README.md`, a licence notice or other public
-  wording is not merged by the coordinator; tier 3 of `docs/decision-policy.md` keeps that with
-  the owner.
+  so there is no `paths-ignore`). Exception: a PR that edits a licence notice or other public wording
+  (not `README.md`) is not merged by the coordinator; tier 3 of `docs/decision-policy.md` keeps
+  that with the owner. README rule (user, 2026-12-23): the coordinator may edit, approve and
+  merge `README.md` changes, with as few modifications as possible unless the user instructs a
+  larger one.
   Standing rule (user, 2026-12-22): the coordinator also squash-merges a small code PR, and tells
   the user afterwards, when CI is green on the exact head commit, a fresh locked checkout passes
   `make check`, the review finds no real bug left, and the change adds no port or dependency and
