@@ -13,6 +13,10 @@ services:
     image: ghcr.io/mostlygeek/llama-swap:${LLAMA_SWAP_CPU_TAG}
     # Listens on 127.0.0.1 only; other tools reach it on loopback.
     network_mode: host
+    # Without raw sockets the container cannot read what other programs send
+    # over the host's loopback.
+    cap_drop:
+      - NET_RAW
     restart: unless-stopped
     volumes:
       - ${MODELS_DIR}:/models:ro

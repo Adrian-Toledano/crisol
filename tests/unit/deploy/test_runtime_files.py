@@ -497,3 +497,30 @@ def test_cpu_compose_keeps_the_cuda_service_policy() -> None:
     cpu = cpu_service()
     for key in ("network_mode", "restart", "volumes", "command"):
         assert cpu[key] == cuda[key], key
+
+
+@pytest.mark.parametrize(
+    ("file", "name"),
+    [
+        ("compose.yaml", "llama-swap"),
+        ("compose.yaml", "open-webui"),
+        ("compose.cpu.yaml", "llama-swap"),
+    ],
+)
+def test_no_service_may_listen_to_network_traffic(
+    file: str, name: str
+) -> None:
+    """
+    With host networking, raw sockets would let a container read what other
+    programs send over loopback.
+
+    :param str file: The Compose file, supplied by the parametrize table.
+    :param str name: The service, supplied by the parametrize table.
+    :returns: Nothing. Passes when the service drops `NET_RAW` and adds no
+        capability and is not privileged.
+    :rtype: None
+    """
+    service = read_yaml(file)["services"][name]
+    assert "NET_RAW" in service.get("cap_drop", [])
+    assert "cap_add" not in service
+    assert not service.get("privileged", False)

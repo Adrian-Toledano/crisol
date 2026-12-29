@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The llama-swap and Open WebUI containers drop `NET_RAW`, so neither can read
+  other programs' traffic on the host's loopback. Recreate them to apply it
+  (`docker compose -f deploy/runtime/compose.yaml up -d`).
+
 ## [1.1.1] - 2026-12-23
 
 ### Fixed
